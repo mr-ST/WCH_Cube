@@ -416,6 +416,35 @@ test('CH32H417: typing a V5F target into the tree solves the clock in one undo s
   });
 });
 
+test('CH32H417: a focused peripheral clock card shows an arrow from its source; the ADC column does not cross', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`return (async () => {
+      const q = id => [...document.querySelectorAll('#clock .cnode')].find(d => d.dataset.id === id);
+      const state = () => ({ paths: document.querySelectorAll('#ck-srcarrow path').length,
+        hl: [...document.querySelectorAll('#clock .cnode.srchl')].map(d => d.dataset.id) });
+      const order = q('pre:ADC_PLL').offsetTop < q('pre:ADCPRE').offsetTop;
+      q('pre:USBFS').focus();
+      const on = state();
+      const s = q('pre:USBFS').querySelector('select[data-presrc]');
+      s.value = s.options[s.options.length - 1].value === s.value ? s.options[0].value : s.options[s.options.length - 1].value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      const want = q('pre:USBFS').dataset.src;
+      await new Promise(res => setTimeout(res, 20));
+      const after = state();
+      document.querySelector('#clock button[data-target]').focus();
+      await new Promise(res => setTimeout(res, 20));
+      return { order, on, want, after, off: state() };
+    })();`);
+    assert.ok(r.order, 'ADC_PLL (fed from the top of the tree) sits above ADCPRE (fed from PPRE2)');
+    assert.deep(r.on, { paths: 2, hl: ['pll:USBHS_PLL'] });
+    assert.deep(r.after, { paths: 2, hl: [r.want] }, 'the arrow follows a source change made inside the card');
+    assert.deep(r.off, { paths: 0, hl: [] }, 'the arrow goes when focus leaves the card');
+    assert.empty(page.problems(), 'the source arrow wrote to the console');
+  });
+});
+
 // =============================================================================
 //  THE PLANTED BREAK — the sweep above is green, and green is a claim about the app
 //  that is worth exactly as much as the proof that it could have been red.

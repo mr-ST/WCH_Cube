@@ -586,6 +586,15 @@
   .cgridhead{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ink-strong);align-self:stretch}
   .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-self:stretch}
   .cgrid .cnode{position:static}
+  .cgrid .cnode[data-src]{cursor:pointer}
+  .cgrid .cnode[data-src]:focus-within{border-color:var(--blue)}
+  .cnode.srchl{box-shadow:0 0 0 2px var(--blue)}
+  .clock{position:relative}
+  #ck-srcarrow{position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;overflow:visible}
+  #ck-srcarrow path{fill:none;stroke:var(--blue);stroke-width:3;stroke-dasharray:8 4;animation:csrcrun .6s linear infinite}
+  #ck-srcarrow path.head{fill:var(--blue);stroke:none;animation:none}
+  @keyframes csrcrun{to{stroke-dashoffset:-12}}
+  @media (prefers-reduced-motion:reduce){#ck-srcarrow path{animation:none}}
   @keyframes clkflash{0%,45%{box-shadow:0 0 0 3px var(--blue)}100%{box-shadow:0 1px 2px var(--shadow)}}
   .cnode.flash{animation:clkflash 1.1s ease-out 1}
 
@@ -3525,7 +3534,8 @@ function renderClock() {
   // and an edge inside one column has nowhere to go.
   // Columns 6+ hold bus-chain taps fed by another tap (L103's ADC, H417's PPRE2/ADCPRE/ADC).
   // Peripheral kernel-clock muxes that are not on the bus chain (H417's USBFS, LTDC...)
-  // get no column: they go to the .cgrid card grid below the tree, without edges.
+  // get no column: they go to the .cgrid card grid below the tree, without edges; a
+  // focused card gets one temporary arrow from its source (clockSrcArrow()).
   const COLW = [188, 208, 208, 198, 216, 216, 168, 168, 168];
   const COL = { src: 0, pll: 1, pll2: 2, sys: 3, root: 4, tap: 5 };
   // Every option list is clockCalc().selectable \u2014 the MCU file's FULL list, never
@@ -3740,6 +3750,7 @@ function renderClock() {
       val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name), lim: lim ? lim + ' MHz' : '', over: r.over.includes(name),
       tgt: name === hk ? name : undefined,
       grid: !inTree, inp: !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
+      src: inTree ? undefined : prebase[name].base,
     });
   }
   for (const d of c.derived || []) node('drv:' + d.name, COL.tap, {
@@ -3776,7 +3787,8 @@ function renderClock() {
     return `<div class="lim tnote">${t.exact ? `target ${f(t.want)} MHz \u2713`
       : `target ${f(t.want)} \u2192 ${f(t.got)} MHz (${pct < 0 ? '\u2212' : '+'}${Math.abs(pct).toFixed(1)}%)`}</div>`;
   };
-  const card = (n, sized) => `<div class="cnode${n.over ? ' over' : ''}${n.off ? ' off' : ''}" data-id="${attr(n.id)}"${sized ? ` style="width:${n.w}px"` : ''}>`
+  const card = (n, sized) => `<div class="cnode${n.over ? ' over' : ''}${n.off ? ' off' : ''}" data-id="${attr(n.id)}"${sized ? ` style="width:${n.w}px"` : ''}`
+    + (n.src ? ` data-src="${attr(n.src)}" tabindex="0" title="Click to show where this clock comes from"` : '') + '>'
     + `<h5>${esc(n.title)}</h5>${n.body || ''}`
     + (n.val === undefined ? ''
       : n.tgt ? `<button type="button" class="val tgt" data-target="${attr(n.tgt)}" data-mhz="${f(n.val)}"`
@@ -3806,6 +3818,7 @@ function renderClock() {
   if (c.notes) h += `<div class="cnote">${esc(c.notes)}</div>`;
   if (c.buses) h += `<div class="cnote">Bus assignment \u2014 ` + Object.entries(c.buses)
     .map(([b, l]) => `<b>${esc(b)}</b>: ${esc(l.join(', '))}`).join(' &nbsp;\u00b7&nbsp; ') + `</div>`;
+  h += '<svg id="ck-srcarrow" aria-hidden="true"></svg>';
   el.innerHTML = h;
 
   // Re-sync every control from S, whether or not the layout pass below runs. The markup
@@ -3908,7 +3921,17 @@ function renderClock() {
   const totalH = y0 - ROWGAP + PAD;
   for (const col of cols) {
     let y = rowTop[col] + (rowH[rowOf[col]] - colH[col]) / 2;
-    for (const n of tree.filter(n => n.col === col)) {
+    let mine = tree.filter(n => n.col === col);
+    // A tap column stacks by where its inputs sit, so H417's USBHS_PLL -> ADC leg runs
+    // above the PPRE2 -> ADCPRE edge instead of crossing it. Earlier columns are placed.
+    if (col >= COL.tap) {
+      const inY = n => {
+        const ys = edges.filter(e => e.to === n.id && byId[e.from].y !== undefined).map(e => byId[e.from].y + byId[e.from].h / 2);
+        return ys.length ? ys.reduce((a, b) => a + b) / ys.length : Infinity;
+      };
+      mine = mine.map(n => [inY(n), n]).sort((a, b) => (a[0] - b[0]) || 0).map(p => p[1]);
+    }
+    for (const n of mine) {
       const d = box[n.id];
       n.x = colX[col]; n.y = y; n.h = d.offsetHeight;
       d.style.left = n.x + 'px'; d.style.top = n.y + 'px';
@@ -3931,7 +3954,32 @@ function renderClock() {
     return `<path class="cedge${cls}" d="M${x1} ${y1} H${mx} V${y2} H${x2}"/>`
       + `<path class="carrow${cls}" d="M${x2 + 7} ${y2} l-7 -4.5 v9 z"/>`;
   }).join('');
+  // A change in a focused peripheral card redraws the whole tab and drops focus; give it
+  // back so the arrow follows the new source instead of vanishing.
+  if (U.ckSrc && (!document.activeElement || document.activeElement === document.body)) {
+    const c = [...el.querySelectorAll('.cgrid .cnode[data-src]')].find(d => d.dataset.id === U.ckSrc);
+    if (c) c.focus({ preventScroll: true });
+  }
+  clockSrcArrow();
+}
 
+// The arrow from a focused peripheral-clock card to its source box in the tree. Drawn in
+// #clock coordinates over both the tree and the grid: out of the source's right edge,
+// down the column gap, along the strip under the tree, down the grid gap into the card.
+function clockSrcArrow() {
+  const el = document.getElementById('clock'), svg = el.querySelector('#ck-srcarrow');
+  el.querySelectorAll('.cnode.srchl').forEach(n => n.classList.remove('srchl'));
+  if (!svg) return;
+  svg.innerHTML = '';
+  const card = U.ckSrc && [...el.querySelectorAll('.cgrid .cnode[data-src]')].find(d => d.dataset.id === U.ckSrc);
+  const src = card && [...el.querySelectorAll('#ctreewrap .cnode')].find(d => d.dataset.id === card.dataset.src);
+  if (!src || !src.offsetParent) return;
+  src.classList.add('srchl');
+  const o = el.getBoundingClientRect(), a = src.getBoundingClientRect(), b = card.getBoundingClientRect();
+  const lane = el.querySelector('.ctreescroll').getBoundingClientRect().bottom - o.top + 5;
+  const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top, gx = b.left - o.left - 6, y2 = b.top - o.top + 22;
+  svg.innerHTML = `<path d="M${x1} ${y1} h8 V${lane} H${gx} V${y2}"/>`
+    + `<path class="head" d="M${gx + 6} ${y2} l-8 -5 v10 z"/>`;
 }
 
 // Nothing used to react to the window changing size: the chip kept the zoom it was fitted
@@ -4008,6 +4056,18 @@ document.getElementById('clock').addEventListener('click', e => {
   });
   inp.addEventListener('blur', () => { if (!done) { done = true; renderClock(); } });
 });
+// A peripheral-clock card shows its source arrow while focus is anywhere inside it.
+// focusout is checked one tick later: a select change redraws the tab, and renderClock()
+// hands focus back to the same card before this runs.
+document.getElementById('clock').addEventListener('focusin', e => {
+  const c = e.target.closest('.cgrid .cnode[data-src]'), id = c ? c.dataset.id : null;
+  if (id !== U.ckSrc) { U.ckSrc = id; clockSrcArrow(); }
+});
+document.getElementById('clock').addEventListener('focusout', () => setTimeout(() => {
+  const a = document.activeElement;
+  if (U.ckSrc && !(a && a.closest && a.closest('.cgrid .cnode[data-src]'))) { U.ckSrc = null; clockSrcArrow(); }
+}));
+document.getElementById('clock').addEventListener('scroll', () => { if (U.ckSrc) clockSrcArrow(); }, true);
 document.getElementById('clock').addEventListener('change', e => {
   const t = e.target;
   if (!t || !t.tagName) return;
