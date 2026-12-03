@@ -217,6 +217,52 @@ test('timerFrequency turns prescaler and period into a real frequency', () => {
   assert.equal(t.periodUs, 1000);
 });
 
+test('timerSolve picks the exact pair with the largest ARR, and says when a target is out of reach', () => {
+  const e = fresh('CH32H417');                   // TIM1 on HCLK, 25 MHz at reset
+  assert.deepEqual(e.timerSolve('TIM1', 20000), { psc: 0, arr: 1249, hz: 20000, errPct: 0 });
+  assert.deepEqual(e.timerSolve('TIM1', 1), { psc: 399, arr: 62499, hz: 1, errPct: 0 });
+  assert.equal(e.timerSolve('TIM1', 0.001), null, '16-bit PSC x 16-bit ARR cannot count that long');
+  assert.equal(e.timerSolve('TIM9', 0.01).psc, 0, 'TIM9 has a 32-bit ARR');
+  assert.equal(e.timerSolve('TIM1', 1e9), null, 'faster than ARR = 1 allows');
+  const r = e.timerSolve('TIM1', 7000);
+  assert.ok(Math.abs(r.errPct) < 0.02 && r.errPct !== 0, `inexact target keeps a small error, got ${r.errPct}`);
+});
+
+test('center-aligned counting halves the frequency and RCR thins the update events', () => {
+  const e = fresh('CH32H417');
+  e.setParam('TIM1', 'period', 12500);
+  e.setParam('TIM1', 'counter', 'Center aligned 1');
+  e.setParam('TIM1', 'rcr', 3);
+  const f = e.timerFrequency('TIM1');
+  assert.equal(f.hz, 1000);                      // 25 MHz / (2 x 12500)
+  assert.equal(f.updateHz, 500);                 // two updates per cycle / (3 + 1)
+  assert.deepEqual(e.timerSolve('TIM1', 1000), { psc: 0, arr: 12500, hz: 1000, errPct: 0 });
+});
+
+test('duty cycle follows the PWM mode and the counter direction, and survives a new frequency', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setParam('TIM1', 'period', 99);
+  e.setChannelParam('TIM1', 1, 'pulse', 25);
+  assert.equal(e.timerDuty('TIM1', 1), 25);
+  e.setChannelParam('TIM1', 1, 'ocmode', 'PWM mode 2');
+  assert.equal(e.timerDuty('TIM1', 1), 75);
+  e.setParam('TIM1', 'counter', 'Down');
+  assert.equal(e.timerDuty('TIM1', 1), 74, 'counting down, CNT <= CCR is active: (25 + 1) / 100, inverted');
+  assert.equal(e.timerApplyDuty('TIM1', 1, 40), 40);
+  e.setParam('TIM1', 'counter', 'Up');
+  e.setChannelParam('TIM1', 1, 'ocmode', 'PWM mode 1');
+  e.setChannelParam('TIM1', 1, 'pulse', 30);
+  e.timerApplyFrequency('TIM1', 20000);
+  assert.equal(e.paramValue('TIM1', 'period'), 1249);
+  assert.equal(e.channelParamValue('TIM1', 1, 'pulse'), 375, '30 % of 1250');
+  e.undo();
+  assert.equal(e.paramValue('TIM1', 'period'), 99, 'one undo step');
+  assert.equal(e.channelParamValue('TIM1', 1, 'pulse'), 30);
+  e.setChannelParam('TIM1', 1, 'ocmode', 'Toggle');
+  assert.equal(e.timerDuty('TIM1', 1), null, 'no duty cycle outside PWM');
+});
+
 // ---------------------------------------------------------------- the shipped data
 // These run against data/mcus/CH32V006.yaml itself, so a schema drift in the data
 // file fails here instead of quietly emptying the Parameter Settings tab.

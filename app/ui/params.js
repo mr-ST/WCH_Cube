@@ -185,9 +185,21 @@ function computedRows(pid) {
     }
     if (typeof timerFrequency === 'function') {
       const f = timerFrequency(pid);
-      if (f) {
-        add('Update frequency', f.hz, 'Hz', `${f.clockMhz} MHz / ((${f.prescaler} + 1) × (${f.period} + 1))`);
-        add('Update period', f.periodUs, 'µs', '');
+      if (f && f.hz) {
+        const ticks = f.mode === 'center' ? `(2 × (${f.prescaler} + 1) × ${f.period})` : `((${f.prescaler} + 1) × (${f.period} + 1))`;
+        out.push({ name: 'Timer frequency', value: f.hz, unit: 'Hz', note: `${f.clockMhz} MHz / ${ticks} · click to set`, tgt: 'hz' });
+        out.push({ name: 'Timer period', value: f.periodUs, unit: 'µs', note: 'click to set', tgt: 'us' });
+        if (f.updateHz !== f.hz) {
+          add('Update event rate', f.updateHz, 'Hz',
+            `${f.mode === 'center' ? '2 per center-aligned cycle' : '1 per cycle'}${f.rcr ? ` / (RCR ${f.rcr} + 1)` : ''}`);
+        }
+        for (const i of (typeof activeInstances === 'function' ? activeInstances(pid).instances : [])) {
+          const d = typeof timerDuty === 'function' ? timerDuty(pid, i.n) : null;
+          if (d !== null) {
+            out.push({ name: `CH${i.n} duty cycle`, value: d, unit: '%', tgt: 'duty', ch: i.n,
+              note: `Pulse ${channelParamValue(pid, i.n, 'pulse')} · ${channelParamValue(pid, i.n, 'ocmode')} · click to set` });
+          }
+        }
       }
     }
     if (typeof spiClock === 'function') {
@@ -405,8 +417,12 @@ function paramTable(pid) {
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
     for (const c of calc) {
+      const val = c.tgt
+        ? `<button type="button" class="val tgt" data-tt="${attr(c.tgt)}" data-tp="${attr(pid)}" data-tc="${attr(c.ch || '')}"`
+          + ` data-tv="${attr(c.value)}" title="Click to enter a target">${esc(c.value)}</button>`
+        : `<span class="val">${esc(c.value)}</span>`;
       h += `<tr class="calc${c.warn ? ' warn' : ''}"><td>${esc(c.name)}${c.note ? `<span class="pnote">${esc(c.note)}</span>` : ''}</td>` +
-        `<td><span class="val">${esc(c.value)}</span>${c.unit ? ` <span class="unit">${esc(c.unit)}</span>` : ''}</td></tr>`;
+        `<td>${val}${c.unit ? ` <span class="unit">${esc(c.unit)}</span>` : ''}</td></tr>`;
     }
   }
   const note = live || !rows.length ? '' :
@@ -416,7 +432,42 @@ function paramTable(pid) {
     + spiTimingDiagram(pid);
 }
 
+// A target typed into a timer's calculated row: the engine picks PSC/ARR or the pulse,
+// and the toast says what it got. One undo step either way.
+function timerTarget(b, v) {
+  const pid = b.dataset.tp, ch = Number(b.dataset.tc);
+  try {
+    if (!Number.isFinite(v)) throw new Error('Enter a number');
+    if (b.dataset.tt === 'duty') {
+      const got = timerApplyDuty(pid, ch, v);
+      toast(got === null ? `${pid} CH${ch} is not in a PWM mode` : `${pid} CH${ch} duty got ${got}%`);
+    } else {
+      const hz = b.dataset.tt === 'us' ? 1e6 / v : v;
+      const r = timerApplyFrequency(pid, hz);
+      toast(r ? `${pid} got ${r.hz} Hz (${r.errPct > 0 ? '+' : ''}${r.errPct}%): PSC ${r.psc}, ARR ${r.arr}`
+        : `${pid} cannot reach ${hz} Hz from this clock`);
+    }
+  } catch (err) { toast(err.message); }
+  renderAll();
+}
+
 document.getElementById('cbody').addEventListener('click', e => {
+  const tb = e.target.closest('button[data-tt]');
+  if (tb) {
+    const inp = document.createElement('input');
+    Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: tb.dataset.tv });
+    if (tb.dataset.tt === 'duty') inp.max = '100';
+    inp.setAttribute('aria-label', 'Target value, Enter to apply, Escape to cancel');
+    tb.replaceWith(inp);
+    inp.focus(); inp.select();
+    let done = false;
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { ev.preventDefault(); done = true; timerTarget(tb, parseFloat(inp.value)); }
+      else if (ev.key === 'Escape') { done = true; renderCentre(); }
+    });
+    inp.addEventListener('blur', () => { if (!done) { done = true; renderCentre(); } });
+    return;
+  }
   // Add / remove / select a DMA request. Every write is an engine call, so all three
   // land on the undo stack and in the saved project.
   const del = e.target.closest('[data-ddel]');

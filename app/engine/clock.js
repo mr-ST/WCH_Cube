@@ -13,7 +13,11 @@
 //  so every frequency here comes from the file or is not printed at all.
 // =============================================================================
 import { M, S } from './model.js';
-import { paramValue, normaliseParamDefs } from './params.js';
+import {
+  paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
+  channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
+} from './params.js';
+import { batch } from './history.js';
 
 // ---------------------------------------------------------------------------
 //  PLLs
@@ -841,16 +845,125 @@ export function usartBaud(pid, m = M, s = S) {
   };
 }
 
-/** Update frequency a timer's prescaler and period imply, in Hz. */
+// The counter mode, read off the option's SDK name rather than its display name.
+function timerMode(pid) {
+  const d = paramDefs(pid).find(x => x.key === 'counter');
+  const v = String(paramValue(pid, 'counter'));
+  const o = d && (d.options || []).find(x => String(x.name) === v);
+  const sdk = String((o && o.sdk) || '');
+  return /CenterAligned/.test(sdk) ? 'center' : /Down/.test(sdk) ? 'down' : 'up';
+}
+
+const paramMax = (pid, key) => Number((paramDefs(pid).find(d => d.key === key) || {}).max);
+
+/**
+ * The output (PWM) frequency a timer's prescaler and period imply, in Hz, and the
+ * update-event rate. An edge-aligned counter runs (PSC+1)(ARR+1) ticks per cycle; a
+ * center-aligned one counts up to ARR and back, 2·ARR·(PSC+1) ticks, and raises an
+ * update at both ends. RCR then lets only every (RCR+1)-th update through.
+ */
 export function timerFrequency(pid, m = M, s = S) {
   const psc = paramValue(pid, 'prescaler');
   const arr = paramValue(pid, 'period');
   if (psc === undefined || arr === undefined) return null;
   const mhz = periphClockMhz(pid, m, s);
   if (!mhz) return null;
-  const hz = (mhz * 1e6) / ((Number(psc) + 1) * (Number(arr) + 1));
-  return { clockMhz: mhz, prescaler: Number(psc), period: Number(arr),
-           hz: Math.round(hz * 1000) / 1000, periodUs: Math.round((1e6 / hz) * 1000) / 1000 };
+  const mode = timerMode(pid);
+  const rcr = Number(paramValue(pid, 'rcr') || 0);
+  const ticks = mode === 'center' ? 2 * Number(arr) * (Number(psc) + 1) : (Number(psc) + 1) * (Number(arr) + 1);
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const hz = ticks ? (mhz * 1e6) / ticks : null;      // center-aligned with ARR = 0 never counts
+  return { clockMhz: mhz, prescaler: Number(psc), period: Number(arr), mode, rcr,
+           hz: hz && r3(hz), periodUs: hz && r3(1e6 / hz),
+           updateHz: hz && r3(hz * (mode === 'center' ? 2 : 1) / (rcr + 1)) };
+}
+
+/**
+ * PSC and ARR for a wanted output frequency: the pair with the smallest error, and
+ * among equal errors the smallest PSC - which is the largest ARR, so the finest duty
+ * resolution. null when no pair reaches it.
+ */
+export function timerSolve(pid, want) {
+  const f = timerFrequency(pid);
+  want = Number(want);
+  if (!f || !(want > 0)) return null;
+  const clk = f.clockMhz * 1e6;
+  const pscMax = paramMax(pid, 'prescaler'), arrMax = paramMax(pid, 'period');
+  const k = f.mode === 'center' ? 2 : 1, off = f.mode === 'center' ? 0 : 1;
+  const n = clk / want / k;                            // (psc+1)·(arr+off)
+  let best = null;
+  for (let psc = Math.max(0, Math.ceil(n / (arrMax + off)) - 1); psc <= pscMax; psc++) {
+    const a = n / (psc + 1) - off;
+    if (a < 0.5) break;                                // ARR would round below 1 from here on
+    for (const arr of [Math.floor(a), Math.ceil(a)]) {
+      if (arr < 1 || arr > arrMax) continue;
+      const hz = clk / (k * (psc + 1) * (arr + off));
+      const err = Math.abs(hz - want);
+      if (!best || err < best.err) best = { psc, arr, hz, err };
+    }
+    if (best && best.err === 0) break;
+  }
+  if (!best) return null;
+  return { psc: best.psc, arr: best.arr, hz: Math.round(best.hz * 1000) / 1000,
+           errPct: Math.round((best.hz - want) / want * 1e5) / 1e3 };
+}
+
+// 'pwm1' | 'pwm2' | null, from the register encoding (OCxM = 6 / 7).
+const pwmMode = (pid, ch) => ({ 6: 'pwm1', 7: 'pwm2' })[channelParamRegisterValue(pid, ch, 'ocmode')] || null;
+
+// Active-level share of PWM mode 1 for compare value `ccr` (RM: OCxREF is active while
+// CNT < CCR counting up or centered, and while CNT <= CCR counting down).
+function pwm1Duty(mode, arr, ccr) {
+  if (mode === 'center') return arr ? Math.min(ccr, arr) / arr : 0;
+  if (mode === 'down') return (Math.min(ccr, arr) + 1) / (arr + 1);
+  return Math.min(ccr, arr + 1) / (arr + 1);
+}
+
+function pwm1Pulse(mode, arr, d) {
+  if (mode === 'center') return Math.round(d * arr);
+  if (mode === 'down') return Math.max(0, Math.round(d * (arr + 1)) - 1);
+  return Math.round(d * (arr + 1));
+}
+
+/** Duty cycle of one channel in %, or null when the channel is not in a PWM mode. */
+export function timerDuty(pid, ch) {
+  const f = timerFrequency(pid);
+  const pm = f && pwmMode(pid, ch);
+  if (!pm) return null;
+  const d = pwm1Duty(f.mode, f.period, Number(channelParamValue(pid, ch, 'pulse')));
+  return Math.round((pm === 'pwm2' ? 1 - d : d) * 1e5) / 1e3;
+}
+
+function pulseForDuty(pid, ch, pct, f) {
+  const d = Math.min(1, Math.max(0, Number(pct) / 100));
+  const p = pwm1Pulse(f.mode, f.period, pwmMode(pid, ch) === 'pwm2' ? 1 - d : d);
+  const max = Number((channelParamDefs(pid).find(x => x.key === 'pulse') || {}).max);
+  return Number.isFinite(max) ? Math.min(p, max) : p;
+}
+
+/**
+ * Set PSC and ARR for a wanted frequency, and move every live PWM channel's pulse so
+ * its duty cycle stays where it was. One undo step. Returns timerSolve()'s answer.
+ */
+export function timerApplyFrequency(pid, want) {
+  const r = timerSolve(pid, want);
+  if (!r) return null;
+  const keep = activeInstances(pid).instances.map(i => [i.n, timerDuty(pid, i.n)]).filter(([, d]) => d !== null);
+  batch(`${pid} frequency`, () => {
+    setParam(pid, 'prescaler', r.psc);
+    setParam(pid, 'period', r.arr);
+    const f = timerFrequency(pid);
+    for (const [ch, d] of keep) setChannelParam(pid, ch, 'pulse', pulseForDuty(pid, ch, d, f));
+  });
+  return r;
+}
+
+/** Set one PWM channel's pulse for a wanted duty cycle in %. Returns the duty it got. */
+export function timerApplyDuty(pid, ch, pct) {
+  const f = timerFrequency(pid);
+  if (!f || !pwmMode(pid, ch) || !Number.isFinite(Number(pct))) return null;
+  setChannelParam(pid, ch, 'pulse', pulseForDuty(pid, ch, pct, f));
+  return timerDuty(pid, ch);
 }
 
 /**

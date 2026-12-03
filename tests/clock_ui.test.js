@@ -416,6 +416,36 @@ test('CH32H417: typing a V5F target into the tree solves the clock in one undo s
   });
 });
 
+test('CH32H417: typing a timer frequency and a duty cycle sets PSC, ARR and the pulse', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+      selectPeripheral('TIM1');
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+      const type = (sel, v) => {
+        document.querySelector('#cbody button' + sel).click();
+        const inp = document.querySelector('#cbody input.tgtin');
+        inp.value = v;
+        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      };
+      type('[data-tt="duty"][data-tc="1"]', '20');
+      type('[data-tt="hz"]', '20000');
+      const hz = document.querySelector('#cbody button[data-tt="hz"]').textContent;
+      const duty = document.querySelector('#cbody button[data-tt="duty"]').textContent;
+      return { hz, duty, psc: paramValue('TIM1', 'prescaler'), arr: paramValue('TIM1', 'period'),
+               pulse: channelParamValue('TIM1', 1, 'pulse'), undo: undoLabel() };
+    `);
+    assert.equal(r.hz, '20000');
+    assert.equal(r.duty, '20', 'the duty cycle survives the new frequency');
+    assert.equal(r.pulse, 250, '20 % of ARR + 1 = 1250');
+    assert.equal(r.undo, 'TIM1 frequency', 'PSC, ARR and the pulse move as one undo step');
+    assert.empty(page.problems(), 'typing a timer target wrote to the console');
+  });
+});
+
 test('CH32H417: a focused peripheral clock card shows an arrow from its source; the ADC column does not cross', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

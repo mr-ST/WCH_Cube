@@ -240,6 +240,9 @@
   table.params tr.off td{color:var(--muted);font-style:italic}
   table.params tr.calc td{font-style:italic;color:var(--muted)}
   table.params tr.calc td .val{font-style:normal;color:var(--ink-strong);font-weight:600}
+  table.params button.val.tgt{padding:0;border:0;border-bottom:1px dashed var(--muted);background:none;font:inherit;font-weight:600;cursor:text}
+  table.params button.val.tgt:hover,table.params button.val.tgt:focus-visible{border-bottom-color:var(--link)}
+  table.params input.tgtin{width:9em;font:inherit}
   table.params tr.calc.warn td{background:var(--bad-bg);color:var(--bad)}
   table.params tr.calc.warn td .val,table.params tr.calc.warn td .pnote,table.params tr.calc.warn td .unit{color:var(--bad)}
   .spidiag{margin-top:10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
