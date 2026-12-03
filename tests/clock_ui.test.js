@@ -251,6 +251,32 @@ test('clock selections survive undo and redo', async () => {
   });
 });
 
+test('CH32H417: peripheral kernel-clock muxes sit in the card grid, live, and off the tree', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      const tree = id => !!document.querySelector('#ctreewrap .cnode[data-id="' + id + '"]');
+      const grid = id => !!document.querySelector('.cgrid .cnode[data-id="' + id + '"]');
+      const sel = document.querySelector('.cgrid select[data-pre="USBFS"]');
+      const pick = sel && Array.from(sel.options).map(o => o.value).find(v => v !== sel.value);
+      if (pick) { sel.value = pick; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      return {
+        usbfsGrid: grid('pre:USBFS'), usbfsTree: tree('pre:USBFS'),
+        hbTree: tree('pre:HB'), hbGrid: grid('pre:HB'),
+        pick, state: String(S.clock.pre.USBFS),
+      };`);
+    assert.ok(r.usbfsGrid, 'USBFS is not in the peripheral grid');
+    assert.notOk(r.usbfsTree, 'USBFS is drawn in the bus tree as well as the grid');
+    assert.ok(r.hbTree && !r.hbGrid, 'the HB bus prescaler must stay in the tree');
+    assert.equal(r.state, r.pick, 'the USBFS divider in the grid is a dead control');
+
+    await onClockTab(page, 'CH32V006');
+    assert.notOk(await page.eval(`return !!document.querySelector('.cgrid')`),
+      'CH32V006 has no off-chain peripheral muxes, so it must have no grid');
+  });
+});
+
 test('the clock tab is silent: no console errors or warnings while configuring it', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

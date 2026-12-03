@@ -555,6 +555,9 @@
   /* The tree is sized to the panel by renderClock(); if a window is narrower than the
      floor it can shrink to, this scrolls rather than painting past the edge. */
   .ctreescroll{align-self:stretch;max-width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+  .cgridhead{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ink-strong);align-self:stretch}
+  .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-self:stretch}
+  .cgrid .cnode{position:static}
 
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
@@ -3283,7 +3286,10 @@ function renderClock() {
   // A second PLL has to sit between the sources and SYSCLK rather than beside the SYS
   // PLL: it may take the SYS PLL's own output as its input (H417's USBHS_PLL does),
   // and an edge inside one column has nowhere to go.
-  const COLW = [188, 208, 208, 198, 216, 240];
+  // Columns 6+ hold bus-chain taps fed by another tap (L103's ADC, H417's PPRE2/ADCPRE/ADC).
+  // Peripheral kernel-clock muxes that are not on the bus chain (H417's USBFS, LTDC...)
+  // get no column: they go to the .cgrid card grid below the tree, without edges.
+  const COLW = [188, 208, 208, 198, 216, 216, 168, 168, 168];
   const COL = { src: 0, pll: 1, pll2: 2, sys: 3, root: 4, tap: 5 };
   // Every option list is clockCalc().selectable \u2014 the MCU file's FULL list, never
   // filtered by the current state. An option is missing from a mux only when the data
@@ -3443,6 +3449,37 @@ function renderClock() {
     : c.prescalers[s] ? 'pre:' + s
     : c.sources[s] ? s
     : (fp ? 'pre:' + fp : 'SYSCLK'));
+  // Taps on the bus chain stay in the tree, one column further right per hop, so
+  // HCLK -> PPRE2 -> ADCPRE -> ADC reads left to right. A chain tap is fed by the root
+  // prescaler or by another chain tap, or feeds one (H417's ADC_PLL leg). Every other
+  // tap is a peripheral kernel-clock mux fed straight from SYSCLK or a PLL; those go to
+  // a card grid under the tree, because one column of them with an edge per mux leg
+  // buried the tree on CH32H417.
+  const taps = Object.keys(c.prescalers || {}).filter(n => n !== fp);
+  const srcsOf = n => {
+    const ent = (sel.preSrcEntries || {})[n];
+    if (ent) return ent.map(e => e.source);
+    return [].concat(c.prescalers[n].source).map(s => (s && typeof s === 'object' ? s.source : s));
+  };
+  const chain = new Set(taps.filter(n => n === hk || srcsOf(n).some(s => !s || s === fp)));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const n of taps) {
+      if (chain.has(n)) continue;
+      if (srcsOf(n).some(s => chain.has(s)) || taps.some(m => chain.has(m) && srcsOf(m).includes(n))) { chain.add(n); grew = true; }
+    }
+  }
+  const depth = {};
+  const depthOf = (n, seen = new Set()) => {
+    if (depth[n] !== undefined) return depth[n];
+    if (seen.has(n)) return 0;
+    seen.add(n);
+    const up = srcsOf(n).filter(s => chain.has(s));
+    if (up.length) return (depth[n] = 1 + Math.max(...up.map(s => depthOf(s, seen))));
+    // A tap that only FEEDS the chain sits one column left of its first consumer.
+    const down = taps.filter(m => chain.has(m) && srcsOf(m).includes(n) && srcsOf(m).some(s => s !== n && chain.has(s)));
+    return (depth[n] = down.length ? Math.max(0, Math.min(...down.map(m => depthOf(m, seen))) - 1) : 0);
+  };
   const prebase = {};
   for (const [name, v] of Object.entries(c.prescalers || {})) {
     if (name === fp) continue;
@@ -3458,9 +3495,13 @@ function renderClock() {
       all: (entries || [{ name: chosenName, source: chosenSrc }]).map(e => ({ s: e.name, node: baseNodeOf(e.source) })),
     };
     const lim = [v.min_mhz ? `min ${v.min_mhz}` : '', v.max_mhz ? `max ${v.max_mhz}` : '', v.target_mhz ? `must be ${v.target_mhz}` : ''].filter(Boolean).join(', ');
-    node('pre:' + name, COL.tap, {
+    const inTree = chain.has(name);
+    const leg = (entries || []).find(e => e.name === chosenName);
+    const inMhz = r[chosenSrc] / ((leg && leg.div) || 1);
+    node('pre:' + name, inTree ? COL.tap + depthOf(name) : null, {
       title: v.label || `${name} prescaler`, body: srcSel(name) + preSel(name),
       val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name), lim: lim ? lim + ' MHz' : '', over: r.over.includes(name),
+      grid: !inTree, inp: !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
     });
   }
   for (const d of c.derived || []) node('drv:' + d.name, COL.tap, {
@@ -3481,21 +3522,26 @@ function renderClock() {
   for (const s of sel.sys) edge(outNode[s] || s, 'SYSCLK', k.sys === s);
   if (fp) edge('SYSCLK', 'pre:' + fp, true);
   for (const [name, b] of Object.entries(prebase)) {
+    if (byId['pre:' + name].grid) continue;
     for (const o of b.all) edge(o.node, 'pre:' + name, o.node === b.base && lit('pre:' + name));
   }
   for (const d of c.derived || []) edge(fp ? 'pre:' + fp : 'SYSCLK', 'drv:' + d.name, lit('drv:' + d.name));
 
   // ---- 2. paint the boxes ----------------------------------------------------
+  const tree = nodes.filter(n => !n.grid), grid = nodes.filter(n => n.grid);
+  const card = (n, sized) => `<div class="cnode${n.over ? ' over' : ''}${n.off ? ' off' : ''}" data-id="${attr(n.id)}"${sized ? ` style="width:${n.w}px"` : ''}>`
+    + `<h5>${esc(n.title)}</h5>${n.body || ''}`
+    + (n.val !== undefined ? `<div class="val">${f(n.val)}<small>${esc(n.unit || '')}</small></div>` : '')
+    + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
+    + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '') + '</div>';
   let h = `<div class="cnote">This tree is drawn from the MCU file's <b>clock:</b> block \u2014 no part-specific UI. `
     + `Change any selector and every frequency recomputes.</div>`
     + `<div class="clegend"><span><i></i>active path</span><span><i class="dim"></i>not feeding SYSCLK</span>`
     + `<span><em></em>out of specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
-    + nodes.map(n => `<div class="cnode${n.over ? ' over' : ''}${n.off ? ' off' : ''}" data-id="${attr(n.id)}" style="width:${n.w}px">`
-      + `<h5>${esc(n.title)}</h5>${n.body || ''}`
-      + (n.val !== undefined ? `<div class="val">${f(n.val)}<small>${esc(n.unit || '')}</small></div>` : '')
-      + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '') + '</div>').join('')
+    + tree.map(n => card(n, true)).join('')
     + `</div></div>`;
+  if (grid.length) h += `<h4 class="cgridhead">Peripheral kernel clocks</h4><div class="cgrid">${grid.map(n => card(n)).join('')}</div>`;
   if (r.over.length) {
     // `over` is everything out of specification; `under` is the subset that is too SLOW.
     // Saying which way it is wrong is the difference between a warning the user can act
@@ -3540,7 +3586,7 @@ function renderClock() {
   const box = {};
   wrap.querySelectorAll('.cnode').forEach(d => box[d.dataset.id] = d);
   const GAPY = 16, PAD = 4;
-  const cols = [...new Set(nodes.map(n => n.col))].sort((a, b) => a - b);
+  const cols = [...new Set(tree.map(n => n.col))].sort((a, b) => a - b);
 
   // Fit the tree to the panel before anything is measured. Room comes from the scroll
   // container, which is capped at the view by `#view-clock{grid-template-columns:
@@ -3548,17 +3594,17 @@ function renderClock() {
   // and stop at a floor rather than shrink a box past the point where its own <select>
   // and its "min 16, max 48 MHz" line are readable. Under that floor .ctreescroll
   // scrolls — which is visible and reversible, unlike painting past the window edge.
-  const GAPX_MAX = 56, GAPX_MIN = 20, SCALE_MIN = 0.78;
+  const GAPX_MAX = 56, GAPX_MIN = 20, SCALE_MIN = 0.74;
   const scroller = wrap.parentElement;
   const room = (scroller && scroller.clientWidth ? scroller.clientWidth : el.clientWidth) - 2 * PAD;
-  const baseW = cols.reduce((a, col) => a + Math.max(...nodes.filter(n => n.col === col).map(n => n.w)), 0);
+  const baseW = cols.reduce((a, col) => a + Math.max(...tree.filter(n => n.col === col).map(n => n.w)), 0);
   const gaps = Math.max(0, cols.length - 1);
   let GAPX = GAPX_MAX, wscale = 1;
   if (room > 0 && baseW + gaps * GAPX_MAX > room) {
     GAPX = gaps ? Math.max(GAPX_MIN, Math.floor((room - baseW) / gaps)) : 0;
     if (baseW + gaps * GAPX > room) wscale = Math.max(SCALE_MIN, (room - gaps * GAPX) / baseW);
   }
-  if (wscale < 1) for (const n of nodes) { n.w = Math.max(120, Math.floor(n.w * wscale)); box[n.id].style.width = n.w + 'px'; }
+  if (wscale < 1) for (const n of tree) { n.w = Math.max(120, Math.floor(n.w * wscale)); box[n.id].style.width = n.w + 'px'; }
 
   // Columns pack onto ROWS, not just one line. A second PLL adds a whole COLUMN
   // (COL.pll2), never more nodes squeezed into an existing one, so six columns is the
@@ -3577,7 +3623,7 @@ function renderClock() {
   // already point at, so only whole columns move to the next line, and an edge between
   // two rows is drawn exactly like one within a row (the SVG path below only reads x/y).
   const colW = {};
-  for (const col of cols) colW[col] = Math.max(...nodes.filter(n => n.col === col).map(n => n.w));
+  for (const col of cols) colW[col] = Math.max(...tree.filter(n => n.col === col).map(n => n.w));
   const ROWGAP = 22;
   const rowsOfCols = [];
   {
@@ -3596,7 +3642,7 @@ function renderClock() {
   for (const row of rowsOfCols) {
     let x = PAD;
     for (const col of row) {
-      const mine = nodes.filter(n => n.col === col);
+      const mine = tree.filter(n => n.col === col);
       colX[col] = x;
       x += colW[col] + GAPX;
       colH[col] = mine.reduce((acc, n) => acc + box[n.id].offsetHeight + GAPY, -GAPY);
@@ -3610,7 +3656,7 @@ function renderClock() {
   const totalH = y0 - ROWGAP + PAD;
   for (const col of cols) {
     let y = rowTop[col] + (rowH[rowOf[col]] - colH[col]) / 2;
-    for (const n of nodes.filter(n => n.col === col)) {
+    for (const n of tree.filter(n => n.col === col)) {
       const d = box[n.id];
       n.x = colX[col]; n.y = y; n.h = d.offsetHeight;
       d.style.left = n.x + 'px'; d.style.top = n.y + 'px';
