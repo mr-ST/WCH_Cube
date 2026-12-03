@@ -336,6 +336,52 @@ test('the clock tab is silent: no console errors or warnings while configuring i
   });
 });
 
+test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), and reactive SVG timing diagram', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      setClock({ sys: 'PLLCLK', pllMul: 16, pre: { CORE1: 1, HB: 4 } }); // HCLK = 100 MHz
+      setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+      const cat = [...document.querySelectorAll('.cat')].find(c => c.textContent.includes('Connectivity'));
+      if (cat && cat.classList.contains('collapsed')) cat.querySelector('button').click();
+      [...document.querySelectorAll('.item')].find(x => /\\bSPI1\\b/.test(x.textContent)).click();
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+
+      const beforeOpts = [...document.querySelectorAll('#cbody select[data-pn="prescaler"] option')].map(o => o.textContent);
+      const beforeBadge = [...document.querySelectorAll('#mode .pi-clkbtn')].map(b => b.textContent.trim());
+      const beforeHd = document.querySelector('#cbody .spidiag-hd')?.textContent.trim();
+
+      const hs = document.querySelector('#cbody select[data-pn="high_speed"]');
+      hs.value = 'Mode 1 (HSRXEN)';
+      hs.dispatchEvent(new Event('change', { bubbles: true }));
+      const cp = document.querySelector('#cbody select[data-pn="cpol"]');
+      cp.value = 'High';
+      cp.dispatchEvent(new Event('change', { bubbles: true }));
+      const ds = document.querySelector('#cbody select[data-pn="datasize"]');
+      ds.value = '16 bits';
+      ds.dispatchEvent(new Event('change', { bubbles: true }));
+
+      const afterOpts = [...document.querySelectorAll('#cbody select[data-pn="prescaler"] option')].map(o => o.textContent);
+      const afterBadge = [...document.querySelectorAll('#mode .pi-clkbtn')].map(b => b.textContent.trim());
+      const afterHd = document.querySelector('#cbody .spidiag-hd')?.textContent.trim();
+      const bitLabels = [...document.querySelectorAll('#cbody .spidiag-svg .sd-bit')].map(t => t.textContent);
+      return { beforeOpts, beforeBadge, beforeHd, afterOpts, afterBadge, afterHd, bitLabels };
+    `);
+    assert.ok(r.beforeBadge.some(t => /SCK.*\/16.*6\.25 MHz/.test(t)), `expected SCK /16 — 6.25 MHz badge, got ${JSON.stringify(r.beforeBadge)}`);
+    assert.equal(r.beforeOpts[0], '/2 — 50 MHz');
+    assert.equal(r.beforeOpts[3], '/16 — 6.25 MHz');
+    assert.match(r.beforeHd, /SPI Mode 0.*8-bit/);
+    assert.equal(r.afterOpts[1], '/3 (HS) — 33.3333 MHz');
+    assert.equal(r.afterOpts[3], '/5 (HS) — 20 MHz');
+    assert.ok(r.afterBadge.some(t => /SCK.*\/5 HS.*20 MHz/.test(t)), `expected HS SCK badge, got ${JSON.stringify(r.afterBadge)}`);
+    assert.match(r.afterHd, /SPI Mode 2.*16-bit/);
+    assert.ok(r.bitLabels.includes('b15') && r.bitLabels.includes('b0'), `expected 16-bit labels, got ${JSON.stringify(r.bitLabels)}`);
+    assert.empty(page.problems(), 'SPI parameter interactions wrote to the console');
+  });
+});
+
 // =============================================================================
 //  THE PLANTED BREAK — the sweep above is green, and green is a claim about the app
 //  that is worth exactly as much as the proof that it could have been red.

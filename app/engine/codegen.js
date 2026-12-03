@@ -1079,6 +1079,7 @@ function paramLiteral(pid, d, value) {
   }
   if (d.options) {
     const hit = d.options.find(o => String(o.name) === String(v));
+    if (hit && hit.sdk_skip) return { skip: true };
     if (hit && hit.sdk) return { text: hit.sdk };
     return { missing: `${d.name}: option "${v}" has no sdk: macro in the MCU file` };
   }
@@ -1472,6 +1473,7 @@ function sdkCalls(pid, d, handle) {
     note: d.sdk_note || '', order,
   };
   if (!args) return [{ ...base, missing: 'the MCU file gives no sdk_args, so the argument list is unknown' }];
+  if (needsValue && lit.skip) return [];
   if (needsValue && lit.missing) return [{ ...base, missing: lit.missing }];
 
   // One call per selected channel, or exactly one call.

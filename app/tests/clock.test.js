@@ -611,3 +611,81 @@ test('CH32H417 project saved with the old tap names keeps HPRE in HPRE and FPRE 
   assert.equal(r.HCLK, 50, 'FPRE /4');
   assert.equal(e.S.clock.pre.ADCPRE, 4);
 });
+
+test('spiClock() computes normal and HSCR dividers, datasheet limits, slave state, legacy Mode 0..7 migration, and HSCR codegen', () => {
+  const e = h417();
+  assert.equal(e.spiClock('USART1'), null);
+  assert.equal(e.spiClock('TIM1'), null);
+
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  e.setClock({ hse: 25, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } }); // HCLK = 100 MHz
+
+  let sc = e.spiClock('SPI1');
+  assert.equal(sc.clockMhz, 100);
+  assert.equal(sc.div, 16);
+  assert.equal(sc.sckMhz, 6.25);
+  assert.equal(sc.spiMode, 0);
+  assert.deepEqual(sc.options.map(o => o.div), [2, 4, 8, 16, 32, 64, 128, 256]);
+  assert.deepEqual(sc.warnings, []);
+  assert.equal(/SPI_HighSpeedMode_Config/.test(e.cSource()), false, 'sdk_skip omits HSCR call when Disabled');
+
+  // Legacy "Mode 0..7" migrates cleanly via setParam and .wchproj JSON round-trip
+  e.setParam('SPI1', 'prescaler', 'Mode 1');
+  assert.equal(e.S.periph.SPI1.params.prescaler, '/4 (HS /3)');
+  const snap = JSON.parse(JSON.stringify(e.projectObject()));
+  snap.peripherals.SPI1.params.prescaler = 'Mode 6';
+  assert.deepEqual(e.projectApply(snap).warnings, []);
+  assert.equal(e.spiClock('SPI1').div, 128);
+
+  // HSCR Mode 1 switches BR[2:0] to linear /2../9 and emits SPI_HighSpeedMode_Config
+  e.setParam('SPI1', 'prescaler', '/16 (HS /5)');
+  e.setParam('SPI1', 'high_speed', 'Mode 1 (HSRXEN)');
+  sc = e.spiClock('SPI1');
+  assert.deepEqual(sc.options.map(o => o.div), [2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(sc.div, 5);
+  assert.equal(sc.sckMhz, 20);
+  assert.deepEqual(sc.warnings, []);
+  assert.match(e.cSource(), /SPI_HighSpeedMode_Config\(SPI1, SPI_HIGH_SPEED_MODE1, ENABLE\);/);
+
+  // HSCR Mode 2 warns when SPI PCLK < 120 MHz, and clears at >= 120 MHz
+  e.setParam('SPI1', 'high_speed', 'Mode 2 (HSRXEN + HSRXEN2)');
+  assert.match(e.spiClock('SPI1').warnings.join(' '), /120 MHz/);
+  e.setClock({ sys: 'USBHS_PLL_CLK', pre: { CORE1: 2, HB: 2 } }); // HCLK = 120 MHz
+  assert.deepEqual(e.spiClock('SPI1').warnings, []);
+
+  // Exceeding 75 MHz datasheet ceiling is flagged in Master mode, not in Slave mode
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 13, pre: { CORE1: 1, HB: 2 } }); // 325 / 2 = 162.5 (>160) -> use 320 / 2 = 160 via HSI/HSE
+  e.setClock({ hse: 16, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 20, pre: { CORE1: 1, HB: 2 } }); // HCLK = 160 MHz
+  e.setParam('SPI1', 'high_speed', 'Disabled');
+  e.setParam('SPI1', 'prescaler', '/2');
+  sc = e.spiClock('SPI1');
+  assert.equal(sc.sckMhz, 80);
+  assert.equal(sc.over, true);
+  assert.match(sc.warnings[0], /75 MHz/);
+
+  e.setSetting('SPI1', 'Mode', 'Half-Duplex Slave');
+  sc = e.spiClock('SPI1');
+  assert.equal(sc.isSlave, true);
+  assert.equal(sc.sckMhz, null);
+  assert.equal(sc.over, false);
+  assert.equal(sc.lines.length, 1);
+
+  // CH32L103 uses data_size / first_bit / direction / nss keys and a 32 MHz ceiling
+  const l = fresh('CH32L103');
+  l.compute();
+  l.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  l.setParam('SPI1', 'cpol', 'High');
+  l.setParam('SPI1', 'cpha', '2 Edge');
+  l.setParam('SPI1', 'data_size', '16 bits');
+  l.setParam('SPI1', 'first_bit', 'LSB');
+  l.setParam('SPI1', 'direction', '1 line TX');
+  l.setParam('SPI1', 'nss', 'Hardware');
+  const lsc = l.spiClock('SPI1');
+  assert.equal(lsc.spiMode, 3);
+  assert.equal(lsc.bits, 16);
+  assert.equal(lsc.firstBit, 'LSB');
+  assert.equal(lsc.nss.dashed, false);
+  assert.equal(lsc.lines.length, 1);
+  assert.equal(lsc.maxSckMhz, 32);
+});
+

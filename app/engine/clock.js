@@ -13,7 +13,7 @@
 //  so every frequency here comes from the file or is not printed at all.
 // =============================================================================
 import { M, S } from './model.js';
-import { paramValue } from './params.js';
+import { paramValue, normaliseParamDefs } from './params.js';
 
 // ---------------------------------------------------------------------------
 //  PLLs
@@ -716,3 +716,139 @@ export function adcConversionUs(pid, sarCycles = 11, m = M, s = S) {
     ksps: Math.round((1000 / us) * 100) / 100,
   };
 }
+
+function fmtSpiFreq(mhz) {
+  if (!Number.isFinite(mhz) || mhz <= 0) return '\u2014';
+  return mhz >= 1
+    ? `${Number(mhz.toFixed(4))} MHz`
+    : `${Number((mhz * 1000).toFixed(2))} kHz`;
+}
+
+function fmtSpiTime(ns) {
+  if (!Number.isFinite(ns) || ns <= 0) return '\u2014';
+  if (ns < 1000) return `${Number(ns.toFixed(2))} ns`;
+  if (ns < 1e6) return `${Number((ns / 1000).toFixed(3))} \u00b5s`;
+  return `${Number((ns / 1e6).toFixed(3))} ms`;
+}
+
+/**
+ * SPI SCK rate, prescaler options with live frequencies,datasheet limit check,
+ * and frame/waveform geometry implied by the peripheral's current settings.
+ * Detected structurally (`prescaler` + `cpol` + `cpha`) so no part or peripheral
+ * name appears here.
+ */
+export function spiClock(pid, m = M, s = S) {
+  const P = m && m.peripherals && m.peripherals[pid];
+  if (!P || !Array.isArray(P.params)) return null;
+  const defs = normaliseParamDefs(P.params);
+  const byKey = Object.fromEntries(defs.map(d => [d.key, d]));
+  const pscDef = byKey.prescaler;
+  if (!pscDef || !pscDef.options || !byKey.cpol || !byKey.cpha) return null;
+  const clockMhz = periphClockMhz(pid, m, s);
+  if (!clockMhz) return null;
+  const clks = periphClocks(pid, m, s);
+
+  const stRec = (s && s.periph && s.periph[pid]) || {};
+  const savedP = stRec.params || {};
+  const savedS = stRec.settings || {};
+  const valOf = k => (byKey[k] ? (k in savedP ? savedP[k] : byKey[k].default) : undefined);
+  const setOf = name => {
+    if (name in savedS) return savedS[name];
+    const sg = (P.settings || []).find(g => g.name === name);
+    return sg && sg.choices && sg.choices[0] ? sg.choices[0].name : '';
+  };
+
+  const modeSetting = String(setOf('Mode') || '');
+  const enabled = modeSetting ? !/^disable/i.test(modeSetting) : true;
+  const paramMode = String(valOf('mode') || '');
+  const paramDir = String(valOf('direction') || '');
+  const isSlave = /slave/i.test(modeSetting)
+    || (!/master/i.test(modeSetting) && /slave/i.test(paramMode));
+  const role = isSlave ? 'slave' : 'master';
+
+  const modeGroup = (P.settings || []).find(g => g.name === 'Mode');
+  const modeChoice = enabled && modeGroup && modeGroup.choices
+    ? modeGroup.choices.find(c => c.name === modeSetting) : null;
+  const sigSet = new Set((modeChoice && modeChoice.signals) || []);
+
+  let lines;
+  if (/half-duplex|1\s*line/i.test(modeSetting) || /1\s*line/i.test(paramDir)) {
+    const wire = sigSet.has('MISO') && !sigSet.has('MOSI') ? 'MISO' : 'MOSI';
+    const dir = /1\s*line\s*rx/i.test(paramDir) ? '1-line RX'
+      : /1\s*line\s*tx/i.test(paramDir) ? '1-line TX' : '1-line bidir';
+    lines = [{ name: wire, detail: dir }];
+  } else if (/receive\s*only/i.test(modeSetting) || /receive\s*only/i.test(paramDir)) {
+    const wire = sigSet.has('MOSI') && !sigSet.has('MISO') ? 'MOSI' : 'MISO';
+    lines = [{ name: wire, detail: isSlave ? 'Master \u2192 Slave (RX)' : 'Slave \u2192 Master (RX)' }];
+  } else if (/transmit\s*only/i.test(modeSetting)) {
+    const wire = sigSet.has('MISO') && !sigSet.has('MOSI') ? 'MISO' : 'MOSI';
+    lines = [{ name: wire, detail: isSlave ? 'Slave \u2192 Master (TX)' : 'Master \u2192 Slave (TX)' }];
+  } else {
+    lines = [
+      { name: 'MOSI', detail: 'Master \u2192 Slave' },
+      { name: 'MISO', detail: 'Slave \u2192 Master' },
+    ];
+  }
+
+  const hwNss = String(setOf('Hardware NSS Signal') || '');
+  const paramNss = String(valOf('nss') || '');
+  const nss = /output/i.test(hwNss) ? { kind: 'hw_out', label: 'NSS (HW out)', dashed: false }
+    : /input/i.test(hwNss) ? { kind: 'hw_in', label: 'NSS (HW in)', dashed: false }
+    : /^hardware$/i.test(paramNss) ? { kind: 'hw', label: 'NSS (HW)', dashed: false }
+    : { kind: 'soft', label: 'NSS (soft)', dashed: true };
+
+  const maxSckMhz = typeof P.max_sck_mhz === 'number' ? P.max_sck_mhz : null;
+  const hsRaw = valOf('high_speed');
+  const hsActive = hsRaw !== undefined && !/^disabled$/i.test(String(hsRaw));
+  const hsMode2 = hsActive && /mode\s*2|hsrxen2/i.test(String(hsRaw));
+
+  const options = pscDef.options.map(o => {
+    const div = hsActive && o.hs_div
+      ? Number(o.hs_div)
+      : Number(o.div || String(o.name).replace(/^\//, ''));
+    const optMhz = Number.isFinite(div) && div > 0 ? clockMhz / div : null;
+    const sckLabel = optMhz !== null ? fmtSpiFreq(optMhz) : '\u2014';
+    const optOver = !!(maxSckMhz && optMhz !== null && optMhz > maxSckMhz + 1e-9);
+    const label = isSlave
+      ? `/${div} (Master: ${sckLabel})`
+      : `/${div}${hsActive ? ' (HS)' : ''} \u2014 ${sckLabel}${optOver ? ` \u26a0 (> ${maxSckMhz} MHz)` : ''}`;
+    return { name: o.name, div, sckMhz: optMhz, sckLabel, over: optOver, label };
+  });
+
+  const curRaw = String(valOf('prescaler'));
+  const picked = options.find(o => String(o.name) === curRaw)
+    || options.find((_, i) => pscDef.options[i] && String(pscDef.options[i].legacy) === curRaw)
+    || options[0];
+
+  const cpol = /high/i.test(String(valOf('cpol'))) ? 1 : 0;
+  const cpha = /2/.test(String(valOf('cpha'))) ? 1 : 0;
+  const spiMode = (cpol << 1) | cpha;
+  const dsRaw = valOf('datasize') !== undefined ? valOf('datasize') : valOf('data_size');
+  const bits = /16/.test(String(dsRaw)) ? 16 : 8;
+  const fbRaw = valOf('firstbit') !== undefined ? valOf('firstbit') : valOf('first_bit');
+  const firstBit = /lsb/i.test(String(fbRaw)) ? 'LSB' : 'MSB';
+
+  const sckMhz = isSlave ? null : picked.sckMhz;
+  const periodNs = sckMhz ? 1000 / sckMhz : null;
+  const frameNs = periodNs ? periodNs * bits : null;
+  const over = !isSlave && picked.over;
+  const warnings = [];
+  if (over) {
+    warnings.push(`${picked.sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`);
+  }
+  if (hsMode2 && clockMhz < 120 - 1e-9) {
+    warnings.push(`HSCR Mode 2 requires SPI PCLK \u2265 120 MHz (currently ${Number(clockMhz.toFixed(4))} MHz)`);
+  }
+
+  return {
+    clockMhz, source: clks[0] ? clks[0].label : null, maxSckMhz, enabled, role, isSlave,
+    hsActive, hsMode2, hsLabel: hsRaw !== undefined ? String(hsRaw) : null,
+    div: picked.div,
+    sckMhz, sckLabel: isSlave ? 'external (Slave)' : picked.sckLabel,
+    masterSckMhz: picked.sckMhz, masterSckLabel: picked.sckLabel,
+    periodNs, periodLabel: fmtSpiTime(periodNs),
+    frameNs, frameLabel: fmtSpiTime(frameNs),
+    cpol, cpha, spiMode, bits, firstBit, nss, lines, options, over, warnings,
+  };
+}
+

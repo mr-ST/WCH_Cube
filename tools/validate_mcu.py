@@ -397,6 +397,9 @@ def check_peripherals(doc: dict, r: Report) -> None:
             continue
         if not P.get("category"):
             r.warn(where, "no `category`; it will not appear under a heading in the tree")
+        max_sck = P.get("max_sck_mhz")
+        if max_sck is not None and (isinstance(max_sck, bool) or not isinstance(max_sck, (int, float)) or max_sck <= 0):
+            r.error(f"{where}.max_sck_mhz", "must be a positive number (MHz)")
 
         # `check_param_list` has said "Shared by `peripherals.*.params` and
         # `dma.channel_params`" since it was written, and it was called for the DMA half
@@ -1066,6 +1069,12 @@ def check_param_list(defs, where, r: Report) -> dict:
         by_key[key] = d
         at = f"{where}.{key}"
         opts = d.get("options")
+        for oi, o in enumerate(opts or []):
+            if isinstance(o, dict):
+                for dk in ("div", "hs_div"):
+                    dv = o.get(dk)
+                    if dv is not None and (isinstance(dv, bool) or not isinstance(dv, (int, float)) or dv <= 0):
+                        r.error(f"{at}.options[{oi}].{dk}", "must be a positive number")
         names = [o.get("name") if isinstance(o, dict) else o for o in opts or []]
         default = d.get("default")
         # A `const:` row has no `default:` ON PURPOSE: its value is fixed by WHICH INSTANCE

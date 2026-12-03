@@ -735,6 +735,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -758,28 +759,37 @@ peripherals:
       MOSI: [{ pin: PF8, af: 3 }, { pin: PA7, af: 5 }, { pin: PD7, af: 5 }, { pin: PB5, af: 5 }]
       NSS: [{ pin: PF6, af: 3 }, { pin: PA4, af: 5 }, { pin: PA15, af: 5 }, { pin: PF4, af: 5 }]
       SCK: [{ pin: PF7, af: 3 }, { pin: PA5, af: 5 }, { pin: PF5, af: 5 }, { pin: PB3, af: 5 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113
-    # names them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which
-    # divider each Mode selects depends on the SPI clock tree, which is not modelled
-    # here, so the options carry the header's own names rather than a division this
-    # file cannot yet prove. Copying CH32V006's list would fail verify_sdk_names.py.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10):
+    # HSRXEN = 0 -> /2, /4, /8, /16, /32, /64, /128, /256; HSRXEN = 1 -> /2../9.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -823,6 +833,7 @@ peripherals:
 
   SPI2:
     category: Connectivity
+    max_sck_mhz: 75
     notes: SPI2 shares its pads with I2S2; only the SPI half is modelled here (see the notes file).
     settings:
       - name: Mode
@@ -850,28 +861,37 @@ peripherals:
       MOSI: [{ pin: PC1, af: 5 }, { pin: PC3, af: 5 }, { pin: PB15, af: 5 }]
       NSS: [{ pin: PB12, af: 5 }, { pin: PA11, af: 5 }, { pin: PB4, af: 7 }, { pin: PB9, af: 5 }]
       SCK: [{ pin: PB10, af: 5 }, { pin: PB13, af: 5 }, { pin: PA9, af: 5 }, { pin: PA12, af: 5 }, { pin: PD3, af: 5 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113
-    # names them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which
-    # divider each Mode selects depends on the SPI clock tree, which is not modelled
-    # here, so the options carry the header's own names rather than a division this
-    # file cannot yet prove. Copying CH32V006's list would fail verify_sdk_names.py.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10):
+    # HSRXEN = 0 -> /2, /4, /8, /16, /32, /64, /128, /256; HSRXEN = 1 -> /2../9.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -7590,6 +7610,7 @@ peripherals:
       init-time analogue and are not modelled here.
   SPI3:
     category: Connectivity
+    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -7610,30 +7631,37 @@ peripherals:
       MOSI: [{ pin: PA13, af: 1 }, { pin: PC12, af: 6 }, { pin: PD6, af: 5 }, { pin: PB2, af: 7 }, { pin: PB5, af: 7 }]
       NSS: [{ pin: PA15, af: 6 }, { pin: PA4, af: 6 }]
       SCK: [{ pin: PA14, af: 1 }, { pin: PC10, af: 6 }, { pin: PB3, af: 6 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113 names
-    # them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which divider each
-    # Mode selects depends on the SPI clock tree, which is not modelled here, so the options
-    # carry the header's own names rather than a division this file cannot yet prove.
-    # Copying CH32V006's list would fail verify_sdk_names.py. Same block as SPI1/SPI2:
-    # ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`, and SPI_Init()
-    # (ch32h417_spi.h:198) takes either.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
+    # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider (ch32h417_spi.h:106-113)."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -7676,6 +7704,7 @@ peripherals:
         help: "SPI_CTLR1 LSBFIRST, bit 7 (ch32h417_spi.h:116-117)."
   SPI4:
     category: Connectivity
+    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -7696,30 +7725,37 @@ peripherals:
       MOSI: [{ pin: PE14, af: 5 }, { pin: PE6, af: 5 }]
       NSS: [{ pin: PE11, af: 5 }, { pin: PE4, af: 5 }]
       SCK: [{ pin: PE12, af: 5 }, { pin: PE2, af: 5 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113 names
-    # them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which divider each
-    # Mode selects depends on the SPI clock tree, which is not modelled here, so the options
-    # carry the header's own names rather than a division this file cannot yet prove.
-    # Copying CH32V006's list would fail verify_sdk_names.py. Same block as SPI1/SPI2:
-    # ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`, and SPI_Init()
-    # (ch32h417_spi.h:198) takes either.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
+    # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider (ch32h417_spi.h:106-113)."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef

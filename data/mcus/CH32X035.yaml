@@ -976,6 +976,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 24
     settings:
       - name: Mode
         choices:

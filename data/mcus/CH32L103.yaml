@@ -712,6 +712,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 32
     settings:
       - name: Mode
         choices:
@@ -1731,6 +1732,7 @@ peripherals:
 
   SPI2:
     category: Connectivity
+    max_sck_mhz: 32
     notes: >
       SPI2 has NO remap on this part: AFIO_PCFR1 defines no SPI2_RM field and
       ch32l103_gpio.h ships no SPI2 macro, so its pins are fixed. DS Table 2-1

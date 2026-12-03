@@ -252,6 +252,21 @@
   table.params tr.off td{color:var(--muted);font-style:italic}
   table.params tr.calc td{font-style:italic;color:var(--muted)}
   table.params tr.calc td .val{font-style:normal;color:var(--ink-strong);font-weight:600}
+  table.params tr.calc.warn td{background:var(--bad-bg);color:var(--bad)}
+  table.params tr.calc.warn td .val,table.params tr.calc.warn td .pnote,table.params tr.calc.warn td .unit{color:var(--bad)}
+  .spidiag{margin-top:10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .spidiag-hd{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:5px 9px;
+    background:var(--tab-off);border-bottom:1px solid var(--line);font-size:11.5px;color:var(--text)}
+  .spidiag-hd b{color:var(--ink-strong)}
+  .spidiag-meta{color:var(--muted);font-variant-numeric:tabular-nums}
+  .spidiag-meta.over{color:var(--bad);font-weight:600}
+  .spidiag-svg{display:block;width:100%;height:auto}
+  .spidiag-svg text{font-family:var(--font);fill:var(--text)}
+  .spidiag-svg .sd-lbl{font-size:11px;font-weight:600;fill:var(--ink-strong)}
+  .spidiag-svg .sd-sub{font-size:9.5px;fill:var(--muted)}
+  .spidiag-svg .sd-clk{font-size:9.5px;fill:var(--muted)}
+  .spidiag-svg .sd-bit{font-size:10.5px;font-weight:600;fill:var(--ink-strong)}
+  .spidiag-svg .sd-dim{font-size:10.5px;fill:var(--text)}
   table.params .ed{display:flex;align-items:center;gap:6px}
   table.params .ed select,table.params .ed input[type=number],table.params .ed input[type=text]{
     flex:1;min-width:0;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
@@ -1654,6 +1669,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -1677,28 +1693,37 @@ peripherals:
       MOSI: [{ pin: PF8, af: 3 }, { pin: PA7, af: 5 }, { pin: PD7, af: 5 }, { pin: PB5, af: 5 }]
       NSS: [{ pin: PF6, af: 3 }, { pin: PA4, af: 5 }, { pin: PA15, af: 5 }, { pin: PF4, af: 5 }]
       SCK: [{ pin: PF7, af: 3 }, { pin: PA5, af: 5 }, { pin: PF5, af: 5 }, { pin: PB3, af: 5 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113
-    # names them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which
-    # divider each Mode selects depends on the SPI clock tree, which is not modelled
-    # here, so the options carry the header's own names rather than a division this
-    # file cannot yet prove. Copying CH32V006's list would fail verify_sdk_names.py.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10):
+    # HSRXEN = 0 -> /2, /4, /8, /16, /32, /64, /128, /256; HSRXEN = 1 -> /2../9.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -1742,6 +1767,7 @@ peripherals:
 
   SPI2:
     category: Connectivity
+    max_sck_mhz: 75
     notes: SPI2 shares its pads with I2S2; only the SPI half is modelled here (see the notes file).
     settings:
       - name: Mode
@@ -1769,28 +1795,37 @@ peripherals:
       MOSI: [{ pin: PC1, af: 5 }, { pin: PC3, af: 5 }, { pin: PB15, af: 5 }]
       NSS: [{ pin: PB12, af: 5 }, { pin: PA11, af: 5 }, { pin: PB4, af: 7 }, { pin: PB9, af: 5 }]
       SCK: [{ pin: PB10, af: 5 }, { pin: PB13, af: 5 }, { pin: PA9, af: 5 }, { pin: PA12, af: 5 }, { pin: PD3, af: 5 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113
-    # names them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which
-    # divider each Mode selects depends on the SPI clock tree, which is not modelled
-    # here, so the options carry the header's own names rather than a division this
-    # file cannot yet prove. Copying CH32V006's list would fail verify_sdk_names.py.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10):
+    # HSRXEN = 0 -> /2, /4, /8, /16, /32, /64, /128, /256; HSRXEN = 1 -> /2../9.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -8509,6 +8544,7 @@ peripherals:
       init-time analogue and are not modelled here.
   SPI3:
     category: Connectivity
+    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -8529,30 +8565,37 @@ peripherals:
       MOSI: [{ pin: PA13, af: 1 }, { pin: PC12, af: 6 }, { pin: PD6, af: 5 }, { pin: PB2, af: 7 }, { pin: PB5, af: 7 }]
       NSS: [{ pin: PA15, af: 6 }, { pin: PA4, af: 6 }]
       SCK: [{ pin: PA14, af: 1 }, { pin: PC10, af: 6 }, { pin: PB3, af: 6 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113 names
-    # them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which divider each
-    # Mode selects depends on the SPI clock tree, which is not modelled here, so the options
-    # carry the header's own names rather than a division this file cannot yet prove.
-    # Copying CH32V006's list would fail verify_sdk_names.py. Same block as SPI1/SPI2:
-    # ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`, and SPI_Init()
-    # (ch32h417_spi.h:198) takes either.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
+    # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider (ch32h417_spi.h:106-113)."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -8595,6 +8638,7 @@ peripherals:
         help: "SPI_CTLR1 LSBFIRST, bit 7 (ch32h417_spi.h:116-117)."
   SPI4:
     category: Connectivity
+    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -8615,30 +8659,37 @@ peripherals:
       MOSI: [{ pin: PE14, af: 5 }, { pin: PE6, af: 5 }]
       NSS: [{ pin: PE11, af: 5 }, { pin: PE4, af: 5 }]
       SCK: [{ pin: PE12, af: 5 }, { pin: PE2, af: 5 }]
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113 names
-    # them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which divider each
-    # Mode selects depends on the SPI clock tree, which is not modelled here, so the options
-    # carry the header's own names rather than a division this file cannot yet prove.
-    # Copying CH32V006's list would fail verify_sdk_names.py. Same block as SPI1/SPI2:
-    # ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`, and SPI_Init()
-    # (ch32h417_spi.h:198) takes either.
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
+    # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider (ch32h417_spi.h:106-113)."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -12970,6 +13021,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 32
     settings:
       - name: Mode
         choices:
@@ -13989,6 +14041,7 @@ peripherals:
 
   SPI2:
     category: Connectivity
+    max_sck_mhz: 32
     notes: >
       SPI2 has NO remap on this part: AFIO_PCFR1 defines no SPI2_RM field and
       ch32l103_gpio.h ships no SPI2 macro, so its pins are fixed. DS Table 2-1
@@ -16477,6 +16530,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 24
     settings:
       - name: Mode
         choices:
@@ -19051,6 +19105,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 24
     settings:
       - name: Mode
         choices:
@@ -20859,6 +20914,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 24
     settings:
       - name: Mode
         choices:
@@ -23488,7 +23544,8 @@ const paramKey = d => String(d.key !== undefined ? d.key : d.name);
 function normOptions(list) {
   if (!Array.isArray(list)) return null;
   return list.map(o => (o && typeof o === 'object')
-    ? { name: String(o.name), value: o.value, sdk: o.sdk }
+    ? { name: String(o.name), value: o.value, sdk: o.sdk, sdk_skip: !!o.sdk_skip,
+        legacy: o.legacy, div: o.div, hs_div: o.hs_div }
     : { name: String(o), value: o });
 }
 
@@ -23652,9 +23709,10 @@ function validateParam(def, value, where) {
   }
   if (def.type === 'enum') {
     const v = String(value);
-    const names = (def.options || []).map(o => String(o.name));
-    if (!names.includes(v)) throw new Error(`${at}: "${value}" is not one of ${names.join(', ')}`);
-    return v;
+    const opts = def.options || [];
+    const hit = opts.find(o => String(o.name) === v || (o.legacy !== undefined && String(o.legacy) === v));
+    if (!hit) throw new Error(`${at}: "${value}" is not one of ${opts.map(o => String(o.name)).join(', ')}`);
+    return String(hit.name);
   }
   const n = toNumber(value);
   if (!Number.isFinite(n)) throw new Error(`${at}: "${value}" is not a number`);
@@ -24947,6 +25005,141 @@ function adcConversionUs(pid, sarCycles = 11, m = M, s = S) {
     totalCycles: total,
     us: Math.round(us * 1000) / 1000,
     ksps: Math.round((1000 / us) * 100) / 100,
+  };
+}
+
+function fmtSpiFreq(mhz) {
+  if (!Number.isFinite(mhz) || mhz <= 0) return '\u2014';
+  return mhz >= 1
+    ? `${Number(mhz.toFixed(4))} MHz`
+    : `${Number((mhz * 1000).toFixed(2))} kHz`;
+}
+
+function fmtSpiTime(ns) {
+  if (!Number.isFinite(ns) || ns <= 0) return '\u2014';
+  if (ns < 1000) return `${Number(ns.toFixed(2))} ns`;
+  if (ns < 1e6) return `${Number((ns / 1000).toFixed(3))} \u00b5s`;
+  return `${Number((ns / 1e6).toFixed(3))} ms`;
+}
+
+/**
+ * SPI SCK rate, prescaler options with live frequencies,datasheet limit check,
+ * and frame/waveform geometry implied by the peripheral's current settings.
+ * Detected structurally (`prescaler` + `cpol` + `cpha`) so no part or peripheral
+ * name appears here.
+ */
+function spiClock(pid, m = M, s = S) {
+  const P = m && m.peripherals && m.peripherals[pid];
+  if (!P || !Array.isArray(P.params)) return null;
+  const defs = normaliseParamDefs(P.params);
+  const byKey = Object.fromEntries(defs.map(d => [d.key, d]));
+  const pscDef = byKey.prescaler;
+  if (!pscDef || !pscDef.options || !byKey.cpol || !byKey.cpha) return null;
+  const clockMhz = periphClockMhz(pid, m, s);
+  if (!clockMhz) return null;
+  const clks = periphClocks(pid, m, s);
+
+  const stRec = (s && s.periph && s.periph[pid]) || {};
+  const savedP = stRec.params || {};
+  const savedS = stRec.settings || {};
+  const valOf = k => (byKey[k] ? (k in savedP ? savedP[k] : byKey[k].default) : undefined);
+  const setOf = name => {
+    if (name in savedS) return savedS[name];
+    const sg = (P.settings || []).find(g => g.name === name);
+    return sg && sg.choices && sg.choices[0] ? sg.choices[0].name : '';
+  };
+
+  const modeSetting = String(setOf('Mode') || '');
+  const enabled = modeSetting ? !/^disable/i.test(modeSetting) : true;
+  const paramMode = String(valOf('mode') || '');
+  const paramDir = String(valOf('direction') || '');
+  const isSlave = /slave/i.test(modeSetting)
+    || (!/master/i.test(modeSetting) && /slave/i.test(paramMode));
+  const role = isSlave ? 'slave' : 'master';
+
+  const modeGroup = (P.settings || []).find(g => g.name === 'Mode');
+  const modeChoice = enabled && modeGroup && modeGroup.choices
+    ? modeGroup.choices.find(c => c.name === modeSetting) : null;
+  const sigSet = new Set((modeChoice && modeChoice.signals) || []);
+
+  let lines;
+  if (/half-duplex|1\s*line/i.test(modeSetting) || /1\s*line/i.test(paramDir)) {
+    const wire = sigSet.has('MISO') && !sigSet.has('MOSI') ? 'MISO' : 'MOSI';
+    const dir = /1\s*line\s*rx/i.test(paramDir) ? '1-line RX'
+      : /1\s*line\s*tx/i.test(paramDir) ? '1-line TX' : '1-line bidir';
+    lines = [{ name: wire, detail: dir }];
+  } else if (/receive\s*only/i.test(modeSetting) || /receive\s*only/i.test(paramDir)) {
+    const wire = sigSet.has('MOSI') && !sigSet.has('MISO') ? 'MOSI' : 'MISO';
+    lines = [{ name: wire, detail: isSlave ? 'Master \u2192 Slave (RX)' : 'Slave \u2192 Master (RX)' }];
+  } else if (/transmit\s*only/i.test(modeSetting)) {
+    const wire = sigSet.has('MISO') && !sigSet.has('MOSI') ? 'MISO' : 'MOSI';
+    lines = [{ name: wire, detail: isSlave ? 'Slave \u2192 Master (TX)' : 'Master \u2192 Slave (TX)' }];
+  } else {
+    lines = [
+      { name: 'MOSI', detail: 'Master \u2192 Slave' },
+      { name: 'MISO', detail: 'Slave \u2192 Master' },
+    ];
+  }
+
+  const hwNss = String(setOf('Hardware NSS Signal') || '');
+  const paramNss = String(valOf('nss') || '');
+  const nss = /output/i.test(hwNss) ? { kind: 'hw_out', label: 'NSS (HW out)', dashed: false }
+    : /input/i.test(hwNss) ? { kind: 'hw_in', label: 'NSS (HW in)', dashed: false }
+    : /^hardware$/i.test(paramNss) ? { kind: 'hw', label: 'NSS (HW)', dashed: false }
+    : { kind: 'soft', label: 'NSS (soft)', dashed: true };
+
+  const maxSckMhz = typeof P.max_sck_mhz === 'number' ? P.max_sck_mhz : null;
+  const hsRaw = valOf('high_speed');
+  const hsActive = hsRaw !== undefined && !/^disabled$/i.test(String(hsRaw));
+  const hsMode2 = hsActive && /mode\s*2|hsrxen2/i.test(String(hsRaw));
+
+  const options = pscDef.options.map(o => {
+    const div = hsActive && o.hs_div
+      ? Number(o.hs_div)
+      : Number(o.div || String(o.name).replace(/^\//, ''));
+    const optMhz = Number.isFinite(div) && div > 0 ? clockMhz / div : null;
+    const sckLabel = optMhz !== null ? fmtSpiFreq(optMhz) : '\u2014';
+    const optOver = !!(maxSckMhz && optMhz !== null && optMhz > maxSckMhz + 1e-9);
+    const label = isSlave
+      ? `/${div} (Master: ${sckLabel})`
+      : `/${div}${hsActive ? ' (HS)' : ''} \u2014 ${sckLabel}${optOver ? ` \u26a0 (> ${maxSckMhz} MHz)` : ''}`;
+    return { name: o.name, div, sckMhz: optMhz, sckLabel, over: optOver, label };
+  });
+
+  const curRaw = String(valOf('prescaler'));
+  const picked = options.find(o => String(o.name) === curRaw)
+    || options.find((_, i) => pscDef.options[i] && String(pscDef.options[i].legacy) === curRaw)
+    || options[0];
+
+  const cpol = /high/i.test(String(valOf('cpol'))) ? 1 : 0;
+  const cpha = /2/.test(String(valOf('cpha'))) ? 1 : 0;
+  const spiMode = (cpol << 1) | cpha;
+  const dsRaw = valOf('datasize') !== undefined ? valOf('datasize') : valOf('data_size');
+  const bits = /16/.test(String(dsRaw)) ? 16 : 8;
+  const fbRaw = valOf('firstbit') !== undefined ? valOf('firstbit') : valOf('first_bit');
+  const firstBit = /lsb/i.test(String(fbRaw)) ? 'LSB' : 'MSB';
+
+  const sckMhz = isSlave ? null : picked.sckMhz;
+  const periodNs = sckMhz ? 1000 / sckMhz : null;
+  const frameNs = periodNs ? periodNs * bits : null;
+  const over = !isSlave && picked.over;
+  const warnings = [];
+  if (over) {
+    warnings.push(`${picked.sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`);
+  }
+  if (hsMode2 && clockMhz < 120 - 1e-9) {
+    warnings.push(`HSCR Mode 2 requires SPI PCLK \u2265 120 MHz (currently ${Number(clockMhz.toFixed(4))} MHz)`);
+  }
+
+  return {
+    clockMhz, source: clks[0] ? clks[0].label : null, maxSckMhz, enabled, role, isSlave,
+    hsActive, hsMode2, hsLabel: hsRaw !== undefined ? String(hsRaw) : null,
+    div: picked.div,
+    sckMhz, sckLabel: isSlave ? 'external (Slave)' : picked.sckLabel,
+    masterSckMhz: picked.sckMhz, masterSckLabel: picked.sckLabel,
+    periodNs, periodLabel: fmtSpiTime(periodNs),
+    frameNs, frameLabel: fmtSpiTime(frameNs),
+    cpol, cpha, spiMode, bits, firstBit, nss, lines, options, over, warnings,
   };
 }
 
@@ -28596,6 +28789,7 @@ function paramLiteral(pid, d, value) {
   }
   if (d.options) {
     const hit = d.options.find(o => String(o.name) === String(v));
+    if (hit && hit.sdk_skip) return { skip: true };
     if (hit && hit.sdk) return { text: hit.sdk };
     return { missing: `${d.name}: option "${v}" has no sdk: macro in the MCU file` };
   }
@@ -28989,6 +29183,7 @@ function sdkCalls(pid, d, handle) {
     note: d.sdk_note || '', order,
   };
   if (!args) return [{ ...base, missing: 'the MCU file gives no sdk_args, so the argument list is unknown' }];
+  if (needsValue && lit.skip) return [];
   if (needsValue && lit.missing) return [{ ...base, missing: lit.missing }];
 
   // One call per selected channel, or exactly one call.
@@ -32309,9 +32504,10 @@ function periphIntro(pid) {
   const P = (M.peripherals || {})[pid] || null;
   const notes = P && P.notes ? String(P.notes).trim().replace(/\s+/g, ' ') : '';
   const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
-  if (!n.title && !n.what && !notes && !clks.length) return '';
+  const sc = typeof spiClock === 'function' ? spiClock(pid) : null;
+  if (!n.title && !n.what && !notes && !clks.length && !sc) return '';
   const bits = [P && P.category, n.instance ? `unit ${n.instance}` : ''].filter(Boolean);
-  const clkHtml = clks.length ? `<div class="pi-clk">` + clks.map(c => {
+  const pills = clks.map(c => {
     const val = Number(c.freq.toFixed(4));
     return `<button type="button" class="pi-clkbtn${c.over ? ' over' : ''}" data-clock-node="${attr(c.node)}" title="Open in Clock Configuration">`
       + (c.role ? `<span class="pi-clkrole">${esc(c.role)}</span> ` : '')
@@ -32320,7 +32516,22 @@ function periphIntro(pid) {
       + ` \u2014 <span class="pi-clkval">${val} ${esc(c.unit)}</span>`
       + (c.over ? ` \u26a0` : '')
       + `</button>`;
-  }).join('') + `</div>` : '';
+  });
+  if (sc) {
+    const warn = sc.warnings.length > 0;
+    const tip = sc.warnings.join(' \u00b7 ') || (sc.isSlave ? 'Driven by external master' : 'Open Baud rate prescaler');
+    pills.push(sc.isSlave
+      ? `<button type="button" class="pi-clkbtn" data-focus-param="prescaler" title="${attr(tip)}">`
+        + `<span class="pi-clkrole">SCK</span> <b>external</b>`
+        + ` <span class="pi-clkdet">(Slave${sc.maxSckMhz ? `, max ${sc.maxSckMhz} MHz` : ''})</span></button>`
+      : `<button type="button" class="pi-clkbtn${warn ? ' over' : ''}" data-focus-param="prescaler" title="${attr(tip)}">`
+        + `<span class="pi-clkrole">SCK</span> <b>/${sc.div}${sc.hsActive ? ' HS' : ''}</b>`
+        + ` \u2014 <span class="pi-clkval">${esc(sc.sckLabel)}</span>`
+        + (sc.maxSckMhz ? ` <span class="pi-clkdet">(max ${sc.maxSckMhz} MHz)</span>` : '')
+        + (warn ? ` \u26a0` : '')
+        + `</button>`);
+  }
+  const clkHtml = pills.length ? `<div class="pi-clk">${pills.join('')}</div>` : '';
   return `<div class="periphintro">`
     + (n.title ? `<div class="pi-name">${esc(n.title)}</div>` : '')
     + (bits.length ? `<div class="pi-cat">${esc(bits.join(' \u00b7 '))}</div>` : '')
@@ -32331,6 +32542,14 @@ function periphIntro(pid) {
 }
 
 document.getElementById('mode').addEventListener('click', e => {
+  const fp = e.target.closest('[data-focus-param]');
+  if (fp) {
+    ctab = 'param';
+    renderCentre();
+    const sel = document.querySelector(`#cbody [data-pn="${fp.dataset.focusParam}"]`);
+    if (sel) sel.focus();
+    return;
+  }
   const b = e.target.closest('[data-clock-node]'); if (!b) return;
   const tab = document.querySelector('.tab[data-view="clock"]');
   if (tab) tab.click();
@@ -32897,7 +33116,11 @@ function paramEditor(pid, row, live, A = { o: 'pp', k: 'pn' }) {
     return `<label class="ed"><input type="checkbox" ${key}${row.value ? ' checked' : ''}${dis} style="flex:0 0 auto"> ${esc(row.value ? 'Enabled' : 'Disabled')}</label>`;
   }
   if (row.type === 'enum' || row.options) {
-    const opts = paramOptions(row).map(o => `<option${String(row.value) === String(o) ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    const sc = A.o === 'pp' && paramKey(row) === 'prescaler' && typeof spiClock === 'function'
+      ? spiClock(pid) : null;
+    const opts = sc && sc.options
+      ? sc.options.map(o => `<option value="${attr(o.name)}"${String(row.value) === String(o.name) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')
+      : paramOptions(row).map(o => `<option${String(row.value) === String(o) ? ' selected' : ''}>${esc(o)}</option>`).join('');
     return `<div class="ed"><select ${key}${dis}>${opts}</select>${unit}</div>`;
   }
   const step = row.step !== undefined ? ` step="${attr(row.step)}"` : (row.type === 'int' ? ' step="1"' : ' step="any"');
@@ -32947,7 +33170,7 @@ function paramTableFrom(rows, { owner, head, attrs = { o: 'pp', k: 'pn' }, live 
 // read-only under the table they come from: the UI displays them, never computes them.
 function computedRows(pid) {
   const out = [];
-  const add = (name, value, unit, note) => out.push({ name, value, unit, note });
+  const add = (name, value, unit, note, warn = false) => out.push({ name, value, unit, note, warn });
   try {
     if (typeof usartBaud === 'function') {
       const b = usartBaud(pid);
@@ -32964,8 +33187,161 @@ function computedRows(pid) {
         add('Update period', f.periodUs, 'µs', '');
       }
     }
+    if (typeof spiClock === 'function') {
+      const sc = spiClock(pid);
+      if (sc) {
+        if (sc.isSlave) {
+          add('SCK frequency', 'External', '',
+            `Slave mode \u2014 driven by external master${sc.maxSckMhz ? ` (max ${sc.maxSckMhz} MHz)` : ''}`);
+          add('SPI bus mode', `Mode ${sc.spiMode}`, '',
+            `CPOL=${sc.cpol}, CPHA=${sc.cpha} \u00b7 ${sc.bits}-bit ${sc.firstBit} first`);
+        } else {
+          const [sVal, sUnit = ''] = sc.sckLabel.split(' ');
+          const [pVal, pUnit = ''] = sc.periodLabel.split(' ');
+          const note = sc.warnings.length
+            ? sc.warnings.join(' \u00b7 ')
+            : `${Number(sc.clockMhz.toFixed(4))} MHz / ${sc.div}${sc.hsActive ? ' (HSCR)' : ''}${sc.maxSckMhz ? ` \u00b7 max ${sc.maxSckMhz} MHz` : ''}`;
+          add('SCK frequency', sVal, sUnit, note, sc.warnings.length > 0);
+          add('SCK period', pVal, pUnit,
+            `${sc.bits}-bit frame \u2265 ${sc.frameLabel} \u00b7 SPI Mode ${sc.spiMode} (CPOL=${sc.cpol}, CPHA=${sc.cpha})`);
+        }
+      }
+    }
   } catch (e) { console.error('computed parameters', pid, e); }
   return out;
+}
+
+function spiTimingDiagram(pid) {
+  if (typeof spiClock !== 'function') return '';
+  const sc = spiClock(pid);
+  if (!sc) return '';
+  const W = 628, xLbl = 8, lineStart = 104, nssFall = 118, x0 = 136, slotW = 54, half = 27;
+  const nssRise = 598, lineEnd = 618, is16 = sc.bits === 16, GAP = 3;
+  const e1 = s => x0 + s * slotW + 13;
+  const e2 = s => x0 + s * slotW + 13 + half;
+  const capX = s => (sc.cpha ? e2(s) : e1(s));
+  const cellSpan = s => (sc.cpha
+    ? [e1(s), s === 7 ? e1(7) + slotW : e1(s + 1)]
+    : [s === 0 ? nssFall + 4 : e2(s - 1), e2(s)]);
+  const bitIndex = s => (!is16 ? s : (s < GAP ? s : s + 8));
+  const bitLabel = s => {
+    const bi = bitIndex(s);
+    const n = sc.firstBit === 'MSB' ? (sc.bits - 1) - bi : bi;
+    return `b${n}`;
+  };
+
+  const nssTop = 18, nssBot = 36;
+  const sckTop = 60, sckBot = 82, yIdle = sc.cpol ? sckTop : sckBot, yAct = sc.cpol ? sckBot : sckTop;
+  const dataY0 = 98, dataStep = 38;
+  const baseY = dataY0 + sc.lines.length * dataStep + 8;
+  const H = baseY + 40;
+  const dataBotMax = dataY0 + (sc.lines.length - 1) * dataStep + 22;
+  const capRising = sc.cpol === sc.cpha;
+
+  let svg = `<rect x="0" y="0" width="${W}" height="${H}" fill="var(--panel)"/>`;
+
+  //Sample-edge vertical guides across SCK and active data rows
+  for (let s = 0; s < 8; s++) {
+    if (is16 && s === GAP) continue;
+    const cx = capX(s);
+    svg += `<line x1="${cx}" y1="${sckTop}" x2="${cx}" y2="${dataBotMax + 3}" stroke="var(--ok-ink)" stroke-width="1" stroke-dasharray="2,2" opacity="0.55"/>`;
+  }
+
+  // Row 0: NSS
+  svg += `<text x="${xLbl}" y="${nssTop + 13}" class="sd-lbl">${esc(sc.nss.label)}</text>`;
+  const nssDash = sc.nss.dashed ? ` stroke-dasharray="5,3"` : '';
+  const [gapX1, gapX2] = cellSpan(GAP);
+  if (is16) {
+    svg += `<path d="M${lineStart},${nssTop} H${nssFall} V${nssBot} H${gapX1}" fill="none" stroke="var(--link)" stroke-width="1.5"${nssDash}/>`
+      + `<line x1="${gapX1}" y1="${nssBot}" x2="${gapX2}" y2="${nssBot}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="2,3"/>`
+      + `<path d="M${gapX2},${nssBot} H${nssRise} V${nssTop} H${lineEnd}" fill="none" stroke="var(--link)" stroke-width="1.5"${nssDash}/>`;
+  } else {
+    svg += `<path d="M${lineStart},${nssTop} H${nssFall} V${nssBot} H${nssRise} V${nssTop} H${lineEnd}" fill="none" stroke="var(--link)" stroke-width="1.5"${nssDash}/>`;
+  }
+
+  // Row 1: SCK + clock cycle indices + capture arrowheads
+  svg += `<text x="${xLbl}" y="${sckTop + 10}" class="sd-lbl">SCK</text>`
+    + `<text x="${xLbl}" y="${sckTop + 22}" class="sd-sub">CPOL=${sc.cpol}, CPHA=${sc.cpha}</text>`;
+  const drawSckRun = (sFrom, sTo, xStart, xStop) => {
+    let d = `M${xStart},${yIdle}`;
+    for (let s = sFrom; s <= sTo; s++) {
+      d += ` H${e1(s)} V${yAct} H${e2(s)} V${yIdle}`;
+    }
+    d += ` H${xStop}`;
+    return `<path d="${d}" fill="none" stroke="var(--ink-strong)" stroke-width="1.6"/>`;
+  };
+  if (is16) {
+    svg += drawSckRun(0, GAP - 1, lineStart, gapX1)
+      + `<line x1="${gapX1}" y1="${yIdle}" x2="${gapX2}" y2="${yIdle}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="2,3"/>`
+      + `<text x="${(gapX1 + gapX2) / 2}" y="53" text-anchor="middle" class="sd-clk">\u22ef</text>`
+      + drawSckRun(GAP + 1, 7, gapX2, lineEnd);
+  } else {
+    svg += drawSckRun(0, 7, lineStart, lineEnd);
+  }
+  for (let s = 0; s < 8; s++) {
+    if (is16 && s === GAP) continue;
+    const cx = capX(s);
+    const clkNum = bitIndex(s) + 1;
+    svg += `<text x="${cx}" y="53" text-anchor="middle" class="sd-clk">${clkNum}</text>`;
+    const ay = (sckTop + sckBot) / 2;
+    const tipY = capRising ? ay - 4 : ay + 4;
+    const baseA = capRising ? ay + 2 : ay - 2;
+    svg += `<polygon points="${cx},${tipY} ${cx - 3.2},${baseA} ${cx + 3.2},${baseA}" fill="var(--ok-ink)"/>`;
+  }
+
+  // Data rows (MOSI / MISO or single active wire)
+  sc.lines.forEach((ln, li) => {
+    const ryTop = dataY0 + li * dataStep, ryBot = ryTop + 22, ryMid = ryTop + 11;
+    svg += `<text x="${xLbl}" y="${ryTop + 10}" class="sd-lbl">${esc(ln.name)}</text>`
+      + `<text x="${xLbl}" y="${ryTop + 21}" class="sd-sub">${esc(ln.detail)}</text>`;
+    const firstX = cellSpan(0)[0], lastX = cellSpan(7)[1];
+    svg += `<line x1="${lineStart}" y1="${ryMid}" x2="${firstX}" y2="${ryMid}" stroke="var(--muted)" stroke-width="1.3"/>`
+      + `<line x1="${lastX}" y1="${ryMid}" x2="${lineEnd}" y2="${ryMid}" stroke="var(--muted)" stroke-width="1.3"/>`;
+    for (let s = 0; s < 8; s++) {
+      const [xL, xR] = cellSpan(s);
+      if (is16 && s === GAP) {
+        svg += `<line x1="${xL}" y1="${ryMid}" x2="${xR}" y2="${ryMid}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="2,3"/>`
+          + `<text x="${(xL + xR) / 2}" y="${ryMid + 3.5}" text-anchor="middle" class="sd-clk">\u22ef</text>`;
+        continue;
+      }
+      const tp = 4;
+      svg += `<polygon points="${xL},${ryMid} ${xL + tp},${ryTop} ${xR - tp},${ryTop} ${xR},${ryMid} ${xR - tp},${ryBot} ${xL + tp},${ryBot}" fill="var(--blue-pale)" stroke="var(--link)" stroke-width="1.2"/>`
+        + `<text x="${(xL + xR) / 2}" y="${ryMid + 3.5}" text-anchor="middle" class="sd-bit">${bitLabel(s)}</text>`;
+    }
+  });
+
+  // Dimension callouts: 1x T_SCK and full frame duration
+  const dy1 = baseY + 6, pStart = e1(0), pEnd = e1(1);
+  const tText = sc.isSlave
+    ? '1\u00d7 T_SCK (external master clock)'
+    : `1\u00d7 T_SCK = ${sc.periodLabel} (${sc.sckLabel}, /${sc.div}${sc.hsActive ? ' HS' : ''})`;
+  svg += `<line x1="${pStart}" y1="${dy1 - 4}" x2="${pStart}" y2="${dy1 + 4}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<line x1="${pEnd}" y1="${dy1 - 4}" x2="${pEnd}" y2="${dy1 + 4}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<line x1="${pStart}" y1="${dy1}" x2="${pEnd}" y2="${dy1}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<text x="${pEnd + 7}" y="${dy1 + 3.5}" class="sd-dim">${esc(tText)}</text>`;
+
+  const dy2 = baseY + 25, fMid = (nssFall + nssRise) / 2;
+  const fText = sc.isSlave
+    ? `${sc.bits}-bit frame (${sc.firstBit} first, capture on ${capRising ? 'rising' : 'falling'} SCK)`
+    : `${sc.bits}-bit frame \u2265 ${sc.frameLabel} \u00b7 capture on ${capRising ? 'rising' : 'falling'} SCK`;
+  const gapHalf = Math.min(185, Math.max(115, fText.length * 3.2));
+  svg += `<line x1="${nssFall}" y1="${dy2 - 4}" x2="${nssFall}" y2="${dy2 + 4}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<line x1="${nssRise}" y1="${dy2 - 4}" x2="${nssRise}" y2="${dy2 + 4}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<line x1="${nssFall}" y1="${dy2}" x2="${fMid - gapHalf}" y2="${dy2}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<line x1="${fMid + gapHalf}" y1="${dy2}" x2="${nssRise}" y2="${dy2}" stroke="var(--muted)" stroke-width="1.1"/>`
+    + `<text x="${fMid}" y="${dy2 + 3.5}" text-anchor="middle" class="sd-dim">${esc(fText)}</text>`;
+
+  const warnCls = sc.warnings.length ? ' over' : '';
+  const meta = sc.isSlave
+    ? `Slave \u00b7 external SCK${sc.maxSckMhz ? ` (max ${sc.maxSckMhz} MHz)` : ''}`
+    : `SCK ${sc.sckLabel} \u00b7 T=${sc.periodLabel} \u00b7 Frame \u2265 ${sc.frameLabel}${sc.warnings.length ? ' \u26a0' : ''}`;
+  return `<div class="spidiag">`
+    + `<div class="spidiag-hd">`
+    + `<span><b>SPI Mode ${sc.spiMode}</b> (CPOL=${sc.cpol}, CPHA=${sc.cpha}) \u00b7 ${sc.bits}-bit \u00b7 ${sc.firstBit} first${!sc.enabled ? ' \u00b7 <i>preview</i>' : ''}</span>`
+    + `<span class="spidiag-meta${warnCls}">${esc(meta)}</span>`
+    + `</div>`
+    + `<svg viewBox="0 0 ${W} ${H}" class="spidiag-svg" role="img" aria-label="${attr(`${pid} SPI Mode ${sc.spiMode} timing diagram`)}">${svg}</svg>`
+    + `</div>`;
 }
 
 function paramTable(pid) {
@@ -33026,13 +33402,15 @@ function paramTable(pid) {
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
     for (const c of calc) {
-      h += `<tr class="calc"><td>${esc(c.name)}${c.note ? `<span class="pnote">${esc(c.note)}</span>` : ''}</td>` +
-        `<td><span class="val">${esc(c.value)}</span> <span class="unit">${esc(c.unit)}</span></td></tr>`;
+      h += `<tr class="calc${c.warn ? ' warn' : ''}"><td>${esc(c.name)}${c.note ? `<span class="pnote">${esc(c.note)}</span>` : ''}</td>` +
+        `<td><span class="val">${esc(c.value)}</span>${c.unit ? ` <span class="unit">${esc(c.unit)}</span>` : ''}</td></tr>`;
     }
   }
   const note = live || !rows.length ? '' :
     `<div class="paramhead">Read-only: the engine has no setter for these definitions yet, and the UI never writes engine state directly.</div>`;
-  return note + `<table class="params"><thead><tr><th>${esc(pid)} parameter</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>`;
+  return note
+    + `<table class="params"><thead><tr><th>${esc(pid)} parameter</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>`
+    + spiTimingDiagram(pid);
 }
 
 document.getElementById('cbody').addEventListener('click', e => {
