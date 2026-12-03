@@ -593,6 +593,54 @@
   @keyframes clkflash{0%,45%{box-shadow:0 0 0 3px var(--blue)}100%{box-shadow:0 1px 2px var(--shadow)}}
   .cnode.flash{animation:clkflash 1.1s ease-out 1}
 
+  /* ---- Timers: link graph, selected-timer editor, waveforms on one time axis ---- */
+  #view-timers{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .timers{padding:16px 22px 24px;display:flex;flex-direction:column;gap:14px;max-width:100%}
+  .tmgraph{overflow-x:auto;max-width:100%}
+  .tmgraph svg{display:block}
+  .tmgraph text,.tmwaves svg text{font-family:var(--font);fill:var(--text)}
+  .tm-node rect{fill:var(--panel);stroke:var(--line);stroke-width:1}
+  .tm-node.tim{cursor:pointer}
+  .tm-node.tim:hover rect,.tm-node.tim:focus-visible rect{stroke:var(--link)}
+  .tm-node:focus{outline:none}
+  .tm-node.sel rect{stroke:var(--blue);stroke-width:2.5}
+  .tm-node.ghost rect,.tm-node.target rect{fill:var(--bg);stroke-dasharray:4 3}
+  .tm-t{font-size:12px;font-weight:600;fill:var(--ink-strong)!important}
+  .tm-s{font-size:10.5px;fill:var(--muted)!important}
+  .tm-edge{fill:none;stroke:var(--blue);stroke-width:1.8}
+  .tm-head{fill:var(--blue)}
+  .tm-edge.warn{stroke:var(--bad);stroke-dasharray:5 3}
+  .tm-head.warn{fill:var(--bad)}
+  .tm-lbl{font-size:10px;fill:var(--muted)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+  .tmbody{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
+  @media (max-width:900px){.tmbody{grid-template-columns:minmax(0,1fr)}}
+  .tmedit{border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .tmtab select,.tmtab input[type=number]{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .tmtab button.val.tgt{color:var(--ink-strong)}
+  .tmtab .unit{color:var(--muted);font-size:11px}
+  .tmopen{margin:8px;padding:3px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
+  .tmwaves{min-width:0;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .tmwhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:5px 9px;background:var(--tab-off);border-bottom:1px solid var(--line);font-size:11.5px}
+  .tmwhead b{color:var(--ink-strong)}
+  .tmwhead select{margin-left:4px;padding:1px 3px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .tmmeta{color:var(--muted)}
+  .tmplot{overflow-x:auto;overflow-y:hidden}
+  .tmplot svg{display:block;max-width:100%;height:auto}
+  .tmnote{margin:0;padding:6px 9px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--line-soft)}
+  .tw-t{font-size:11.5px;font-weight:600;fill:var(--ink-strong)!important}
+  .tw-l{font-size:11px;font-weight:600;fill:var(--ink-strong)!important}
+  .tw-s{font-size:9.5px;fill:var(--muted)!important}
+  .tw-sig{fill:none;stroke:var(--blue);stroke-width:1.6}
+  .tw-sig.n{stroke:var(--warn-ink)}
+  .tw-sig.t{stroke:var(--muted)}
+  .tw-off{stroke:var(--line);stroke-dasharray:3 3}
+  .tw-uev{fill:var(--ok-ink)}
+  .tw-dense{fill:var(--blue);opacity:.18}
+  .tw-stop{fill:var(--muted);opacity:.12}
+  .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
+  .tw-grid{stroke:var(--line-soft)}
+  .tw-axis{stroke:var(--line)}
+
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
   .tools{padding:16px 22px 24px;max-width:100%}

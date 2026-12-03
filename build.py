@@ -26,13 +26,13 @@ ROOT = pathlib.Path(__file__).parent
 
 # dependency order; index.js is the Node-only barrel and is deliberately skipped
 ENGINE_MODULES = ["util.js", "zip.js", "inherit.js", "history.js", "model.js", "params.js",
-                  "clock.js", "resources.js", "constraints.js", "glossary.js", "engine.js",
+                  "clock.js", "timeline.js", "resources.js", "constraints.js", "glossary.js", "engine.js",
                   "project.js", "codegen.js", "export.js"]
 
 # The UI is one classic script cut into files by section. They share one global scope and
 # their top-level statements run in this order, exactly as when they were one file.
 UI_MODULES = ["core.js", "chip.js", "system.js", "toolbar.js", "tree.js", "centre.js",
-              "dma-nvic.js", "params.js", "clock.js", "project.js", "tools.js", "pm.js",
+              "dma-nvic.js", "params.js", "clock.js", "timers.js", "project.js", "tools.js", "pm.js",
               "newproject.js", "main.js"]
 
 IMPORT_RE = re.compile(r"^import\s[\s\S]*?from\s+['\"][^'\"]+['\"];[ \t]*$", re.M)

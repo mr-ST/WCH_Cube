@@ -1206,6 +1206,16 @@ peripherals:
         min: 0
         max: 255
         help: "TIM1_RPTCR. An update event happens every (value + 1) counter cycles. Advanced timer only, so it is ABSENT from TIM2/3/4 rather than offered and ignored."
+      - key: deadtime
+        name: Dead time (DTG)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_DeadTime
+        sdk_note: "A DIFFERENT struct from the time base: dead time lives in TIM_BDTRInitTypeDef and is applied by TIM_BDTRConfig (ch32h417_tim.h:472), not TIM_TimeBaseInit."
+        type: int
+        default: 0
+        min: 0
+        max: 255
+        help: "TIMx_BDTR DTG[7:0], the gap between a channel and its complementary output. 0xx: DTG x tDTS, 10x: (64 + DTG[5:0]) x 2 tDTS, 110: (32 + DTG[4:0]) x 8 tDTS, 111: (32 + DTG[4:0]) x 16 tDTS; tDTS = CKD / timer clock (RM TIMx_BDTR)."
       # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
       # sdk_skip, so a project that leaves these alone generates exactly what it did before.
       - key: trgo
@@ -9724,6 +9734,16 @@ peripherals:
         min: 0
         max: 255
         help: "TIM8_RPTCR. An update event happens every (value + 1) counter cycles. Advanced timer only: TIM_TimeBaseInit() writes RPTCR for TIM1 and TIM8 and no other instance, so it is ABSENT from TIM2-TIM12 rather than offered and ignored."
+      - key: deadtime
+        name: Dead time (DTG)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_DeadTime
+        sdk_note: "A DIFFERENT struct from the time base: dead time lives in TIM_BDTRInitTypeDef and is applied by TIM_BDTRConfig (ch32h417_tim.h:472), not TIM_TimeBaseInit."
+        type: int
+        default: 0
+        min: 0
+        max: 255
+        help: "TIMx_BDTR DTG[7:0], the gap between a channel and its complementary output. 0xx: DTG x tDTS, 10x: (64 + DTG[5:0]) x 2 tDTS, 110: (32 + DTG[4:0]) x 8 tDTS, 111: (32 + DTG[4:0]) x 16 tDTS; tDTS = CKD / timer clock (RM TIMx_BDTR)."
       # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
       # sdk_skip, so a project that leaves these alone generates exactly what it did before.
       - key: trgo
@@ -12210,6 +12230,7 @@ codegen:
     IPC_InitTypeDef:         { fn: IPC_Init,   no_handle: true }   # ch32h417_ipc.h:80
     SWPMI_InitTypeDef:       { fn: SWPMI_Init, no_handle: true }   # ch32h417_swpmi.h:78
     TIM_TimeBaseInitTypeDef: { fn: TIM_TimeBaseInit }   # ch32h417_tim.h:465
+    TIM_BDTRInitTypeDef:     { fn: TIM_BDTRConfig }     # ch32h417_tim.h:472
     # TIM9-TIM12 have their OWN time-base struct and their own init function, and this is
     # the line that keeps the two apart. ch32h417_tim.h:125-141 defines
     # TIM9_12_TimeBaseInitTypeDef with a 32-bit TIM_Period and no TIM_RepetitionCounter;

@@ -460,23 +460,27 @@ function timerTarget(b, v) {
   renderAll();
 }
 
+// A calculated value's button becomes a number input; Enter applies it through
+// timerTarget(), Escape or leaving the field calls `cancel` to redraw. Shared with
+// the Timers tab.
+function openTarget(tb, cancel) {
+  const inp = document.createElement('input');
+  Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: tb.dataset.tv });
+  if (tb.dataset.tt === 'duty') inp.max = '100';
+  inp.setAttribute('aria-label', 'Target value, Enter to apply, Escape to cancel');
+  tb.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); done = true; timerTarget(tb, parseFloat(inp.value)); }
+    else if (ev.key === 'Escape') { done = true; cancel(); }
+  });
+  inp.addEventListener('blur', () => { if (!done) { done = true; cancel(); } });
+}
+
 document.getElementById('cbody').addEventListener('click', e => {
   const tb = e.target.closest('button[data-tt]');
-  if (tb) {
-    const inp = document.createElement('input');
-    Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: tb.dataset.tv });
-    if (tb.dataset.tt === 'duty') inp.max = '100';
-    inp.setAttribute('aria-label', 'Target value, Enter to apply, Escape to cancel');
-    tb.replaceWith(inp);
-    inp.focus(); inp.select();
-    let done = false;
-    inp.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') { ev.preventDefault(); done = true; timerTarget(tb, parseFloat(inp.value)); }
-      else if (ev.key === 'Escape') { done = true; renderCentre(); }
-    });
-    inp.addEventListener('blur', () => { if (!done) { done = true; renderCentre(); } });
-    return;
-  }
+  if (tb) { openTarget(tb, renderCentre); return; }
   // Add / remove / select a DMA request. Every write is an engine call, so all three
   // land on the undo stack and in the saved project.
   const del = e.target.closest('[data-ddel]');

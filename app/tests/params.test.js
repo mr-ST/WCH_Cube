@@ -313,6 +313,55 @@ test('master/slave and encoder parameters generate their SDK calls, trigger inpu
     'the encoder owns SMS, so the slave-mode rows step aside');
 });
 
+test('timer timeline: a Reset-mode slave restarts on each master TRGO, and that restart is an update', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM2', 'prescaler', 24);
+  e.setParam('TIM2', 'period', 999);             // 1 kHz
+  e.setParam('TIM2', 'trgo', 'Update');
+  e.setSetting('TIM3', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM3', 'prescaler', 24);
+  e.setParam('TIM3', 'period', 299);             // 3.33 kHz, so a reset cuts a period short
+  e.setParam('TIM3', 'smode', 'Reset');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  const tl = e.timerTimeline(2.5e-3);
+  assert.deepEqual(tl.links.map(l => [l.kind, l.from, l.to, l.warn]), [['itr', 'TIM2', 'TIM3', '']]);
+  const t3 = tl.timers.find(t => t.pid === 'TIM3').sim;
+  assert.deepEqual(t3.segs.map(s => s[0].toFixed(6)), ['0.000000', '0.001000', '0.002000']);
+  assert.deepEqual(t3.updates.map(u => Math.round(u * 1e5)), [30, 60, 90, 100, 130, 160, 190, 200, 230], 'every 300 µs, plus each reset');
+});
+
+test('timer timeline: dead time delays both rising edges of a complementary pair', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1 CH1N');
+  e.setChannelParam('TIM1', 1, 'outputnstate', 'Enable');
+  e.timerApplyFrequency('TIM1', 10000);
+  e.timerApplyDuty('TIM1', 1, 30);
+  e.setParam('TIM1', 'deadtime', 100);           // DTG < 128: 100 × tDTS
+  const t1 = e.timerOverview().timers.find(t => t.pid === 'TIM1');
+  assert.ok(Math.abs(t1.deadtimeNs - 1e5 / t1.f.clockMhz) < 1e-6, `${t1.deadtimeNs} ns`);
+  const [ch, chn] = e.timerTimeline(2e-4).timers.find(t => t.pid === 'TIM1').sim.channels[0].outs;
+  const dt = t1.deadtimeNs * 1e-9;
+  assert.deepEqual([ch.sig, chn.sig], ['CH1', 'CH1N']);
+  assert.ok(Math.abs(ch.high[0][1] - 30e-6) < 1e-9, 'CH1 falls at 30 % of 100 µs');
+  assert.ok(Math.abs(chn.high[0][0] - (30e-6 + dt)) < 1e-9, 'CH1N rises one dead time later');
+  assert.ok(Math.abs(ch.high[1][0] - (100e-6 + dt)) < 1e-9, 'and CH1 rises one dead time after CH1N falls');
+});
+
+test('timer overview: an ADC or DAC trigger names its timer, and says why it carries nothing', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setSetting('DAC', 'Channel 1', 'Output on pin');
+  e.setChannelParam('DAC', 1, 'trigger', 'TIM2 TRGO');
+  const links = () => e.timerOverview().links.map(l => `${l.from}>${l.to}:${l.warn}`);
+  assert.deepEqual(links(), ['TIM3>ADC1:TIM3 is not enabled', 'TIM2>DAC ch1:TIM2 is not enabled']);
+  e.setSetting('TIM3', 'Time base', 'Enabled (no pins)');
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM2', 'trgo', 'Update');
+  assert.deepEqual(links(), ['TIM3>ADC1:TIM3 TRGO is Reset, so it sends nothing', 'TIM2>DAC ch1:']);
+});
+
 // ---------------------------------------------------------------- the shipped data
 // These run against data/mcus/CH32V006.yaml itself, so a schema drift in the data
 // file fails here instead of quietly emptying the Parameter Settings tab.

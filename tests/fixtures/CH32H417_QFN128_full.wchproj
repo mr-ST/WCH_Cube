@@ -112,6 +112,7 @@ peripherals:
       ckd: '1'
       arpe: false
       rcr: 0
+      deadtime: 0
       trgo: Reset
       ts: ITR0 (TIM5 TRGO)
       smode: Disable
@@ -877,6 +878,7 @@ peripherals:
       ckd: '1'
       arpe: false
       rcr: 0
+      deadtime: 0
       trgo: Reset
       ts: ITR0 (TIM1 TRGO)
       smode: Disable

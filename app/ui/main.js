@@ -66,7 +66,7 @@ function renderAll(fit) {
   firstRender = false; updateCrumb();
   compute();
   syncShellSelectors();
-  renderTree(); renderCentre(); renderChip(); renderClock(); renderProjectManager(); renderTools();
+  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderProjectManager(); renderTools();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
@@ -98,6 +98,7 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   // entered, so it can never show C for a configuration the user has since changed.
   if (b.dataset.view === 'pm') renderProjectManager();
   if (b.dataset.view === 'tools') renderTools();
+  if (b.dataset.view === 'timers') renderTimers();
 });
 document.getElementById('pkgsel').onchange = e => {
   closePicker();
