@@ -40,7 +40,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 // Only used to decide WHETHER to bother rebuilding at all — a plain path-name diff between
 // two commits, never a read of file CONTENT, so the working tree cannot leak into it.
-const BUILD_INPUTS = ['app/template.html', 'app/engine', 'app/vendor', 'data', 'build.py'];
+const BUILD_INPUTS = ['app/template.html', 'app/ui', 'app/engine', 'app/vendor', 'data', 'build.py'];
 
 function sh(cmd, cwd = ROOT) {
   return execSync(cmd, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -132,6 +132,9 @@ function assembleFromCommit(root, sha, tmpDir) {
   for (const mod of engineModulesFrom(buildPy)) {
     write(`app/engine/${mod}`, requireGitShow(root, sha, `app/engine/${mod}`));
   }
+  // Older commits have no app/ui/ (the UI was all in template.html); the list is then empty.
+  const uiFiles = sh(`git ls-tree -r --name-only ${sha} -- app/ui`, root).trim().split('\n').filter(Boolean);
+  for (const rel of uiFiles) write(rel, requireGitShow(root, sha, rel));
 
   write('data/packages/packages.yaml', requireGitShow(root, sha, 'data/packages/packages.yaml'));
   const mcuFiles = sh(`git ls-tree -r --name-only ${sha} -- data/mcus`, root)

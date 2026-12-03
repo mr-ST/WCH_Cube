@@ -16,7 +16,7 @@ working agreement.
 
 ## What you own
 
-`app/engine/**`, `app/template.html`, `app/tests/**`, `app/assets/**`, `build.py`,
+`app/engine/**`, `app/template.html`, `app/ui/**`, `app/tests/**`, `app/assets/**`, `build.py`,
 `tools/wchcube_cli.js`. Plus your own `<!-- AGENT-2 -->` block in `agents/STATUS.md`, your
 `TASKS.md` claim line, and appends to `agents/BOARD.md`.
 

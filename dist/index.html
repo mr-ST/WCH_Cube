@@ -31289,8 +31289,11 @@ function projectZip() {
 /* =============================================================================
    WCHCube — single-file app
    Engine (model, conflicts, clocks, projects, exports): app/engine/*.js
-   This file:  1 data loading (DOM)  4 chip render  5 tree  6 centre panel
-               7 clock tab  7b project dialogs  8 glue
+   UI: app/ui/*.js, one script cut into files by section. build.py joins them in
+   UI_MODULES order, so they share one global scope and run top to bottom:
+     core 1 data loading   chip 4 chip render   system 4c system view
+     toolbar (undo, theme, pin search)   tree 5   centre 6   dma-nvic, params 6
+     clock 7   project 7b   tools 7b2   pm 7c   newproject   main 7c keys + 8 glue
    ========================================================================== */
 
 // ---------- 1. data loading (DOM side) ----------------------------------------

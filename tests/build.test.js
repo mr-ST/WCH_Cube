@@ -64,7 +64,7 @@ test('every data file is inlined and parses', () => {
 /** Fingerprint everything build.py reads, so we can tell if the tree moved under us. */
 function sourceStamp() {
   const files = [path.join(ROOT, 'app', 'template.html')];
-  for (const dir of [['app', 'engine'], ['app', 'vendor'], ['data', 'mcus'], ['data', 'packages']]) {
+  for (const dir of [['app', 'ui'], ['app', 'engine'], ['app', 'vendor'], ['data', 'mcus'], ['data', 'packages']]) {
     const d = path.join(ROOT, ...dir);
     if (!fs.existsSync(d)) continue;
     for (const f of fs.readdirSync(d)) files.push(path.join(d, f));

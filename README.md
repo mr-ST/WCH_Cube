@@ -118,7 +118,8 @@ The per-peripheral table is
 WCH_CubeMX/
 ├── dist/index.html          BUILT app - open it in any browser, no server, no network
 ├── app/
-│   ├── template.html        the page: CSS, markup, and the render/UI script
+│   ├── template.html        the page shell: markup and build placeholders
+│   ├── ui/                  styles.css and the render/UI script, one file per section
 │   ├── engine/*.js          the engine as ES modules (model, conflicts, clock, project, export)
 │   └── vendor/js-yaml.js    bundled YAML parser (MIT), so the app works offline
 ├── data/
@@ -127,7 +128,7 @@ WCH_CubeMX/
 │   ├── sources/<PART>/      the DS, the RM and the EVT package
 │   └── firmware/            PlatformIO project - compiles the generated C for real silicon
 ├── docs/                    how it works, how to add a part, the coverage ledger (with pictures)
-├── build.py                 inlines the engine and the YAML into dist/index.html
+├── build.py                 inlines the UI, the engine and the YAML into dist/index.html
 ├── tests/                   QA suites + the runner (npm test)
 ├── app/tests/               engine unit tests
 ├── tools/                   the gates and the headless CLI: validate_mcu.py, coverage.py,

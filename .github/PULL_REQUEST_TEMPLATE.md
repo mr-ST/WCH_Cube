@@ -13,7 +13,7 @@ confidently writing plausible code for a chip it had never seen. Please fill thi
 
 - [ ] **Data** — `data/mcus/*.yaml`, `data/packages/`, `data/sources/`
 - [ ] **Engine** — `app/engine/*.js`, `app/tests/`
-- [ ] **UI** — `app/template.html`, `app/assets/`
+- [ ] **UI** — `app/template.html`, `app/ui/`, `app/assets/`
 - [ ] **Tests / CI / release** — `tests/`, `src-tauri/`, `data/firmware/`, `.github/`
 - [ ] **Docs only** — no code changed
 
