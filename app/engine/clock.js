@@ -856,6 +856,13 @@ function timerMode(pid) {
 
 const paramMax = (pid, key) => Number((paramDefs(pid).find(d => d.key === key) || {}).max);
 
+/** Counter and prescaler width in bits, read off the register maxima the file gives. */
+export function timerBits(pid) {
+  const bits = key => { const b = Math.log2(paramMax(pid, key) + 1); return Number.isInteger(b) ? b : null; };
+  const counter = bits('period');
+  return counter ? { counter, prescaler: bits('prescaler') } : null;
+}
+
 /**
  * The output (PWM) frequency a timer's prescaler and period imply, in Hz, and the
  * update-event rate. An edge-aligned counter runs (PSC+1)(ARR+1) ticks per cycle; a

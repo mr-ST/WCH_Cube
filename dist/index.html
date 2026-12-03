@@ -25820,6 +25820,13 @@ function timerMode(pid) {
 
 const paramMax = (pid, key) => Number((paramDefs(pid).find(d => d.key === key) || {}).max);
 
+/** Counter and prescaler width in bits, read off the register maxima the file gives. */
+function timerBits(pid) {
+  const bits = key => { const b = Math.log2(paramMax(pid, key) + 1); return Number.isInteger(b) ? b : null; };
+  const counter = bits('period');
+  return counter ? { counter, prescaler: bits('prescaler') } : null;
+}
+
 /**
  * The output (PWM) frequency a timer's prescaler and period imply, in Hz, and the
  * update-event rate. An edge-aligned counter runs (PSC+1)(ARR+1) ticks per cycle; a
@@ -33461,7 +33468,8 @@ function periphIntro(pid) {
   const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
   const sc = typeof spiClock === 'function' ? spiClock(pid) : null;
   if (!n.title && !n.what && !notes && !clks.length && !sc) return '';
-  const bits = [P && P.category, n.instance ? `unit ${n.instance}` : ''].filter(Boolean);
+  const tb = typeof timerBits === 'function' ? timerBits(pid) : null;
+  const bits = [P && P.category, n.instance ? `unit ${n.instance}` : '', tb ? `${tb.counter}-bit counter` : ''].filter(Boolean);
   const pills = clks.map(c => {
     const val = Number(c.freq.toFixed(4));
     return `<button type="button" class="pi-clkbtn${c.over ? ' over' : ''}" data-clock-node="${attr(c.node)}" title="Open in Clock Configuration">`
@@ -34133,6 +34141,13 @@ function computedRows(pid) {
         add('Actual baud rate', b.actual === null ? '—' : b.actual, 'Bit/s',
           b.note || `BRR ${b.brr} at ${b.clockMhz} MHz`);
         if (b.errorPct !== null) add('Baud rate error', `${b.errorPct > 0 ? '+' : ''}${b.errorPct}`, '%', '');
+      }
+    }
+    if (typeof timerBits === 'function') {
+      const tb = timerBits(pid);
+      if (tb) {
+        add('Counter width', tb.counter, 'bit',
+          `ARR 0..${2 ** tb.counter - 1}${tb.prescaler ? ` · PSC ${tb.prescaler}-bit, 0..${2 ** tb.prescaler - 1}` : ''}`);
       }
     }
     if (typeof timerFrequency === 'function') {

@@ -183,6 +183,13 @@ function computedRows(pid) {
         if (b.errorPct !== null) add('Baud rate error', `${b.errorPct > 0 ? '+' : ''}${b.errorPct}`, '%', '');
       }
     }
+    if (typeof timerBits === 'function') {
+      const tb = timerBits(pid);
+      if (tb) {
+        add('Counter width', tb.counter, 'bit',
+          `ARR 0..${2 ** tb.counter - 1}${tb.prescaler ? ` · PSC ${tb.prescaler}-bit, 0..${2 ** tb.prescaler - 1}` : ''}`);
+      }
+    }
     if (typeof timerFrequency === 'function') {
       const f = timerFrequency(pid);
       if (f && f.hz) {

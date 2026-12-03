@@ -176,7 +176,8 @@ function periphIntro(pid) {
   const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
   const sc = typeof spiClock === 'function' ? spiClock(pid) : null;
   if (!n.title && !n.what && !notes && !clks.length && !sc) return '';
-  const bits = [P && P.category, n.instance ? `unit ${n.instance}` : ''].filter(Boolean);
+  const tb = typeof timerBits === 'function' ? timerBits(pid) : null;
+  const bits = [P && P.category, n.instance ? `unit ${n.instance}` : '', tb ? `${tb.counter}-bit counter` : ''].filter(Boolean);
   const pills = clks.map(c => {
     const val = Number(c.freq.toFixed(4));
     return `<button type="button" class="pi-clkbtn${c.over ? ' over' : ''}" data-clock-node="${attr(c.node)}" title="Open in Clock Configuration">`

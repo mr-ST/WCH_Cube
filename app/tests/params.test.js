@@ -224,6 +224,9 @@ test('timerSolve picks the exact pair with the largest ARR, and says when a targ
   assert.equal(e.timerSolve('TIM1', 0.001), null, '16-bit PSC x 16-bit ARR cannot count that long');
   assert.equal(e.timerSolve('TIM9', 0.01).psc, 0, 'TIM9 has a 32-bit ARR');
   assert.equal(e.timerSolve('TIM1', 1e9), null, 'faster than ARR = 1 allows');
+  assert.deepEqual(e.timerBits('TIM1'), { counter: 16, prescaler: 16 });
+  assert.deepEqual(e.timerBits('TIM9'), { counter: 32, prescaler: 16 });
+  assert.equal(e.timerBits('SPI1'), null);
   const r = e.timerSolve('TIM1', 7000);
   assert.ok(Math.abs(r.errPct) < 0.02 && r.errPct !== 0, `inexact target keeps a small error, got ${r.errPct}`);
 });
