@@ -63,7 +63,7 @@ def real_parts() -> list[str]:
     """Every `mcu.name` under data/mcus/, sorted. The synthetic fixture is not there."""
     out = []
     for f in sorted(MCU_DIR.glob("*.yaml")):
-        doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+        doc = validate_mcu.load_yaml(f.read_text(encoding="utf-8")) or {}
         name = ((doc.get("mcu") or {}).get("name"))
         if name:
             out.append(name)
@@ -73,7 +73,7 @@ def real_parts() -> list[str]:
 def load_mcu(part: str) -> dict:
     """The resolved (inherits applied) MCU document for `part`."""
     for f in sorted(MCU_DIR.glob("*.yaml")):
-        doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+        doc = validate_mcu.load_yaml(f.read_text(encoding="utf-8")) or {}
         if ((doc.get("mcu") or {}).get("name")) == part:
             rep = validate_mcu.Report(f)
             resolved = validate_mcu.resolve_inherits(doc, MCU_DIR, rep)
@@ -96,7 +96,7 @@ def load_coverage(part: str) -> dict:
     if not p.is_file():
         raise CoverageError(f"{part}: no coverage file at data/coverage/{part}.yaml - every real "
                             "part needs one (docs/COVERAGE.md says what goes in it)")
-    doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    doc = validate_mcu.load_yaml(p.read_text(encoding="utf-8")) or {}
     if not isinstance(doc, dict):
         raise CoverageError(f"{p.name}: top level must be a mapping")
     for k in REQUIRED_TOP:

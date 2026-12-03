@@ -71,6 +71,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import functools
 import glob
 import os
 import pathlib
@@ -86,7 +87,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 # `mcu.inherits:` resolution already exists and is tested; do not write a second one.
-from validate_mcu import Report, resolve_inherits  # noqa: E402
+from validate_mcu import Report, load_yaml, resolve_inherits  # noqa: E402
 
 PIO_SDK = pathlib.Path(
     os.environ.get("WCHCUBE_SDK")
@@ -246,6 +247,7 @@ class Index:
 
 
 # ---------------------------------------------------------------- locating an SDK
+@functools.lru_cache(maxsize=None)
 def evt_include_dirs(evt_root: pathlib.Path) -> list[pathlib.Path]:
     """EVT layout varies by drop; find the Peripheral/inc folders wherever they are.
 
@@ -295,6 +297,7 @@ def evt_include_dirs(evt_root: pathlib.Path) -> list[pathlib.Path]:
     return sorted(dirs)
 
 
+@functools.lru_cache(maxsize=None)
 def evt_support_dirs(evt_root: pathlib.Path) -> list[pathlib.Path]:
     out: list[pathlib.Path] = []
     for name in ("Core", "System", "Startup", "Debug"):
@@ -399,6 +402,10 @@ def build_index(doc: dict, r: Report) -> Index | None:
     if not inc_dirs:
         return None
 
+    # The SDK tree does not change within one run; the self-test verifies ~40 docs against one.
+    key = (tuple(inc_dirs), tuple(support), tuple(driver_c))
+    if key in _INDEX_CACHE:
+        return _INDEX_CACHE[key]
     idx = Index(" + ".join(sources))
     for d in inc_dirs:
         for f in sorted(d.iterdir()):
@@ -417,7 +424,11 @@ def build_index(doc: dict, r: Report) -> Index | None:
                 idx.add_asm(f)
     for f in driver_c:
         idx.add_definitions(f)
+    _INDEX_CACHE[key] = idx
     return idx
+
+
+_INDEX_CACHE: dict[tuple, Index] = {}
 
 
 # ---------------------------------------------------------------- the checks
@@ -774,7 +785,7 @@ CHECKS = (check_header, check_gpio, check_remaps, check_init_structs, check_peri
 def verify_file(path: pathlib.Path) -> Report:
     r = Report(path)
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
     except Exception as exc:                       # noqa: BLE001 - report, never crash
         r.error("yaml", str(exc))
         return r
@@ -814,7 +825,7 @@ def main() -> int:
     if args.list_sources:
         for p in paths:
             r = Report(p)
-            doc = resolve_inherits(yaml.safe_load(p.read_text(encoding="utf-8")), p.parent, r)
+            doc = resolve_inherits(load_yaml(p.read_text(encoding="utf-8")), p.parent, r)
             idx = build_index(doc, r)
             label = idx.label if idx else "NOT CHECKED"
             detail = f"{idx.files_read} files" if idx else ("; ".join(r.warns + r.infos) or "-")

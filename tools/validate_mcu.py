@@ -76,6 +76,14 @@ try:
 except ImportError:
     sys.exit("validate_mcu: PyYAML is required.  pip install pyyaml")
 
+# libyaml when PyYAML was built with it: the pure-Python parser is ~10x slower on CH32H417.
+SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def load_yaml(text: str):
+    return yaml.load(text, Loader=SafeLoader)
+
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGES_YAML = ROOT / "data" / "packages" / "packages.yaml"
 
@@ -218,7 +226,7 @@ class Report:
 def load_geometries() -> dict:
     if not PACKAGES_YAML.exists():
         return {}
-    doc = yaml.safe_load(PACKAGES_YAML.read_text(encoding="utf-8")) or {}
+    doc = load_yaml(PACKAGES_YAML.read_text(encoding="utf-8")) or {}
     return {p["id"]: p for p in doc.get("packages", []) if isinstance(p, dict) and "id" in p}
 
 
@@ -1814,7 +1822,7 @@ def _mcu_files_by_name(folder):
     out = {}
     for f in sorted(folder.glob("*.yaml")):
         try:
-            doc = yaml.safe_load(f.read_text(encoding="utf-8"))
+            doc = load_yaml(f.read_text(encoding="utf-8"))
         except yaml.YAMLError:
             continue
         if isinstance(doc, dict) and isinstance(doc.get("mcu"), dict) and doc["mcu"].get("name"):
@@ -1934,7 +1942,7 @@ def _mask_quoted(line: str) -> str:
 def validate_file(path: pathlib.Path, geom: dict) -> Report:
     r = Report(path)
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc = load_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         r.error("yaml", f"will not parse: {str(e).splitlines()[0]}")
         return r
