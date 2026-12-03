@@ -465,27 +465,25 @@ test('every part on every package draws labels that are inside, legible and not 
   // anything CH32V006 has. The dummy part was built to be well-behaved, so its
   // large packages stress the GEOMETRY without stressing the TEXT.
   const problems = [];
-  const combos = await withPage(async page => {
+  // One page for the whole sweep: a fresh page per combination reloaded the app ~20 times.
+  const results = await withPage(async page => {
     const parts = await page.eval(`return [...document.getElementById('mcusel').options].map(o => o.value)`);
     const out = [];
     for (const part of parts) {
       await page.setValue('#mcusel', part);
       const pkgs = await page.eval(`return [...document.getElementById('pkgsel').options].map(o => o.value)`);
-      for (const pkg of pkgs) out.push([part, pkg]);
+      for (const pkg of pkgs) {
+        await page.setValue('#pkgsel', pkg);
+        out.push([part, pkg, await page.eval(SVG_TEXT)]);
+      }
     }
     return out;
   }, { width: 1280, height: 720 });
 
-  assert.ok(combos.length >= 10, `only ${combos.length} part/package combinations found — the selectors moved`);
+  assert.ok(results.length >= 10, `only ${results.length} part/package combinations found — the selectors moved`);
 
   let widest = 0, mostLabels = 0;
-  for (const [part, pkg] of combos) {
-    const r = await withPage(async page => {
-      await page.setValue('#mcusel', part);
-      await page.setValue('#pkgsel', pkg);
-      return page.eval(SVG_TEXT);
-    }, { width: 1280, height: 720 });
-
+  for (const [part, pkg, r] of results) {
     const at = `${part} ${pkg}`;
     mostLabels = Math.max(mostLabels, r.count || 0);
     widest = Math.max(widest, r.longest || 0);

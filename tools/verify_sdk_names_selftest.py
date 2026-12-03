@@ -262,7 +262,8 @@ def build_cases(doc: dict):
 # --------------------------------------------------------------- the harness
 def run(doc: dict, tmp: pathlib.Path):
     """Write a doc out and verify it, exactly as the command line would."""
-    tmp.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    tmp.write_text(yaml.dump(doc, Dumper=getattr(yaml, "CSafeDumper", yaml.SafeDumper),
+                             sort_keys=False, allow_unicode=True), encoding="utf-8")
     return V.verify_file(tmp)
 
 

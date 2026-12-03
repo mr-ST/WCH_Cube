@@ -117,7 +117,7 @@ const SCAN = `
   return hits;`;
 
 /** One part, all its peripherals, plus any console noise seen while doing it. */
-function scan(part) {
+function scanPart(part) {
   return withPage(async page => {
     await page.viewport(1600, 900, 1);
     await page.eval(`
@@ -129,6 +129,10 @@ function scan(part) {
     return { hits, problems: page.problems() };
   }, { width: 1600, height: 900 });
 }
+
+// Both tests below read the same scan and keep different kinds of hit; scan each part once.
+const scans = new Map();
+const scan = part => { if (!scans.has(part)) scans.set(part, scanPart(part)); return scans.get(part); };
 
 test('no grid panel on any part declares columns wider than its own content box', async () => {
   if (!browserAvailable()) skip(WHY);

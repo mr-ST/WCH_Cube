@@ -99,9 +99,11 @@ function claimingChoices() {
   return out;
 }
 
-/** Apply one choice to a freshly loaded part. Returns an error string, or null. */
-function applyChoice(pkg, c) {
-  load(pkg);
+/**
+ * Apply one choice to the loaded part. Returns an error string, or null. The caller puts the
+ * part back with `eng.undo()`: a reload per choice re-parses the YAML and cost ~8 s a sweep.
+ */
+function applyChoice(c) {
   try {
     if (c.checkbox) eng.toggleSetting(c.pid, c.setting, c.choice, true);
     else eng.setSetting(c.pid, c.setting, c.choice);
@@ -352,8 +354,8 @@ function sweepCollisions(pkg) {
   };
 
   for (const c of choices) {
-    const err = applyChoice(pkg, c);
-    if (err) { defects.push(err); continue; }
+    const err = applyChoice(c);
+    if (err) { defects.push(err); continue; }   // the engine throws before it records, so nothing to undo
     eng.compute();
     for (const row of eng.pinRows()) {
       const label = String(row.signal || '');
@@ -382,6 +384,7 @@ function sweepCollisions(pkg) {
         silicon.push(`${where} — neither claim has another bonded pad here`);
       }
     }
+    eng.undo();
   }
   return { defects, silicon, choices };
 }
