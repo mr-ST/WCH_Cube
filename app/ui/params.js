@@ -192,9 +192,11 @@ function computedRows(pid) {
     }
     if (typeof timerFrequency === 'function') {
       const f = timerFrequency(pid);
+      if (f && !f.hz && f.clockNote) add('Timer frequency', '—', '', f.clockNote);
       if (f && f.hz) {
         const ticks = f.mode === 'center' ? `(2 × (${f.prescaler} + 1) × ${f.period})` : `((${f.prescaler} + 1) × (${f.period} + 1))`;
-        out.push({ name: 'Timer frequency', value: f.hz, unit: 'Hz', note: `${f.clockMhz} MHz / ${ticks} · click to set`, tgt: 'hz' });
+        const clk = f.clockSrc ? `${f.clockSrc} ${+(f.clockMhz * 1e6).toFixed(3)} Hz` : `${f.clockMhz} MHz`;
+        out.push({ name: 'Timer frequency', value: f.hz, unit: 'Hz', note: `${clk} / ${ticks} · click to set`, tgt: 'hz' });
         out.push({ name: 'Timer period', value: f.periodUs, unit: 'µs', note: 'click to set', tgt: 'us' });
         if (f.updateHz !== f.hz) {
           add('Update event rate', f.updateHz, 'Hz',

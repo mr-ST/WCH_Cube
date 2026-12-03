@@ -1123,6 +1123,16 @@ peripherals:
           - { name: BKIN, signals: [BKIN] }
           - { name: BKIN2, signals: [BKIN2] }
           - { name: BKIN + BKIN2, signals: [BKIN, BKIN2] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       BKIN: [{ pin: PA6, af: 1 }, { pin: PE15, af: 1 }, { pin: PB12, af: 1 }]
       BKIN2: [{ pin: PE6, af: 1 }, { pin: PA5, af: 2 }, { pin: PA12, af: 12 }]
@@ -1196,6 +1206,85 @@ peripherals:
         min: 0
         max: 255
         help: "TIM1_RPTCR. An update event happens every (value + 1) counter cycles. Advanced timer only, so it is ABSENT from TIM2/3/4 rather than offered and ignored."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM5 TRGO)"
+        options:
+          - { name: "ITR0 (TIM5 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM5 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM3 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM3 }
+          - { name: "ITR3 (TIM4 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM4 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
     # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
@@ -1329,6 +1418,12 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Encoder CH1/CH2, signals: [CH1_ETR, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1_ETR: [{ pin: PA0, af: 1 }, { pin: PA5, af: 1 }, { pin: PA15, af: 1 }]
       CH2: [{ pin: PA1, af: 1 }, { pin: PB3, af: 1 }]
@@ -1387,6 +1482,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM8 / ETH PTP / USB SOF)", value: 1, sdk: TIM_TS_ITR1 }
+          - { name: "ITR2 (TIM3 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM3 }
+          - { name: "ITR3 (TIM4 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM4 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -1476,6 +1650,12 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PA6, af: 2 }, { pin: PC6, af: 2 }, { pin: PD3, af: 9 }, { pin: PB4, af: 2 }]
       CH2: [{ pin: PA7, af: 2 }, { pin: PC7, af: 2 }, { pin: PD4, af: 9 }, { pin: PB5, af: 2 }]
@@ -1535,6 +1715,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM5 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM5 }
+          - { name: "ITR3 (TIM4 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM4 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -1624,6 +1883,12 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PE3, af: 2 }, { pin: PD12, af: 2 }, { pin: PB6, af: 2 }]
       CH2: [{ pin: PE4, af: 2 }, { pin: PD13, af: 2 }, { pin: PB7, af: 2 }]
@@ -1683,6 +1948,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM3 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM3 }
+          - { name: "ITR3 (TIM8 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM8 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
 
 # -----------------------------------------------------------------------------
 # GPIO capabilities.
@@ -8170,6 +8514,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PA6, af: 9 }, { pin: PB6, af: 0 }, { pin: PF8, af: 9 }]
       CH2: [{ pin: PA7, af: 9 }, { pin: PB7, af: 0 }, { pin: PF9, af: 9 }]
@@ -8241,6 +8595,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM8 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM8 }
+          - { name: "ITR2 (TIM2 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM2 }
+          - { name: "ITR3 (TIM9 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM9 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -8331,6 +8764,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PD3, af: 2 }, { pin: PE0, af: 13 }, { pin: PF6, af: 13 }]
       CH2: [{ pin: PD4, af: 2 }, { pin: PE1, af: 13 }, { pin: PF7, af: 13 }]
@@ -8402,6 +8845,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM9 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM9 }
+          - { name: "ITR3 (TIM12 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM12 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -8492,6 +9014,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PB1, af: 5 }, { pin: PE3, af: 3 }]
       CH2: [{ pin: PE13, af: 2 }, { pin: PE4, af: 3 }, { pin: PB2, af: 5 }]
@@ -8563,6 +9095,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM9 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM9 }
+          - { name: "ITR3 (TIM11 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM11 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -8653,6 +9264,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PC1, af: 2 }, { pin: PD12, af: 6 }, { pin: PA0, af: 2 }]
       CH2: [{ pin: PC2, af: 2 }, { pin: PD13, af: 6 }, { pin: PA1, af: 2 }]
@@ -8716,6 +9337,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM2 TRGO)"
+        options:
+          - { name: "ITR0 (TIM2 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM2 }
+          - { name: "ITR1 (TIM3 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM3 }
+          - { name: "ITR2 (TIM4 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM4 }
+          - { name: "ITR3 (TIM8 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM8 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -8821,6 +9521,20 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7 (RM 16.4.1, CH32H417RM.md:20474)."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
   TIM7:
     category: Timers
     settings:
@@ -8869,6 +9583,20 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7 (RM 16.4.1, CH32H417RM.md:20474)."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
   TIM8:
     category: Timers
     settings:
@@ -8909,6 +9637,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       BKIN: [{ pin: PB12, af: 2 }, { pin: PC0, af: 0 }, { pin: PA6, af: 3 }]
       BKIN2: [{ pin: PB13, af: 2 }, { pin: PA8, af: 3 }]
@@ -8986,6 +9724,85 @@ peripherals:
         min: 0
         max: 255
         help: "TIM8_RPTCR. An update event happens every (value + 1) counter cycles. Advanced timer only: TIM_TimeBaseInit() writes RPTCR for TIM1 and TIM8 and no other instance, so it is ABSENT from TIM2-TIM12 rather than offered and ignored."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM4 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM4 }
+          - { name: "ITR3 (TIM5 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM5 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
     # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
@@ -9115,6 +9932,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     signal_pins:
       CH1: [{ pin: PB14, af: 2 }, { pin: PC9, af: 6 }, { pin: PA0, af: 6 }]
       CH2: [{ pin: PB10, af: 2 }, { pin: PC10, af: 2 }, { pin: PA1, af: 6 }, { pin: PB15, af: 2 }]
@@ -9186,6 +10013,85 @@ peripherals:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM10 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM10 }
+          - { name: "ITR3 (TIM11 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM11 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561

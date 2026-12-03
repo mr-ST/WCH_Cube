@@ -266,6 +266,53 @@ test('duty cycle follows the PWM mode and the counter direction, and survives a 
   assert.equal(e.timerDuty('TIM1', 1), null, 'no duty cycle outside PWM');
 });
 
+test('a slave in external clock mode 1 counts its master\'s TRGO, and a loop or a dead master gives no rate', () => {
+  const e = fresh('CH32H417');                   // TIM3 ITR1 = TIM2 TRGO (RM Table 15-2)
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM2', 'prescaler', 24);
+  e.setParam('TIM2', 'period', 999);             // 25 MHz / 25 / 1000 = 1 kHz
+  e.setParam('TIM3', 'smode', 'External clock mode 1');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  e.setParam('TIM3', 'period', 9);
+  assert.equal(e.timerFrequency('TIM3').hz, null);
+  assert.match(e.timerFrequency('TIM3').clockNote, /TIM2 TRGO is Reset/);
+  e.setParam('TIM2', 'trgo', 'Update');
+  const f = e.timerFrequency('TIM3');
+  assert.equal(f.hz, 100);
+  assert.equal(f.clockSrc, 'TIM2 TRGO (Update)');
+  assert.deepEqual(e.timerSolve('TIM3', 50), { psc: 0, arr: 19, hz: 50, errPct: 0 });
+
+  e.setParam('TIM2', 'smode', 'External clock mode 1');
+  e.setParam('TIM2', 'ts', 'ITR2 (TIM3 TRGO)');
+  e.setSetting('TIM3', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM3', 'trgo', 'Update');
+  assert.match(e.timerFrequency('TIM3').clockNote, /loop/);
+  e.setParam('TIM2', 'smode', 'Disable');
+  e.setSetting('TIM2', 'Time base', 'Disable');
+  assert.match(e.timerFrequency('TIM3').clockNote, /TIM2 is not enabled/);
+
+  e.setSetting('TIM5', 'Encoder Mode', 'Encoder CH1/CH2');
+  assert.match(e.timerFrequency('TIM5').clockNote, /encoder/);
+});
+
+test('master/slave and encoder parameters generate their SDK calls, trigger input before slave mode', () => {
+  const e = fresh('CH32H417');
+  const calls = pid => e.initPlan(pid).calls.map(c => c.text);
+  assert.ok(!calls('TIM1').some(t => /TRGO|Slave|InputTrigger/.test(t)), 'reset values emit nothing');
+  e.setParam('TIM3', 'trgo', 'Update');
+  e.setParam('TIM3', 'smode', 'Gated');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  e.setParam('TIM3', 'msm', 'Enable');
+  const c = calls('TIM3');
+  assert.ok(c.includes('TIM_SelectOutputTrigger(TIM3, TIM_TRGOSource_Update);'));
+  assert.ok(c.indexOf('TIM_SelectInputTrigger(TIM3, TIM_TS_ITR1);') < c.indexOf('TIM_SelectSlaveMode(TIM3, TIM_SlaveMode_Gated);'));
+  assert.ok(c.includes('TIM_SelectMasterSlaveMode(TIM3, TIM_MasterSlaveMode_Enable);'));
+  e.setSetting('TIM3', 'Encoder Mode', 'Encoder CH1/CH2');
+  assert.deepEqual(calls('TIM3').filter(t => /Slave|Encoder|InputTrigger/.test(t)),
+    ['TIM_EncoderInterfaceConfig(TIM3, TIM_EncoderMode_TI12, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising);'],
+    'the encoder owns SMS, so the slave-mode rows step aside');
+});
+
 // ---------------------------------------------------------------- the shipped data
 // These run against data/mcus/CH32V006.yaml itself, so a schema drift in the data
 // file fails here instead of quietly emptying the Parameter Settings tab.

@@ -12,7 +12,7 @@
 //  both is that a computed number which is WRONG is worse than a missing one,
 //  so every frequency here comes from the file or is not printed at all.
 // =============================================================================
-import { M, S } from './model.js';
+import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
   channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
@@ -864,25 +864,57 @@ export function timerBits(pid) {
 }
 
 /**
+ * What drives a timer's counter. The bus clock, unless the timer counts an external
+ * input (ETR, encoder, a TIx pin) or, in external clock mode 1, another timer's TRGO -
+ * then the rate is that master's update rate (TRGO = Update) or its cycle rate
+ * (Compare pulse / OCxREF: one rising edge per cycle). `hz: null` with a `note` when
+ * the rate cannot be known here, rather than a bus clock the counter does not see.
+ */
+export function timerClock(pid, seen = []) {
+  const st = (S.periph[pid] || {}).settings || {};
+  const none = note => ({ hz: null, src: null, note });
+  if (/^ETR|External clock mode 2/.test(st['Clock Source'] || st.ETR || '')) return none('counts pulses on the ETR pin');
+  if (st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable') return none('counts encoder edges on CH1/CH2');
+  if (paramValue(pid, 'smode') !== 'External clock mode 1') {
+    const mhz = periphClockMhz(pid);
+    return mhz ? { hz: mhz * 1e6, src: null, note: '' } : none('');
+  }
+  const ts = String(paramValue(pid, 'ts'));
+  const o = ((paramDefs(pid).find(d => d.key === 'ts') || {}).options || []).find(x => x.name === ts);
+  const master = o && o.master;
+  if (!master) return none(`counts ${ts} edges`);
+  if (master === pid || seen.includes(master)) return none(`${[...seen, pid, master].join(' → ')} is a loop`);
+  if (!M.peripherals[master] || !isEnabled(master)) return none(`${master} is not enabled`);
+  const trgo = String(paramValue(master, 'trgo'));
+  const mf = timerFrequency(master, M, S, [...seen, pid]);
+  if (!mf || !mf.hz) return none(mf && mf.clockNote ? `${master}: ${mf.clockNote}` : `${master} has no known rate`);
+  const hz = trgo === 'Update' ? mf.updateHzExact : /REF$|^Compare/.test(trgo) ? mf.hzExact : null;
+  return hz ? { hz, src: `${master} TRGO (${trgo})`, master, note: '' }
+    : none(`${master} TRGO is ${trgo}, which is not a clock`);
+}
+
+/**
  * The output (PWM) frequency a timer's prescaler and period imply, in Hz, and the
  * update-event rate. An edge-aligned counter runs (PSC+1)(ARR+1) ticks per cycle; a
  * center-aligned one counts up to ARR and back, 2·ARR·(PSC+1) ticks, and raises an
  * update at both ends. RCR then lets only every (RCR+1)-th update through.
+ * `hz` is null, with `clockNote` saying why, when the counter clock is unknown.
  */
-export function timerFrequency(pid, m = M, s = S) {
+export function timerFrequency(pid, m = M, s = S, seen = []) {
   const psc = paramValue(pid, 'prescaler');
   const arr = paramValue(pid, 'period');
   if (psc === undefined || arr === undefined) return null;
-  const mhz = periphClockMhz(pid, m, s);
-  if (!mhz) return null;
+  const clk = timerClock(pid, seen);
   const mode = timerMode(pid);
   const rcr = Number(paramValue(pid, 'rcr') || 0);
   const ticks = mode === 'center' ? 2 * Number(arr) * (Number(psc) + 1) : (Number(psc) + 1) * (Number(arr) + 1);
   const r3 = x => Math.round(x * 1000) / 1000;
-  const hz = ticks ? (mhz * 1e6) / ticks : null;      // center-aligned with ARR = 0 never counts
-  return { clockMhz: mhz, prescaler: Number(psc), period: Number(arr), mode, rcr,
-           hz: hz && r3(hz), periodUs: hz && r3(1e6 / hz),
-           updateHz: hz && r3(hz * (mode === 'center' ? 2 : 1) / (rcr + 1)) };
+  const hz = clk.hz && ticks ? clk.hz / ticks : null;   // center-aligned with ARR = 0 never counts
+  const upd = hz && hz * (mode === 'center' ? 2 : 1) / (rcr + 1);
+  return { clockMhz: clk.hz && clk.hz / 1e6, clockSrc: clk.src, clockNote: clk.note, master: clk.master || null,
+           prescaler: Number(psc), period: Number(arr), mode, rcr,
+           hz: hz && r3(hz), periodUs: hz && r3(1e6 / hz), updateHz: upd && r3(upd),
+           hzExact: hz, updateHzExact: upd };                // unrounded, for a slave counting this one
 }
 
 /**
@@ -893,7 +925,7 @@ export function timerFrequency(pid, m = M, s = S) {
 export function timerSolve(pid, want) {
   const f = timerFrequency(pid);
   want = Number(want);
-  if (!f || !(want > 0)) return null;
+  if (!f || !f.clockMhz || !(want > 0)) return null;
   const clk = f.clockMhz * 1e6;
   const pscMax = paramMax(pid, 'prescaler'), arrMax = paramMax(pid, 'period');
   const k = f.mode === 'center' ? 2 : 1, off = f.mode === 'center' ? 0 : 1;

@@ -29,7 +29,7 @@ function normOptions(list) {
   if (!Array.isArray(list)) return null;
   return list.map(o => (o && typeof o === 'object')
     ? { name: String(o.name), value: o.value, sdk: o.sdk, sdk_skip: !!o.sdk_skip,
-        legacy: o.legacy, div: o.div, hs_div: o.hs_div }
+        legacy: o.legacy, div: o.div, hs_div: o.hs_div, master: o.master }
     : { name: String(o), value: o });
 }
 

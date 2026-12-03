@@ -424,7 +424,7 @@ the module is right.
 | `default` | yes | what a fresh project starts with; for `enum` it is an option **name** |
 | `min` / `max` / `step` | numeric only | bounds are enforced on the way in, so nothing downstream re-checks |
 | `unit` | no | shown after the value: `Bd`, `Hz`, `cycles` |
-| `options` | enum | plain names, or `{ name, value, sdk, sdk_skip, legacy, div, hs_div }` mappings (`sdk_skip: true` omits `sdk_call` when that option is selected; `legacy` migrates a renamed option in `.wchproj`; `div`/`hs_div` state SPI normal/HSCR dividers) |
+| `options` | enum | plain names, or `{ name, value, sdk, sdk_skip, legacy, div, hs_div, master }` mappings (`sdk_skip: true` omits `sdk_call` when that option is selected; `legacy` migrates a renamed option in `.wchproj`; `div`/`hs_div` state SPI normal/HSCR dividers; `master` names the timer whose TRGO a timer trigger input `ITRx` receives) |
 | `help` | no | one sentence, shown as help text |
 | `when` / `depends_on` | no | when the parameter applies at all |
 | `struct` / `sdk_field` | no | the `*_InitTypeDef` and the exact member this parameter sets |
