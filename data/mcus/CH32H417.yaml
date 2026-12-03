@@ -11205,6 +11205,7 @@ clock:
       - SDMMC
       - SERDES
       - UHSIF
+      - USBFS
       - USBHS
       - USBPD
       - USBSS
@@ -11216,6 +11217,8 @@ clock:
       - I2C1
       - I2C2
       - I2C3
+      - I2S2
+      - I2S3
       - LPTIM1
       - LPTIM2
       - PWR
@@ -11260,11 +11263,23 @@ clock:
       - TIM10
       - TIM11
       - TIM12
+      - TKEY
       - USART1
       - RCC
       - EXTI
       - FLASH
       - SYS
+
+  # Kernel / PHY clocks whose tap or PLL is not named after the peripheral itself
+  # (`ADC1`/`ADC2` -> `ADC`, `USBFS`, `LTDC`, `RNG`, `I2S2`, `I2S3`, `HSADC`, `UHSIF`
+  # match their own `prescalers:` entries directly). Cited from RM Figure 3-2.
+  peripherals:
+    ETH: ETH1G
+    IWDG: LSI
+    TKEY: ADC
+    USBHS: { source: USBHS_PLL_CLK, div: 8 }
+    USBSS: USBSS_PLL_CLK
+    SERDES: SERDES_PLL_CLK
 
   notes: >
     MODELLED: the four oscillators; the SYS PLL (PLLSRC's six sources, PLL_SRC_DIV /1..64,

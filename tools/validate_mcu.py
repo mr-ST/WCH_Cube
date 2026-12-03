@@ -903,6 +903,35 @@ def check_clock(doc: dict, r: Report) -> None:
             if src not in known:
                 r.error(f"clock.derived[{i}]", f"source `{src}` is not a known clock node")
 
+    derived_names = {(d or {}).get("name") for d in (clock.get("derived") or [])
+                     if isinstance(d, dict) and d.get("name")}
+    periph_targets = known | derived_names
+    pclk = clock.get("peripherals")
+    if pclk is not None:
+        if not isinstance(pclk, dict):
+            r.error("clock.peripherals", "must be a mapping of <PERIPHERAL>: <node> | { source, div }")
+        else:
+            decl_periphs = doc.get("peripherals") or {}
+            for pid, spec in pclk.items():
+                pw = f"clock.peripherals.{pid}"
+                if pid not in decl_periphs:
+                    r.error(pw, f"`{pid}` is not in `peripherals:`")
+                if isinstance(spec, str):
+                    if spec not in periph_targets:
+                        r.error(pw, f"`{spec}` is not a known clock node")
+                elif isinstance(spec, dict):
+                    stray = unknown_keys(spec, {"source", "div"})
+                    if stray:
+                        r.error(pw, f"unknown key(s) {stray}")
+                    src = spec.get("source")
+                    if not src or src not in periph_targets:
+                        r.error(pw, f"source `{src}` is not a known clock node")
+                    div = spec.get("div", 1)
+                    if not isinstance(div, (int, float)) or div <= 0:
+                        r.error(pw, f"`div: {div!r}` must be a positive number")
+                else:
+                    r.error(pw, "must be a clock node name or `{ source, div }`")
+
     check_hse_coupling(doc, clock, sources, r)
 
 

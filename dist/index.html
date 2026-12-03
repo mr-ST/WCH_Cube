@@ -482,6 +482,15 @@
     letter-spacing:.04em;margin-top:1px}
   .periphintro .pi-what{margin-top:4px;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
   .periphintro .pi-notes{margin-top:4px;font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+  .periphintro .pi-clk{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .periphintro .pi-clkbtn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text);
+    border-radius:3px;padding:2px 7px;font-size:11.5px;line-height:1.4;text-align:left;max-width:100%;overflow-wrap:anywhere}
+  .periphintro .pi-clkbtn:hover{border-color:var(--link);color:var(--link)}
+  .periphintro .pi-clkrole{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em}
+  .periphintro .pi-clkdet{color:var(--muted)}
+  .periphintro .pi-clkval{font-weight:600;font-variant-numeric:tabular-nums}
+  .periphintro .pi-clkbtn.over{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+  .periphintro .pi-clkbtn.over .pi-clkrole,.periphintro .pi-clkbtn.over .pi-clkdet{color:var(--bad)}
   .siglabel .userlabel,.siglabel.userlabel{fill:var(--link);font-style:italic}
   .siglabel .lsep{fill:var(--muted)}
   .pin.focused rect{stroke:#0033cc;stroke-width:2;stroke-dasharray:3.5 2.5}
@@ -562,6 +571,8 @@
   .cgridhead{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ink-strong);align-self:stretch}
   .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-self:stretch}
   .cgrid .cnode{position:static}
+  @keyframes clkflash{0%,45%{box-shadow:0 0 0 3px var(--blue)}100%{box-shadow:0 1px 2px var(--shadow)}}
+  .cnode.flash{animation:clkflash 1.1s ease-out 1}
 
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
@@ -12113,6 +12124,7 @@ clock:
       - SDMMC
       - SERDES
       - UHSIF
+      - USBFS
       - USBHS
       - USBPD
       - USBSS
@@ -12124,6 +12136,8 @@ clock:
       - I2C1
       - I2C2
       - I2C3
+      - I2S2
+      - I2S3
       - LPTIM1
       - LPTIM2
       - PWR
@@ -12168,11 +12182,23 @@ clock:
       - TIM10
       - TIM11
       - TIM12
+      - TKEY
       - USART1
       - RCC
       - EXTI
       - FLASH
       - SYS
+
+  # Kernel / PHY clocks whose tap or PLL is not named after the peripheral itself
+  # (`ADC1`/`ADC2` -> `ADC`, `USBFS`, `LTDC`, `RNG`, `I2S2`, `I2S3`, `HSADC`, `UHSIF`
+  # match their own `prescalers:` entries directly). Cited from RM Figure 3-2.
+  peripherals:
+    ETH: ETH1G
+    IWDG: LSI
+    TKEY: ADC
+    USBHS: { source: USBHS_PLL_CLK, div: 8 }
+    USBSS: USBSS_PLL_CLK
+    SERDES: SERDES_PLL_CLK
 
   notes: >
     MODELLED: the four oscillators; the SYS PLL (PLLSRC's six sources, PLL_SRC_DIV /1..64,
@@ -15137,7 +15163,10 @@ clock:
   buses:
     HB: [DMA1, SRAM, CRC, FLASH, USBFS, USBPD]
     PB2: [AFIO, GPIOA, GPIOB, GPIOC, GPIOD, ADC1, TIM1, SPI1, USART1]
-    PB1: [TIM2, TIM3, TIM4, WWDG, SPI2, USART2, USART3, USART4, I2C1, I2C2, CAN1, BKP, PWR, LPTIM, IWDG, RCC]
+    PB1: [TIM2, TIM3, TIM4, WWDG, SPI2, USART2, USART3, USART4, I2C1, I2C2, CAN1, BKP, PWR, LPTIM, RCC]
+  peripherals:
+    IWDG: LSI
+    USBFS: "USB 48 MHz (USBPRE)"
   hse_peripheral: RCC
   hse_setting: High Speed Clock (HSE)
   # The crystal pins are PD0 and PD1 on this part - their default function is
@@ -17229,6 +17258,8 @@ clock:
     - { name: Core SysTick, source: AHB, div: 8 }
   buses:
     AHB: [TIM1, TIM2, GPIO, AFIO, USART1, I2C1, SPI1, ADC1, DMA1, WWDG, OPA1, PWR, EXTEN]
+  peripherals:
+    IWDG: LSI
   notes: >
     One frequency domain: HPRE is the only bus prescaler and CFGR0 bits [10:8] are
     reserved, so every peripheral runs at HCLK and `buses.AHB` lists them all. That is
@@ -19837,6 +19868,8 @@ clock:
     - { name: Core SysTick, source: HB, div: 8 }
   buses:
     HB: [TIM1, TIM2, TIM3, GPIO, AFIO, USART1, USART2, I2C1, SPI1, ADC1, TKEY, DMA1, WWDG, OPA1, PWR]
+  peripherals:
+    IWDG: LSI
   notes: >
     One frequency domain: HPRE is the only bus prescaler, so every peripheral runs at
     HCLK and `buses.HB` lists them all. That is a statement about frequency only — the
@@ -22135,7 +22168,7 @@ clock:
     sources: [HSI]
     max_mhz: 48
   buses:
-    HB: [DMA1, USBFS, USBPD, SYS, RCC, IWDG, WWDG]
+    HB: [DMA1, USBFS, USBPD, PIOC, AFIO, GPIO, ADC1, TIM1, TIM2, TIM3, SPI1, USART1, USART2, USART3, USART4, I2C1, WWDG, PWR, SYS, RCC]
   prescalers:
     HB: { options: [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256], max_mhz: 48,
           label: "HB prescaler (HPRE) -> HCLK" }
@@ -24716,6 +24749,131 @@ function periphClockMhz(pid, m = M, s = S) {
     return r.HCLK;
   }
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
+}
+
+/**
+ * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
+ * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its
+ * family) and its bus clock (`clock.buses`). Returns `[]` when the file declares
+ * neither — never guesses HCLK for a block not on a documented bus.
+ */
+function periphClocks(pid, m = M, s = S) {
+  const c = m && m.clock;
+  if (!c || !pid) return [];
+  const k = s.clock, r = clockCalc(m, s);
+  const p = c.prescalers || {}, fp = firstPre(c), hk = hclkTap(c);
+  const plls = pllList(c), byOut = {};
+  for (const q of plls) byOut[q.output] = q;
+  const overSet = new Set(r.over || []);
+  const busNames = new Set(Object.keys(c.buses || {}));
+  const tapMhz = t => (t === fp && hk === fp ? r.HCLK : r[t]);
+
+  const fromTap = (tap, label) => {
+    if (!p[tap]) return null;
+    const divs = [];
+    let head = '', muxName = '', lastNext = '', cur = tap, guard = 0;
+    while (cur && p[cur] && guard++ < 8) {
+      const v = p[cur];
+      const { from, div } = tapSetting(v, cur, k);
+      const next = tapSource(v, cur, k) || (cur === fp ? 'SYSCLK' : (fp || 'SYSCLK'));
+      if (div) divs.unshift(`/${div}`);
+      lastNext = next;
+      if (!p[next] || next === cur || next === hk || next === fp || busNames.has(next)) {
+        head = from || next;
+        break;
+      }
+      if (cur === tap && tapSources(v)) muxName = from || next;
+      cur = next;
+    }
+    const base = muxName && muxName !== head ? `${muxName} \u00b7 ${head}` : head;
+    const sep = base.includes(' / ') && divs.length ? ' \u00b7 ' : ' ';
+    const detail = base ? (divs.length ? base + sep + divs.join(' ') : base) : divs.join(' ');
+    const upPll = byOut[lastNext];
+    return {
+      label: label || tap,
+      detail,
+      freq: tapMhz(tap),
+      unit: 'MHz',
+      node: 'pre:' + tap,
+      over: overSet.has(tap) || !!(upPll && upPll.def.output_mhz !== undefined && overSet.has(upPll.id)),
+    };
+  };
+
+  const resolveRef = ref => {
+    const raw = typeof ref === 'string' ? { source: ref, div: 1 } : ref;
+    if (!raw || !raw.source) return null;
+    const target = raw.source, div = raw.div || 1, divTxt = div !== 1 ? `/${div}` : '';
+    if (p[target]) {
+      const base = fromTap(target);
+      return div === 1 ? base : { ...base, detail: [base.detail, divTxt].filter(Boolean).join(' '), freq: base.freq / div };
+    }
+    const d = (c.sources || {})[target];
+    if (d) {
+      const khz = d.khz !== undefined;
+      const base = khz ? d.khz : (target === 'HSE' ? k.hse : d.mhz);
+      return {
+        label: target,
+        detail: divTxt || (d.fixed ? 'fixed' : ''),
+        freq: base / div,
+        unit: khz ? 'kHz' : 'MHz',
+        node: target,
+        over: overSet.has(target),
+      };
+    }
+    const q = byOut[target] || (target === 'PLLCLK' ? plls.find(x => x.sys) : null);
+    if (q) {
+      return {
+        label: q.id,
+        detail: divTxt,
+        freq: r.plls[q.id].out / div,
+        unit: 'MHz',
+        node: pllNode(q),
+        over: overSet.has(q.id),
+      };
+    }
+    const drv = (c.derived || []).find(x => x.name === target);
+    if (drv) {
+      return {
+        label: drv.name,
+        detail: `${drv.source || hk || 'HCLK'} /${drv.div * div}`,
+        freq: r[drv.name] / div,
+        unit: 'MHz',
+        node: 'drv:' + drv.name,
+        over: false,
+      };
+    }
+    if (target === 'SYSCLK') {
+      return { label: 'SYSCLK', detail: [k.sys, divTxt].filter(Boolean).join(' '), freq: r.SYSCLK / div, unit: 'MHz', node: 'SYSCLK', over: overSet.has('SYSCLK') };
+    }
+    return null;
+  };
+
+  let busTap = null, busEntry = null;
+  for (const [bus, list] of Object.entries(c.buses || {})) {
+    if (!Array.isArray(list)) continue;
+    const hasPort = list.some(x => x.length === pid.length + 1 && x.startsWith(pid) && x >= pid + 'A' && x <= pid + 'Z');
+    if (!list.includes(pid) && !hasPort) continue;
+    busTap = p[bus] ? bus : hk;
+    const lbl = busTap === hk ? `${bus} \u00b7 HCLK` : bus;
+    busEntry = busTap ? fromTap(busTap, lbl)
+      : { label: bus, detail: k.sys, freq: r.SYSCLK, unit: 'MHz', node: 'SYSCLK', over: overSet.has('SYSCLK') };
+    break;
+  }
+
+  let kernEntry = null;
+  const explicit = (c.peripherals || {})[pid];
+  if (explicit) {
+    kernEntry = resolveRef(explicit);
+  } else {
+    const fam = String(pid).replace(/\d+$/, '');
+    const ktap = p[pid] ? pid : (fam && p[fam] ? fam : null);
+    if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
+  }
+
+  if (kernEntry && busEntry) return [{ ...kernEntry, role: 'Kernel' }, { ...busEntry, role: 'Bus' }];
+  if (kernEntry) return [{ ...kernEntry, role: '' }];
+  if (busEntry) return [{ ...busEntry, role: '' }];
+  return [];
 }
 
 /**
@@ -32150,15 +32308,39 @@ function periphIntro(pid) {
   const n = peripheralName(M, pid);
   const P = (M.peripherals || {})[pid] || null;
   const notes = P && P.notes ? String(P.notes).trim().replace(/\s+/g, ' ') : '';
-  if (!n.title && !n.what && !notes) return '';
+  const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
+  if (!n.title && !n.what && !notes && !clks.length) return '';
   const bits = [P && P.category, n.instance ? `unit ${n.instance}` : ''].filter(Boolean);
+  const clkHtml = clks.length ? `<div class="pi-clk">` + clks.map(c => {
+    const val = Number(c.freq.toFixed(4));
+    return `<button type="button" class="pi-clkbtn${c.over ? ' over' : ''}" data-clock-node="${attr(c.node)}" title="Open in Clock Configuration">`
+      + (c.role ? `<span class="pi-clkrole">${esc(c.role)}</span> ` : '')
+      + `<b>${esc(c.label)}</b>`
+      + (c.detail ? ` <span class="pi-clkdet">(${esc(c.detail)})</span>` : '')
+      + ` \u2014 <span class="pi-clkval">${val} ${esc(c.unit)}</span>`
+      + (c.over ? ` \u26a0` : '')
+      + `</button>`;
+  }).join('') + `</div>` : '';
   return `<div class="periphintro">`
     + (n.title ? `<div class="pi-name">${esc(n.title)}</div>` : '')
     + (bits.length ? `<div class="pi-cat">${esc(bits.join(' \u00b7 '))}</div>` : '')
+    + clkHtml
     + (n.what ? `<div class="pi-what">${esc(n.what)}</div>` : '')
     + (notes ? `<div class="pi-notes">${esc(notes)}</div>` : '')
     + `</div>`;
 }
+
+document.getElementById('mode').addEventListener('click', e => {
+  const b = e.target.closest('[data-clock-node]'); if (!b) return;
+  const tab = document.querySelector('.tab[data-view="clock"]');
+  if (tab) tab.click();
+  if (U.clockPending) renderClock();
+  const target = [...document.querySelectorAll('#clock .cnode')].find(el => el.dataset.id === b.dataset.clockNode);
+  if (target) {
+    if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash');
+  }
+});
 
 function renderCentre() {
   const pid = S.sel, mode = document.getElementById('mode'), body = document.getElementById('cbody');

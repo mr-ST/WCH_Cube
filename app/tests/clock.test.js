@@ -553,6 +553,49 @@ test('CH32H417 ADC clock: HCLK / PPRE2 / ADCPRE, or USBHS_PLL / (code + 5), max 
   e.setClock({ pre: { ADC_PLL: 5 } });
   assert.ok(e.clockCalc().over.includes('ADC'), '480 / 5 = 96 MHz');
 });
+
+test('periphClocks() resolves bus, kernel, oscillator, PLL and out-of-spec taps from data', () => {
+  const e = h417();
+  e.setClock({ hse: 25, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+
+  const u1 = e.periphClocks('USART1');
+  assert.equal(u1.length, 1);
+  assert.equal(u1[0].role, '');
+  assert.equal(u1[0].freq, 100);
+  assert.equal(u1[0].unit, 'MHz');
+  assert.equal(u1[0].node, 'pre:HB');
+  assert.equal(u1[0].label, 'HB2 · HCLK');
+
+  const adc = e.periphClocks('ADC1');
+  assert.deepEqual(adc.map(x => [x.role, x.freq, x.node, x.over]), [
+    ['Kernel', 50, 'pre:ADC', false],
+    ['Bus', 100, 'pre:HB', false],
+  ]);
+
+  const usb = e.periphClocks('USBFS');
+  assert.deepEqual(usb.map(x => [x.role, x.freq, x.node, x.over]), [
+    ['Kernel', 48, 'pre:USBFS', false],
+    ['Bus', 100, 'pre:HB', false],
+  ]);
+  e.setClock({ pre: { USBFS: 8 } });
+  assert.equal(e.periphClocks('USBFS')[0].freq, 60);
+  assert.equal(e.periphClocks('USBFS')[0].over, true, 'USBFS /8 = 60 MHz is off its 48 MHz target');
+
+  assert.equal(e.periphClocks('ETH')[0].freq, 125);
+  assert.equal(e.periphClocks('USBHS')[0].freq, 60);
+  assert.deepEqual(e.periphClocks('IWDG').map(x => [x.freq, x.unit, x.node]), [[40, 'kHz', 'LSI']]);
+  assert.deepEqual(e.periphClocks('NVIC'), [], 'unclocked pseudo-peripherals do not guess HCLK');
+
+  const l103 = fresh('CH32L103');
+  l103.compute();
+  assert.equal(l103.periphClocks('USART1')[0].node, 'pre:PB2');
+  assert.equal(l103.periphClocks('GPIO')[0].node, 'pre:PB2');
+  assert.equal(l103.periphClocks('USBFS')[0].node, 'drv:USB 48 MHz (USBPRE)');
+
+  const v006 = fresh('CH32V006');
+  v006.compute();
+  assert.deepEqual(v006.periphClocks('IWDG').map(x => [x.freq, x.unit, x.node]), [[128, 'kHz', 'LSI']]);
+});
 test('CH32H417 project saved with the old tap names keeps HPRE in HPRE and FPRE in FPRE', () => {
   const e = h417();
   const old = e.projectObject();

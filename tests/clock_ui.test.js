@@ -277,6 +277,48 @@ test('CH32H417: peripheral kernel-clock muxes sit in the card grid, live, and of
   });
 });
 
+test('peripheral panel shows live clock badges, flags out-of-spec taps, and jumps to the clock node', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`
+      openMcu(MCU_FILES['CH32H417']);
+      [...document.querySelectorAll('.tree .item')]
+        .find(el => el.textContent.trim().split(/\\s+/)[0] === 'USBFS').click();
+      return 1;`);
+    const initial = await page.eval(`
+      return [...document.querySelectorAll('#mode .pi-clkbtn')].map(b => ({
+        text: b.textContent.trim(),
+        node: b.dataset.clockNode,
+        over: b.classList.contains('over'),
+      }));`);
+    assert.equal(initial.length, 2);
+    assert.ok(initial[0].text.includes('Kernel') && initial[0].text.includes('48 MHz') && !initial[0].over);
+    assert.equal(initial[0].node, 'pre:USBFS');
+    assert.equal(initial[1].node, 'pre:HB');
+
+    await page.click('#mode .pi-clkbtn[data-clock-node="pre:USBFS"]');
+    await page.waitFor(`!U.clockPending`);
+    const jumped = await page.eval(`
+      return {
+        clockActive: document.getElementById('view-clock').classList.contains('active'),
+        flashed: !!document.querySelector('#clock .cnode[data-id="pre:USBFS"].flash'),
+      };`);
+    assert.ok(jumped.clockActive && jumped.flashed, 'clicking a clock badge opens Clock Configuration and highlights its node');
+
+    await page.eval(`
+      const s = document.querySelector('#clock select[data-pre="USBFS"]');
+      s.value = '8';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      return 1;`);
+    await page.click('[data-view="pinout"]');
+    const broken = await page.eval(`
+      const b = document.querySelector('#mode .pi-clkbtn[data-clock-node="pre:USBFS"]');
+      return { text: b.textContent.trim(), over: b.classList.contains('over') };`);
+    assert.ok(broken.over && broken.text.includes('60 MHz'),
+      `expected over-spec 60 MHz badge on USBFS /8, got ${JSON.stringify(broken)}`);
+  });
+});
+
 test('the clock tab is silent: no console errors or warnings while configuring it', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

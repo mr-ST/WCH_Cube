@@ -478,6 +478,15 @@
     letter-spacing:.04em;margin-top:1px}
   .periphintro .pi-what{margin-top:4px;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
   .periphintro .pi-notes{margin-top:4px;font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+  .periphintro .pi-clk{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .periphintro .pi-clkbtn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text);
+    border-radius:3px;padding:2px 7px;font-size:11.5px;line-height:1.4;text-align:left;max-width:100%;overflow-wrap:anywhere}
+  .periphintro .pi-clkbtn:hover{border-color:var(--link);color:var(--link)}
+  .periphintro .pi-clkrole{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em}
+  .periphintro .pi-clkdet{color:var(--muted)}
+  .periphintro .pi-clkval{font-weight:600;font-variant-numeric:tabular-nums}
+  .periphintro .pi-clkbtn.over{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+  .periphintro .pi-clkbtn.over .pi-clkrole,.periphintro .pi-clkbtn.over .pi-clkdet{color:var(--bad)}
   .siglabel .userlabel,.siglabel.userlabel{fill:var(--link);font-style:italic}
   .siglabel .lsep{fill:var(--muted)}
   .pin.focused rect{stroke:#0033cc;stroke-width:2;stroke-dasharray:3.5 2.5}
@@ -558,6 +567,8 @@
   .cgridhead{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ink-strong);align-self:stretch}
   .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-self:stretch}
   .cgrid .cnode{position:static}
+  @keyframes clkflash{0%,45%{box-shadow:0 0 0 3px var(--blue)}100%{box-shadow:0 1px 2px var(--shadow)}}
+  .cnode.flash{animation:clkflash 1.1s ease-out 1}
 
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
@@ -2389,15 +2400,39 @@ function periphIntro(pid) {
   const n = peripheralName(M, pid);
   const P = (M.peripherals || {})[pid] || null;
   const notes = P && P.notes ? String(P.notes).trim().replace(/\s+/g, ' ') : '';
-  if (!n.title && !n.what && !notes) return '';
+  const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
+  if (!n.title && !n.what && !notes && !clks.length) return '';
   const bits = [P && P.category, n.instance ? `unit ${n.instance}` : ''].filter(Boolean);
+  const clkHtml = clks.length ? `<div class="pi-clk">` + clks.map(c => {
+    const val = Number(c.freq.toFixed(4));
+    return `<button type="button" class="pi-clkbtn${c.over ? ' over' : ''}" data-clock-node="${attr(c.node)}" title="Open in Clock Configuration">`
+      + (c.role ? `<span class="pi-clkrole">${esc(c.role)}</span> ` : '')
+      + `<b>${esc(c.label)}</b>`
+      + (c.detail ? ` <span class="pi-clkdet">(${esc(c.detail)})</span>` : '')
+      + ` \u2014 <span class="pi-clkval">${val} ${esc(c.unit)}</span>`
+      + (c.over ? ` \u26a0` : '')
+      + `</button>`;
+  }).join('') + `</div>` : '';
   return `<div class="periphintro">`
     + (n.title ? `<div class="pi-name">${esc(n.title)}</div>` : '')
     + (bits.length ? `<div class="pi-cat">${esc(bits.join(' \u00b7 '))}</div>` : '')
+    + clkHtml
     + (n.what ? `<div class="pi-what">${esc(n.what)}</div>` : '')
     + (notes ? `<div class="pi-notes">${esc(notes)}</div>` : '')
     + `</div>`;
 }
+
+document.getElementById('mode').addEventListener('click', e => {
+  const b = e.target.closest('[data-clock-node]'); if (!b) return;
+  const tab = document.querySelector('.tab[data-view="clock"]');
+  if (tab) tab.click();
+  if (U.clockPending) renderClock();
+  const target = [...document.querySelectorAll('#clock .cnode')].find(el => el.dataset.id === b.dataset.clockNode);
+  if (target) {
+    if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash');
+  }
+});
 
 function renderCentre() {
   const pid = S.sel, mode = document.getElementById('mode'), body = document.getElementById('cbody');

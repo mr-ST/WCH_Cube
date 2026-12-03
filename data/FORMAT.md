@@ -1195,11 +1195,19 @@ clock:
     - { name: Core SysTick, source: HB, div: 8 }
   buses:
     HB: [TIM1, USART1, ADC1]
+  peripherals:
+    IWDG: LSI
 ```
 
 A prescaler with no `source` hangs off SYSCLK. Otherwise `source` names another
 prescaler, an oscillator, `SYSCLK`, `PLLCLK` or a `plls:` output. `min_mhz` / `max_mhz`
 drive the red out-of-spec warnings. `sysclk.max_mhz` is optional.
+
+`peripherals` (optional) maps a peripheral whose functional clock is not named after
+itself or its family (`ADC1` → `ADC` and `USBFS` → `USBFS` match automatically) to an
+oscillator, PLL output, prescaler or `derived` tap — either by name (`IWDG: LSI`,
+`ETH: ETH1G`) or as `{ source: USBHS_PLL_CLK, div: 8 }` when a fixed divider sits in
+front of the block.
 
 The prescaler with no `source` is the root and its output is HCLK, unless
 `clock.hclk: <prescaler>` names another one. CH32H417 needs this: HPRE divides SYSCLK

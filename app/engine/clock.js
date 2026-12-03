@@ -519,6 +519,131 @@ export function periphClockMhz(pid, m = M, s = S) {
 }
 
 /**
+ * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
+ * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its
+ * family) and its bus clock (`clock.buses`). Returns `[]` when the file declares
+ * neither — never guesses HCLK for a block not on a documented bus.
+ */
+export function periphClocks(pid, m = M, s = S) {
+  const c = m && m.clock;
+  if (!c || !pid) return [];
+  const k = s.clock, r = clockCalc(m, s);
+  const p = c.prescalers || {}, fp = firstPre(c), hk = hclkTap(c);
+  const plls = pllList(c), byOut = {};
+  for (const q of plls) byOut[q.output] = q;
+  const overSet = new Set(r.over || []);
+  const busNames = new Set(Object.keys(c.buses || {}));
+  const tapMhz = t => (t === fp && hk === fp ? r.HCLK : r[t]);
+
+  const fromTap = (tap, label) => {
+    if (!p[tap]) return null;
+    const divs = [];
+    let head = '', muxName = '', lastNext = '', cur = tap, guard = 0;
+    while (cur && p[cur] && guard++ < 8) {
+      const v = p[cur];
+      const { from, div } = tapSetting(v, cur, k);
+      const next = tapSource(v, cur, k) || (cur === fp ? 'SYSCLK' : (fp || 'SYSCLK'));
+      if (div) divs.unshift(`/${div}`);
+      lastNext = next;
+      if (!p[next] || next === cur || next === hk || next === fp || busNames.has(next)) {
+        head = from || next;
+        break;
+      }
+      if (cur === tap && tapSources(v)) muxName = from || next;
+      cur = next;
+    }
+    const base = muxName && muxName !== head ? `${muxName} \u00b7 ${head}` : head;
+    const sep = base.includes(' / ') && divs.length ? ' \u00b7 ' : ' ';
+    const detail = base ? (divs.length ? base + sep + divs.join(' ') : base) : divs.join(' ');
+    const upPll = byOut[lastNext];
+    return {
+      label: label || tap,
+      detail,
+      freq: tapMhz(tap),
+      unit: 'MHz',
+      node: 'pre:' + tap,
+      over: overSet.has(tap) || !!(upPll && upPll.def.output_mhz !== undefined && overSet.has(upPll.id)),
+    };
+  };
+
+  const resolveRef = ref => {
+    const raw = typeof ref === 'string' ? { source: ref, div: 1 } : ref;
+    if (!raw || !raw.source) return null;
+    const target = raw.source, div = raw.div || 1, divTxt = div !== 1 ? `/${div}` : '';
+    if (p[target]) {
+      const base = fromTap(target);
+      return div === 1 ? base : { ...base, detail: [base.detail, divTxt].filter(Boolean).join(' '), freq: base.freq / div };
+    }
+    const d = (c.sources || {})[target];
+    if (d) {
+      const khz = d.khz !== undefined;
+      const base = khz ? d.khz : (target === 'HSE' ? k.hse : d.mhz);
+      return {
+        label: target,
+        detail: divTxt || (d.fixed ? 'fixed' : ''),
+        freq: base / div,
+        unit: khz ? 'kHz' : 'MHz',
+        node: target,
+        over: overSet.has(target),
+      };
+    }
+    const q = byOut[target] || (target === 'PLLCLK' ? plls.find(x => x.sys) : null);
+    if (q) {
+      return {
+        label: q.id,
+        detail: divTxt,
+        freq: r.plls[q.id].out / div,
+        unit: 'MHz',
+        node: pllNode(q),
+        over: overSet.has(q.id),
+      };
+    }
+    const drv = (c.derived || []).find(x => x.name === target);
+    if (drv) {
+      return {
+        label: drv.name,
+        detail: `${drv.source || hk || 'HCLK'} /${drv.div * div}`,
+        freq: r[drv.name] / div,
+        unit: 'MHz',
+        node: 'drv:' + drv.name,
+        over: false,
+      };
+    }
+    if (target === 'SYSCLK') {
+      return { label: 'SYSCLK', detail: [k.sys, divTxt].filter(Boolean).join(' '), freq: r.SYSCLK / div, unit: 'MHz', node: 'SYSCLK', over: overSet.has('SYSCLK') };
+    }
+    return null;
+  };
+
+  let busTap = null, busEntry = null;
+  for (const [bus, list] of Object.entries(c.buses || {})) {
+    if (!Array.isArray(list)) continue;
+    const hasPort = list.some(x => x.length === pid.length + 1 && x.startsWith(pid) && x >= pid + 'A' && x <= pid + 'Z');
+    if (!list.includes(pid) && !hasPort) continue;
+    busTap = p[bus] ? bus : hk;
+    const lbl = busTap === hk ? `${bus} \u00b7 HCLK` : bus;
+    busEntry = busTap ? fromTap(busTap, lbl)
+      : { label: bus, detail: k.sys, freq: r.SYSCLK, unit: 'MHz', node: 'SYSCLK', over: overSet.has('SYSCLK') };
+    break;
+  }
+
+  let kernEntry = null;
+  const explicit = (c.peripherals || {})[pid];
+  if (explicit) {
+    kernEntry = resolveRef(explicit);
+  } else {
+    const fam = String(pid).replace(/\d+$/, '');
+    const ktap = p[pid] ? pid : (fam && p[fam] ? fam : null);
+    if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
+  }
+
+  if (kernEntry && busEntry) return [{ ...kernEntry, role: 'Kernel' }, { ...busEntry, role: 'Bus' }];
+  if (kernEntry) return [{ ...kernEntry, role: '' }];
+  if (busEntry) return [{ ...busEntry, role: '' }];
+  return [];
+}
+
+/**
  * What the USART will actually do with the requested baud rate.
  *
  * Oversampling by 16 puts USARTDIV = fCK / (16 * baud) in BRR as a 12-bit mantissa
