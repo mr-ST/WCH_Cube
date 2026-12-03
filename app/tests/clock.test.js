@@ -689,3 +689,48 @@ test('spiClock() computes normal and HSCR dividers, datasheet limits, slave stat
   assert.equal(lsc.maxSckMhz, 32);
 });
 
+
+// ---- solveClock(): a typed target frequency becomes a clock patch ----
+test('solveClock reaches V5F 400 from the HSI default and keeps HCLK in specification', () => {
+  const e = h417();
+  const res = e.solveClock({ CORE1: 400 });
+  assert.ok(res && res.exact);
+  assert.equal(res.patch.sys, 'PLLCLK');
+  e.setClock(res.patch);
+  const r = e.clockCalc();
+  assert.equal(r.CORE1, 400);
+  assert.ok(r.HCLK <= 160, 'FPRE moves too, or HCLK would be a new out-of-specification clock');
+  assert.deepEqual(r.over, []);
+});
+
+test('solveClock: two targets at once, nearest below when exact is impossible, nothing above the limit', () => {
+  const e = h417();
+  let res = e.solveClock({ CORE1: 400, HB: 100 });
+  assert.ok(res.exact);
+  assert.deepEqual(res.got, { CORE1: 400, HB: 100 });
+  res = e.solveClock({ CORE1: 1000 });
+  assert.equal(res.got.CORE1, 400, 'the 400 MHz limit wins over the target');
+  assert.equal(res.exact, false);
+  res = e.solveClock({ CORE1: 333 });
+  assert.ok(!res.exact && res.got.CORE1 <= 333 && res.got.CORE1 > 330);
+});
+
+test('solveClock keeps the clock source when a divider is enough', () => {
+  const e = h417();
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSI'), pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+  const res = e.solveClock({ HB: 100 });
+  assert.deepEqual(res.changes, [], 'HCLK is already 100 MHz');
+  const res2 = e.solveClock({ HB: 50 });
+  assert.ok(res2.exact);
+  assert.ok(!res2.changes.some(c => /SYSCLK|PLL input/.test(c)), res2.changes.join(', '));
+});
+
+test('solveClock on CH32V006: the root tap is HCLK itself', () => {
+  fresh('CH32V006');
+  eng.compute();
+  const res = eng.solveClock({ HB: 48 });
+  assert.ok(res.exact);
+  assert.equal(res.got.HB, 48);
+  eng.setClock(res.patch);
+  assert.equal(eng.clockCalc().HCLK, 48);
+});

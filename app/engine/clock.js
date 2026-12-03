@@ -499,6 +499,172 @@ export function clockCalc(m = M, s = S) {
   return out;
 }
 
+/**
+ * The clock settings that bring each tap in `targets` (`{ <tap>: MHz }`) to the
+ * requested frequency, or to the nearest one at or below it (above only when nothing
+ * is at or below). A target must sit on the SYSCLK chain: the root prescaler or a tap
+ * fed, tap by tap, from it. The search may change the SYSCLK source, the SYS PLL
+ * input, pre-divider and multiplier, and every divider on the chain - never the
+ * crystal value, a mux or another PLL.
+ *
+ * Among equally close settings it prefers, in order: fewest source switches, fewest
+ * other running clocks moved, chain taps nearest their current value, the lowest PLL
+ * output (power), the highest PLL input (jitter), fewest changed fields. A setting
+ * that adds an entry to clockCalc().over is never returned.
+ *
+ * Returns `{ patch, got, exact, changes }` - `patch` is for setClock() - or null.
+ */
+export function solveClock(targets, m = M, s = S) {
+  const c = m && m.clock, k = s && s.clock;
+  if (!c || !k || !targets) return null;
+  const p = c.prescalers || {}, fp = firstPre(c);
+  const want = Object.entries(targets).filter(([n, v]) => p[n] && Number(v) > 0).map(([n, v]) => [n, Number(v)]);
+  if (!fp || !want.length) return null;
+
+  // SYSCLK -> root -> ... -> each target, parents before children.
+  const chain = [], parent = {}, muxDiv = {};
+  for (const [n] of want) {
+    const path = [];
+    for (let t = n; t && path.length <= Object.keys(p).length; t = t === fp ? null : tapSource(p[t], t, k)) {
+      if (!p[t]) return null;
+      path.unshift(t);
+    }
+    if (path[0] !== fp) return null;
+    path.forEach((t, i) => { if (i) { parent[t] = path[i - 1]; muxDiv[t] = tapMuxDiv(p[t], t, k); } });
+    for (const t of path) if (!chain.includes(t)) chain.push(t);
+  }
+  // Taps fed from the chain keep their divider while their limits hold; otherwise
+  // they take the smallest divider that fits (V5F up -> FPRE must divide more).
+  const below = [];
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of Object.keys(p)) {
+      if (t === fp || chain.includes(t) || below.includes(t)) continue;
+      const src = tapSource(p[t], t, k);
+      if (!(chain.includes(src) || below.includes(src))) continue;
+      parent[t] = src; muxDiv[t] = tapMuxDiv(p[t], t, k);
+      below.push(t); grew = true;
+    }
+  }
+  const fits = (v, mhz) => !(v.max_mhz && mhz > v.max_mhz * (1 + 1e-9)) && !(v.min_mhz && mhz < v.min_mhz * (1 - 1e-9));
+  // The root tap is published as HCLK alone when it IS HCLK (clockCalc()).
+  const mhzOf = (r, t) => (r[t] !== undefined ? r[t] : t === fp ? r.HCLK : undefined);
+  let combos = [[]];
+  for (const t of chain) {
+    const opts = (p[t].options || []).length ? p[t].options : [1];
+    if (combos.length * opts.length > 2e5) return null;
+    combos = combos.flatMap(a => opts.map(d => [...a, Number(d)]));
+  }
+
+  // Every SYSCLK the search may pick: each source as it runs now, and the SYS PLL over
+  // every input, pre-divider and multiplier whose input and output ranges hold.
+  const cur = clockCalc(m, s);
+  const sysPll = pllList(c).find(q => q.sys);
+  const srcMhz = n => (cur.sources[n] ? cur.sources[n].mhz : cur[n]);
+  const sysC = [];
+  for (const sys of c.sysclk.sources) {
+    if (!(sysPll && sys === sysPll.output && sysPll.def.output_mhz === undefined)) {
+      if (srcMhz(sys) > 0) sysC.push({ mhz: srcMhz(sys), set: { sys }, pllIn: 0, pllOut: 0 });
+      continue;
+    }
+    const d = sysPll.def, div = Number(pllState(sysPll, k).div || 1);
+    (d.inputs || []).forEach((inp, i) => {
+      const from = srcMhz(inp.source);
+      if (!(from > 0)) return;
+      for (const pre of (d.prediv || []).length ? d.prediv : [null]) {
+        const inMhz = from / (inp.div || 1) / (pre === null ? 1 : Number(pre));
+        if ((d.in_min_mhz !== undefined && inMhz < d.in_min_mhz) || (d.in_max_mhz !== undefined && inMhz > d.in_max_mhz)) continue;
+        for (const mul of d.multipliers || [1]) {
+          const out = inMhz * Number(mul) / div;
+          if ((d.max_mhz && out > d.max_mhz) || (d.min_mhz && out < d.min_mhz)) continue;
+          const set = { sys, pllIn: i, pllMul: mul };
+          if (pre !== null) set.pllPre = pre;
+          sysC.push({ mhz: out, set, pllIn: inMhz, pllOut: out });
+        }
+      }
+    });
+  }
+
+  // Fast pass: chain frequencies and distance to target, no clockCalc().
+  const EPS = 1e-9, cands = [];
+  const belowOpts = Object.fromEntries(below.map(t => [t, ((p[t].options || []).length ? p[t].options : [1]).map(Number).sort((a, b) => a - b)]));
+  for (const sc of sysC) {
+    for (const cb of combos) {
+      const f = {}, bd = {};
+      let ok = true;
+      for (let j = 0; j < chain.length && ok; j++) {
+        const t = chain[j];
+        f[t] = (j ? f[parent[t]] / muxDiv[t] : sc.mhz) / cb[j];
+        ok = fits(p[t], f[t]);
+      }
+      for (const t of below) {
+        if (!ok) break;
+        const in_ = f[parent[t]] / muxDiv[t], held = Number(k.pre[t] ?? belowOpts[t][0]);
+        bd[t] = fits(p[t], in_ / held) ? held : (belowOpts[t].find(d => fits(p[t], in_ / d)) ?? held);
+        f[t] = in_ / bd[t];
+      }
+      if (!ok) continue;
+      let dev = 0, above = 0;
+      for (const [n, w] of want) {
+        dev = Math.max(dev, Math.abs(f[n] - w) / w);
+        if (f[n] > w * (1 + EPS)) above = 1;
+      }
+      cands.push({ sc, cb, bd, f, above, dev: Math.round(dev * 1e9) / 1e9 });
+    }
+  }
+  cands.sort((a, b) => (a.above - b.above) || (a.dev - b.dev));
+
+  // Slow pass, one tier of equally close candidates at a time, through clockCalc().
+  const curOver = new Set(cur.over);
+  const others = [
+    ...Object.keys(p).filter(n => !chain.includes(n)).map(n => [n, 'pre:' + n]),
+    ...(c.derived || []).map(d => [d.name, 'drv:' + d.name]),
+  ];
+  const differs = (a, b) => !(Math.abs(a - b) <= EPS * Math.max(1, Math.abs(b)));
+  const targeted = new Set(want.map(([n]) => n));
+  const cmpKey = (a, b) => { for (let n = 0; n < a.length; n++) if (a[n] !== b[n]) return a[n] - b[n]; return 0; };
+  let best = null, budget = 5000;
+  for (let i = 0; i < cands.length && !best && budget > 0;) {
+    let j = i;
+    while (j < cands.length && cands[j].above === cands[i].above && cands[j].dev === cands[i].dev) j++;
+    for (let q = i; q < j && budget-- > 0; q++) {
+      const x = cands[q], pre = {};
+      chain.forEach((t, n) => { if ((p[t].options || []).length) pre[t] = x.cb[n]; });
+      for (const t of below) if ((p[t].options || []).length && String(x.bd[t]) !== String(k.pre[t])) pre[t] = x.bd[t];
+      const patch = { ...x.sc.set, pre };
+      const r = clockCalc(m, { ...s, clock: { ...k, ...x.sc.set, pre: { ...k.pre, ...pre } } });
+      if (r.over.some(o => !curOver.has(o)) || chain.some(t => differs(mhzOf(r, t), x.f[t]))) continue;
+      const key = [
+        (patch.sys !== k.sys) + (patch.pllIn !== undefined && patch.pllIn !== (k.pllIn || 0)),
+        others.filter(([n, id]) => (r.feeding[id] || cur.feeding[id]) && differs(r[n], cur[n])).length,
+        Math.round(chain.filter(t => !targeted.has(t))
+          .reduce((a, t) => a + Math.abs(mhzOf(r, t) - mhzOf(cur, t)) / (mhzOf(cur, t) || 1), 0) * 1e9),
+        x.sc.pllOut, -x.sc.pllIn,
+        ['sys', 'pllIn', 'pllPre', 'pllMul'].filter(f => patch[f] !== undefined && String(patch[f]) !== String(k[f] ?? 0)).length
+          + Object.entries(pre).filter(([t, d]) => String(d) !== String(k.pre[t])).length,
+      ];
+      if (!best || cmpKey(key, best.key) < 0) best = { key, patch, r, x };
+    }
+    i = j;
+  }
+  if (!best) return null;
+
+  const { patch, r } = best;
+  const inName = i => (((sysPll && sysPll.def.inputs) || [])[i] || {}).name;
+  const changes = [];
+  if (patch.sys !== k.sys) changes.push(`SYSCLK ${k.sys} \u2192 ${patch.sys}`);
+  if (patch.pllIn !== undefined && patch.pllIn !== (k.pllIn || 0)) changes.push(`PLL input ${inName(k.pllIn || 0)} \u2192 ${inName(patch.pllIn)}`);
+  if (patch.pllPre !== undefined && String(patch.pllPre) !== String(k.pllPre)) changes.push(`PLL \u00f7${k.pllPre} \u2192 \u00f7${patch.pllPre}`);
+  if (patch.pllMul !== undefined && String(patch.pllMul) !== String(k.pllMul)) changes.push(`PLL \u00d7${k.pllMul} \u2192 \u00d7${patch.pllMul}`);
+  for (const [t, d] of Object.entries(patch.pre)) if (String(d) !== String(k.pre[t])) changes.push(`${t} /${k.pre[t]} \u2192 /${d}`);
+  return {
+    patch,
+    got: Object.fromEntries(want.map(([n]) => [n, mhzOf(r, n)])),
+    exact: !best.x.above && best.x.dev === 0,
+    changes,
+  };
+}
+
 // ---------------------------------------------------------------------------
 //  Derived numbers a peripheral's parameters imply. These belong with the clock
 //  maths because they all start from "which clock actually feeds this block".

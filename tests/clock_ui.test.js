@@ -382,6 +382,40 @@ test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), 
   });
 });
 
+test('CH32H417: typing a V5F target into the tree solves the clock in one undo step', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      const type = (tap, v) => {
+        document.querySelector('#clock button[data-target="' + tap + '"]').click();
+        const inp = document.querySelector('#clock input.tgtin');
+        inp.value = v;
+        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      };
+      const targets = [...document.querySelectorAll('#clock button[data-target]')].map(b => b.dataset.target);
+      type('CORE1', '400');
+      const c = clockCalc();
+      const note = document.querySelector('#clock .tnote')?.textContent;
+      type('HB', '333');
+      const hb = clockCalc().HB, note2 = document.querySelector('#clock .tnote')?.textContent;
+      runHistory(false);
+      const back = clockCalc();
+      return { targets, core: c.CORE1, hclk: c.HCLK, over: c.over, note, hb, note2, backHb: back.HB, noteAfterUndo: document.querySelector('#clock .tnote')?.textContent };
+    `);
+    assert.deep(r.targets.sort(), ['CORE1', 'HB']);
+    assert.equal(r.core, 400);
+    assert.ok(r.hclk <= 160);
+    assert.deep(r.over, []);
+    assert.match(r.note, /target 400 MHz/);
+    assert.equal(r.hb, 160, 'HCLK 333 is above the 160 MHz limit, so the nearest legal value below it');
+    assert.match(r.note2, /target 333 \u2192 160 MHz/);
+    assert.equal(r.backHb, 100, 'one undo returns to the 400/100 solution');
+    assert.equal(r.noteAfterUndo, undefined, 'the note does not outlive the frequency it describes');
+    assert.empty(page.problems(), 'typing a target wrote to the console');
+  });
+});
+
 // =============================================================================
 //  THE PLANTED BREAK — the sweep above is green, and green is a claim about the app
 //  that is worth exactly as much as the proof that it could have been red.

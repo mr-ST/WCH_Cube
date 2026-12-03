@@ -555,6 +555,10 @@
   .cnode select,.cnode input{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .cnode .val{font-size:17px;font-weight:600;margin-top:5px;white-space:nowrap}
   .cnode .val small{font-size:10.5px;font-weight:400;color:var(--muted);margin-left:3px}
+  .cnode button.val.tgt{display:block;padding:0;border:0;border-bottom:1px dashed var(--muted);background:none;color:inherit;font:inherit;font-size:17px;font-weight:600;text-align:left;cursor:text}
+  .cnode button.val.tgt:hover,.cnode button.val.tgt:focus-visible{border-bottom-color:var(--link)}
+  .cnode input.tgtin{margin-top:5px;font-size:15px;font-weight:600}
+  .cnode .tnote{color:var(--ink-strong)}
   .cnode .lim{font-size:10.5px;color:var(--muted);margin-top:2px}
   .cnode .mul{display:flex;align-items:center;gap:5px;margin-top:5px}
   .cnode .mul span{color:var(--muted);font-size:14px}
@@ -3670,7 +3674,7 @@ function renderClock() {
   const hk = hclkTap(c);
   if (fp) node('pre:' + fp, COL.root, {
     title: c.prescalers[fp].label || `${fp} prescaler`,
-    body: preSel(fp), val: hk === fp ? r.HCLK : r[fp], unit: hk === fp ? 'MHz HCLK' : 'MHz ' + fp,
+    body: preSel(fp), val: hk === fp ? r.HCLK : r[fp], unit: hk === fp ? 'MHz HCLK' : 'MHz ' + fp, tgt: fp,
     lim: c.prescalers[fp].max_mhz ? `max ${c.prescalers[fp].max_mhz} MHz` : '', over: r.over.includes(fp),
   });
   // The node a tap hangs off, for ONE source name. A mux draws one edge per entry in
@@ -3734,6 +3738,7 @@ function renderClock() {
     node('pre:' + name, inTree ? COL.tap + depthOf(name) : null, {
       title: v.label || `${name} prescaler`, body: srcSel(name) + preSel(name),
       val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name), lim: lim ? lim + ' MHz' : '', over: r.over.includes(name),
+      tgt: name === hk ? name : undefined,
       grid: !inTree, inp: !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
     });
   }
@@ -3762,9 +3767,23 @@ function renderClock() {
 
   // ---- 2. paint the boxes ----------------------------------------------------
   const tree = nodes.filter(n => !n.grid), grid = nodes.filter(n => n.grid);
+  // The last target typed into a box stays beside it while the box still shows the
+  // frequency the solver gave (an undo or a later edit makes it stale, so it goes).
+  const tnote = n => {
+    const t = U.ckTarget;
+    if (!n.tgt || !t || t.name !== n.tgt || !(Math.abs(n.val - t.got) < 1e-6)) return '';
+    const pct = (t.got - t.want) / t.want * 100;
+    return `<div class="lim tnote">${t.exact ? `target ${f(t.want)} MHz \u2713`
+      : `target ${f(t.want)} \u2192 ${f(t.got)} MHz (${pct < 0 ? '\u2212' : '+'}${Math.abs(pct).toFixed(1)}%)`}</div>`;
+  };
   const card = (n, sized) => `<div class="cnode${n.over ? ' over' : ''}${n.off ? ' off' : ''}" data-id="${attr(n.id)}"${sized ? ` style="width:${n.w}px"` : ''}>`
     + `<h5>${esc(n.title)}</h5>${n.body || ''}`
-    + (n.val !== undefined ? `<div class="val">${f(n.val)}<small>${esc(n.unit || '')}</small></div>` : '')
+    + (n.val === undefined ? ''
+      : n.tgt ? `<button type="button" class="val tgt" data-target="${attr(n.tgt)}" data-mhz="${f(n.val)}"`
+        + ` title="Click to type a target frequency" aria-label="${attr(`${f(n.val)} ${n.unit || ''} - set a target frequency`)}">`
+        + `${f(n.val)}<small>${esc(n.unit || '')}</small></button>`
+      : `<div class="val">${f(n.val)}<small>${esc(n.unit || '')}</small></div>`)
+    + tnote(n)
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '') + '</div>';
   let h = `<div class="cnote">This tree is drawn from the MCU file's <b>clock:</b> block \u2014 no part-specific UI. `
@@ -3937,7 +3956,7 @@ window.addEventListener('resize', () => {
 // per-element handler bound after that point leaves a fully drawn tree in which
 // nothing reaches the engine. Delegation has nothing to lose, so the controls work
 // whether or not the tree has ever been measured.
-function clockApply(patch) {
+function clockApply(patch, target) {
   let changed;
   try {
     changed = setClock(patch) || {};
@@ -3948,16 +3967,47 @@ function clockApply(patch) {
     renderClock();
     return;
   }
+  U.ckTarget = target || null;
   // Not renderClock(): selecting HSE can switch the crystal on in RCC, which claims
   // pins, so the chip, the tree and the GPIO table all have to catch up. renderAll()
   // also marks the project dirty and refreshes the breadcrumb.
   renderAll();
+  const msgs = [];
+  if (target) msgs.push(`${target.name} ${Math.round(target.got * 1000) / 1000} MHz: ${target.changes.join(', ') || 'no change needed'}`);
   if (changed.hse) {
     const pins = changed.hse.pins.length ? changed.hse.pins.join('/') : 'the crystal pins';
     const sigs = changed.hse.signals.map(s => `${changed.hse.pid}_${s}`).join('/');
-    toast(`HSE enabled in RCC — ${pins} now ${sigs}`);
+    msgs.push(`HSE enabled in RCC — ${pins} now ${sigs}`);
   }
+  if (msgs.length) toast(msgs.join(' · '));
 }
+// A frequency typed into a V5F/HCLK box: the engine searches the clock settings and
+// the result goes through setClock() like any selector, so it is one undo step.
+function clockSolve(name, mhz) {
+  const res = mhz > 0 ? solveClock({ [name]: mhz }) : null;
+  if (!res) {
+    toast(mhz > 0 ? `⚠ No clock setting reaches ${name} without a new out-of-specification clock`
+      : '⚠ Type a frequency in MHz');
+    renderClock();
+    return;
+  }
+  clockApply(res.patch, { name, want: mhz, got: res.got[name], exact: res.exact, changes: res.changes });
+}
+document.getElementById('clock').addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button[data-target]');
+  if (!b) return;
+  const name = b.dataset.target, inp = document.createElement('input');
+  Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: b.dataset.mhz });
+  inp.setAttribute('aria-label', `Target ${name} frequency in MHz, Enter to apply, Escape to cancel`);
+  b.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); done = true; clockSolve(name, Number(inp.value)); }
+    else if (ev.key === 'Escape') { done = true; renderClock(); }
+  });
+  inp.addEventListener('blur', () => { if (!done) { done = true; renderClock(); } });
+});
 document.getElementById('clock').addEventListener('change', e => {
   const t = e.target;
   if (!t || !t.tagName) return;
