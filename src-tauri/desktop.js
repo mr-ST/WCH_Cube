@@ -1,6 +1,6 @@
 // Desktop bridge — injected into the page by the Tauri shell before any app script runs.
 //
-// Design rule: app/template.html contains NO Tauri code. The web app is the product and
+// Design rule: app/template.html and app/ui/ contain NO Tauri code. The web app is the product and
 // must keep working in a plain browser, so everything desktop-only lives here and is
 // layered on top once the app has booted. If anything below is missing or throws, the
 // browser behaviour it replaced is left exactly as it was.

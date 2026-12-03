@@ -712,6 +712,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 32
     settings:
       - name: Mode
         choices:
@@ -1731,6 +1732,7 @@ peripherals:
 
   SPI2:
     category: Connectivity
+    max_sck_mhz: 32
     notes: >
       SPI2 has NO remap on this part: AFIO_PCFR1 defines no SPI2_RM field and
       ch32l103_gpio.h ships no SPI2 macro, so its pins are fixed. DS Table 2-1
@@ -2905,7 +2907,10 @@ clock:
   buses:
     HB: [DMA1, SRAM, CRC, FLASH, USBFS, USBPD]
     PB2: [AFIO, GPIOA, GPIOB, GPIOC, GPIOD, ADC1, TIM1, SPI1, USART1]
-    PB1: [TIM2, TIM3, TIM4, WWDG, SPI2, USART2, USART3, USART4, I2C1, I2C2, CAN1, BKP, PWR, LPTIM, IWDG, RCC]
+    PB1: [TIM2, TIM3, TIM4, WWDG, SPI2, USART2, USART3, USART4, I2C1, I2C2, CAN1, BKP, PWR, LPTIM, RCC]
+  peripherals:
+    IWDG: LSI
+    USBFS: "USB 48 MHz (USBPRE)"
   hse_peripheral: RCC
   hse_setting: High Speed Clock (HSE)
   # The crystal pins are PD0 and PD1 on this part - their default function is

@@ -217,6 +217,151 @@ test('timerFrequency turns prescaler and period into a real frequency', () => {
   assert.equal(t.periodUs, 1000);
 });
 
+test('timerSolve picks the exact pair with the largest ARR, and says when a target is out of reach', () => {
+  const e = fresh('CH32H417');                   // TIM1 on HCLK, 25 MHz at reset
+  assert.deepEqual(e.timerSolve('TIM1', 20000), { psc: 0, arr: 1249, hz: 20000, errPct: 0 });
+  assert.deepEqual(e.timerSolve('TIM1', 1), { psc: 399, arr: 62499, hz: 1, errPct: 0 });
+  assert.equal(e.timerSolve('TIM1', 0.001), null, '16-bit PSC x 16-bit ARR cannot count that long');
+  assert.equal(e.timerSolve('TIM9', 0.01).psc, 0, 'TIM9 has a 32-bit ARR');
+  assert.equal(e.timerSolve('TIM1', 1e9), null, 'faster than ARR = 1 allows');
+  assert.deepEqual(e.timerBits('TIM1'), { counter: 16, prescaler: 16 });
+  assert.deepEqual(e.timerBits('TIM9'), { counter: 32, prescaler: 16 });
+  assert.equal(e.timerBits('SPI1'), null);
+  const r = e.timerSolve('TIM1', 7000);
+  assert.ok(Math.abs(r.errPct) < 0.02 && r.errPct !== 0, `inexact target keeps a small error, got ${r.errPct}`);
+});
+
+test('center-aligned counting halves the frequency and RCR thins the update events', () => {
+  const e = fresh('CH32H417');
+  e.setParam('TIM1', 'period', 12500);
+  e.setParam('TIM1', 'counter', 'Center aligned 1');
+  e.setParam('TIM1', 'rcr', 3);
+  const f = e.timerFrequency('TIM1');
+  assert.equal(f.hz, 1000);                      // 25 MHz / (2 x 12500)
+  assert.equal(f.updateHz, 500);                 // two updates per cycle / (3 + 1)
+  assert.deepEqual(e.timerSolve('TIM1', 1000), { psc: 0, arr: 12500, hz: 1000, errPct: 0 });
+});
+
+test('duty cycle follows the PWM mode and the counter direction, and survives a new frequency', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setParam('TIM1', 'period', 99);
+  e.setChannelParam('TIM1', 1, 'pulse', 25);
+  assert.equal(e.timerDuty('TIM1', 1), 25);
+  e.setChannelParam('TIM1', 1, 'ocmode', 'PWM mode 2');
+  assert.equal(e.timerDuty('TIM1', 1), 75);
+  e.setParam('TIM1', 'counter', 'Down');
+  assert.equal(e.timerDuty('TIM1', 1), 74, 'counting down, CNT <= CCR is active: (25 + 1) / 100, inverted');
+  assert.equal(e.timerApplyDuty('TIM1', 1, 40), 40);
+  e.setParam('TIM1', 'counter', 'Up');
+  e.setChannelParam('TIM1', 1, 'ocmode', 'PWM mode 1');
+  e.setChannelParam('TIM1', 1, 'pulse', 30);
+  e.timerApplyFrequency('TIM1', 20000);
+  assert.equal(e.paramValue('TIM1', 'period'), 1249);
+  assert.equal(e.channelParamValue('TIM1', 1, 'pulse'), 375, '30 % of 1250');
+  e.undo();
+  assert.equal(e.paramValue('TIM1', 'period'), 99, 'one undo step');
+  assert.equal(e.channelParamValue('TIM1', 1, 'pulse'), 30);
+  e.setChannelParam('TIM1', 1, 'ocmode', 'Toggle');
+  assert.equal(e.timerDuty('TIM1', 1), null, 'no duty cycle outside PWM');
+});
+
+test('a slave in external clock mode 1 counts its master\'s TRGO, and a loop or a dead master gives no rate', () => {
+  const e = fresh('CH32H417');                   // TIM3 ITR1 = TIM2 TRGO (RM Table 15-2)
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM2', 'prescaler', 24);
+  e.setParam('TIM2', 'period', 999);             // 25 MHz / 25 / 1000 = 1 kHz
+  e.setParam('TIM3', 'smode', 'External clock mode 1');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  e.setParam('TIM3', 'period', 9);
+  assert.equal(e.timerFrequency('TIM3').hz, null);
+  assert.match(e.timerFrequency('TIM3').clockNote, /TIM2 TRGO is Reset/);
+  e.setParam('TIM2', 'trgo', 'Update');
+  const f = e.timerFrequency('TIM3');
+  assert.equal(f.hz, 100);
+  assert.equal(f.clockSrc, 'TIM2 TRGO (Update)');
+  assert.deepEqual(e.timerSolve('TIM3', 50), { psc: 0, arr: 19, hz: 50, errPct: 0 });
+
+  e.setParam('TIM2', 'smode', 'External clock mode 1');
+  e.setParam('TIM2', 'ts', 'ITR2 (TIM3 TRGO)');
+  e.setSetting('TIM3', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM3', 'trgo', 'Update');
+  assert.match(e.timerFrequency('TIM3').clockNote, /loop/);
+  e.setParam('TIM2', 'smode', 'Disable');
+  e.setSetting('TIM2', 'Time base', 'Disable');
+  assert.match(e.timerFrequency('TIM3').clockNote, /TIM2 is not enabled/);
+
+  e.setSetting('TIM5', 'Encoder Mode', 'Encoder CH1/CH2');
+  assert.match(e.timerFrequency('TIM5').clockNote, /encoder/);
+});
+
+test('master/slave and encoder parameters generate their SDK calls, trigger input before slave mode', () => {
+  const e = fresh('CH32H417');
+  const calls = pid => e.initPlan(pid).calls.map(c => c.text);
+  assert.ok(!calls('TIM1').some(t => /TRGO|Slave|InputTrigger/.test(t)), 'reset values emit nothing');
+  e.setParam('TIM3', 'trgo', 'Update');
+  e.setParam('TIM3', 'smode', 'Gated');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  e.setParam('TIM3', 'msm', 'Enable');
+  const c = calls('TIM3');
+  assert.ok(c.includes('TIM_SelectOutputTrigger(TIM3, TIM_TRGOSource_Update);'));
+  assert.ok(c.indexOf('TIM_SelectInputTrigger(TIM3, TIM_TS_ITR1);') < c.indexOf('TIM_SelectSlaveMode(TIM3, TIM_SlaveMode_Gated);'));
+  assert.ok(c.includes('TIM_SelectMasterSlaveMode(TIM3, TIM_MasterSlaveMode_Enable);'));
+  e.setSetting('TIM3', 'Encoder Mode', 'Encoder CH1/CH2');
+  assert.deepEqual(calls('TIM3').filter(t => /Slave|Encoder|InputTrigger/.test(t)),
+    ['TIM_EncoderInterfaceConfig(TIM3, TIM_EncoderMode_TI12, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising);'],
+    'the encoder owns SMS, so the slave-mode rows step aside');
+});
+
+test('timer timeline: a Reset-mode slave restarts on each master TRGO, and that restart is an update', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM2', 'prescaler', 24);
+  e.setParam('TIM2', 'period', 999);             // 1 kHz
+  e.setParam('TIM2', 'trgo', 'Update');
+  e.setSetting('TIM3', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM3', 'prescaler', 24);
+  e.setParam('TIM3', 'period', 299);             // 3.33 kHz, so a reset cuts a period short
+  e.setParam('TIM3', 'smode', 'Reset');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  const tl = e.timerTimeline(2.5e-3);
+  assert.deepEqual(tl.links.map(l => [l.kind, l.from, l.to, l.warn]), [['itr', 'TIM2', 'TIM3', '']]);
+  const t3 = tl.timers.find(t => t.pid === 'TIM3').sim;
+  assert.deepEqual(t3.segs.map(s => s[0].toFixed(6)), ['0.000000', '0.001000', '0.002000']);
+  assert.deepEqual(t3.updates.map(u => Math.round(u * 1e5)), [30, 60, 90, 100, 130, 160, 190, 200, 230], 'every 300 µs, plus each reset');
+});
+
+test('timer timeline: dead time delays both rising edges of a complementary pair', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1 CH1N');
+  e.setChannelParam('TIM1', 1, 'outputnstate', 'Enable');
+  e.timerApplyFrequency('TIM1', 10000);
+  e.timerApplyDuty('TIM1', 1, 30);
+  e.setParam('TIM1', 'deadtime', 100);           // DTG < 128: 100 × tDTS
+  const t1 = e.timerOverview().timers.find(t => t.pid === 'TIM1');
+  assert.ok(Math.abs(t1.deadtimeNs - 1e5 / t1.f.clockMhz) < 1e-6, `${t1.deadtimeNs} ns`);
+  const [ch, chn] = e.timerTimeline(2e-4).timers.find(t => t.pid === 'TIM1').sim.channels[0].outs;
+  const dt = t1.deadtimeNs * 1e-9;
+  assert.deepEqual([ch.sig, chn.sig], ['CH1', 'CH1N']);
+  assert.ok(Math.abs(ch.high[0][1] - 30e-6) < 1e-9, 'CH1 falls at 30 % of 100 µs');
+  assert.ok(Math.abs(chn.high[0][0] - (30e-6 + dt)) < 1e-9, 'CH1N rises one dead time later');
+  assert.ok(Math.abs(ch.high[1][0] - (100e-6 + dt)) < 1e-9, 'and CH1 rises one dead time after CH1N falls');
+});
+
+test('timer overview: an ADC or DAC trigger names its timer, and says why it carries nothing', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setSetting('DAC', 'Channel 1', 'Output on pin');
+  e.setChannelParam('DAC', 1, 'trigger', 'TIM2 TRGO');
+  const links = () => e.timerOverview().links.map(l => `${l.from}>${l.to}:${l.warn}`);
+  assert.deepEqual(links(), ['TIM3>ADC1:TIM3 is not enabled', 'TIM2>DAC ch1:TIM2 is not enabled']);
+  e.setSetting('TIM3', 'Time base', 'Enabled (no pins)');
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM2', 'trgo', 'Update');
+  assert.deepEqual(links(), ['TIM3>ADC1:TIM3 TRGO is Reset, so it sends nothing', 'TIM2>DAC ch1:']);
+});
+
 // ---------------------------------------------------------------- the shipped data
 // These run against data/mcus/CH32V006.yaml itself, so a schema drift in the data
 // file fails here instead of quietly emptying the Parameter Settings tab.

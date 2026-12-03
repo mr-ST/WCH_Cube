@@ -28,7 +28,8 @@ export const paramKey = d => String(d.key !== undefined ? d.key : d.name);
 function normOptions(list) {
   if (!Array.isArray(list)) return null;
   return list.map(o => (o && typeof o === 'object')
-    ? { name: String(o.name), value: o.value, sdk: o.sdk }
+    ? { name: String(o.name), value: o.value, sdk: o.sdk, sdk_skip: !!o.sdk_skip,
+        legacy: o.legacy, div: o.div, hs_div: o.hs_div, master: o.master }
     : { name: String(o), value: o });
 }
 
@@ -192,9 +193,10 @@ export function validateParam(def, value, where) {
   }
   if (def.type === 'enum') {
     const v = String(value);
-    const names = (def.options || []).map(o => String(o.name));
-    if (!names.includes(v)) throw new Error(`${at}: "${value}" is not one of ${names.join(', ')}`);
-    return v;
+    const opts = def.options || [];
+    const hit = opts.find(o => String(o.name) === v || (o.legacy !== undefined && String(o.legacy) === v));
+    if (!hit) throw new Error(`${at}: "${value}" is not one of ${opts.map(o => String(o.name)).join(', ')}`);
+    return String(hit.name);
   }
   const n = toNumber(value);
   if (!Number.isFinite(n)) throw new Error(`${at}: "${value}" is not a number`);

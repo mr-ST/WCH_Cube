@@ -1,0 +1,235 @@
+// ---------- timers tab (drawing only; the maths is app/engine/timeline.js) ----
+// A graph of the enabled timers and what their TRGO feeds, an editor for the selected
+// timer, and every output's waveform on one shared time axis. Rendered only while the
+// tab is visible, because the plot is sized to the panel; the tab click redraws it.
+const TMG = { W: 200, H: 80, TH: 46, GX: 130, GY: 16, PAD: 10 };
+
+function renderTimers() {
+  const el = document.getElementById('timers');
+  if (!el || !el.offsetParent) return;
+  const ov = timerOverview();
+  if (!ov.timers.length && !ov.links.length) {
+    el.innerHTML = '<div class="empty">No timer is enabled. Pick a channel mode, or "Time base: Enabled (no pins)", for a TIMx in Pinout &amp; Configuration.</div>';
+    return;
+  }
+  if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
+  const win = tmWindow(ov);
+  el.innerHTML = `<div class="tmgraph">${tmGraph(ov)}</div>`
+    + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
+    + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
+    + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
+    + 'The generated code does not start a counter (TIM_Cmd) or enable advanced-timer outputs (TIM_CtrlPWMOutputs, MOE); do that in your code.</p></div></div>';
+  const plot = el.querySelector('.tmplot');
+  plot.innerHTML = tmWaves(timerTimeline(win.W), Math.max(520, plot.clientWidth));
+}
+
+const tmNum = v => String(Number(v.toPrecision(4)));
+const tmHz = v => !Number.isFinite(v) ? '—' : v >= 1e6 ? `${tmNum(v / 1e6)} MHz` : v >= 1e3 ? `${tmNum(v / 1e3)} kHz` : `${tmNum(v)} Hz`;
+const tmTime = s => s >= 1 ? `${tmNum(s)} s` : s >= 1e-3 ? `${tmNum(s * 1e3)} ms` : s >= 1e-6 ? `${tmNum(s * 1e6)} µs` : `${tmNum(s * 1e9)} ns`;
+const tmCut = (s, n = 32) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+
+// The longest period of each rated timer (its update period with RCR or centre-aligned).
+const tmPeriod = t => 1 / Math.min(t.f.hz, t.f.updateHz || t.f.hz);
+
+function tmWindow(ov) {
+  const rated = ov.timers.filter(t => t.f.hz);
+  const w = U.tmWin || {};
+  const ref = rated.find(t => t.pid === w.pid) || rated.reduce((a, t) => (!a || tmPeriod(t) > tmPeriod(a) ? t : a), null);
+  const n = w.n || 2;
+  return { pid: ref && ref.pid, n, W: ref ? n * tmPeriod(ref) : 1e-3, rated };
+}
+
+// ---- 1. graph: masters left, their slaves one column right, ADC/DAC last ----
+function tmGraph(ov) {
+  const byId = Object.fromEntries(ov.timers.map(t => [t.pid, t]));
+  const depth = {};
+  const dep = (p, seen) => {
+    if (depth[p] !== undefined) return depth[p];
+    const m = byId[p] && byId[p].master;
+    return (depth[p] = m && byId[m] && !seen.includes(m) ? dep(m, [...seen, p]) + 1 : 0);
+  };
+  const nodes = ov.timers.map(t => ({ id: t.pid, kind: 'tim', col: dep(t.pid, []), t }));
+  for (const l of ov.links) {
+    if (!byId[l.from] && !nodes.some(n => n.id === l.from)) nodes.push({ id: l.from, kind: 'ghost', col: 0 });
+  }
+  const last = Math.max(0, ...nodes.map(n => n.col)) + 1;
+  for (const l of ov.links) {
+    if (l.kind === 'trigger' && !nodes.some(n => n.id === l.to)) nodes.push({ id: l.to, kind: 'target', col: last });
+  }
+  const colY = {};
+  for (const n of nodes) {
+    n.h = n.kind === 'tim' ? TMG.H : TMG.TH;
+    n.x = TMG.PAD + n.col * (TMG.W + TMG.GX);
+    n.y = colY[n.col] = colY[n.col] === undefined ? TMG.PAD : colY[n.col];
+    colY[n.col] += n.h + TMG.GY;
+  }
+  const at = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const W = Math.max(...nodes.map(n => n.x + TMG.W)) + TMG.PAD;
+  const H = Math.max(...Object.values(colY)) - TMG.GY + TMG.PAD;
+  let edges = '';
+  for (const l of ov.links) {
+    const a = at[l.from], b = at[l.to];
+    if (!a || !b) continue;
+    const x1 = a.x + TMG.W, y1 = a.y + a.h / 2, x2 = b.x - 7, y2 = b.y + b.h / 2;
+    const bend = Math.max(30, Math.abs(x2 - x1) / 2);
+    const warn = l.warn ? ' warn' : '';
+    const text = l.kind === 'itr' ? `TRGO → ${l.label}` : l.event;
+    edges += `<g><title>${esc(l.warn || `${l.from} ${l.event} → ${l.to} (${l.label})`)}</title>`
+      + `<path class="tm-edge${warn}" d="M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}"/>`
+      + `<path class="tm-head${warn}" d="M${x2 + 7} ${y2} l-8 -4.5 v9 z"/>`
+      + `<text class="tm-lbl" x="${x2 - 4}" y="${y2 - 7}" text-anchor="end">${esc(text)}</text></g>`;
+  }
+  const box = n => {
+    const sel = n.id === U.tmSel ? ' sel' : '';
+    const lines = n.kind === 'tim' ? tmNodeLines(n.t) : [[n.id, 'tm-t'], [n.kind === 'ghost' ? 'not enabled' : 'trigger input', 'tm-s']];
+    const pick = n.kind === 'tim' ? ` data-tm-pid="${attr(n.id)}" tabindex="0" role="button" aria-pressed="${!!sel}"` : '';
+    return `<g class="tm-node ${n.kind}${sel}" transform="translate(${n.x} ${n.y})"${pick}>`
+      + `<title>${esc(lines.map(l => l[2] || l[0]).join('\n'))}</title>`
+      + `<rect width="${TMG.W}" height="${n.h}" rx="4"/>`
+      + lines.map(([s, c], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${esc(tmCut(s))}</text>`).join('') + '</g>';
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" role="group" aria-label="Timer links">${edges}${nodes.map(box).join('')}</svg>`;
+}
+
+function tmNodeLines(t) {
+  const f = t.f;
+  const rate = f.hz ? `${tmHz(f.hz)} · PSC ${f.prescaler} · ARR ${f.period}` : (f.clockNote || 'clock unknown');
+  const clk = t.smode ? `${t.smode} ← ${t.ts}` : f.clockSrc || (f.clockMhz ? `clock ${tmHz(f.clockMhz * 1e6)}` : 'external clock');
+  const ch = t.channels.map(c => `CH${c.n}${c.comp ? (c.main ? '+N' : 'N') : ''}${c.duty !== null ? ` ${tmNum(c.duty)}%` : ''}`).join(' ');
+  return [
+    [`${t.pid}${t.bits ? ` · ${t.bits.counter}-bit` : ''}`, 'tm-t'],
+    [rate, 'tm-s', rate],
+    [clk, 'tm-s', clk],
+    [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
+  ];
+}
+
+// ---- 2. editor for the selected timer: the same engine setters as the Configuration tab ----
+function tmEditor(ov) {
+  const t = ov.timers.find(x => x.pid === U.tmSel);
+  if (!t) return '<div class="empty">Select a timer in the graph.</div>';
+  const pid = t.pid, f = t.f;
+  const tgt = (tt, v, unit, ch = '') => `<button type="button" class="val tgt" data-tt="${tt}" data-tp="${attr(pid)}" data-tc="${ch}"`
+    + ` data-tv="${attr(v)}" title="Click to enter a target">${esc(v)}</button> <span class="unit">${unit}</span>`;
+  const row = (name, val, note = '') => `<tr><td>${esc(name)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td><td>${val}</td></tr>`;
+  let h = row('Counter clock', esc(f.clockSrc || (f.clockMhz ? tmHz(f.clockMhz * 1e6) : '—')), f.clockNote || '');
+  if (f.hz) {
+    h += row('Frequency', tgt('hz', f.hz, 'Hz'), `PSC ${f.prescaler} · ARR ${f.period}`) + row('Period', tgt('us', f.periodUs, 'µs'));
+    for (const c of t.channels) if (c.duty !== null) h += row(`CH${c.n} duty`, tgt('duty', c.duty, '%', c.n), `Pulse ${c.pulse}`);
+  }
+  for (const key of ['trgo', 'smode', 'ts', 'msm', 'deadtime']) {
+    const d = paramDefs(pid).find(x => x.key === key);
+    if (!d || !paramApplies(pid, d)) continue;
+    const v = String(paramValue(pid, key));
+    const ctl = d.options
+      ? `<select data-tm-param="${key}" aria-label="${attr(d.name)}">${d.options.map(o => `<option${String(o.name) === v ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`
+      : `<input type="number" data-tm-param="${key}" min="${d.min}" max="${d.max}" value="${attr(v)}" aria-label="${attr(d.name)}">`;
+    h += row(d.name, ctl, key === 'deadtime' && t.deadtimeNs !== null ? `${tmNum(t.deadtimeNs)} ns` : '');
+  }
+  return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>`
+    + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button>`;
+}
+
+// ---- 3. waveforms ----
+function tmWaveHead(ov, win) {
+  if (!win.rated.length) return '<div class="tmwhead"><b>Waveforms</b> <span class="tmmeta">no timer has a known rate</span></div>';
+  const ns = [1, 2, 3, 5, 10, 20, 50];
+  return `<div class="tmwhead"><b>Waveforms</b><label>Window <select data-tm-win="n">${ns.map(n => `<option${n === win.n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`
+    + `<label>× period of <select data-tm-win="pid">${win.rated.map(t => `<option${t.pid === win.pid ? ' selected' : ''}>${esc(t.pid)}</option>`).join('')}</select></label>`
+    + `<span class="tmmeta">= ${tmTime(win.W)} · ▲ update event · dashed: slave trigger · shaded: counter stopped</span></div>`;
+}
+
+function tmWaves(tl, width) {
+  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W;
+  const X = t => +(LX + Math.min(Math.max(t, 0), W) / W * PW).toFixed(2);
+  const tooDense = n => n > PW / 3;
+  let y = 6, body = '';
+  const band = (yy, msg) => `<rect class="tw-dense" x="${LX}" y="${yy}" width="${PW}" height="${AMP}"/>`
+    + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(msg)}</text>`;
+  const wave = (iv, yy) => {
+    const yh = yy, yl = yy + AMP;
+    let d = iv.length && iv[0][0] <= 0 ? `M${LX} ${yh}` : `M${LX} ${yl}`;
+    for (const [a, b] of iv) {
+      if (a > 0) d += ` H${X(a)} V${yh}`;
+      d += ` H${X(b)}`;
+      if (b < W) d += ` V${yl}`;
+    }
+    return `${d} H${LX + PW}`;
+  };
+  for (const t of tl.timers) {
+    const s = t.sim, top = y;
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(t.pid)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(t.f.hz ? tmHz(t.f.hz) : '—')}</text>`;
+    if (!t.f.hz || s.dense) { body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(s.note || 'rate unknown')}</text>`; y += RH; continue; }
+    if (s.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 9}" text-anchor="end">${esc(s.note)}</text>`;
+    // update events, and TRGO when it is not just the update pulse
+    body += tooDense(s.updates.length) ? band(y + 10, `${s.updates.length} update events`)
+      : s.updates.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
+    body += `<text class="tw-s" x="${LX - 6}" y="${y + 19}" text-anchor="end">UEV${t.trgo === 'Update' ? ' = TRGO' : ''}</text>`;
+    y += RH;
+    if (t.trgo && !['Reset', 'Update'].includes(t.trgo)) {
+      body += `<text class="tw-s" x="${LX - 6}" y="${y + 11}" text-anchor="end">TRGO ${esc(t.trgo)}</text>`
+        + (tooDense(s.trgo.high.length) ? band(y, `${s.trgo.high.length} pulses`) : `<path class="tw-sig t" d="${wave(s.trgo.high, y)}"/>`);
+      y += RH;
+    }
+    for (const c of s.channels) {
+      for (const o of c.outs) {
+        body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">${esc(o.sig)}${o.sig.endsWith('N') ? '' : ` ${tmNum(c.duty)}%`}</text>`;
+        if (!o.on) body += `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/><text class="tw-s" x="${LX + 6}" y="${y + 9}">output disabled (CC${c.n}${o.sig.endsWith('N') ? 'N' : ''}E)</text>`;
+        else body += tooDense(o.high.length) ? band(y, `${o.high.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(o.high, y)}"/>`;
+        y += RH;
+      }
+    }
+    // the slave's reaction: shaded where its counter stands still, a dashed line per trigger
+    if (t.smode) {
+      let prev = 0;
+      const stop = [];
+      for (const [a, b] of s.segs) { if (a > prev) stop.push([prev, a]); prev = b; }
+      if (prev < W) stop.push([prev, W]);
+      const trig = s.segs.map(g => g[0]).filter(a => a > 0);
+      body = stop.map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"/>`).join('') + body
+        + (tooDense(trig.length) ? '' : trig.map(a => `<line class="tw-trig" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${y - 4}"/>`).join(''));
+    }
+    y = Math.max(y, top + 34);                   // room for the name and rate labels
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // time axis
+  const raw = W / 8, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
+  let axis = '';
+  for (let t = 0; t <= W * (1 + 1e-9); t += step) {
+    axis += `<line class="tw-grid" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
+  }
+  const H = y + 18;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}</svg>`;
+}
+
+// ---- interaction, bound once by delegation like the clock tab ----
+{
+  const el = document.getElementById('timers');
+  const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
+  el.addEventListener('click', e => {
+    const g = e.target.closest('[data-tm-pid]');
+    if (g) { pick(g); return; }
+    const tb = e.target.closest('button[data-tt]');
+    if (tb) { openTarget(tb, renderTimers); return; }
+    const op = e.target.closest('[data-tm-open]');
+    if (op) { selectPeripheral(op.dataset.tmOpen); document.querySelector('.tab[data-view="pinout"]').click(); }
+  });
+  el.addEventListener('keydown', e => {
+    const g = e.target.closest('[data-tm-pid]');
+    if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g); }
+  });
+  el.addEventListener('change', e => {
+    const p = e.target.closest('[data-tm-param]'), w = e.target.closest('[data-tm-win]');
+    if (w) {
+      const cur = tmWindow(timerOverview());
+      U.tmWin = { pid: cur.pid, n: cur.n, [w.dataset.tmWin]: w.dataset.tmWin === 'n' ? Number(w.value) : w.value };
+      renderTimers(); return;
+    }
+    if (!p) return;
+    const key = p.dataset.tmParam;
+    try { setParam(U.tmSel, key, p.type === 'number' ? Number(p.value) : p.value); } catch (err) { toast(err.message); }
+    renderAll();
+  });
+}

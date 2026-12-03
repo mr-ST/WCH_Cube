@@ -13,7 +13,7 @@
 //  place where the next part will not work like this one, and it will be found
 //  by the person adding it rather than by us.
 //
-//  So: `grep -ri "x035\|ch32v006\|ch32v005" app/engine/ app/template.html` comes
+//  So: `grep -ri "x035\|ch32v006\|ch32v005" app/engine/ app/ui/ app/template.html` comes
 //  back empty, except in comments — where naming the part that motivated a piece
 //  of code is exactly the right thing to do, and this file says so rather than
 //  forcing people to write worse comments.
@@ -73,10 +73,10 @@ test('no engine module names a part', () => {
     + 'part will not work like this one. (Comments may name parts; these are not comments.)');
 });
 
-test('the template names no part outside its comments', () => {
-  const text = fs.readFileSync(path.join(ROOT, 'app', 'template.html'), 'utf8');
-  const bad = offendingLines(text, { js: false })
-    .map(h => `app/template.html:${h.line} names ${h.name} — ${h.text}`);
+test('the template and the UI scripts name no part outside their comments', () => {
+  const files = ['template.html', ...fs.readdirSync(path.join(ROOT, 'app', 'ui')).sort().map(f => `ui/${f}`)];
+  const bad = files.flatMap(f => offendingLines(fs.readFileSync(path.join(ROOT, 'app', f), 'utf8'), { js: false })
+    .map(h => `app/${f}:${h.line} names ${h.name} — ${h.text}`));
   assert.empty(bad,
     'the UI names a specific part. Every option it offers must be justified by the MCU data, '
     + 'not by a part number in the markup or the render code.');

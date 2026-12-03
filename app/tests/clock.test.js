@@ -478,3 +478,259 @@ test("tapSources() is null and tapSourceEntry() falls back to the bare-source sh
   const hb = e.M.clock.prescalers.HB;        // the root - no source: at all
   assert.equal(e.tapSourceEntry(hb, 'HB', e.S.clock), null, 'the root tap has no source to resolve at all');
 });
+
+// ---- CH32H417: SYSCLK -> HPRE -> V5F core -> FPRE -> HCLK (SDK RCC_GetClocksFreq) ----
+const h417 = () => { const e = fresh('CH32H417', 'QFN128'); e.compute(); return e; };
+const pllInIdx = (e, name) => e.M.clock.pll.inputs.findIndex(i => i.name === name);
+
+test('CH32H417 defaults are in specification', () => {
+  const r = h417().clockCalc();
+  assert.deepEqual(r.over, []);
+  assert.equal(r.HCLK, 25);
+});
+
+test('CH32H417 SDK preset 400/100: HPRE /1 feeds the V5F core, FPRE /4 gives HCLK', () => {
+  const e = h417();
+  e.setClock({ hse: 25, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+  const r = e.clockCalc();
+  assert.equal(r.CORE1, 400);
+  assert.equal(r.HCLK, 100);
+  assert.equal(r.HB, 100);
+  assert.equal(e.periphClockMhz('USART1'), 100, 'HB2 peripherals run at HCLK, PPRE2 is not a bus divider');
+  assert.deepEqual(r.over, []);
+  const c = e.cSource();
+  assert.match(c, /CORE1 prescaler = 0000 \(bits 7:4\)/);
+  assert.match(c, /HB prescaler = 10 \(bits 17:16\)/, 'FPRE /4 is written to FPRE, not to HPRE');
+  assert.match(e.clockSummaryMarkdown(), /\| HB \(HCLK\) \| \/4 from CORE1 \| 100 MHz \|/);
+});
+
+test('CH32H417 SDK preset 480/240/120 is not an error, and HCLK above 160 is', () => {
+  const e = h417();
+  e.setClock({ sys: 'USBHS_PLL_CLK', pre: { CORE1: 2, HB: 2 } });
+  let r = e.clockCalc();
+  assert.equal(r.CORE1, 240);
+  assert.equal(r.HCLK, 120);
+  assert.deepEqual(r.over, []);
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllMul: 16, pre: { CORE1: 1, HB: 1 } });
+  r = e.clockCalc();
+  assert.equal(r.HCLK, 400);
+  assert.ok(r.over.includes('HB'), 'HCLK 400 MHz is above the 160 MHz limit');
+});
+
+test('CH32H417 SYS PLL input divider is checked against the 5..32 MHz input range', () => {
+  const e = h417();
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 64, pllMul: 16 });
+  const r = e.clockCalc();
+  assert.equal(r.pllIn, 25 / 64);
+  assert.ok(r.over.includes('PLL') && r.under.includes('PLL'));
+  assert.throws(() => e.setClock({ pllPre: 65 }), /pllPre/);
+});
+
+test('CH32H417 HSE 32 MHz is a legal crystal, but not for ETH_PLL', () => {
+  const e = h417();
+  e.setClock({ hse: 32 });
+  const r = e.clockCalc();
+  assert.ok(!r.over.includes('HSE'));
+  assert.ok(r.over.includes('ETH_PLL'), 'ETH_PLL makes 500 MHz only from 25 MHz, and ETH1G uses it');
+});
+
+test('CH32H417 USBHS_PLL from PLLCLK /N must land on a REFSEL frequency', () => {
+  const e = h417();
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllMul: 16 });
+  const idx = n => e.M.clock.plls.USBHS_PLL.inputs.findIndex(i => i.name === `PLLCLK /${n}`);
+  e.setClock({ plls: { USBHS_PLL: { in: idx(16) } } });
+  assert.ok(!e.clockCalc().over.includes('USBHS_PLL'), '400 / 16 = 25 MHz');
+  e.setClock({ plls: { USBHS_PLL: { in: idx(10) } } });
+  assert.ok(e.clockCalc().over.includes('USBHS_PLL'), '400 / 10 = 40 MHz has no REFSEL code');
+});
+
+test('CH32H417 ADC clock: HCLK / PPRE2 / ADCPRE, or USBHS_PLL / (code + 5), max 80 MHz', () => {
+  const e = h417();
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllMul: 16, pre: { CORE1: 1, HB: 4, PPRE2: 1, ADCPRE: 2 } });
+  assert.equal(e.clockCalc().ADC, 50);
+  e.setClock({ preSrc: { ADC: 'ADC_PLL' }, pre: { ADC_PLL: 6 } });
+  assert.equal(e.clockCalc().ADC, 80);
+  e.setClock({ pre: { ADC_PLL: 5 } });
+  assert.ok(e.clockCalc().over.includes('ADC'), '480 / 5 = 96 MHz');
+});
+
+test('periphClocks() resolves bus, kernel, oscillator, PLL and out-of-spec taps from data', () => {
+  const e = h417();
+  e.setClock({ hse: 25, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+
+  const u1 = e.periphClocks('USART1');
+  assert.equal(u1.length, 1);
+  assert.equal(u1[0].role, '');
+  assert.equal(u1[0].freq, 100);
+  assert.equal(u1[0].unit, 'MHz');
+  assert.equal(u1[0].node, 'pre:HB');
+  assert.equal(u1[0].label, 'HB2 · HCLK');
+
+  const adc = e.periphClocks('ADC1');
+  assert.deepEqual(adc.map(x => [x.role, x.freq, x.node, x.over]), [
+    ['Kernel', 50, 'pre:ADC', false],
+    ['Bus', 100, 'pre:HB', false],
+  ]);
+
+  const usb = e.periphClocks('USBFS');
+  assert.deepEqual(usb.map(x => [x.role, x.freq, x.node, x.over]), [
+    ['Kernel', 48, 'pre:USBFS', false],
+    ['Bus', 100, 'pre:HB', false],
+  ]);
+  e.setClock({ pre: { USBFS: 8 } });
+  assert.equal(e.periphClocks('USBFS')[0].freq, 60);
+  assert.equal(e.periphClocks('USBFS')[0].over, true, 'USBFS /8 = 60 MHz is off its 48 MHz target');
+
+  assert.equal(e.periphClocks('ETH')[0].freq, 125);
+  assert.equal(e.periphClocks('USBHS')[0].freq, 60);
+  assert.deepEqual(e.periphClocks('IWDG').map(x => [x.freq, x.unit, x.node]), [[40, 'kHz', 'LSI']]);
+  assert.deepEqual(e.periphClocks('NVIC'), [], 'unclocked pseudo-peripherals do not guess HCLK');
+
+  const l103 = fresh('CH32L103');
+  l103.compute();
+  assert.equal(l103.periphClocks('USART1')[0].node, 'pre:PB2');
+  assert.equal(l103.periphClocks('GPIO')[0].node, 'pre:PB2');
+  assert.equal(l103.periphClocks('USBFS')[0].node, 'drv:USB 48 MHz (USBPRE)');
+
+  const v006 = fresh('CH32V006');
+  v006.compute();
+  assert.deepEqual(v006.periphClocks('IWDG').map(x => [x.freq, x.unit, x.node]), [[128, 'kHz', 'LSI']]);
+});
+test('CH32H417 project saved with the old tap names keeps HPRE in HPRE and FPRE in FPRE', () => {
+  const e = h417();
+  const old = e.projectObject();
+  // Old shape: HB was HPRE, FPRE was FPRE, inputs 16..31 were "HSE /1".."HSE /64".
+  old.clock = { ...old.clock, hse: 25, sys: 'PLLCLK', pllIn: 17, pllMul: 32, pre: { HB: 2, FPRE: 4, HB2: 1, ADC: 4 } };
+  delete old.clock.pllPre;
+  const res = e.projectApply(old);
+  assert.deepEqual(res.warnings.filter(w => /Clock/.test(w)), []);
+  assert.equal(e.S.clock.pllIn, pllInIdx(e, 'HSE'));
+  assert.equal(e.S.clock.pllPre, 2);
+  const r = e.clockCalc();
+  assert.equal(r.CORE1, 200, '25 / 2 x 32 = 400, HPRE /2');
+  assert.equal(r.HCLK, 50, 'FPRE /4');
+  assert.equal(e.S.clock.pre.ADCPRE, 4);
+});
+
+test('spiClock() computes normal and HSCR dividers, datasheet limits, slave state, legacy Mode 0..7 migration, and HSCR codegen', () => {
+  const e = h417();
+  assert.equal(e.spiClock('USART1'), null);
+  assert.equal(e.spiClock('TIM1'), null);
+
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  e.setClock({ hse: 25, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } }); // HCLK = 100 MHz
+
+  let sc = e.spiClock('SPI1');
+  assert.equal(sc.clockMhz, 100);
+  assert.equal(sc.div, 16);
+  assert.equal(sc.sckMhz, 6.25);
+  assert.equal(sc.spiMode, 0);
+  assert.deepEqual(sc.options.map(o => o.div), [2, 4, 8, 16, 32, 64, 128, 256]);
+  assert.deepEqual(sc.warnings, []);
+  assert.equal(/SPI_HighSpeedMode_Config/.test(e.cSource()), false, 'sdk_skip omits HSCR call when Disabled');
+
+  // Legacy "Mode 0..7" migrates cleanly via setParam and .wchproj JSON round-trip
+  e.setParam('SPI1', 'prescaler', 'Mode 1');
+  assert.equal(e.S.periph.SPI1.params.prescaler, '/4 (HS /3)');
+  const snap = JSON.parse(JSON.stringify(e.projectObject()));
+  snap.peripherals.SPI1.params.prescaler = 'Mode 6';
+  assert.deepEqual(e.projectApply(snap).warnings, []);
+  assert.equal(e.spiClock('SPI1').div, 128);
+
+  // HSCR Mode 1 switches BR[2:0] to linear /2../9 and emits SPI_HighSpeedMode_Config
+  e.setParam('SPI1', 'prescaler', '/16 (HS /5)');
+  e.setParam('SPI1', 'high_speed', 'Mode 1 (HSRXEN)');
+  sc = e.spiClock('SPI1');
+  assert.deepEqual(sc.options.map(o => o.div), [2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(sc.div, 5);
+  assert.equal(sc.sckMhz, 20);
+  assert.deepEqual(sc.warnings, []);
+  assert.match(e.cSource(), /SPI_HighSpeedMode_Config\(SPI1, SPI_HIGH_SPEED_MODE1, ENABLE\);/);
+
+  // HSCR Mode 2 warns when SPI PCLK < 120 MHz, and clears at >= 120 MHz
+  e.setParam('SPI1', 'high_speed', 'Mode 2 (HSRXEN + HSRXEN2)');
+  assert.match(e.spiClock('SPI1').warnings.join(' '), /120 MHz/);
+  e.setClock({ sys: 'USBHS_PLL_CLK', pre: { CORE1: 2, HB: 2 } }); // HCLK = 120 MHz
+  assert.deepEqual(e.spiClock('SPI1').warnings, []);
+
+  // Exceeding 75 MHz datasheet ceiling is flagged in Master mode, not in Slave mode
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 13, pre: { CORE1: 1, HB: 2 } }); // 325 / 2 = 162.5 (>160) -> use 320 / 2 = 160 via HSI/HSE
+  e.setClock({ hse: 16, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 20, pre: { CORE1: 1, HB: 2 } }); // HCLK = 160 MHz
+  e.setParam('SPI1', 'high_speed', 'Disabled');
+  e.setParam('SPI1', 'prescaler', '/2');
+  sc = e.spiClock('SPI1');
+  assert.equal(sc.sckMhz, 80);
+  assert.equal(sc.over, true);
+  assert.match(sc.warnings[0], /75 MHz/);
+
+  e.setSetting('SPI1', 'Mode', 'Half-Duplex Slave');
+  sc = e.spiClock('SPI1');
+  assert.equal(sc.isSlave, true);
+  assert.equal(sc.sckMhz, null);
+  assert.equal(sc.over, false);
+  assert.equal(sc.lines.length, 1);
+
+  // CH32L103 uses data_size / first_bit / direction / nss keys and a 32 MHz ceiling
+  const l = fresh('CH32L103');
+  l.compute();
+  l.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  l.setParam('SPI1', 'cpol', 'High');
+  l.setParam('SPI1', 'cpha', '2 Edge');
+  l.setParam('SPI1', 'data_size', '16 bits');
+  l.setParam('SPI1', 'first_bit', 'LSB');
+  l.setParam('SPI1', 'direction', '1 line TX');
+  l.setParam('SPI1', 'nss', 'Hardware');
+  const lsc = l.spiClock('SPI1');
+  assert.equal(lsc.spiMode, 3);
+  assert.equal(lsc.bits, 16);
+  assert.equal(lsc.firstBit, 'LSB');
+  assert.equal(lsc.nss.dashed, false);
+  assert.equal(lsc.lines.length, 1);
+  assert.equal(lsc.maxSckMhz, 32);
+});
+
+
+// ---- solveClock(): a typed target frequency becomes a clock patch ----
+test('solveClock reaches V5F 400 from the HSI default and keeps HCLK in specification', () => {
+  const e = h417();
+  const res = e.solveClock({ CORE1: 400 });
+  assert.ok(res && res.exact);
+  assert.equal(res.patch.sys, 'PLLCLK');
+  e.setClock(res.patch);
+  const r = e.clockCalc();
+  assert.equal(r.CORE1, 400);
+  assert.ok(r.HCLK <= 160, 'FPRE moves too, or HCLK would be a new out-of-specification clock');
+  assert.deepEqual(r.over, []);
+});
+
+test('solveClock: two targets at once, nearest below when exact is impossible, nothing above the limit', () => {
+  const e = h417();
+  let res = e.solveClock({ CORE1: 400, HB: 100 });
+  assert.ok(res.exact);
+  assert.deepEqual(res.got, { CORE1: 400, HB: 100 });
+  res = e.solveClock({ CORE1: 1000 });
+  assert.equal(res.got.CORE1, 400, 'the 400 MHz limit wins over the target');
+  assert.equal(res.exact, false);
+  res = e.solveClock({ CORE1: 333 });
+  assert.ok(!res.exact && res.got.CORE1 <= 333 && res.got.CORE1 > 330);
+});
+
+test('solveClock keeps the clock source when a divider is enough', () => {
+  const e = h417();
+  e.setClock({ sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSI'), pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+  const res = e.solveClock({ HB: 100 });
+  assert.deepEqual(res.changes, [], 'HCLK is already 100 MHz');
+  const res2 = e.solveClock({ HB: 50 });
+  assert.ok(res2.exact);
+  assert.ok(!res2.changes.some(c => /SYSCLK|PLL input/.test(c)), res2.changes.join(', '));
+});
+
+test('solveClock on CH32V006: the root tap is HCLK itself', () => {
+  fresh('CH32V006');
+  eng.compute();
+  const res = eng.solveClock({ HB: 48 });
+  assert.ok(res.exact);
+  assert.equal(res.got.HB, 48);
+  eng.setClock(res.patch);
+  assert.equal(eng.clockCalc().HCLK, 48);
+});

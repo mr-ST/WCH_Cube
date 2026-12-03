@@ -12,8 +12,12 @@
 //  both is that a computed number which is WRONG is worse than a missing one,
 //  so every frequency here comes from the file or is not printed at all.
 // =============================================================================
-import { M, S } from './model.js';
-import { paramValue } from './params.js';
+import { M, S, isEnabled } from './model.js';
+import {
+  paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
+  channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
+} from './params.js';
+import { batch } from './history.js';
 
 // ---------------------------------------------------------------------------
 //  PLLs
@@ -55,20 +59,25 @@ export function pllList(c) {
 export const pllNode = p => (p.sys ? 'PLL' : 'pll:' + p.id);
 
 /**
- * One PLL's live state. The SYS PLL keeps the flat `pllIn` / `pllMul` keys every
- * project file and the RCC codegen already write; a named PLL lives in
- * `S.clock.plls[<id>]` as `{ in, mul, div }`.
+ * One PLL's live state. The SYS PLL keeps the flat `pllIn` / `pllMul` / `pllPre` keys
+ * every project file and the RCC codegen already write; a named PLL lives in
+ * `S.clock.plls[<id>]` as `{ in, pre, mul, div }`.
+ *
+ * `pre` is the divider IN FRONT of the multiplier (`prediv:` in the file — CH32H417's
+ * PLL_SRC_DIV, one 6-bit field shared by every PLLSRC choice). It is a separate dial
+ * rather than more `inputs:` entries because the PLL's input range is checked AFTER it.
  */
 export function pllState(p, k) {
   if (!k) return { in: 0 };
   const held = (k.plls || {})[p.id] || {};
   if (!p.sys) return held;
-  return { in: k.pllIn || 0, mul: k.pllMul, div: held.div };
+  return { in: k.pllIn || 0, pre: k.pllPre, mul: k.pllMul, div: held.div };
 }
 
 function pllDefaultState(p) {
   const st = { in: 0 };
-  const muls = p.def.multipliers || [], divs = p.def.dividers || [];
+  const pres = p.def.prediv || [], muls = p.def.multipliers || [], divs = p.def.dividers || [];
+  if (pres.length) st.pre = pres[0];
   if (muls.length) st.mul = muls[0];
   if (divs.length) st.div = divs[0];
   return st;
@@ -184,6 +193,7 @@ export function defaultClock(c) {
     sys: c.sysclk.sources[0],
     pre,
   };
+  if (sysPll && (sysPll.def.prediv || []).length) k.pllPre = sysPll.def.prediv[0];
   if (Object.keys(preSrc).length) k.preSrc = preSrc;
   if (Object.keys(plls).length) k.plls = plls;
   return k;
@@ -191,6 +201,11 @@ export function defaultClock(c) {
 
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
 export const firstPre = c => Object.keys(c.prescalers || {}).find(n => !(c.prescalers[n].source));
+
+// The prescaler whose output IS HCLK, the bus clock. The root one unless the file says
+// otherwise with `clock.hclk:` — CH32H417 divides SYSCLK twice, HPRE to its V5F core
+// and then FPRE to HCLK (SDK `RCC_GetClocksFreq()`), so its root is a core clock.
+export const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hclk : firstPre(c || {}));
 
 /**
  * Which node ids carry a clock right now. Ids match what the UI draws:
@@ -253,7 +268,7 @@ function feedingSet(c, k) {
  */
 export function clockSelectable(m = M) {
   const c = m.clock;
-  if (!c) return { sys: [], pllIn: [], pllMul: [], pre: {}, preSrc: {}, plls: {} };
+  if (!c) return { sys: [], pllIn: [], pllPre: [], pllMul: [], pre: {}, preSrc: {}, plls: {} };
   const inputsOf = def => (def.inputs || []).map((i, index) =>
     ({ index, name: i.name, source: i.source, div: i.div || 1 }));
   const list = pllList(c), sysPll = list.find(p => p.sys);
@@ -262,6 +277,7 @@ export function clockSelectable(m = M) {
     plls[p.id] = {
       id: p.id, label: p.label, output: p.output, sys: p.sys,
       inputs: inputsOf(p.def),
+      prediv: [...(p.def.prediv || [])],
       multipliers: [...(p.def.multipliers || [])],
       dividers: [...(p.def.dividers || [])],
       fixed: p.def.output_mhz !== undefined,
@@ -271,6 +287,7 @@ export function clockSelectable(m = M) {
   return {
     sys: [...c.sysclk.sources],
     pllIn: sysPll ? inputsOf(sysPll.def) : [],
+    pllPre: sysPll ? [...(sysPll.def.prediv || [])] : [],
     pllMul: sysPll ? [...(sysPll.def.multipliers || [])] : [],
     // `options:` is not required on a tap whose ONLY divider lives in its mux legs
     // (LTDC's choice 01, "SERDES_PLL clock divided by 2" — RM 4085-4089 — needs no
@@ -337,6 +354,7 @@ export function clockCalc(m = M, s = S) {
       id: p.id, label: p.label, output: p.output, sys: p.sys,
       in: inMhz, out: mhz,
       mul: p.def.output_mhz !== undefined ? null : (st.mul !== undefined ? Number(st.mul) : 1),
+      pre: st.pre !== undefined ? Number(st.pre) : 1,
       div: st.div !== undefined ? Number(st.div) : 1,
       index: st.in || 0, source: inp ? inp.source : null, name: inp ? inp.name : null,
       fixed: p.def.output_mhz !== undefined,
@@ -349,7 +367,7 @@ export function clockCalc(m = M, s = S) {
       const inp = (q.def.inputs || [])[st.in || 0] || null;
       const from = inp ? (src[inp.source] !== undefined ? src[inp.source] : out[inp.source]) : 0;
       if (from === undefined) continue;            // its input is a PLL not resolved yet
-      const inMhz = inp ? from / (inp.div || 1) : 0;
+      const inMhz = inp ? from / (inp.div || 1) / (st.pre !== undefined ? Number(st.pre) : 1) : 0;
       const mhz = q.def.output_mhz !== undefined ? Number(q.def.output_mhz)
         : inMhz * (st.mul !== undefined ? Number(st.mul) : 1) / (st.div !== undefined ? Number(st.div) : 1);
       record(q, inMhz, mhz, st, inp);
@@ -363,6 +381,9 @@ export function clockCalc(m = M, s = S) {
   const sysPll = out.plls.PLL;
   out.pllIn = sysPll ? sysPll.in : 0;
   out.PLLCLK = sysPll ? sysPll.out : 0;
+  // Which nodes carry a clock decides whether an INPUT limit counts: a PLL nobody uses
+  // is off, and its reference being wrong for it is not a fault of this configuration.
+  const on = feedingSet(c, k);
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);
@@ -371,24 +392,37 @@ export function clockCalc(m = M, s = S) {
       out.over.push(q.id);
       if (rp.out < d.target_mhz) out.under.push(q.id);
     }
+    if (!on.has(pllNode(q)) || out.over.includes(q.id)) continue;
+    // `in_mhz:` is the list of references the PLL can be TOLD it has (a REFSEL field):
+    // any other input frequency and the fixed output it prints is not what it makes.
+    const inList = Array.isArray(d.in_mhz) ? d.in_mhz : null;
+    if ((d.in_min_mhz !== undefined && rp.in < d.in_min_mhz)
+        || (inList && !inList.some(f => Math.abs(Number(f) - rp.in) < 1e-6))) {
+      out.over.push(q.id);
+      if (d.in_min_mhz !== undefined && rp.in < d.in_min_mhz) out.under.push(q.id);
+    } else if (d.in_max_mhz !== undefined && rp.in > d.in_max_mhz) out.over.push(q.id);
   }
 
   out.SYSCLK = src[k.sys] !== undefined ? src[k.sys] : (out[k.sys] !== undefined ? out[k.sys] : 0);
-  if (out.SYSCLK > c.sysclk.max_mhz) out.over.push('SYSCLK');
+  if (c.sysclk.max_mhz && out.SYSCLK > c.sysclk.max_mhz) out.over.push('SYSCLK');
 
   // ---- the taps, also in dependency order ------------------------------------
-  const p = c.prescalers || {}, fp = firstPre(c);
+  const p = c.prescalers || {}, fp = firstPre(c), hk = hclkTap(c);
   const divOf = name => {
     const held = k.pre ? k.pre[name] : undefined;
     return held !== undefined ? held : ((p[name].options || [1])[0]);
   };
-  out.HCLK = out.SYSCLK / (fp ? divOf(fp) : 1);
-  if (fp && p[fp].max_mhz && out.HCLK > p[fp].max_mhz) out.over.push(fp);
+  // The root prescaler's output. It is HCLK unless `clock.hclk:` names a tap further
+  // down, in which case it is published under its own name and HCLK is set below.
+  const rootOut = out.SYSCLK / (fp ? divOf(fp) : 1);
+  out.HCLK = rootOut;
+  if (fp && hk !== fp) out[fp] = rootOut;
+  if (fp && p[fp].max_mhz && rootOut > p[fp].max_mhz) out.over.push(fp);
 
   const baseOf = (name, v) => {
     const s = tapSource(v, name, k);
     let base;
-    if (!s || s === fp) base = out.HCLK;
+    if (!s || s === fp) base = rootOut;
     else if (s === 'SYSCLK') base = out.SYSCLK;
     else base = src[s] !== undefined ? src[s] : out[s];  // PLLCLK, a named PLL output, another tap
     if (base === undefined) return undefined;
@@ -411,7 +445,8 @@ export function clockCalc(m = M, s = S) {
   }
   // A tap whose source names nothing this file declares hangs off HCLK, which is
   // what it did before muxes existed; the validator is where that becomes an error.
-  for (const [name] of unresolved) out[name] = out.HCLK / divOf(name);
+  for (const [name] of unresolved) out[name] = rootOut / divOf(name);
+  if (hk && hk !== fp && out[hk] !== undefined) out.HCLK = out[hk];
 
   // The limit checks stay in FILE order so the `over` list reads the way the tree
   // is drawn, whatever order the frequencies had to be computed in.
@@ -438,7 +473,6 @@ export function clockCalc(m = M, s = S) {
   // `over` stays the full "out of specification" list (too fast, too slow, off
   // target) so every red box keeps its meaning; `under` is the subset that is
   // too SLOW, for a UI that wants to word the two cases differently.
-  const on = feedingSet(c, k);
   out.feeding = { SYSCLK: true };
   for (const id of Object.keys(c.sources)) out.feeding[id] = on.has(id);
   for (const q of plls) out.feeding[pllNode(q)] = on.has(pllNode(q));
@@ -458,7 +492,7 @@ export function clockCalc(m = M, s = S) {
   }
   // `pll` is the SYS PLL alone and keeps every key it had; `plls` is the map.
   out.pll = sysPll ? {
-    in: sysPll.in, out: sysPll.out, mul: sysPll.mul === null ? 1 : sysPll.mul,
+    in: sysPll.in, out: sysPll.out, mul: sysPll.mul === null ? 1 : sysPll.mul, pre: sysPll.pre,
     index: sysPll.index, source: sysPll.source, name: sysPll.name,
     feeding: on.has('PLL'),
   } : null;
@@ -467,6 +501,172 @@ export function clockCalc(m = M, s = S) {
   out.hclk = out.HCLK;
   out.selectable = clockSelectable(m);
   return out;
+}
+
+/**
+ * The clock settings that bring each tap in `targets` (`{ <tap>: MHz }`) to the
+ * requested frequency, or to the nearest one at or below it (above only when nothing
+ * is at or below). A target must sit on the SYSCLK chain: the root prescaler or a tap
+ * fed, tap by tap, from it. The search may change the SYSCLK source, the SYS PLL
+ * input, pre-divider and multiplier, and every divider on the chain - never the
+ * crystal value, a mux or another PLL.
+ *
+ * Among equally close settings it prefers, in order: fewest source switches, fewest
+ * other running clocks moved, chain taps nearest their current value, the lowest PLL
+ * output (power), the highest PLL input (jitter), fewest changed fields. A setting
+ * that adds an entry to clockCalc().over is never returned.
+ *
+ * Returns `{ patch, got, exact, changes }` - `patch` is for setClock() - or null.
+ */
+export function solveClock(targets, m = M, s = S) {
+  const c = m && m.clock, k = s && s.clock;
+  if (!c || !k || !targets) return null;
+  const p = c.prescalers || {}, fp = firstPre(c);
+  const want = Object.entries(targets).filter(([n, v]) => p[n] && Number(v) > 0).map(([n, v]) => [n, Number(v)]);
+  if (!fp || !want.length) return null;
+
+  // SYSCLK -> root -> ... -> each target, parents before children.
+  const chain = [], parent = {}, muxDiv = {};
+  for (const [n] of want) {
+    const path = [];
+    for (let t = n; t && path.length <= Object.keys(p).length; t = t === fp ? null : tapSource(p[t], t, k)) {
+      if (!p[t]) return null;
+      path.unshift(t);
+    }
+    if (path[0] !== fp) return null;
+    path.forEach((t, i) => { if (i) { parent[t] = path[i - 1]; muxDiv[t] = tapMuxDiv(p[t], t, k); } });
+    for (const t of path) if (!chain.includes(t)) chain.push(t);
+  }
+  // Taps fed from the chain keep their divider while their limits hold; otherwise
+  // they take the smallest divider that fits (V5F up -> FPRE must divide more).
+  const below = [];
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of Object.keys(p)) {
+      if (t === fp || chain.includes(t) || below.includes(t)) continue;
+      const src = tapSource(p[t], t, k);
+      if (!(chain.includes(src) || below.includes(src))) continue;
+      parent[t] = src; muxDiv[t] = tapMuxDiv(p[t], t, k);
+      below.push(t); grew = true;
+    }
+  }
+  const fits = (v, mhz) => !(v.max_mhz && mhz > v.max_mhz * (1 + 1e-9)) && !(v.min_mhz && mhz < v.min_mhz * (1 - 1e-9));
+  // The root tap is published as HCLK alone when it IS HCLK (clockCalc()).
+  const mhzOf = (r, t) => (r[t] !== undefined ? r[t] : t === fp ? r.HCLK : undefined);
+  let combos = [[]];
+  for (const t of chain) {
+    const opts = (p[t].options || []).length ? p[t].options : [1];
+    if (combos.length * opts.length > 2e5) return null;
+    combos = combos.flatMap(a => opts.map(d => [...a, Number(d)]));
+  }
+
+  // Every SYSCLK the search may pick: each source as it runs now, and the SYS PLL over
+  // every input, pre-divider and multiplier whose input and output ranges hold.
+  const cur = clockCalc(m, s);
+  const sysPll = pllList(c).find(q => q.sys);
+  const srcMhz = n => (cur.sources[n] ? cur.sources[n].mhz : cur[n]);
+  const sysC = [];
+  for (const sys of c.sysclk.sources) {
+    if (!(sysPll && sys === sysPll.output && sysPll.def.output_mhz === undefined)) {
+      if (srcMhz(sys) > 0) sysC.push({ mhz: srcMhz(sys), set: { sys }, pllIn: 0, pllOut: 0 });
+      continue;
+    }
+    const d = sysPll.def, div = Number(pllState(sysPll, k).div || 1);
+    (d.inputs || []).forEach((inp, i) => {
+      const from = srcMhz(inp.source);
+      if (!(from > 0)) return;
+      for (const pre of (d.prediv || []).length ? d.prediv : [null]) {
+        const inMhz = from / (inp.div || 1) / (pre === null ? 1 : Number(pre));
+        if ((d.in_min_mhz !== undefined && inMhz < d.in_min_mhz) || (d.in_max_mhz !== undefined && inMhz > d.in_max_mhz)) continue;
+        for (const mul of d.multipliers || [1]) {
+          const out = inMhz * Number(mul) / div;
+          if ((d.max_mhz && out > d.max_mhz) || (d.min_mhz && out < d.min_mhz)) continue;
+          const set = { sys, pllIn: i, pllMul: mul };
+          if (pre !== null) set.pllPre = pre;
+          sysC.push({ mhz: out, set, pllIn: inMhz, pllOut: out });
+        }
+      }
+    });
+  }
+
+  // Fast pass: chain frequencies and distance to target, no clockCalc().
+  const EPS = 1e-9, cands = [];
+  const belowOpts = Object.fromEntries(below.map(t => [t, ((p[t].options || []).length ? p[t].options : [1]).map(Number).sort((a, b) => a - b)]));
+  for (const sc of sysC) {
+    for (const cb of combos) {
+      const f = {}, bd = {};
+      let ok = true;
+      for (let j = 0; j < chain.length && ok; j++) {
+        const t = chain[j];
+        f[t] = (j ? f[parent[t]] / muxDiv[t] : sc.mhz) / cb[j];
+        ok = fits(p[t], f[t]);
+      }
+      for (const t of below) {
+        if (!ok) break;
+        const in_ = f[parent[t]] / muxDiv[t], held = Number(k.pre[t] ?? belowOpts[t][0]);
+        bd[t] = fits(p[t], in_ / held) ? held : (belowOpts[t].find(d => fits(p[t], in_ / d)) ?? held);
+        f[t] = in_ / bd[t];
+      }
+      if (!ok) continue;
+      let dev = 0, above = 0;
+      for (const [n, w] of want) {
+        dev = Math.max(dev, Math.abs(f[n] - w) / w);
+        if (f[n] > w * (1 + EPS)) above = 1;
+      }
+      cands.push({ sc, cb, bd, f, above, dev: Math.round(dev * 1e9) / 1e9 });
+    }
+  }
+  cands.sort((a, b) => (a.above - b.above) || (a.dev - b.dev));
+
+  // Slow pass, one tier of equally close candidates at a time, through clockCalc().
+  const curOver = new Set(cur.over);
+  const others = [
+    ...Object.keys(p).filter(n => !chain.includes(n)).map(n => [n, 'pre:' + n]),
+    ...(c.derived || []).map(d => [d.name, 'drv:' + d.name]),
+  ];
+  const differs = (a, b) => !(Math.abs(a - b) <= EPS * Math.max(1, Math.abs(b)));
+  const targeted = new Set(want.map(([n]) => n));
+  const cmpKey = (a, b) => { for (let n = 0; n < a.length; n++) if (a[n] !== b[n]) return a[n] - b[n]; return 0; };
+  let best = null, budget = 5000;
+  for (let i = 0; i < cands.length && !best && budget > 0;) {
+    let j = i;
+    while (j < cands.length && cands[j].above === cands[i].above && cands[j].dev === cands[i].dev) j++;
+    for (let q = i; q < j && budget-- > 0; q++) {
+      const x = cands[q], pre = {};
+      chain.forEach((t, n) => { if ((p[t].options || []).length) pre[t] = x.cb[n]; });
+      for (const t of below) if ((p[t].options || []).length && String(x.bd[t]) !== String(k.pre[t])) pre[t] = x.bd[t];
+      const patch = { ...x.sc.set, pre };
+      const r = clockCalc(m, { ...s, clock: { ...k, ...x.sc.set, pre: { ...k.pre, ...pre } } });
+      if (r.over.some(o => !curOver.has(o)) || chain.some(t => differs(mhzOf(r, t), x.f[t]))) continue;
+      const key = [
+        (patch.sys !== k.sys) + (patch.pllIn !== undefined && patch.pllIn !== (k.pllIn || 0)),
+        others.filter(([n, id]) => (r.feeding[id] || cur.feeding[id]) && differs(r[n], cur[n])).length,
+        Math.round(chain.filter(t => !targeted.has(t))
+          .reduce((a, t) => a + Math.abs(mhzOf(r, t) - mhzOf(cur, t)) / (mhzOf(cur, t) || 1), 0) * 1e9),
+        x.sc.pllOut, -x.sc.pllIn,
+        ['sys', 'pllIn', 'pllPre', 'pllMul'].filter(f => patch[f] !== undefined && String(patch[f]) !== String(k[f] ?? 0)).length
+          + Object.entries(pre).filter(([t, d]) => String(d) !== String(k.pre[t])).length,
+      ];
+      if (!best || cmpKey(key, best.key) < 0) best = { key, patch, r, x };
+    }
+    i = j;
+  }
+  if (!best) return null;
+
+  const { patch, r } = best;
+  const inName = i => (((sysPll && sysPll.def.inputs) || [])[i] || {}).name;
+  const changes = [];
+  if (patch.sys !== k.sys) changes.push(`SYSCLK ${k.sys} \u2192 ${patch.sys}`);
+  if (patch.pllIn !== undefined && patch.pllIn !== (k.pllIn || 0)) changes.push(`PLL input ${inName(k.pllIn || 0)} \u2192 ${inName(patch.pllIn)}`);
+  if (patch.pllPre !== undefined && String(patch.pllPre) !== String(k.pllPre)) changes.push(`PLL \u00f7${k.pllPre} \u2192 \u00f7${patch.pllPre}`);
+  if (patch.pllMul !== undefined && String(patch.pllMul) !== String(k.pllMul)) changes.push(`PLL \u00d7${k.pllMul} \u2192 \u00d7${patch.pllMul}`);
+  for (const [t, d] of Object.entries(patch.pre)) if (String(d) !== String(k.pre[t])) changes.push(`${t} /${k.pre[t]} \u2192 /${d}`);
+  return {
+    patch,
+    got: Object.fromEntries(want.map(([n]) => [n, mhzOf(r, n)])),
+    exact: !best.x.above && best.x.dev === 0,
+    changes,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -486,6 +686,131 @@ export function periphClockMhz(pid, m = M, s = S) {
     return r.HCLK;
   }
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
+}
+
+/**
+ * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
+ * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its
+ * family) and its bus clock (`clock.buses`). Returns `[]` when the file declares
+ * neither — never guesses HCLK for a block not on a documented bus.
+ */
+export function periphClocks(pid, m = M, s = S) {
+  const c = m && m.clock;
+  if (!c || !pid) return [];
+  const k = s.clock, r = clockCalc(m, s);
+  const p = c.prescalers || {}, fp = firstPre(c), hk = hclkTap(c);
+  const plls = pllList(c), byOut = {};
+  for (const q of plls) byOut[q.output] = q;
+  const overSet = new Set(r.over || []);
+  const busNames = new Set(Object.keys(c.buses || {}));
+  const tapMhz = t => (t === fp && hk === fp ? r.HCLK : r[t]);
+
+  const fromTap = (tap, label) => {
+    if (!p[tap]) return null;
+    const divs = [];
+    let head = '', muxName = '', lastNext = '', cur = tap, guard = 0;
+    while (cur && p[cur] && guard++ < 8) {
+      const v = p[cur];
+      const { from, div } = tapSetting(v, cur, k);
+      const next = tapSource(v, cur, k) || (cur === fp ? 'SYSCLK' : (fp || 'SYSCLK'));
+      if (div) divs.unshift(`/${div}`);
+      lastNext = next;
+      if (!p[next] || next === cur || next === hk || next === fp || busNames.has(next)) {
+        head = from || next;
+        break;
+      }
+      if (cur === tap && tapSources(v)) muxName = from || next;
+      cur = next;
+    }
+    const base = muxName && muxName !== head ? `${muxName} \u00b7 ${head}` : head;
+    const sep = base.includes(' / ') && divs.length ? ' \u00b7 ' : ' ';
+    const detail = base ? (divs.length ? base + sep + divs.join(' ') : base) : divs.join(' ');
+    const upPll = byOut[lastNext];
+    return {
+      label: label || tap,
+      detail,
+      freq: tapMhz(tap),
+      unit: 'MHz',
+      node: 'pre:' + tap,
+      over: overSet.has(tap) || !!(upPll && upPll.def.output_mhz !== undefined && overSet.has(upPll.id)),
+    };
+  };
+
+  const resolveRef = ref => {
+    const raw = typeof ref === 'string' ? { source: ref, div: 1 } : ref;
+    if (!raw || !raw.source) return null;
+    const target = raw.source, div = raw.div || 1, divTxt = div !== 1 ? `/${div}` : '';
+    if (p[target]) {
+      const base = fromTap(target);
+      return div === 1 ? base : { ...base, detail: [base.detail, divTxt].filter(Boolean).join(' '), freq: base.freq / div };
+    }
+    const d = (c.sources || {})[target];
+    if (d) {
+      const khz = d.khz !== undefined;
+      const base = khz ? d.khz : (target === 'HSE' ? k.hse : d.mhz);
+      return {
+        label: target,
+        detail: divTxt || (d.fixed ? 'fixed' : ''),
+        freq: base / div,
+        unit: khz ? 'kHz' : 'MHz',
+        node: target,
+        over: overSet.has(target),
+      };
+    }
+    const q = byOut[target] || (target === 'PLLCLK' ? plls.find(x => x.sys) : null);
+    if (q) {
+      return {
+        label: q.id,
+        detail: divTxt,
+        freq: r.plls[q.id].out / div,
+        unit: 'MHz',
+        node: pllNode(q),
+        over: overSet.has(q.id),
+      };
+    }
+    const drv = (c.derived || []).find(x => x.name === target);
+    if (drv) {
+      return {
+        label: drv.name,
+        detail: `${drv.source || hk || 'HCLK'} /${drv.div * div}`,
+        freq: r[drv.name] / div,
+        unit: 'MHz',
+        node: 'drv:' + drv.name,
+        over: false,
+      };
+    }
+    if (target === 'SYSCLK') {
+      return { label: 'SYSCLK', detail: [k.sys, divTxt].filter(Boolean).join(' '), freq: r.SYSCLK / div, unit: 'MHz', node: 'SYSCLK', over: overSet.has('SYSCLK') };
+    }
+    return null;
+  };
+
+  let busTap = null, busEntry = null;
+  for (const [bus, list] of Object.entries(c.buses || {})) {
+    if (!Array.isArray(list)) continue;
+    const hasPort = list.some(x => x.length === pid.length + 1 && x.startsWith(pid) && x >= pid + 'A' && x <= pid + 'Z');
+    if (!list.includes(pid) && !hasPort) continue;
+    busTap = p[bus] ? bus : hk;
+    const lbl = busTap === hk ? `${bus} \u00b7 HCLK` : bus;
+    busEntry = busTap ? fromTap(busTap, lbl)
+      : { label: bus, detail: k.sys, freq: r.SYSCLK, unit: 'MHz', node: 'SYSCLK', over: overSet.has('SYSCLK') };
+    break;
+  }
+
+  let kernEntry = null;
+  const explicit = (c.peripherals || {})[pid];
+  if (explicit) {
+    kernEntry = resolveRef(explicit);
+  } else {
+    const fam = String(pid).replace(/\d+$/, '');
+    const ktap = p[pid] ? pid : (fam && p[fam] ? fam : null);
+    if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
+  }
+
+  if (kernEntry && busEntry) return [{ ...kernEntry, role: 'Kernel' }, { ...busEntry, role: 'Bus' }];
+  if (kernEntry) return [{ ...kernEntry, role: '' }];
+  if (busEntry) return [{ ...busEntry, role: '' }];
+  return [];
 }
 
 /**
@@ -520,16 +845,164 @@ export function usartBaud(pid, m = M, s = S) {
   };
 }
 
-/** Update frequency a timer's prescaler and period imply, in Hz. */
-export function timerFrequency(pid, m = M, s = S) {
+// The counter mode, read off the option's SDK name rather than its display name.
+function timerMode(pid) {
+  const d = paramDefs(pid).find(x => x.key === 'counter');
+  const v = String(paramValue(pid, 'counter'));
+  const o = d && (d.options || []).find(x => String(x.name) === v);
+  const sdk = String((o && o.sdk) || '');
+  return /CenterAligned/.test(sdk) ? 'center' : /Down/.test(sdk) ? 'down' : 'up';
+}
+
+const paramMax = (pid, key) => Number((paramDefs(pid).find(d => d.key === key) || {}).max);
+
+/** Counter and prescaler width in bits, read off the register maxima the file gives. */
+export function timerBits(pid) {
+  const bits = key => { const b = Math.log2(paramMax(pid, key) + 1); return Number.isInteger(b) ? b : null; };
+  const counter = bits('period');
+  return counter ? { counter, prescaler: bits('prescaler') } : null;
+}
+
+/**
+ * What drives a timer's counter. The bus clock, unless the timer counts an external
+ * input (ETR, encoder, a TIx pin) or, in external clock mode 1, another timer's TRGO -
+ * then the rate is that master's update rate (TRGO = Update) or its cycle rate
+ * (Compare pulse / OCxREF: one rising edge per cycle). `hz: null` with a `note` when
+ * the rate cannot be known here, rather than a bus clock the counter does not see.
+ */
+export function timerClock(pid, seen = []) {
+  const st = (S.periph[pid] || {}).settings || {};
+  const none = note => ({ hz: null, src: null, note });
+  if (/^ETR|External clock mode 2/.test(st['Clock Source'] || st.ETR || '')) return none('counts pulses on the ETR pin');
+  if (st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable') return none('counts encoder edges on CH1/CH2');
+  if (paramValue(pid, 'smode') !== 'External clock mode 1') {
+    const mhz = periphClockMhz(pid);
+    return mhz ? { hz: mhz * 1e6, src: null, note: '' } : none('');
+  }
+  const ts = String(paramValue(pid, 'ts'));
+  const o = ((paramDefs(pid).find(d => d.key === 'ts') || {}).options || []).find(x => x.name === ts);
+  const master = o && o.master;
+  if (!master) return none(`counts ${ts} edges`);
+  if (master === pid || seen.includes(master)) return none(`${[...seen, pid, master].join(' → ')} is a loop`);
+  if (!M.peripherals[master] || !isEnabled(master)) return none(`${master} is not enabled`);
+  const trgo = String(paramValue(master, 'trgo'));
+  const mf = timerFrequency(master, M, S, [...seen, pid]);
+  if (!mf || !mf.hz) return none(mf && mf.clockNote ? `${master}: ${mf.clockNote}` : `${master} has no known rate`);
+  const hz = trgo === 'Update' ? mf.updateHzExact : /REF$|^Compare/.test(trgo) ? mf.hzExact : null;
+  return hz ? { hz, src: `${master} TRGO (${trgo})`, master, note: '' }
+    : none(`${master} TRGO is ${trgo}, which is not a clock`);
+}
+
+/**
+ * The output (PWM) frequency a timer's prescaler and period imply, in Hz, and the
+ * update-event rate. An edge-aligned counter runs (PSC+1)(ARR+1) ticks per cycle; a
+ * center-aligned one counts up to ARR and back, 2·ARR·(PSC+1) ticks, and raises an
+ * update at both ends. RCR then lets only every (RCR+1)-th update through.
+ * `hz` is null, with `clockNote` saying why, when the counter clock is unknown.
+ */
+export function timerFrequency(pid, m = M, s = S, seen = []) {
   const psc = paramValue(pid, 'prescaler');
   const arr = paramValue(pid, 'period');
   if (psc === undefined || arr === undefined) return null;
-  const mhz = periphClockMhz(pid, m, s);
-  if (!mhz) return null;
-  const hz = (mhz * 1e6) / ((Number(psc) + 1) * (Number(arr) + 1));
-  return { clockMhz: mhz, prescaler: Number(psc), period: Number(arr),
-           hz: Math.round(hz * 1000) / 1000, periodUs: Math.round((1e6 / hz) * 1000) / 1000 };
+  const clk = timerClock(pid, seen);
+  const mode = timerMode(pid);
+  const rcr = Number(paramValue(pid, 'rcr') || 0);
+  const ticks = mode === 'center' ? 2 * Number(arr) * (Number(psc) + 1) : (Number(psc) + 1) * (Number(arr) + 1);
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const hz = clk.hz && ticks ? clk.hz / ticks : null;   // center-aligned with ARR = 0 never counts
+  const upd = hz && hz * (mode === 'center' ? 2 : 1) / (rcr + 1);
+  return { clockMhz: clk.hz && clk.hz / 1e6, clockSrc: clk.src, clockNote: clk.note, master: clk.master || null,
+           prescaler: Number(psc), period: Number(arr), mode, rcr,
+           hz: hz && r3(hz), periodUs: hz && r3(1e6 / hz), updateHz: upd && r3(upd),
+           hzExact: hz, updateHzExact: upd };                // unrounded, for a slave counting this one
+}
+
+/**
+ * PSC and ARR for a wanted output frequency: the pair with the smallest error, and
+ * among equal errors the smallest PSC - which is the largest ARR, so the finest duty
+ * resolution. null when no pair reaches it.
+ */
+export function timerSolve(pid, want) {
+  const f = timerFrequency(pid);
+  want = Number(want);
+  if (!f || !f.clockMhz || !(want > 0)) return null;
+  const clk = f.clockMhz * 1e6;
+  const pscMax = paramMax(pid, 'prescaler'), arrMax = paramMax(pid, 'period');
+  const k = f.mode === 'center' ? 2 : 1, off = f.mode === 'center' ? 0 : 1;
+  const n = clk / want / k;                            // (psc+1)·(arr+off)
+  let best = null;
+  for (let psc = Math.max(0, Math.ceil(n / (arrMax + off)) - 1); psc <= pscMax; psc++) {
+    const a = n / (psc + 1) - off;
+    if (a < 0.5) break;                                // ARR would round below 1 from here on
+    for (const arr of [Math.floor(a), Math.ceil(a)]) {
+      if (arr < 1 || arr > arrMax) continue;
+      const hz = clk / (k * (psc + 1) * (arr + off));
+      const err = Math.abs(hz - want);
+      if (!best || err < best.err) best = { psc, arr, hz, err };
+    }
+    if (best && best.err === 0) break;
+  }
+  if (!best) return null;
+  return { psc: best.psc, arr: best.arr, hz: Math.round(best.hz * 1000) / 1000,
+           errPct: Math.round((best.hz - want) / want * 1e5) / 1e3 };
+}
+
+// 'pwm1' | 'pwm2' | null, from the register encoding (OCxM = 6 / 7).
+const pwmMode = (pid, ch) => ({ 6: 'pwm1', 7: 'pwm2' })[channelParamRegisterValue(pid, ch, 'ocmode')] || null;
+
+// Active-level share of PWM mode 1 for compare value `ccr` (RM: OCxREF is active while
+// CNT < CCR counting up or centered, and while CNT <= CCR counting down).
+function pwm1Duty(mode, arr, ccr) {
+  if (mode === 'center') return arr ? Math.min(ccr, arr) / arr : 0;
+  if (mode === 'down') return (Math.min(ccr, arr) + 1) / (arr + 1);
+  return Math.min(ccr, arr + 1) / (arr + 1);
+}
+
+function pwm1Pulse(mode, arr, d) {
+  if (mode === 'center') return Math.round(d * arr);
+  if (mode === 'down') return Math.max(0, Math.round(d * (arr + 1)) - 1);
+  return Math.round(d * (arr + 1));
+}
+
+/** Duty cycle of one channel in %, or null when the channel is not in a PWM mode. */
+export function timerDuty(pid, ch) {
+  const f = timerFrequency(pid);
+  const pm = f && pwmMode(pid, ch);
+  if (!pm) return null;
+  const d = pwm1Duty(f.mode, f.period, Number(channelParamValue(pid, ch, 'pulse')));
+  return Math.round((pm === 'pwm2' ? 1 - d : d) * 1e5) / 1e3;
+}
+
+function pulseForDuty(pid, ch, pct, f) {
+  const d = Math.min(1, Math.max(0, Number(pct) / 100));
+  const p = pwm1Pulse(f.mode, f.period, pwmMode(pid, ch) === 'pwm2' ? 1 - d : d);
+  const max = Number((channelParamDefs(pid).find(x => x.key === 'pulse') || {}).max);
+  return Number.isFinite(max) ? Math.min(p, max) : p;
+}
+
+/**
+ * Set PSC and ARR for a wanted frequency, and move every live PWM channel's pulse so
+ * its duty cycle stays where it was. One undo step. Returns timerSolve()'s answer.
+ */
+export function timerApplyFrequency(pid, want) {
+  const r = timerSolve(pid, want);
+  if (!r) return null;
+  const keep = activeInstances(pid).instances.map(i => [i.n, timerDuty(pid, i.n)]).filter(([, d]) => d !== null);
+  batch(`${pid} frequency`, () => {
+    setParam(pid, 'prescaler', r.psc);
+    setParam(pid, 'period', r.arr);
+    const f = timerFrequency(pid);
+    for (const [ch, d] of keep) setChannelParam(pid, ch, 'pulse', pulseForDuty(pid, ch, d, f));
+  });
+  return r;
+}
+
+/** Set one PWM channel's pulse for a wanted duty cycle in %. Returns the duty it got. */
+export function timerApplyDuty(pid, ch, pct) {
+  const f = timerFrequency(pid);
+  if (!f || !pwmMode(pid, ch) || !Number.isFinite(Number(pct))) return null;
+  setChannelParam(pid, ch, 'pulse', pulseForDuty(pid, ch, pct, f));
+  return timerDuty(pid, ch);
 }
 
 /**
@@ -561,3 +1034,139 @@ export function adcConversionUs(pid, sarCycles = 11, m = M, s = S) {
     ksps: Math.round((1000 / us) * 100) / 100,
   };
 }
+
+function fmtSpiFreq(mhz) {
+  if (!Number.isFinite(mhz) || mhz <= 0) return '\u2014';
+  return mhz >= 1
+    ? `${Number(mhz.toFixed(4))} MHz`
+    : `${Number((mhz * 1000).toFixed(2))} kHz`;
+}
+
+function fmtSpiTime(ns) {
+  if (!Number.isFinite(ns) || ns <= 0) return '\u2014';
+  if (ns < 1000) return `${Number(ns.toFixed(2))} ns`;
+  if (ns < 1e6) return `${Number((ns / 1000).toFixed(3))} \u00b5s`;
+  return `${Number((ns / 1e6).toFixed(3))} ms`;
+}
+
+/**
+ * SPI SCK rate, prescaler options with live frequencies,datasheet limit check,
+ * and frame/waveform geometry implied by the peripheral's current settings.
+ * Detected structurally (`prescaler` + `cpol` + `cpha`) so no part or peripheral
+ * name appears here.
+ */
+export function spiClock(pid, m = M, s = S) {
+  const P = m && m.peripherals && m.peripherals[pid];
+  if (!P || !Array.isArray(P.params)) return null;
+  const defs = normaliseParamDefs(P.params);
+  const byKey = Object.fromEntries(defs.map(d => [d.key, d]));
+  const pscDef = byKey.prescaler;
+  if (!pscDef || !pscDef.options || !byKey.cpol || !byKey.cpha) return null;
+  const clockMhz = periphClockMhz(pid, m, s);
+  if (!clockMhz) return null;
+  const clks = periphClocks(pid, m, s);
+
+  const stRec = (s && s.periph && s.periph[pid]) || {};
+  const savedP = stRec.params || {};
+  const savedS = stRec.settings || {};
+  const valOf = k => (byKey[k] ? (k in savedP ? savedP[k] : byKey[k].default) : undefined);
+  const setOf = name => {
+    if (name in savedS) return savedS[name];
+    const sg = (P.settings || []).find(g => g.name === name);
+    return sg && sg.choices && sg.choices[0] ? sg.choices[0].name : '';
+  };
+
+  const modeSetting = String(setOf('Mode') || '');
+  const enabled = modeSetting ? !/^disable/i.test(modeSetting) : true;
+  const paramMode = String(valOf('mode') || '');
+  const paramDir = String(valOf('direction') || '');
+  const isSlave = /slave/i.test(modeSetting)
+    || (!/master/i.test(modeSetting) && /slave/i.test(paramMode));
+  const role = isSlave ? 'slave' : 'master';
+
+  const modeGroup = (P.settings || []).find(g => g.name === 'Mode');
+  const modeChoice = enabled && modeGroup && modeGroup.choices
+    ? modeGroup.choices.find(c => c.name === modeSetting) : null;
+  const sigSet = new Set((modeChoice && modeChoice.signals) || []);
+
+  let lines;
+  if (/half-duplex|1\s*line/i.test(modeSetting) || /1\s*line/i.test(paramDir)) {
+    const wire = sigSet.has('MISO') && !sigSet.has('MOSI') ? 'MISO' : 'MOSI';
+    const dir = /1\s*line\s*rx/i.test(paramDir) ? '1-line RX'
+      : /1\s*line\s*tx/i.test(paramDir) ? '1-line TX' : '1-line bidir';
+    lines = [{ name: wire, detail: dir }];
+  } else if (/receive\s*only/i.test(modeSetting) || /receive\s*only/i.test(paramDir)) {
+    const wire = sigSet.has('MOSI') && !sigSet.has('MISO') ? 'MOSI' : 'MISO';
+    lines = [{ name: wire, detail: isSlave ? 'Master \u2192 Slave (RX)' : 'Slave \u2192 Master (RX)' }];
+  } else if (/transmit\s*only/i.test(modeSetting)) {
+    const wire = sigSet.has('MISO') && !sigSet.has('MOSI') ? 'MISO' : 'MOSI';
+    lines = [{ name: wire, detail: isSlave ? 'Slave \u2192 Master (TX)' : 'Master \u2192 Slave (TX)' }];
+  } else {
+    lines = [
+      { name: 'MOSI', detail: 'Master \u2192 Slave' },
+      { name: 'MISO', detail: 'Slave \u2192 Master' },
+    ];
+  }
+
+  const hwNss = String(setOf('Hardware NSS Signal') || '');
+  const paramNss = String(valOf('nss') || '');
+  const nss = /output/i.test(hwNss) ? { kind: 'hw_out', label: 'NSS (HW out)', dashed: false }
+    : /input/i.test(hwNss) ? { kind: 'hw_in', label: 'NSS (HW in)', dashed: false }
+    : /^hardware$/i.test(paramNss) ? { kind: 'hw', label: 'NSS (HW)', dashed: false }
+    : { kind: 'soft', label: 'NSS (soft)', dashed: true };
+
+  const maxSckMhz = typeof P.max_sck_mhz === 'number' ? P.max_sck_mhz : null;
+  const hsRaw = valOf('high_speed');
+  const hsActive = hsRaw !== undefined && !/^disabled$/i.test(String(hsRaw));
+  const hsMode2 = hsActive && /mode\s*2|hsrxen2/i.test(String(hsRaw));
+
+  const options = pscDef.options.map(o => {
+    const div = hsActive && o.hs_div
+      ? Number(o.hs_div)
+      : Number(o.div || String(o.name).replace(/^\//, ''));
+    const optMhz = Number.isFinite(div) && div > 0 ? clockMhz / div : null;
+    const sckLabel = optMhz !== null ? fmtSpiFreq(optMhz) : '\u2014';
+    const optOver = !!(maxSckMhz && optMhz !== null && optMhz > maxSckMhz + 1e-9);
+    const label = isSlave
+      ? `/${div} (Master: ${sckLabel})`
+      : `/${div}${hsActive ? ' (HS)' : ''} \u2014 ${sckLabel}${optOver ? ` \u26a0 (> ${maxSckMhz} MHz)` : ''}`;
+    return { name: o.name, div, sckMhz: optMhz, sckLabel, over: optOver, label };
+  });
+
+  const curRaw = String(valOf('prescaler'));
+  const picked = options.find(o => String(o.name) === curRaw)
+    || options.find((_, i) => pscDef.options[i] && String(pscDef.options[i].legacy) === curRaw)
+    || options[0];
+
+  const cpol = /high/i.test(String(valOf('cpol'))) ? 1 : 0;
+  const cpha = /2/.test(String(valOf('cpha'))) ? 1 : 0;
+  const spiMode = (cpol << 1) | cpha;
+  const dsRaw = valOf('datasize') !== undefined ? valOf('datasize') : valOf('data_size');
+  const bits = /16/.test(String(dsRaw)) ? 16 : 8;
+  const fbRaw = valOf('firstbit') !== undefined ? valOf('firstbit') : valOf('first_bit');
+  const firstBit = /lsb/i.test(String(fbRaw)) ? 'LSB' : 'MSB';
+
+  const sckMhz = isSlave ? null : picked.sckMhz;
+  const periodNs = sckMhz ? 1000 / sckMhz : null;
+  const frameNs = periodNs ? periodNs * bits : null;
+  const over = !isSlave && picked.over;
+  const warnings = [];
+  if (over) {
+    warnings.push(`${picked.sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`);
+  }
+  if (hsMode2 && clockMhz < 120 - 1e-9) {
+    warnings.push(`HSCR Mode 2 requires SPI PCLK \u2265 120 MHz (currently ${Number(clockMhz.toFixed(4))} MHz)`);
+  }
+
+  return {
+    clockMhz, source: clks[0] ? clks[0].label : null, maxSckMhz, enabled, role, isSlave,
+    hsActive, hsMode2, hsLabel: hsRaw !== undefined ? String(hsRaw) : null,
+    div: picked.div,
+    sckMhz, sckLabel: isSlave ? 'external (Slave)' : picked.sckLabel,
+    masterSckMhz: picked.sckMhz, masterSckLabel: picked.sckLabel,
+    periodNs, periodLabel: fmtSpiTime(periodNs),
+    frameNs, frameLabel: fmtSpiTime(frameNs),
+    cpol, cpha, spiMode, bits, firstBit, nss, lines, options, over, warnings,
+  };
+}
+

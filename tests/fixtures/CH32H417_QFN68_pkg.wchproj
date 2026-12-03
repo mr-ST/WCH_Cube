@@ -45,7 +45,8 @@ peripherals:
       Hardware NSS Signal: Disable (software NSS)
     remap: 0
     params:
-      prescaler: Mode 3
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
       cpol: Low
       cpha: 1 Edge
       datasize: 8 bits
@@ -56,7 +57,8 @@ peripherals:
       Hardware NSS Signal: Disable (software NSS)
     remap: 0
     params:
-      prescaler: Mode 3
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
       cpol: Low
       cpha: 1 Edge
       datasize: 8 bits
@@ -94,6 +96,8 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Break Input: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -102,6 +106,12 @@ peripherals:
       ckd: '1'
       arpe: false
       rcr: 0
+      deadtime: 0
+      trgo: Reset
+      ts: ITR0 (TIM5 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM2:
     settings:
       Channel1: Disable
@@ -110,6 +120,7 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -117,6 +128,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM3:
     settings:
       Channel1: PWM Generation CH1
@@ -125,6 +141,7 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -132,6 +149,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM4:
     settings:
       Channel1: Disable
@@ -140,6 +162,7 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -147,6 +170,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   ADC1:
     settings:
       Mode: Disable
@@ -252,8 +280,6 @@ peripherals:
       Channel 0: Disable
       Channel 1: Disable
       Clock output: Disable
-      Filter 0: Disable
-      Filter 1: Disable
     remap: 0
   DMA1:
     settings:
@@ -700,7 +726,8 @@ peripherals:
       Hardware NSS Signal: Disable (software NSS)
     remap: 0
     params:
-      prescaler: Mode 3
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
       cpol: Low
       cpha: 1 Edge
       datasize: 8 bits
@@ -711,7 +738,8 @@ peripherals:
       Hardware NSS Signal: Disable (software NSS)
     remap: 0
     params:
-      prescaler: Mode 3
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
       cpol: Low
       cpha: 1 Edge
       datasize: 8 bits
@@ -731,6 +759,8 @@ peripherals:
       Channel3: Disable
       Channel4: Disable
       ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -738,6 +768,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM11:
     settings:
       Channel1: Disable
@@ -745,6 +780,8 @@ peripherals:
       Channel3: Disable
       Channel4: Disable
       ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -752,6 +789,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM12:
     settings:
       Channel1: Disable
@@ -759,6 +801,8 @@ peripherals:
       Channel3: Disable
       Channel4: Disable
       ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -766,6 +810,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM5:
     settings:
       Channel1: Disable
@@ -773,6 +822,8 @@ peripherals:
       Channel3: Disable
       Channel4: Disable
       ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -780,6 +831,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM2 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM6:
     settings:
       Mode: Disable
@@ -788,6 +844,7 @@ peripherals:
       prescaler: 0
       period: 65535
       arpe: false
+      trgo: Reset
   TIM7:
     settings:
       Mode: Disable
@@ -796,6 +853,7 @@ peripherals:
       prescaler: 0
       period: 65535
       arpe: false
+      trgo: Reset
   TIM8:
     settings:
       Channel1: Disable
@@ -804,6 +862,8 @@ peripherals:
       Channel4: Disable
       Break Input: Disable
       ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -812,6 +872,12 @@ peripherals:
       ckd: '1'
       arpe: false
       rcr: 0
+      deadtime: 0
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TIM9:
     settings:
       Channel1: Disable
@@ -819,6 +885,8 @@ peripherals:
       Channel3: Disable
       Channel4: Disable
       ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -826,6 +894,11 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
   TKEY:
     settings:
       Mode: Disable
@@ -946,10 +1019,12 @@ clock:
     USBFS: 10
     UHSIF: 1
     LTDC: 1
+    CORE1: 1
     HB: 1
-    FPRE: 1
-    HB2: 1
-    ADC: 2
+    PPRE2: 1
+    ADCPRE: 2
+    ADC_PLL: 5
+  pllPre: 1
   preSrc:
     USBFS: USBHS_PLL_CLK
     RNG: SYSCLK
@@ -959,6 +1034,7 @@ clock:
     UHSIF: SYSCLK
     LTDC: PLLCLK
     ETH1G: ETH_PLL clock / 4
+    ADC: ADCPRE
   plls:
     USBHS_PLL:
       in: 0

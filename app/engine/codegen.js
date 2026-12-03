@@ -44,7 +44,7 @@ import {
 } from './resources.js';
 import { E, compute } from './engine.js';
 import { generatorOption, userSection } from './export.js';
-import { clockCalc, firstPre, pllList, pllState, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
+import { clockCalc, firstPre, hclkTap, pllList, pllState, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
 import { PROJECT } from './project.js';
 import {
   constraintFor, constraintSentence, skippedClaim, gpioEffectiveMode,
@@ -919,9 +919,11 @@ function rccSection() {
     L.push('}');
     return L.join('\n');
   }
-  const r = clockCalc(), k = S.clock, fp = firstPre(M.clock);
-  L.push(`    /* SYSCLK ${r.SYSCLK} MHz from ${k.sys}${k.sys === 'PLLCLK' ? ` (${M.clock.pll.inputs[k.pllIn].name} x ${k.pllMul})` : ''} */`);
-  L.push(`    /* ${fp} /${k.pre[fp]} -> HCLK ${r.HCLK} MHz */`);
+  const r = clockCalc(), k = S.clock, fp = firstPre(M.clock), hk = hclkTap(M.clock);
+  L.push(`    /* SYSCLK ${r.SYSCLK} MHz from ${k.sys}${k.sys === 'PLLCLK' ? ` (${M.clock.pll.inputs[k.pllIn].name}`
+    + `${k.pllPre !== undefined && Number(k.pllPre) !== 1 ? ` / ${k.pllPre}` : ''} x ${k.pllMul})` : ''} */`);
+  L.push(hk === fp ? `    /* ${fp} /${k.pre[fp]} -> HCLK ${r.HCLK} MHz */`
+    : `    /* ${fp} /${k.pre[fp]} -> ${fp} ${r[fp]} MHz; HCLK is ${hk}'s output, ${r.HCLK} MHz */`);
   // A second PLL gets its own line: its output is what the taps below are divided from,
   // so a reader who cannot see it cannot check their arithmetic.
   for (const p of pllList(M.clock)) {
@@ -1077,6 +1079,7 @@ function paramLiteral(pid, d, value) {
   }
   if (d.options) {
     const hit = d.options.find(o => String(o.name) === String(v));
+    if (hit && hit.sdk_skip) return { skip: true };
     if (hit && hit.sdk) return { text: hit.sdk };
     return { missing: `${d.name}: option "${v}" has no sdk: macro in the MCU file` };
   }
@@ -1470,6 +1473,7 @@ function sdkCalls(pid, d, handle) {
     note: d.sdk_note || '', order,
   };
   if (!args) return [{ ...base, missing: 'the MCU file gives no sdk_args, so the argument list is unknown' }];
+  if (needsValue && lit.skip) return [];
   if (needsValue && lit.missing) return [{ ...base, missing: lit.missing }];
 
   // One call per selected channel, or exactly one call.

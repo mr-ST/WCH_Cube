@@ -3,8 +3,10 @@
 
 Placeholders in app/template.html
     <!--@@VENDOR@@-->   js-yaml (vendored, MIT) so the app works offline
+    <!--@@STYLE@@-->    app/ui/styles.css
     <!--@@ENGINE@@-->   app/engine/*.js concatenated into one classic script
     <!--@@DATA@@-->     data/packages/packages.yaml + every data/mcus/*.yaml
+    <!--@@UI@@-->       app/ui/*.js concatenated, in UI_MODULES order, into the page script
 
 Run:  python3 build.py
 
@@ -24,8 +26,14 @@ ROOT = pathlib.Path(__file__).parent
 
 # dependency order; index.js is the Node-only barrel and is deliberately skipped
 ENGINE_MODULES = ["util.js", "zip.js", "inherit.js", "history.js", "model.js", "params.js",
-                  "clock.js", "resources.js", "constraints.js", "glossary.js", "engine.js",
+                  "clock.js", "timeline.js", "resources.js", "constraints.js", "glossary.js", "engine.js",
                   "project.js", "codegen.js", "export.js"]
+
+# The UI is one classic script cut into files by section. They share one global scope and
+# their top-level statements run in this order, exactly as when they were one file.
+UI_MODULES = ["core.js", "chip.js", "system.js", "toolbar.js", "tree.js", "centre.js",
+              "dma-nvic.js", "params.js", "clock.js", "timers.js", "project.js", "tools.js", "pm.js",
+              "newproject.js", "main.js"]
 
 IMPORT_RE = re.compile(r"^import\s[\s\S]*?from\s+['\"][^'\"]+['\"];[ \t]*$", re.M)
 EXPORT_RE = re.compile(r"^export\s+(?=(?:const|let|var|function|class|async))", re.M)
@@ -91,6 +99,9 @@ def check_no_duplicate_declarations(tpl):
     for name in ENGINE_MODULES:
         src = (ROOT / "app" / "engine" / name).read_text(encoding="utf-8")
         decls += top_level_decls(src, "app/engine/" + name)
+    for name in UI_MODULES:
+        src = (ROOT / "app" / "ui" / name).read_text(encoding="utf-8")
+        decls += top_level_decls(src, "app/ui/" + name)
     for body, off in page_scripts(tpl):
         base = tpl.count("\n", 0, off)
         decls += [(n, k, "app/template.html", base + ln) for n, k, _, ln in top_level_decls(body, "")]
@@ -116,6 +127,15 @@ def vendor() -> str:
     return "<script>\n" + js_safe(p.read_text(encoding="utf-8")) + "\n</script>"
 
 
+def style() -> str:
+    return (ROOT / "app" / "ui" / "styles.css").read_text(encoding="utf-8").rstrip("\n")
+
+
+def ui() -> str:
+    src = "".join((ROOT / "app" / "ui" / n).read_text(encoding="utf-8") for n in UI_MODULES)
+    return js_safe(src.rstrip("\n"))
+
+
 def yaml_block(id_: str, path: pathlib.Path) -> str:
     txt = js_safe(path.read_text(encoding="utf-8"))
     rel = os.path.relpath(path, ROOT).replace("\\", "/")
@@ -133,8 +153,10 @@ def main() -> None:
     tpl = (ROOT / "app" / "template.html").read_text(encoding="utf-8")
     check_no_duplicate_declarations(tpl)
     for token, builder in (("<!--@@VENDOR@@-->", vendor),
+                           ("<!--@@STYLE@@-->", style),
                            ("<!--@@ENGINE@@-->", bundle_engine),
-                           ("<!--@@DATA@@-->", data)):
+                           ("<!--@@DATA@@-->", data),
+                           ("<!--@@UI@@-->", ui)):
         if token not in tpl:
             sys.exit(f"build: template.html is missing {token}")
         tpl = tpl.replace(token, builder())

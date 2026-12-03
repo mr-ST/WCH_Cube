@@ -39,10 +39,10 @@ async function onClockTab(page, mcu) {
 //                        catches code assuming `M.clock.pll` exists.
 //   CH32L103             HSI/HSE/LSI/LSE with a PLL, the second family.
 //   CH32H417             the richest clock tree in the repo and the opposite failure
-//                        mode from CH32X035: FOUR oscillators, a six-source SYS PLL whose
-//                        `inputs:` spell out 32 (source, divider) PAIRS, 32 multipliers
-//                        including half steps (8.5, 9.5 …), a 400 MHz ceiling and a
-//                        prescaler run with a HOLE in it (HPRE has no /32). Nothing swept
+//                        mode from CH32X035: FOUR oscillators, a six-source SYS PLL with a
+//                        /1../64 input divider, 32 multipliers
+//                        including half steps (8.5, 9.5 …), two prescalers in a row
+//                        (HPRE, FPRE) and a run with a HOLE in it (HPRE has no /32). Nothing swept
 //                        this part until 2026-09-12; a tab that renders the three small
 //                        parts correctly proves nothing about the one whose muxes are
 //                        long enough to lay out wrongly.
@@ -251,6 +251,74 @@ test('clock selections survive undo and redo', async () => {
   });
 });
 
+test('CH32H417: peripheral kernel-clock muxes sit in the card grid, live, and off the tree', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      const tree = id => !!document.querySelector('#ctreewrap .cnode[data-id="' + id + '"]');
+      const grid = id => !!document.querySelector('.cgrid .cnode[data-id="' + id + '"]');
+      const sel = document.querySelector('.cgrid select[data-pre="USBFS"]');
+      const pick = sel && Array.from(sel.options).map(o => o.value).find(v => v !== sel.value);
+      if (pick) { sel.value = pick; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      return {
+        usbfsGrid: grid('pre:USBFS'), usbfsTree: tree('pre:USBFS'),
+        hbTree: tree('pre:HB'), hbGrid: grid('pre:HB'),
+        pick, state: String(S.clock.pre.USBFS),
+      };`);
+    assert.ok(r.usbfsGrid, 'USBFS is not in the peripheral grid');
+    assert.notOk(r.usbfsTree, 'USBFS is drawn in the bus tree as well as the grid');
+    assert.ok(r.hbTree && !r.hbGrid, 'the HB bus prescaler must stay in the tree');
+    assert.equal(r.state, r.pick, 'the USBFS divider in the grid is a dead control');
+
+    await onClockTab(page, 'CH32V006');
+    assert.notOk(await page.eval(`return !!document.querySelector('.cgrid')`),
+      'CH32V006 has no off-chain peripheral muxes, so it must have no grid');
+  });
+});
+
+test('peripheral panel shows live clock badges, flags out-of-spec taps, and jumps to the clock node', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`
+      openMcu(MCU_FILES['CH32H417']);
+      [...document.querySelectorAll('.tree .item')]
+        .find(el => el.textContent.trim().split(/\\s+/)[0] === 'USBFS').click();
+      return 1;`);
+    const initial = await page.eval(`
+      return [...document.querySelectorAll('#mode .pi-clkbtn')].map(b => ({
+        text: b.textContent.trim(),
+        node: b.dataset.clockNode,
+        over: b.classList.contains('over'),
+      }));`);
+    assert.equal(initial.length, 2);
+    assert.ok(initial[0].text.includes('Kernel') && initial[0].text.includes('48 MHz') && !initial[0].over);
+    assert.equal(initial[0].node, 'pre:USBFS');
+    assert.equal(initial[1].node, 'pre:HB');
+
+    await page.click('#mode .pi-clkbtn[data-clock-node="pre:USBFS"]');
+    await page.waitFor(`!U.clockPending`);
+    const jumped = await page.eval(`
+      return {
+        clockActive: document.getElementById('view-clock').classList.contains('active'),
+        flashed: !!document.querySelector('#clock .cnode[data-id="pre:USBFS"].flash'),
+      };`);
+    assert.ok(jumped.clockActive && jumped.flashed, 'clicking a clock badge opens Clock Configuration and highlights its node');
+
+    await page.eval(`
+      const s = document.querySelector('#clock select[data-pre="USBFS"]');
+      s.value = '8';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      return 1;`);
+    await page.click('[data-view="pinout"]');
+    const broken = await page.eval(`
+      const b = document.querySelector('#mode .pi-clkbtn[data-clock-node="pre:USBFS"]');
+      return { text: b.textContent.trim(), over: b.classList.contains('over') };`);
+    assert.ok(broken.over && broken.text.includes('60 MHz'),
+      `expected over-spec 60 MHz badge on USBFS /8, got ${JSON.stringify(broken)}`);
+  });
+});
+
 test('the clock tab is silent: no console errors or warnings while configuring it', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
@@ -268,12 +336,161 @@ test('the clock tab is silent: no console errors or warnings while configuring i
   });
 });
 
+test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), and reactive SVG timing diagram', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      setClock({ sys: 'PLLCLK', pllMul: 16, pre: { CORE1: 1, HB: 4 } }); // HCLK = 100 MHz
+      setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+      const cat = [...document.querySelectorAll('.cat')].find(c => c.textContent.includes('Connectivity'));
+      if (cat && cat.classList.contains('collapsed')) cat.querySelector('button').click();
+      [...document.querySelectorAll('.item')].find(x => /\\bSPI1\\b/.test(x.textContent)).click();
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+
+      const beforeOpts = [...document.querySelectorAll('#cbody select[data-pn="prescaler"] option')].map(o => o.textContent);
+      const beforeBadge = [...document.querySelectorAll('#mode .pi-clkbtn')].map(b => b.textContent.trim());
+      const beforeHd = document.querySelector('#cbody .spidiag-hd')?.textContent.trim();
+
+      const hs = document.querySelector('#cbody select[data-pn="high_speed"]');
+      hs.value = 'Mode 1 (HSRXEN)';
+      hs.dispatchEvent(new Event('change', { bubbles: true }));
+      const cp = document.querySelector('#cbody select[data-pn="cpol"]');
+      cp.value = 'High';
+      cp.dispatchEvent(new Event('change', { bubbles: true }));
+      const ds = document.querySelector('#cbody select[data-pn="datasize"]');
+      ds.value = '16 bits';
+      ds.dispatchEvent(new Event('change', { bubbles: true }));
+
+      const afterOpts = [...document.querySelectorAll('#cbody select[data-pn="prescaler"] option')].map(o => o.textContent);
+      const afterBadge = [...document.querySelectorAll('#mode .pi-clkbtn')].map(b => b.textContent.trim());
+      const afterHd = document.querySelector('#cbody .spidiag-hd')?.textContent.trim();
+      const bitLabels = [...document.querySelectorAll('#cbody .spidiag-svg .sd-bit')].map(t => t.textContent);
+      return { beforeOpts, beforeBadge, beforeHd, afterOpts, afterBadge, afterHd, bitLabels };
+    `);
+    assert.ok(r.beforeBadge.some(t => /SCK.*\/16.*6\.25 MHz/.test(t)), `expected SCK /16 — 6.25 MHz badge, got ${JSON.stringify(r.beforeBadge)}`);
+    assert.equal(r.beforeOpts[0], '/2 — 50 MHz');
+    assert.equal(r.beforeOpts[3], '/16 — 6.25 MHz');
+    assert.match(r.beforeHd, /SPI Mode 0.*8-bit/);
+    assert.equal(r.afterOpts[1], '/3 (HS) — 33.3333 MHz');
+    assert.equal(r.afterOpts[3], '/5 (HS) — 20 MHz');
+    assert.ok(r.afterBadge.some(t => /SCK.*\/5 HS.*20 MHz/.test(t)), `expected HS SCK badge, got ${JSON.stringify(r.afterBadge)}`);
+    assert.match(r.afterHd, /SPI Mode 2.*16-bit/);
+    assert.ok(r.bitLabels.includes('b15') && r.bitLabels.includes('b0'), `expected 16-bit labels, got ${JSON.stringify(r.bitLabels)}`);
+    assert.empty(page.problems(), 'SPI parameter interactions wrote to the console');
+  });
+});
+
+test('CH32H417: typing a V5F target into the tree solves the clock in one undo step', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      const type = (tap, v) => {
+        document.querySelector('#clock button[data-target="' + tap + '"]').click();
+        const inp = document.querySelector('#clock input.tgtin');
+        inp.value = v;
+        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      };
+      const targets = [...document.querySelectorAll('#clock button[data-target]')].map(b => b.dataset.target);
+      type('CORE1', '400');
+      const c = clockCalc();
+      const note = document.querySelector('#clock .tnote')?.textContent;
+      type('HB', '333');
+      const hb = clockCalc().HB, note2 = document.querySelector('#clock .tnote')?.textContent;
+      runHistory(false);
+      const back = clockCalc();
+      return { targets, core: c.CORE1, hclk: c.HCLK, over: c.over, note, hb, note2, backHb: back.HB, noteAfterUndo: document.querySelector('#clock .tnote')?.textContent };
+    `);
+    assert.deep(r.targets.sort(), ['CORE1', 'HB']);
+    assert.equal(r.core, 400);
+    assert.ok(r.hclk <= 160);
+    assert.deep(r.over, []);
+    assert.match(r.note, /target 400 MHz/);
+    assert.equal(r.hb, 160, 'HCLK 333 is above the 160 MHz limit, so the nearest legal value below it');
+    assert.match(r.note2, /target 333 \u2192 160 MHz/);
+    assert.equal(r.backHb, 100, 'one undo returns to the 400/100 solution');
+    assert.equal(r.noteAfterUndo, undefined, 'the note does not outlive the frequency it describes');
+    assert.empty(page.problems(), 'typing a target wrote to the console');
+  });
+});
+
+test('CH32H417: typing a timer frequency and a duty cycle sets PSC, ARR and the pulse', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+      selectPeripheral('TIM1');
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+      const type = (sel, v) => {
+        document.querySelector('#cbody button' + sel).click();
+        const inp = document.querySelector('#cbody input.tgtin');
+        inp.value = v;
+        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      };
+      type('[data-tt="duty"][data-tc="1"]', '20');
+      type('[data-tt="hz"]', '20000');
+      const hz = document.querySelector('#cbody button[data-tt="hz"]').textContent;
+      const duty = document.querySelector('#cbody button[data-tt="duty"]').textContent;
+      return { hz, duty, psc: paramValue('TIM1', 'prescaler'), arr: paramValue('TIM1', 'period'),
+               pulse: channelParamValue('TIM1', 1, 'pulse'), undo: undoLabel() };
+    `);
+    assert.equal(r.hz, '20000');
+    assert.equal(r.duty, '20', 'the duty cycle survives the new frequency');
+    assert.equal(r.pulse, 250, '20 % of ARR + 1 = 1250');
+    assert.equal(r.undo, 'TIM1 frequency', 'PSC, ARR and the pulse move as one undo step');
+    assert.empty(page.problems(), 'typing a timer target wrote to the console');
+  });
+});
+
+test('CH32H417: a focused peripheral clock card shows an arrow from its source; the ADC column does not cross', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`return (async () => {
+      const q = id => [...document.querySelectorAll('#clock .cnode')].find(d => d.dataset.id === id);
+      const state = () => ({ paths: document.querySelectorAll('#ck-srcarrow path').length,
+        hl: [...document.querySelectorAll('#clock .cnode.srchl')].map(d => d.dataset.id) });
+      const order = q('pre:ADC_PLL').offsetTop < q('pre:ADCPRE').offsetTop;
+      // Where the arrow tip lands on the card: 'top' for a first-row card, 'left' below it.
+      const entry = id => {
+        q(id).focus();
+        const [x, y] = document.querySelector('#ck-srcarrow path.head').getAttribute('d').slice(1).split(' ').map(Number);
+        const o = document.getElementById('clock').getBoundingClientRect(), b = q(id).getBoundingClientRect();
+        return Math.abs(y - (b.top - o.top)) < 1 && x > b.left - o.left ? 'top'
+          : Math.abs(x - (b.left - o.left)) < 1 && y > b.top - o.top ? 'left' : 'none';
+      };
+      const ent = { USBFS: entry('pre:USBFS'), ETH1G: entry('pre:ETH1G') };
+      q('pre:USBFS').focus();
+      const on = state();
+      const s = q('pre:USBFS').querySelector('select[data-presrc]');
+      s.value = s.options[s.options.length - 1].value === s.value ? s.options[0].value : s.options[s.options.length - 1].value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      const want = q('pre:USBFS').dataset.src;
+      await new Promise(res => setTimeout(res, 20));
+      const after = state();
+      document.querySelector('#clock button[data-target]').focus();
+      await new Promise(res => setTimeout(res, 20));
+      return { order, ent, on, want, after, off: state() };
+    })();`);
+    assert.ok(r.order, 'ADC_PLL (fed from the top of the tree) sits above ADCPRE (fed from PPRE2)');
+    assert.deep(r.ent, { USBFS: 'top', ETH1G: 'left' }, 'first-row cards are entered from the top, lower rows from the side');
+    assert.deep(r.on, { paths: 2, hl: ['pll:USBHS_PLL'] });
+    assert.deep(r.after, { paths: 2, hl: [r.want] }, 'the arrow follows a source change made inside the card');
+    assert.deep(r.off, { paths: 0, hl: [] }, 'the arrow goes when focus leaves the card');
+    assert.empty(page.problems(), 'the source arrow wrote to the console');
+  });
+});
+
 // =============================================================================
 //  THE PLANTED BREAK — the sweep above is green, and green is a claim about the app
 //  that is worth exactly as much as the proof that it could have been red.
 //
-//  CH32H417 is why this is not ceremony. Its `#ck-pllin` carries 32 (source, divider)
-//  pairs and its `#ck-sys` three sources; a renderer that quietly truncated either would
+//  CH32H417 is why this is not ceremony. Its `#ck-pllin` carries 6 PLL sources
+//  and its `#ck-sys` six sources; a renderer that quietly truncated either would
 //  look completely normal on CH32V006 (2 PLL inputs, 3 sysclk sources) and on CH32X035
 //  (no PLL at all). The two mutations below are that defect, applied to a COPY of
 //  dist/index.html so nothing in the tree is touched, and each must be caught ON THE PART
@@ -289,10 +506,10 @@ import { withMutantDist as mutantOf } from './lib/mutant.js';
 
 // [anchor in dist/index.html, the truncation, which mux it cripples, what the sweep says]
 const BREAKS = [
-  ['sel.pllIn.map(i2 =>', 'sel.pllIn.slice(0, 8).map(i2 =>', 'ck-pllin',
-   'the PLL source mux offers 8 of the 32 (source, divider) pairs CH32H417 has'],
+  ['sel.pllIn.map(i2 =>', 'sel.pllIn.slice(0, 2).map(i2 =>', 'ck-pllin',
+   'the PLL source mux offers 2 of the 6 sources CH32H417 has'],
   ['sel.sys.map(s =>', 'sel.sys.slice(0, 1).map(s =>', 'ck-sys',
-   'the SYSCLK mux offers 1 of the 3 sources CH32H417 has'],
+   'the SYSCLK mux offers 1 of the 6 sources CH32H417 has'],
 ];
 
 for (const [find, replace, id, what] of BREAKS) {

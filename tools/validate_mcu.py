@@ -397,6 +397,9 @@ def check_peripherals(doc: dict, r: Report) -> None:
             continue
         if not P.get("category"):
             r.warn(where, "no `category`; it will not appear under a heading in the tree")
+        max_sck = P.get("max_sck_mhz")
+        if max_sck is not None and (isinstance(max_sck, bool) or not isinstance(max_sck, (int, float)) or max_sck <= 0):
+            r.error(f"{where}.max_sck_mhz", "must be a positive number (MHz)")
 
         # `check_param_list` has said "Shared by `peripherals.*.params` and
         # `dma.channel_params`" since it was written, and it was called for the DMA half
@@ -784,10 +787,29 @@ def check_clock(doc: dict, r: Report) -> None:
     pll = clock.get("pll") or {}
     for i, inp in enumerate(pll.get("inputs") or []):
         src = (inp or {}).get("source")
-        if src and src not in sources:
-            r.error(f"clock.pll.inputs[{i}]", f"source `{src}` is not in clock.sources")
+        # CH32H417's PLLSRC can take another PLL's output (USBHS_PLL, ETH_PLL, ...).
+        if src and src not in sources and src not in pll_outputs:
+            r.error(f"clock.pll.inputs[{i}]",
+                    f"source `{src}` is not in clock.sources or a `clock.plls` output")
     if pll and not pll.get("multipliers"):
         r.error("clock.pll", "no `multipliers`")
+
+    # `prediv:` (divider in front of the multiplier) and the input-range keys, on the SYS
+    # PLL and on every named one alike.
+    for pw, pl in [("clock.pll", pll)] + [(f"clock.plls.{pid}", pl) for pid, pl in plls.items()]:
+        if not isinstance(pl, dict) or not pl:
+            continue
+        pre = pl.get("prediv")
+        if pre is not None and (not isinstance(pre, list) or not pre
+                                or any(not isinstance(d, (int, float)) or d <= 0 for d in pre)):
+            r.error(pw, "`prediv:` must be a non-empty list of positive numbers")
+        lo, hi = pl.get("in_min_mhz"), pl.get("in_max_mhz")
+        if lo is not None and hi is not None and lo > hi:
+            r.error(pw, f"`in_min_mhz: {lo}` is above `in_max_mhz: {hi}`")
+        ins = pl.get("in_mhz")
+        if ins is not None and (not isinstance(ins, list) or not ins
+                                or any(not isinstance(f, (int, float)) or f <= 0 for f in ins)):
+            r.error(pw, "`in_mhz:` must be a non-empty list of positive frequencies")
 
     # Each secondary PLL gets the checks the SYS PLL has had, plus the two the SYS PLL
     # cannot need: an input naming another PLL, and therefore a cycle.
@@ -816,6 +838,9 @@ def check_clock(doc: dict, r: Report) -> None:
                     f"`{src}` is neither an oscillator, PLLCLK, nor a `clock.plls` output")
 
     prescalers = clock.get("prescalers") or {}
+    hk = clock.get("hclk")
+    if hk is not None and hk not in prescalers:
+        r.error("clock.hclk", f"`{hk}` is not a `clock.prescalers` entry")
     # a prescaler may hang off SYSCLK, another prescaler, an oscillator, the PLL, or any
     # secondary PLL's output
     known = set(prescalers) | set(sources) | {"SYSCLK", "PLLCLK"} | set(pll_outputs)
@@ -880,6 +905,35 @@ def check_clock(doc: dict, r: Report) -> None:
         for src in _source_list(d):
             if src not in known:
                 r.error(f"clock.derived[{i}]", f"source `{src}` is not a known clock node")
+
+    derived_names = {(d or {}).get("name") for d in (clock.get("derived") or [])
+                     if isinstance(d, dict) and d.get("name")}
+    periph_targets = known | derived_names
+    pclk = clock.get("peripherals")
+    if pclk is not None:
+        if not isinstance(pclk, dict):
+            r.error("clock.peripherals", "must be a mapping of <PERIPHERAL>: <node> | { source, div }")
+        else:
+            decl_periphs = doc.get("peripherals") or {}
+            for pid, spec in pclk.items():
+                pw = f"clock.peripherals.{pid}"
+                if pid not in decl_periphs:
+                    r.error(pw, f"`{pid}` is not in `peripherals:`")
+                if isinstance(spec, str):
+                    if spec not in periph_targets:
+                        r.error(pw, f"`{spec}` is not a known clock node")
+                elif isinstance(spec, dict):
+                    stray = unknown_keys(spec, {"source", "div"})
+                    if stray:
+                        r.error(pw, f"unknown key(s) {stray}")
+                    src = spec.get("source")
+                    if not src or src not in periph_targets:
+                        r.error(pw, f"source `{src}` is not a known clock node")
+                    div = spec.get("div", 1)
+                    if not isinstance(div, (int, float)) or div <= 0:
+                        r.error(pw, f"`div: {div!r}` must be a positive number")
+                else:
+                    r.error(pw, "must be a clock node name or `{ source, div }`")
 
     check_hse_coupling(doc, clock, sources, r)
 
@@ -1015,6 +1069,12 @@ def check_param_list(defs, where, r: Report) -> dict:
         by_key[key] = d
         at = f"{where}.{key}"
         opts = d.get("options")
+        for oi, o in enumerate(opts or []):
+            if isinstance(o, dict):
+                for dk in ("div", "hs_div"):
+                    dv = o.get(dk)
+                    if dv is not None and (isinstance(dv, bool) or not isinstance(dv, (int, float)) or dv <= 0):
+                        r.error(f"{at}.options[{oi}].{dk}", "must be a positive number")
         names = [o.get("name") if isinstance(o, dict) else o for o in opts or []]
         default = d.get("default")
         # A `const:` row has no `default:` ON PURPOSE: its value is fixed by WHICH INSTANCE

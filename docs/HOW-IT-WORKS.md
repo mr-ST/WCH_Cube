@@ -133,7 +133,7 @@ flowchart TB
         EXPORT["export.js<br/>pin table, README, ZIP"]
     end
 
-    subgraph ui["app/template.html"]
+    subgraph ui["app/template.html + app/ui/"]
         VIEWS["pinout · clock · project manager · tools"]
     end
 
@@ -163,7 +163,9 @@ Three rules keep that picture true:
 
 - **`app/engine/` never touches the DOM.** It is plain ES modules, so the same code runs in the
   browser, in Node (the tests), and in `tools/wchcube_cli.js` with no browser at all.
-- **`app/template.html` holds no engine logic.** It renders what the engine computes.
+- **`app/template.html` and `app/ui/` hold no engine logic.** They render what the engine computes.
+  The `app/ui/*.js` files are one classic script cut by section; `build.py` joins them in its
+  `UI_MODULES` order, so they share one global scope.
 - **Nothing in `app/` names a part.** If a behaviour differs between CH32V006 and CH32X035, the
   difference is read from the YAML.
 
@@ -206,12 +208,13 @@ knowing:
 - The engine is written as ES modules and the `export`/`import` keywords are stripped for the
   bundle, so the same names must exist in both worlds.
 
-## The four views
+## The five views
 
 | View | What it is for |
 |---|---|
 | **Pinout & Configuration** | The peripheral tree, the mode/configuration panel, and the chip |
 | **Clock Configuration** | The clock tree, drawn from the part's `clock:` block |
+| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms |
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
@@ -221,6 +224,14 @@ The tree is generated from the MCU file's `clock:` block, not from a per-part la
 with no HSE simply has no HSE box — no placeholder, no greyed control.
 
 ![The clock tree for CH32V006](images/app-clock.png)
+
+### Timers
+
+The graph puts each master timer left of its slaves and the ADC/DAC trigger inputs last. A red
+dashed link means the source timer is off or its TRGO is `Reset`. The waveforms come from
+`app/engine/timeline.js`: update events, TRGO, and each PWM pin (CHxN after dead time and
+polarity) over a window of n periods of one timer. Slaves react to Reset, Gated and Trigger
+mode; every other timer starts at t = 0, so the phase between unlinked timers is not real.
 
 ### Project Manager
 
@@ -375,7 +386,8 @@ WCH-Link, that is a five-minute job and it is the single most valuable contribut
 .
 ├── dist/index.html          ← BUILT app. Open this. Never edit it.
 ├── app/
-│   ├── template.html        the page: CSS, markup, render + UI script
+│   ├── template.html        the page shell: markup and build placeholders
+│   ├── ui/                  styles.css + the render/UI script, one file per section
 │   ├── engine/*.js          the engine (see the table above)
 │   ├── tests/               engine unit tests
 │   └── vendor/js-yaml.js    bundled MIT YAML parser, so the app works offline

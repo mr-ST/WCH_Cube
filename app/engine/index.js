@@ -7,6 +7,7 @@ export * from './history.js';
 export * from './model.js';
 export * from './params.js';
 export * from './clock.js';
+export * from './timeline.js';
 export * from './resources.js';
 export * from './constraints.js';
 export * from './glossary.js';

@@ -1292,6 +1292,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 24
     settings:
       - name: Mode
         choices:
@@ -2073,6 +2074,8 @@ clock:
     - { name: Core SysTick, source: AHB, div: 8 }
   buses:
     AHB: [TIM1, TIM2, GPIO, AFIO, USART1, I2C1, SPI1, ADC1, DMA1, WWDG, OPA1, PWR, EXTEN]
+  peripherals:
+    IWDG: LSI
   notes: >
     One frequency domain: HPRE is the only bus prescaler and CFGR0 bits [10:8] are
     reserved, so every peripheral runs at HCLK and `buses.AHB` lists them all. That is

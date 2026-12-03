@@ -976,6 +976,7 @@ peripherals:
 
   SPI1:
     category: Connectivity
+    max_sck_mhz: 24
     settings:
       - name: Mode
         choices:
@@ -2285,7 +2286,7 @@ clock:
     sources: [HSI]
     max_mhz: 48
   buses:
-    HB: [DMA1, USBFS, USBPD, SYS, RCC, IWDG, WWDG]
+    HB: [DMA1, USBFS, USBPD, PIOC, AFIO, GPIO, ADC1, TIM1, TIM2, TIM3, SPI1, USART1, USART2, USART3, USART4, I2C1, WWDG, PWR, SYS, RCC]
   prescalers:
     HB: { options: [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64, 128, 256], max_mhz: 48,
           label: "HB prescaler (HPRE) -> HCLK" }

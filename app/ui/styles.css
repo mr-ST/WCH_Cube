@@ -1,0 +1,899 @@
+  :root{
+    --navy:#03234b; --blue:#1f8fd3; --blue-lt:#39a9dc; --blue-pale:#e6f2fa;
+    --bg:#f2f2f2; --panel:#ffffff; --line:#c8cfd6; --text:#1c1c1c; --muted:#5f6772;
+    --chip:#6d737b; --chip-dk:#565b62;
+    --pin-unused:#a4a8ad; --pin-io:#c4c7cb; --pin-set:#43b127; --pin-power:#f2e18c;
+    --pin-gnd:#e7d77a; --pin-sys:#c1b45b; --pin-conflict:#f29b00; --pin-hover:#2f7fd9;
+    --ok:#1f9d2a; --warn:#e0a000; --bad:#c62828;
+    /* surfaces and ink - every themed colour goes through one of these */
+    --head:#4b5563; --bar:#fafafa; --tab-off:#e9ecef; --line-soft:#eef0f2;
+    --link:#0b57a4; --on-accent:#ffffff; --warn-bg:#fff3e0; --bad-bg:#fdecec;
+    /* Ink for the pin colours and the badges. Those fills are CubeMX's and stay put in
+       both themes, so the TEXT on them cannot come from --text (which flips) — it is a
+       fixed near-black that clears 4.5:1 on every one of them. --warn-ink is the amber
+       status glyph darkened until it passes on a white panel. */
+    --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#8a6200; --ok-ink:#157a1e; --on-res:#ffffff;
+    /* shared-resource issues (EXTI lines, DMA channels) - never orange, they are not pin conflicts */
+    --res:#5a4fcf; --res-bg:#efedfc;
+    --chip-text:#ffffff; --chip-sub:#ffffff; --chip-dot:#d0d4d8;
+    --sys-na:#e3e6ea; --sys-na-fg:#98a1aa; --sys-off:#eceff1; --sys-off-fg:#4b5563;
+    --shadow:rgba(0,0,0,.25); --ink-strong:#03234b;
+    /* surfaces that carry white text - darker than --blue-lt so the text passes AA */
+    --blue-hdr:#1573ad;
+    --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font:13px/1.35 var(--font);color:var(--text);background:var(--bg);overflow:hidden}
+  button,select,input{font:inherit}
+  button{cursor:pointer}
+  .app{display:grid;grid-template-rows:44px 30px 32px 1fr;height:100%}
+
+  /* ---- menu bar ----
+     Everything in this bar is nowrap and flex:0 0 auto on purpose. It used to be
+     shrinkable, so at 1280 the buttons were squeezed narrower than their labels and
+     "New project" / "Open MCU file…" wrapped to two and three lines inside a 44 px
+     row — the row clipped them, and the brand block's third line ("clocks") with
+     them (round-2 finding L1). Nothing here may wrap; what does not fit is dropped
+     to a short label by the media queries at the end of this stylesheet, with the
+     full wording kept in title= and aria-label=. Only #mcu-meta may shrink, and it
+     ellipsises rather than wrapping. */
+  .menubar{display:flex;align-items:center;gap:4px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);overflow:hidden}
+  .menubar>*{flex:0 0 auto}
+  .logo{display:flex;align-items:center;gap:8px;margin-right:16px}
+  .logo .cube{width:26px;height:26px;background:linear-gradient(135deg,var(--blue-lt),var(--navy));border-radius:4px;flex:0 0 auto}
+  .logo b{color:var(--ink-strong);font-size:15px;display:block;line-height:1.15;white-space:nowrap}
+  .logo small{display:block;color:var(--muted);font-size:10px;line-height:1.2;white-space:nowrap}
+  .menu{padding:6px 12px;border:0;background:none;color:var(--text);border-radius:3px;white-space:nowrap;line-height:1.35}
+  .menu:hover{background:var(--blue-pale)}
+  .menu[disabled]{opacity:.38;cursor:default;background:none}
+  .menu.icon{padding:6px 9px;font-size:15px;line-height:1}
+  /* Short labels are the narrow-window spelling; one of the pair is always hidden. */
+  .menu .lbl-short{display:none}
+  .menubar .spacer{flex:1 1 0;min-width:4px}
+  /* This has to FIT, not ellipsise: an ellipsis is still a value the user cannot read,
+     and AGENT-4's legibility suite counts it as one. The core name is the long half and
+     the memory sizes are the half people actually scan, so the core drops out when the
+     bar gets tight and the full string stays in title=. */
+  .menubar .mcu-name{color:var(--muted);flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:1600px){ .menubar .meta-core{display:none} }
+  .menubar .mcusel-wrap{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0}
+  .menubar .mcusel-wrap>span{color:var(--muted);white-space:nowrap}
+  #mcusel{max-width:190px;min-width:96px}
+
+  /* ---- breadcrumb ---- */
+  .crumbs{display:flex;align-items:center;background:var(--navy);color:#fff;padding:0 8px;gap:0}
+  .crumb{padding:0 14px;position:relative;line-height:30px}
+  .crumb+.crumb::before{content:"";position:absolute;left:-2px;top:9px;width:12px;height:12px;border-right:1px solid #fff;border-top:1px solid #fff;transform:rotate(45deg)}
+  .crumbs .spacer{flex:1}
+  .gen{background:var(--blue-hdr);color:#fff;border:0;padding:4px 14px;font-weight:600;letter-spacing:.3px;cursor:pointer}
+  .gen:hover{background:var(--blue)}
+  .gen:active{background:#0f5c8a}
+  .gen:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+  .gen[disabled]{opacity:.45;cursor:not-allowed}
+
+  /* ---- main tabs ---- */
+  .tabs{display:flex;background:var(--navy)}
+  .tab{flex:1;border:0;background:var(--navy);color:#fff;font-size:15px;line-height:32px;border-right:1px solid #1c3f6e}
+  .tab.active{background:var(--blue-hdr)}
+  .tab[disabled]{opacity:.5;cursor:not-allowed}
+
+  /* ---- views ---- */
+  .view{display:none;min-height:0}
+  .view.active{display:grid}
+  #view-pinout{grid-template-columns:330px minmax(420px,1fr) minmax(520px,1.25fr);grid-template-rows:26px 1fr}
+  .subbar{grid-column:1/-1;background:var(--blue-hdr);color:#fff;display:flex;justify-content:center;gap:120px;align-items:center;font-size:13px}
+  .subbar span::before{content:"⌄ ";}
+
+  /* left tree */
+  .tree{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .tree .search{display:flex;gap:6px;padding:6px 8px;border-bottom:3px solid var(--blue-lt)}
+  .tree .search input{flex:1;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .tree .cats{overflow:auto;flex:1}
+  .cat{border-bottom:1px solid var(--line);margin:0 8px}
+  .cat>button{width:100%;text-align:left;background:none;border:0;padding:11px 6px;font-size:13.5px;display:flex;justify-content:space-between;color:var(--text)}
+  .cat>button::after{content:"›";color:var(--muted);font-size:16px;transform:rotate(90deg);transition:transform .15s}
+  .cat.collapsed>button::after{transform:none}
+  .cat.collapsed .items{display:none}
+  .items{padding:0 0 8px 14px}
+  .item{display:flex;align-items:center;gap:6px;padding:3px 8px;border-radius:3px;cursor:pointer;color:var(--link)}
+  .item:hover{background:var(--blue-pale)}
+  /* --blue is 3.54:1 (light) / 2.81:1 (dark) against white - measured in a real browser,
+     both fail WCAG AA's 4.5:1 for normal text. --blue-hdr is the token this app already
+     uses everywhere else for "selected/active, white text" (.treebar .seg button.on
+     right above this in the same toolbar, .tab.active, .gen, .pmgen button) - .item.selected
+     was the one place still on the lighter --blue. Not a new colour, a dropped inconsistency. */
+  .item.selected{background:var(--blue-hdr);color:#fff}
+  .item .st{width:14px;text-align:center;font-size:12px}
+  /* the status glyphs are text: --ok/--warn are the CubeMX badge colours and are too
+     light on a white panel (3.55:1 and 2.28:1), so the GLYPHS use an ink that passes. */
+  .st.ok{color:var(--ok-ink)} .st.warn{color:var(--warn-ink)} .st.na{color:var(--bad)}
+  .item.selected .st{color:#fff}
+  .item.na{color:var(--muted)}
+
+  /* centre */
+  .centre{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--bg)}
+  .ptitle{background:var(--panel);border-bottom:1px solid var(--line);text-align:center;padding:5px;font-size:13.5px}
+  .section-h{background:var(--head);color:#fff;text-align:center;font-size:12.5px;padding:3px}
+  .mode{background:var(--panel);padding:12px 16px;min-height:100px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center;overflow:auto;max-height:42%}
+  .mode label{background:#f6d03d;padding:2px 6px;border-radius:2px;font-weight:500}
+  .mode select{width:100%;padding:3px 6px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+  .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 12px}
+  .checks label{background:none;font-weight:400}
+  /* One row per signal on an AF-muxed part: the signal name, then its pin list. The
+     name column is fixed so the selects line up however long the signal names are. */
+  .afrow{display:grid;grid-template-columns:minmax(90px,auto) 1fr;align-items:center;gap:6px;margin:1px 0}
+  .afrow .afsig{font:11px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--muted);white-space:nowrap}
+  .afrow select{width:100%}
+  .mode .issue{grid-column:1/-1;color:var(--bad);background:var(--warn-bg);border-left:3px solid var(--pin-conflict);padding:4px 8px}
+  .mode .hint{grid-column:1/-1;color:var(--muted)}
+  /* Anything in this panel that is NOT a label/control pair has to span both columns.
+     The grid is `max-content 1fr` and it fills cells IN ORDER, so a block that spans one
+     cell does not just sit in the wrong place - it shifts every pair after it by one,
+     which puts each label in the control column and each control in the label column.
+     Measured on CH32H417 (1600 px, panel 563 px): with the intro unspanned, `cols` came
+     back `746px 69px` for USART1 and `1e+06px 99px` for PWR - the second because column 1
+     is `max-content` and a paragraph of prose has no intrinsic width limit, so the column
+     took a million pixels and pushed every label off the panel. The four blocks below are
+     the ones that must span; `.afrow` was ALREADY wrong before the intro existed, and
+     alternating signal rows between the two columns is what that looks like. */
+  .mode .periphintro,.mode .paramhead,.mode table.rail,.mode .afrow{grid-column:1/-1}
+  /* a shared resource is contended, not a pin clash: dashed edge, own colour */
+  .mode .issue.res{color:var(--res);background:var(--res-bg);border-left:3px dashed var(--res)}
+  .mode .issue.res b{font-weight:600}
+  .conflicts{margin-top:4px;background:var(--warn-bg);color:var(--bad);border:1px solid var(--pin-conflict);padding:3px 8px;font-size:12px;text-align:left}
+  /* shared resources are contended, not double-booked pins: own colour, dashed edge */
+  .resbar{margin-top:4px;background:var(--res-bg);color:var(--res);border:1px dashed var(--res);padding:3px 8px;font-size:12px;text-align:left;font-weight:400}
+  .resbar .rw{display:block;margin-top:2px}
+  .resbar .note{font-style:italic}
+  .resbar a{color:inherit;text-decoration:underline;cursor:pointer;padding:0 2px;border-radius:2px}
+  .resbar a:hover{background:var(--res);color:var(--on-accent);text-decoration:none}
+  .conflicts .cf{display:inline-block;margin:1px 10px 1px 0;white-space:nowrap}
+  .conflicts a{color:#a11;text-decoration:underline;cursor:pointer}
+  .conflicts a:hover{background:var(--pin-conflict);color:#fff;text-decoration:none}
+  .cnt{background:var(--pin-conflict);color:var(--on-badge);border-radius:8px;padding:0 6px;font-size:11px;line-height:15px;min-width:17px;text-align:center;display:inline-block}
+  .item .cnt{margin-left:auto}
+  .item.selected .cnt{background:#fff;color:#c25100}
+  .cnt.res{background:var(--res);color:var(--on-res)}
+  /* A FIXED ink, not var(--res): this badge is always on the literal white background
+     above, in BOTH themes, and dark theme's --res (#a79cff, calibrated for the dark
+     panel) is 2.37:1 on white - failing WCAG AA the same way a bare var(--pin-conflict)
+     would have on .item.selected .cnt just above. #5a4fcf is light theme's own --res,
+     6.08:1 on white in both themes since the background never changes with the theme here. */
+  .item.selected .cnt.res{background:#fff;color:#5a4fcf}
+  .cat>button .cnt{margin-left:8px}
+  /* list options: sort toggle + gear, sitting under the search box */
+  .treebar{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);background:var(--bar)}
+  .treebar .spacer{flex:1}
+  .treebar .seg{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .treebar .seg button{border:0;background:var(--panel);color:var(--muted);font-size:11.5px;padding:2px 9px}
+  .treebar .seg button+button{border-left:1px solid var(--line)}
+  .treebar .seg button:hover{background:var(--blue-pale);color:var(--ink-strong)}
+  .treebar .seg button.on{background:var(--blue-hdr);color:var(--on-accent)}
+  .treebar .ic{border:0;background:none;color:var(--link);font-size:14px;padding:1px 5px;border-radius:3px}
+  .treebar .ic:hover{background:var(--blue-pale)}
+  .treebar .ic.on{background:var(--blue-pale)}
+  .azlist{padding:4px 0 8px}
+  .azlist .item{padding-left:10px}
+  .treemenu{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:4px;
+            box-shadow:0 6px 18px var(--shadow);min-width:190px;padding:4px 0;font-size:12.5px}
+  .treemenu .mi{padding:5px 12px;display:flex;gap:10px;align-items:center;cursor:pointer;color:var(--text)}
+  .treemenu .mi:hover{background:var(--blue-pale)}
+  .treemenu .mi .tick{width:12px;color:var(--blue)}
+  .treemenu .sep{height:1px;background:var(--line);margin:4px 0}
+  .treenone{padding:14px 10px;color:var(--muted);font-size:12px}
+  .config{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--panel);margin-top:8px}
+  .ctabs{display:flex;gap:2px;padding:6px 8px 0;background:var(--bg)}
+  .ctabs[hidden]{display:none}
+  .ctab{border:1px solid var(--line);border-bottom:0;background:var(--tab-off);padding:4px 12px;color:var(--text);white-space:nowrap}
+  .ctab.active{background:var(--blue-hdr);color:#fff;border-color:var(--blue-hdr)}
+  /* Six columns of real GPIO values need 694 px and the centre column is ~440 px at 1280,
+     so this scrolls sideways. A cut edge with no affordance reads as a broken layout, so
+     the classic scroll-shadow pair rides the local background: the shadow on an edge is
+     visible exactly while there is content to scroll toward, and disappears at the end. */
+  .cbody{flex:1;overflow:auto;border-top:3px solid var(--blue-lt);padding:8px;
+         background:
+           linear-gradient(to right,var(--panel) 30%,rgba(0,0,0,0)) left center,
+           linear-gradient(to left,var(--panel) 30%,rgba(0,0,0,0)) right center,
+           radial-gradient(farthest-side at 0 50%,var(--shadow),rgba(0,0,0,0)) left center,
+           radial-gradient(farthest-side at 100% 50%,var(--shadow),rgba(0,0,0,0)) right center;
+         background-repeat:no-repeat;
+         background-size:34px 100%,34px 100%,11px 100%,11px 100%;
+         background-attachment:local,local,scroll,scroll}
+  /* The GPIO table carries six columns of real values — "Alternate Function Push Pull"
+     is 160 px of text. Squeezed into the centre column at 1280 every <select> was about
+     60 px wide and showed "No pu" (round-2 finding L4). It has a min-width per column
+     now and #cbody scrolls sideways when the panel is narrower than the values, which
+     is what CubeMX does too: a value is either fully readable or it is not shown. */
+  table.gpio{border-collapse:collapse;width:100%;min-width:694px;font-size:12.5px;table-layout:fixed}
+  /* The header keeps CubeMX's wording and WRAPS; the columns are sized for the VALUES.
+     A header that wraps costs one row of height once, a value that is clipped costs the
+     user the fact. "Alternate Function Push Pull" is 155 px of text plus a select's
+     arrow, which is where the 196 px comes from - it is measured, not guessed. */
+  table.gpio th{background:var(--blue-hdr);color:#fff;font-weight:500;text-align:left;padding:3px 6px;border-right:1px solid #fff;position:sticky;top:0;white-space:normal;line-height:1.15;vertical-align:bottom}
+  table.gpio td{padding:2px 6px;border-bottom:1px solid var(--line-soft)}
+  table.gpio tr:hover td{background:var(--blue-pale)}
+  table.gpio th:nth-child(1),table.gpio td:nth-child(1){width:90px}
+  table.gpio th:nth-child(2),table.gpio td:nth-child(2){width:112px}
+  table.gpio th:nth-child(3),table.gpio td:nth-child(3){width:196px}
+  table.gpio th:nth-child(4),table.gpio td:nth-child(4){width:98px}
+  table.gpio th:nth-child(5),table.gpio td:nth-child(5){width:88px}
+  table.gpio th:nth-child(6),table.gpio td:nth-child(6){width:110px}
+  table.gpio td:nth-child(1),table.gpio td:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* A part with ONE output speed states it instead of offering a selector, and a part
+     that states no speeds at all loses the column. Both give the width back to the table,
+     which is the difference between scrolling and not at 1280. */
+  table.gpio.fixedspeed th:nth-child(5),table.gpio.fixedspeed td:nth-child(5){width:80px}
+  table.gpio.fixedspeed{min-width:686px}
+  table.gpio.nospeed{min-width:606px}
+  table.gpio.nospeed th:nth-child(5),table.gpio.nospeed td:nth-child(5){width:110px}
+  td.fixedval{color:var(--text);white-space:nowrap}
+  /* Parameter Settings: CubeMX puts a grey band per group and one editor per row */
+  table.params{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+  table.params th{background:var(--head);color:var(--on-accent);text-align:left;padding:5px 8px;font-weight:600}
+  table.params td{border-bottom:1px solid var(--line-soft);padding:3px 8px;vertical-align:middle}
+  table.params td:first-child{width:46%}
+  table.params tr.grp td{background:var(--tab-off);color:var(--ink-strong);font-weight:600;padding:4px 8px;
+                         border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+  table.params tr.grp td::before{content:"▾ ";color:var(--muted)}
+  table.params tr.grp.closed td::before{content:"▸ "}
+  table.params tr:not(.grp):hover td{background:var(--blue-pale)}
+  table.params tr.off td{color:var(--muted);font-style:italic}
+  table.params tr.calc td{font-style:italic;color:var(--muted)}
+  table.params tr.calc td .val{font-style:normal;color:var(--ink-strong);font-weight:600}
+  table.params button.val.tgt{padding:0;border:0;border-bottom:1px dashed var(--muted);background:none;font:inherit;font-weight:600;cursor:text}
+  table.params button.val.tgt:hover,table.params button.val.tgt:focus-visible{border-bottom-color:var(--link)}
+  table.params input.tgtin{width:9em;font:inherit}
+  table.params tr.calc.warn td{background:var(--bad-bg);color:var(--bad)}
+  table.params tr.calc.warn td .val,table.params tr.calc.warn td .pnote,table.params tr.calc.warn td .unit{color:var(--bad)}
+  .spidiag{margin-top:10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .spidiag-hd{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:5px 9px;
+    background:var(--tab-off);border-bottom:1px solid var(--line);font-size:11.5px;color:var(--text)}
+  .spidiag-hd b{color:var(--ink-strong)}
+  .spidiag-meta{color:var(--muted);font-variant-numeric:tabular-nums}
+  .spidiag-meta.over{color:var(--bad);font-weight:600}
+  .spidiag-svg{display:block;width:100%;height:auto}
+  .spidiag-svg text{font-family:var(--font);fill:var(--text)}
+  .spidiag-svg .sd-lbl{font-size:11px;font-weight:600;fill:var(--ink-strong)}
+  .spidiag-svg .sd-sub{font-size:9.5px;fill:var(--muted)}
+  .spidiag-svg .sd-clk{font-size:9.5px;fill:var(--muted)}
+  .spidiag-svg .sd-bit{font-size:10.5px;font-weight:600;fill:var(--ink-strong)}
+  .spidiag-svg .sd-dim{font-size:10.5px;fill:var(--text)}
+  table.params .ed{display:flex;align-items:center;gap:6px}
+  table.params .ed select,table.params .ed input[type=number],table.params .ed input[type=text]{
+    flex:1;min-width:0;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  table.params .ed .unit{color:var(--muted);font-size:11px;white-space:nowrap}
+  table.params .pnote{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+  table.params .ro{color:var(--muted)}
+  .paramhead{padding:5px 8px;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line-soft)}
+  .paramhead code,.mode code{font:11.5px/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong)}
+  /* DMA channel overview and NVIC vector table (System Core). Both are read-only: what
+     the silicon offers and which of it is live. Sizing follows table.gpio - columns wide
+     enough for the values, header wrapping rather than clipping, #cbody scrolls. */
+  table.dmach,table.nvictab{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}
+  table.dmach th,table.nvictab th{background:var(--head);color:var(--on-accent);text-align:left;padding:4px 8px;
+                                  font-weight:600;position:sticky;top:0;white-space:normal;line-height:1.15}
+  table.dmach td,table.nvictab td{padding:3px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  table.dmach tr:hover td,table.nvictab tr:hover td{background:var(--blue-pale)}
+  table.dmach{min-width:430px}
+  table.dmach th:nth-child(1),table.dmach td:nth-child(1){width:66px}
+  table.dmach th:nth-child(3),table.dmach td:nth-child(3){width:110px}
+  /* A request whose peripheral is switched OFF is drawn recessed, not faded: this is a
+     display of what is live, and dimming reads as "you may not have this". */
+  .dreq{display:inline-block;margin:1px 8px 1px 0;padding:1px 5px;border:1px dashed var(--line);border-radius:3px;color:var(--muted)}
+  .dreq.on{border-style:solid;border-color:var(--blue);background:var(--blue-pale);color:var(--text)}
+  .dreq a{color:inherit;text-decoration:underline;cursor:pointer}
+  .dreq small{display:block;font-size:10px;color:var(--muted)}
+  /* A request the USER configured is solid; one merely available is dashed. A channel
+     with two configured requests is a HARD conflict (the user asked for both and the
+     channel serves one) and gets the bad colour, not the softer shared-resource one. */
+  .dreq.used{border-style:solid;border-color:var(--blue);background:var(--blue-pale);color:var(--text);font-weight:600}
+  table.dmach tr.used td{background:var(--blue-pale)}
+  table.dmach tr.clash td{background:var(--bad-bg);box-shadow:inset 3px 0 0 var(--bad)}
+  table.dmach tr.clash:hover td{background:var(--bad-bg)}
+  .clashowners{color:var(--bad)}
+  /* DMA Settings: the request list, then the selected row's DMA_InitTypeDef below it. */
+  table.dmatab{border-collapse:collapse;width:100%;min-width:420px;font-size:12.5px;table-layout:fixed}
+  table.dmatab th{background:var(--head);color:var(--on-accent);text-align:left;padding:4px 8px;font-weight:600;white-space:normal;line-height:1.15}
+  table.dmatab td{padding:3px 8px;border-bottom:1px solid var(--line-soft)}
+  table.dmatab tbody tr{cursor:pointer}
+  table.dmatab tbody tr:hover td{background:var(--blue-pale)}
+  table.dmatab tr.sel td{background:var(--blue-pale);box-shadow:inset 3px 0 0 var(--blue)}
+  table.dmatab tr.clash td{background:var(--bad-bg);box-shadow:inset 3px 0 0 var(--bad)}
+  table.dmatab th:nth-child(2),table.dmatab td:nth-child(2){width:80px}
+  table.dmatab th:nth-child(3),table.dmatab td:nth-child(3){width:132px}
+  table.dmatab th:nth-child(4),table.dmatab td:nth-child(4){width:86px}
+  table.dmatab th:nth-child(5),table.dmatab td:nth-child(5){width:34px}
+  table.dmatab select{width:100%;padding:1px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .dmadel{border:0;background:none;color:var(--muted);font-size:13px;line-height:1;padding:2px 5px;border-radius:3px}
+  .dmadel:hover{background:var(--bad);color:var(--on-accent)}
+  .dmaadd{display:flex;gap:6px;align-items:center;padding:7px 8px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+  .dmaadd select{flex:1;min-width:140px;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .dmaadd button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:3px 12px}
+  .dmaadd button:hover{background:var(--blue-pale)}
+  /* NVIC table. Two shapes: with an Owner column (System Core) and without (a
+     peripheral's own tab), so the column widths are set per shape. */
+  /* Sized for the VALUES: `DMA1_Channel1_IRQHandler` is 24 characters of monospace, and
+     it is the one string in this table the user has to copy exactly. The header is one
+     word so the column is not the one that gets squeezed; what it means is spelled out
+     above the table and in its title=. */
+  table.nvictab{min-width:676px}
+  table.nvictab th:nth-child(1),table.nvictab td:nth-child(1){width:44px}
+  table.nvictab th:nth-child(2),table.nvictab td:nth-child(2){width:150px}
+  table.nvictab th:nth-child(3),table.nvictab td:nth-child(3){width:74px}
+  table.nvictab th:nth-child(4),table.nvictab td:nth-child(4){width:70px}
+  table.nvictab th:nth-child(5),table.nvictab td:nth-child(5){width:108px}
+  table.nvictab th:nth-child(6),table.nvictab td:nth-child(6){width:80px}
+  table.nvictab th:nth-child(7),table.nvictab td:nth-child(7){width:150px}
+  table.nvictab.noowner{min-width:602px}
+  table.nvictab.noowner th:nth-child(3),table.nvictab.noowner td:nth-child(3){width:70px}
+  table.nvictab.noowner th:nth-child(4),table.nvictab.noowner td:nth-child(4){width:108px}
+  table.nvictab.noowner th:nth-child(5),table.nvictab.noowner td:nth-child(5){width:80px}
+  table.nvictab.noowner th:nth-child(6),table.nvictab.noowner td:nth-child(6){width:150px}
+  table.nvictab td code{font:11px/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong);
+                        display:block;overflow:hidden;text-overflow:ellipsis}
+  table.nvictab select{width:100%;padding:1px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  table.nvictab tr.on td{background:var(--blue-pale)}
+  table.nvictab tr.on:hover td{background:var(--blue-pale)}
+  table.nvictab tr.off td{color:var(--muted)}
+  table.nvictab tr.off td code{color:var(--muted)}
+  table.nvictab a{color:var(--link);text-decoration:underline;cursor:pointer}
+  /* "its peripheral is off" is a live link to the peripheral, not a grey checkbox. */
+  .needson{font-size:11.5px;white-space:nowrap}
+  .fixedval{color:var(--text);white-space:nowrap}
+  .ro{color:var(--muted)}
+  .mode code{white-space:nowrap}
+  /* NVIC's Mode panel states facts about the silicon, so it does not wear the yellow
+     setting labels the editable rows use. */
+  .nvicfacts{grid-column:1/-1}
+  .nvicfacts p{margin:0 0 8px}
+  .nvicfacts dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0;align-items:baseline}
+  .nvicfacts dt{color:var(--muted);white-space:nowrap}
+  .nvicfacts dd{margin:0}
+  /* keyboard shortcut overlay — "?" anywhere outside a text field */
+  .keyshelp{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+  .keyshelp .sheet{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;
+                   box-shadow:0 18px 50px var(--shadow);max-width:760px;width:calc(100% - 40px);max-height:86vh;overflow:auto}
+  .keyshelp h3{margin:0;padding:10px 16px;background:var(--navy);color:#fff;font-size:14px;
+               display:flex;justify-content:space-between;align-items:center;border-radius:6px 6px 0 0}
+  .keyshelp h3 button{border:0;background:none;color:#fff;font-size:18px;line-height:1;padding:0 4px}
+  .keyshelp .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 26px;padding:12px 16px 16px}
+  .keyshelp h4{margin:10px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .keyshelp dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;align-items:baseline}
+  .keyshelp dt{white-space:nowrap}
+  .keyshelp dd{margin:0;color:var(--text)}
+  .keyshelp kbd{display:inline-block;min-width:15px;text-align:center;padding:1px 5px;border:1px solid var(--line);
+                border-bottom-width:2px;border-radius:3px;background:var(--bar);font:11px/1.5 var(--font);color:var(--ink-strong)}
+  .keyshelp .foot{padding:0 16px 14px;color:var(--muted);font-size:11.5px}
+  @media (max-width:900px){.keyshelp .cols{grid-template-columns:1fr}}
+  table.gpio select,table.gpio input{width:100%;border:1px solid transparent;background:transparent;color:var(--text);padding:1px 2px}
+  table.gpio select:hover,table.gpio input:hover,table.gpio input:focus,table.gpio select:focus{border-color:var(--line);background:var(--panel)}
+  .foot{padding:6px 10px;color:var(--text);border-top:1px solid var(--line);background:var(--panel);font-size:12px}
+  .empty{color:var(--muted);padding:20px;text-align:center}
+
+  /* right: chip */
+  .chipwrap{display:flex;flex-direction:column;min-height:0;background:var(--panel);position:relative}
+  .chiptabs{display:flex;justify-content:center;gap:24px;padding:4px;border-bottom:1px solid var(--line);font-size:12.5px}
+  .chiptabs button{border:0;background:none;font:inherit;padding:2px 4px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+  .chiptabs button:hover{color:var(--ink-strong)}
+  .chiptabs button.on{border-bottom-color:var(--blue-lt);color:var(--ink-strong)}
+  .canvas[hidden]{display:none}
+  #syscanvas{cursor:default}
+  .chipwrap.sysmode .chipbar .ic,.chipwrap.sysmode #pin-search,.chipwrap.sysmode .flt{display:none}
+  .sysblk rect{stroke:var(--panel);stroke-width:1}
+  .sysblk text{font-family:var(--font);font-size:11px;pointer-events:none}
+  .sysblk.clickable{cursor:pointer}
+  .sysblk.clickable:hover rect{stroke:var(--pin-hover);stroke-width:2}
+  .sysblk.sel rect{stroke:#0033cc;stroke-width:2.5}
+  .sysedge{fill:none;stroke:var(--muted);stroke-width:1.6}
+  .sysspine{stroke:var(--muted);stroke-width:2.5;stroke-linecap:round}
+  .systxt{font-family:var(--font);fill:var(--text)}
+  .canvas{flex:1;overflow:hidden;position:relative;cursor:grab;background:var(--panel)}
+  .canvas.grabbing{cursor:grabbing}
+  .canvas svg{width:100%;height:100%;display:block}
+  /* flex-wrap is unconditional. It used to arrive only below 1460 px, so at 1536 CSS
+     px (1920 at 125 % zoom) the bar did not wrap and "Only modified" and the unused-GPIO
+     counter were painted past the right edge of the window - AGENT-4's legibility suite
+     caught it at a width my own sweep never measured. A toolbar wraps; that is what it is. */
+  .chipbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 10px;border-top:1px solid var(--line);background:var(--bar)}
+  .chipbar .ic{border:0;background:none;color:var(--link);font-size:17px;padding:2px 6px;border-radius:3px}
+  .chipbar .ic:hover{background:var(--blue-pale)}
+  .chipbar select,.chipbar input{padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .chipbar .spacer{flex:1}
+  .chipbar .sep{width:1px;height:18px;background:var(--line);margin:0 2px}
+  .chipbar .ic.on{background:var(--blue-pale)}
+  /* pin search: a real result list, not just a counter */
+  .findwrap{position:relative;display:inline-block}
+  .findlist{position:absolute;left:0;top:calc(100% + 3px);z-index:55;min-width:250px;max-height:260px;overflow:auto;
+            background:var(--panel);border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 18px var(--shadow)}
+  .findlist .row{display:flex;gap:8px;align-items:baseline;padding:4px 9px;cursor:pointer;font-size:12px;white-space:nowrap}
+  .findlist .row:hover,.findlist .row.on{background:var(--blue-pale)}
+  .findlist .row b{font-weight:600;min-width:62px;color:var(--ink-strong)}
+  .findlist .row .num{color:var(--muted);font-size:11px}
+  .findlist .row .sig{color:var(--link);overflow:hidden;text-overflow:ellipsis;max-width:210px}
+  .findlist .row.conflict .sig{color:var(--bad)}
+  .findlist .more{padding:4px 9px;color:var(--muted);font-size:11px;border-top:1px solid var(--line-soft)}
+  .chipbar label.flt{display:flex;align-items:center;gap:5px;color:var(--text);white-space:nowrap;cursor:pointer}
+  .chipbar label.flt input{margin:0;cursor:pointer}
+  #pkgsel{max-width:250px}
+  .unused{border:1px solid var(--line);padding:3px 8px;background:var(--panel)}
+  .unused b{margin-left:6px}
+
+  /* pin styles (svg) */
+  .pin rect{stroke:var(--panel);stroke-width:.8}
+  /* One ink for every pin box: --text flips with the theme but the fills do not, so a
+     themed colour failed AA on green in light and on orange/grey in dark. */
+  .pin text{font-family:var(--font);font-size:9.5px;fill:var(--on-pin);pointer-events:none}
+  .pin.io rect{fill:var(--pin-io)}
+  .pin.unused rect{fill:var(--pin-unused)}
+  .pin.power rect{fill:var(--pin-power)}
+  .pin.ground rect{fill:var(--pin-gnd)}
+  /* `sys`, `analog` and `nc` are documented pin types in data/FORMAT.md and had NO
+     rule here, because no part used them until CH32H417 - whose crystal pads, Ethernet
+     MDI pairs and USB SuperSpeed pairs are all fixed-function rather than GPIO. Without
+     a fill the rect kept the SVG default and the label sat on it at 1.14:1, which
+     legibility.test.js caught. `--pin-sys` is the same fill reset and boot already use,
+     so the pairing with --on-pin is one the suite has always checked. */
+  .pin.reset rect,.pin.boot rect,.pin.sys rect,.pin.analog rect{fill:var(--pin-sys)}
+  .pin.nc rect{fill:var(--pin-unused)}
+  .pin.set rect{fill:var(--pin-set)}
+  .pin.set text{fill:var(--on-pin)}       /* white on CubeMX green is 2.8:1 */
+  .pin.conflict rect{fill:var(--pin-conflict)}
+  .pin.io,.pin.set,.pin.conflict{cursor:pointer}
+  .pin.hover rect{stroke:var(--pin-hover);stroke-width:2}
+  .pin.found rect{stroke:var(--pin-hover);stroke-width:2.5}
+  .pin.found text{font-weight:700}
+  .pin.faded{opacity:.35}
+  .hits{color:var(--muted);font-size:11.5px;white-space:nowrap;min-width:54px}
+  .hits.none{color:var(--bad)}
+  .pin.selected rect{stroke:#0033cc;stroke-width:2.5}
+  .siglabel{font-family:var(--font);font-size:10.5px;fill:var(--text)}
+  .siglabel.conflict{fill:var(--bad);font-weight:600}
+  /* `.pin text` (0,1,1) outranks a bare `.pinnum` (0,1,0), so this rule never applied and
+     pin numbers took the pin-box ink instead of the muted grey they are meant to have.
+     They are drawn just OUTSIDE the box, on the canvas, so they need the canvas colour. */
+  .pin text.pinnum{font-family:var(--font);font-size:7.5px;fill:var(--muted)}
+  /* The pin hover card. Fixed, so it is positioned against the viewport and cannot be
+     clipped by the chip's overflow; `pointer-events:none` so it never steals the hover
+     that is showing it. Width is capped because the notes are sentences, and it wraps
+     rather than growing a scrollbar - a tooltip you have to scroll is not a tooltip. */
+  .pinhover{position:fixed;z-index:60;max-width:340px;padding:8px 10px;background:var(--panel);
+    color:var(--text);border:1px solid var(--line);border-radius:6px;pointer-events:none;
+    box-shadow:0 4px 14px rgba(0,0,0,.22);font-size:11.5px;line-height:1.45}
+  .pinhover h5{margin:0 0 2px;font-size:12px}
+  .pinhover .num{color:var(--muted);font-size:10.5px}
+  .pinhover .kind{color:var(--muted);margin:1px 0 4px}
+  .pinhover .n{margin:3px 0 0}
+  .pinhover .n b{color:var(--muted);font-weight:600}
+  .pinhover .as{color:var(--ok);margin-top:4px}
+  .pinhover .bad{color:var(--bad)}
+  /* The supply-domain table in the Power setup. Same look as the Tools tab's tables, and
+     the same reason for `table-layout:fixed`: the Notes column is a paragraph, so without
+     it one long rail would push the other three columns off the panel. */
+  table.rail{width:100%;border-collapse:collapse;margin:4px 0 8px;table-layout:fixed;font-size:11.5px}
+  table.rail th{text-align:left;color:var(--muted);font-weight:600;font-size:10.5px;
+    text-transform:uppercase;letter-spacing:.04em;padding:3px 6px;border-bottom:1px solid var(--line)}
+  table.rail td{padding:4px 6px;vertical-align:top;border-bottom:1px solid var(--line-soft);word-break:break-word}
+  table.rail th:nth-child(1),table.rail td:nth-child(1){width:20%}
+  table.rail th:nth-child(2),table.rail td:nth-child(2){width:17%}
+  table.rail th:nth-child(3),table.rail td:nth-child(3){width:19%}
+  table.rail .src{margin-top:3px;font-size:10.5px}
+  /* The "what is this thing" card at the top of a peripheral's panel. Deliberately quiet:
+     it is reference text, not a control, so it must not look like one of the labels below
+     it. `overflow-wrap` because the descriptions are sentences and the panel is narrow at
+     125 % zoom. */
+  .periphintro{margin:0;padding:8px 10px;border-left:3px solid var(--line);
+    background:var(--blue-pale);border-radius:0 4px 4px 0}
+  .periphintro .pi-name{font-weight:600;font-size:12.5px}
+  .periphintro .pi-cat{color:var(--muted);font-size:10.5px;text-transform:uppercase;
+    letter-spacing:.04em;margin-top:1px}
+  .periphintro .pi-what{margin-top:4px;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
+  .periphintro .pi-notes{margin-top:4px;font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+  .periphintro .pi-clk{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .periphintro .pi-clkbtn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text);
+    border-radius:3px;padding:2px 7px;font-size:11.5px;line-height:1.4;text-align:left;max-width:100%;overflow-wrap:anywhere}
+  .periphintro .pi-clkbtn:hover{border-color:var(--link);color:var(--link)}
+  .periphintro .pi-clkrole{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em}
+  .periphintro .pi-clkdet{color:var(--muted)}
+  .periphintro .pi-clkval{font-weight:600;font-variant-numeric:tabular-nums}
+  .periphintro .pi-clkbtn.over{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+  .periphintro .pi-clkbtn.over .pi-clkrole,.periphintro .pi-clkbtn.over .pi-clkdet{color:var(--bad)}
+  .siglabel .userlabel,.siglabel.userlabel{fill:var(--link);font-style:italic}
+  .siglabel .lsep{fill:var(--muted)}
+  .pin.focused rect{stroke:#0033cc;stroke-width:2;stroke-dasharray:3.5 2.5}
+  .pin.dim rect{opacity:.22}
+  .pin.dim text{opacity:.28}
+  .pin.dim.focused rect{opacity:1}
+  @keyframes pinpulse{0%{stroke:var(--bad);stroke-width:1}20%{stroke:var(--bad);stroke-width:5}40%{stroke:var(--bad);stroke-width:1}60%{stroke:var(--bad);stroke-width:5}80%{stroke:var(--bad);stroke-width:1}100%{stroke:#fff;stroke-width:.8}}
+  .pin.newconflict rect{animation:pinpulse 1.2s ease-out 1}
+
+  /* pin context menu */
+  .ctxmenu{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 18px var(--shadow);min-width:210px;font-size:12.5px;padding:0 0 3px}
+  .ctxmenu .hd{padding:5px 12px;background:var(--navy);color:#fff;margin-bottom:3px}
+  .ctxmenu .mi{padding:5px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:18px;align-items:baseline}
+  .ctxmenu .mi:hover{background:var(--blue-pale)}
+  .ctxmenu .mi.dis{color:var(--muted);cursor:default;background:none}
+  .ctxmenu .mi small{color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ctxmenu .sep{height:1px;background:var(--line);margin:3px 0}
+  .ctxmenu input{width:calc(100% - 24px);margin:5px 12px 7px;padding:4px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .ctxmenu .kb{color:var(--muted);font-size:11px}
+
+  /* pin picker */
+  .picker{position:absolute;z-index:50;background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 18px var(--shadow);min-width:220px;max-height:340px;overflow:auto;font-size:12.5px}
+  .picker h4{margin:0;padding:6px 10px;background:var(--navy);color:#fff;font-weight:500;font-size:12.5px}
+  .picker .note{padding:4px 10px;color:var(--muted);border-bottom:1px solid var(--line-soft);font-size:11.5px}
+  .picker .opt{padding:4px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:12px}
+  .picker .opt:hover{background:var(--blue-pale)}
+  .picker .opt.cur{background:var(--pin-set);color:var(--on-pin)}
+  .picker .opt.na{color:var(--muted);cursor:not-allowed}
+  .picker .opt small{color:var(--muted)}
+  .picker .opt .lbl{white-space:nowrap}
+  .picker .hd .num{color:var(--muted)}
+  .picker .opt.cur small{color:#1a1a1a}
+  .picker .grp{padding:4px 10px 2px;color:var(--muted);font-size:11px;border-top:1px solid var(--line-soft)}
+
+  /* ---- clock view: boxes positioned over an SVG connector layer ----
+     `minmax(0,1fr)`, not `1fr`: a 1fr track takes its min-content from the child, so the
+     1282 px tree made #clock 1326 px wide inside a 1280 px window and everything from the
+     ADC prescaler rightwards was painted past the viewport edge (round-2 finding L2), and
+     the notes below it wrapped to that 1326 px instead of the window (finding L3). The
+     track is capped at the panel now and renderClock() sizes the tree to fit it. */
+  #view-clock{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .clock{padding:16px 22px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;max-width:100%}
+  .ctreewrap{position:relative}
+  #ctree-svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+  .cedge{fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 3}
+  .cedge.on{stroke:var(--blue);stroke-width:2;stroke-dasharray:none}
+  .carrow{fill:var(--line)}
+  .carrow.on{fill:var(--blue)}
+  .cnode{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 9px;box-shadow:0 1px 2px var(--shadow)}
+  .cnode h5{margin:0 0 5px;font-weight:600;font-size:12px;line-height:1.25;color:var(--ink-strong)}
+  .cnode select,.cnode input{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .cnode .val{font-size:17px;font-weight:600;margin-top:5px;white-space:nowrap}
+  .cnode .val small{font-size:10.5px;font-weight:400;color:var(--muted);margin-left:3px}
+  .cnode button.val.tgt{display:block;padding:0;border:0;border-bottom:1px dashed var(--muted);background:none;color:inherit;font:inherit;font-size:17px;font-weight:600;text-align:left;cursor:text}
+  .cnode button.val.tgt:hover,.cnode button.val.tgt:focus-visible{border-bottom-color:var(--link)}
+  .cnode input.tgtin{margin-top:5px;font-size:15px;font-weight:600}
+  .cnode .tnote{color:var(--ink-strong)}
+  .cnode .lim{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .cnode .mul{display:flex;align-items:center;gap:5px;margin-top:5px}
+  .cnode .mul span{color:var(--muted);font-size:14px}
+  .cnode.over{border-color:var(--bad);background:var(--bad-bg)}
+  .cnode.over .val,.cnode.over .lim{color:var(--bad)}
+  /* "not feeding SYSCLK" is a DISPLAY fact about the tree, never an interaction block:
+     a dashed outline and a recessed ground say it without dimming. The opacity that used
+     to live here made the HSE and PLL boxes look exactly like disabled controls before
+     anything was selected, which is most of why "I cannot choose HSE" was reported. */
+  .cnode.off{background:var(--bg);border-style:dashed}
+  .cnode.off h5{color:var(--muted)}
+  .cnode.off .val{color:var(--ink-strong)}
+  .clegend{display:flex;gap:20px;align-items:center;color:var(--muted);font-size:11.5px;flex-wrap:wrap}
+  .clegend b{font-weight:400}
+  .clegend i{display:inline-block;width:22px;border-top:2px solid var(--blue);vertical-align:middle;margin-right:5px}
+  .clegend i.dim{border-top:1.5px dashed var(--line)}
+  .clegend em{display:inline-block;width:12px;height:12px;border:1px solid var(--bad);background:var(--bad-bg);vertical-align:-2px;margin-right:5px}
+  /* max-width was a flat 1100px, which is wider than the window at 125 % zoom (1024 CSS
+     px) — the sentence ran off the right edge. It wraps to the panel now, never past it. */
+  .cnote{color:var(--muted);font-size:12px;max-width:min(1100px,100%);align-self:stretch}
+  .clock .issues{color:var(--bad);font-weight:500;max-width:100%}
+  /* The tree is sized to the panel by renderClock(); if a window is narrower than the
+     floor it can shrink to, this scrolls rather than painting past the edge. */
+  .ctreescroll{align-self:stretch;max-width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+  .cgridhead{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ink-strong);align-self:stretch}
+  .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-self:stretch}
+  .cgrid .cnode{position:static}
+  .cgrid .cnode[data-src]{cursor:pointer}
+  .cgrid .cnode[data-src]:focus-within{border-color:var(--blue)}
+  .cnode.srchl{box-shadow:0 0 0 2px var(--blue)}
+  .clock{position:relative}
+  #ck-srcarrow{position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;overflow:visible}
+  #ck-srcarrow path{fill:none;stroke:var(--blue);stroke-width:3;stroke-dasharray:8 4;animation:csrcrun .6s linear infinite}
+  #ck-srcarrow path.head{fill:var(--blue);stroke:none;animation:none}
+  @keyframes csrcrun{to{stroke-dashoffset:-12}}
+  @media (prefers-reduced-motion:reduce){#ck-srcarrow path{animation:none}}
+  @keyframes clkflash{0%,45%{box-shadow:0 0 0 3px var(--blue)}100%{box-shadow:0 1px 2px var(--shadow)}}
+  .cnode.flash{animation:clkflash 1.1s ease-out 1}
+
+  /* ---- Timers: link graph, selected-timer editor, waveforms on one time axis ---- */
+  #view-timers{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .timers{padding:16px 22px 24px;display:flex;flex-direction:column;gap:14px;max-width:100%}
+  .tmgraph{overflow-x:auto;max-width:100%}
+  .tmgraph svg{display:block}
+  .tmgraph text,.tmwaves svg text{font-family:var(--font);fill:var(--text)}
+  .tm-node rect{fill:var(--panel);stroke:var(--line);stroke-width:1}
+  .tm-node.tim{cursor:pointer}
+  .tm-node.tim:hover rect,.tm-node.tim:focus-visible rect{stroke:var(--link)}
+  .tm-node:focus{outline:none}
+  .tm-node.sel rect{stroke:var(--blue);stroke-width:2.5}
+  .tm-node.ghost rect,.tm-node.target rect{fill:var(--bg);stroke-dasharray:4 3}
+  .tm-t{font-size:12px;font-weight:600;fill:var(--ink-strong)!important}
+  .tm-s{font-size:10.5px;fill:var(--muted)!important}
+  .tm-edge{fill:none;stroke:var(--blue);stroke-width:1.8}
+  .tm-head{fill:var(--blue)}
+  .tm-edge.warn{stroke:var(--bad);stroke-dasharray:5 3}
+  .tm-head.warn{fill:var(--bad)}
+  .tm-lbl{font-size:10px;fill:var(--muted)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+  .tmbody{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
+  @media (max-width:900px){.tmbody{grid-template-columns:minmax(0,1fr)}}
+  .tmedit{border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .tmtab select,.tmtab input[type=number]{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .tmtab button.val.tgt{color:var(--ink-strong)}
+  .tmtab .unit{color:var(--muted);font-size:11px}
+  .tmopen{margin:8px;padding:3px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
+  .tmwaves{min-width:0;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .tmwhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:5px 9px;background:var(--tab-off);border-bottom:1px solid var(--line);font-size:11.5px}
+  .tmwhead b{color:var(--ink-strong)}
+  .tmwhead select{margin-left:4px;padding:1px 3px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .tmmeta{color:var(--muted)}
+  .tmplot{overflow-x:auto;overflow-y:hidden}
+  .tmplot svg{display:block;max-width:100%;height:auto}
+  .tmnote{margin:0;padding:6px 9px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--line-soft)}
+  .tw-t{font-size:11.5px;font-weight:600;fill:var(--ink-strong)!important}
+  .tw-l{font-size:11px;font-weight:600;fill:var(--ink-strong)!important}
+  .tw-s{font-size:9.5px;fill:var(--muted)!important}
+  .tw-sig{fill:none;stroke:var(--blue);stroke-width:1.6}
+  .tw-sig.n{stroke:var(--warn-ink)}
+  .tw-sig.t{stroke:var(--muted)}
+  .tw-off{stroke:var(--line);stroke-dasharray:3 3}
+  .tw-uev{fill:var(--ok-ink)}
+  .tw-dense{fill:var(--blue);opacity:.18}
+  .tw-stop{fill:var(--muted);opacity:.12}
+  .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
+  .tw-grid{stroke:var(--line-soft)}
+  .tw-axis{stroke:var(--line)}
+
+  /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
+  #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .tools{padding:16px 22px 24px;max-width:100%}
+  .toolshead h3{margin:0 0 4px;font-size:17px;color:var(--ink-strong)}
+  .toolshead p{margin:0 0 16px;color:var(--muted);font-size:12px;max-width:min(820px,100%)}
+  .toolsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+  .toolsgrid section{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 12px 12px;min-width:0}
+  .toolsgrid h4{margin:0 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;
+                display:flex;gap:8px;align-items:baseline}
+  .toolsgrid h4 .ro{text-transform:none;letter-spacing:0}
+  table.toolstab{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+  table.toolstab td{padding:3px 0;border-bottom:1px solid var(--line-soft);vertical-align:top;overflow-wrap:anywhere}
+  table.toolstab td:first-child{width:40%;color:var(--muted);padding-right:10px}
+  table.toolstab tr:last-child td{border-bottom:0}
+  /* The gaps panel spans the grid: it is the half that earns the tab. */
+  .toolsgaps{grid-column:1/-1}
+  .toolsgaps td:first-child{width:34%;color:var(--warn-ink)}
+  .toolsgaps .allgood{margin:0;color:var(--ok-ink);font-size:12px}
+  .toolsgaps p.ro{margin:10px 0 0;font-size:11.5px}
+  .tools code{font:11.5px/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong)}
+
+  /* ---- Project Manager --------------------------------------------------------
+     Settings on the left, the generated text on the right. Every track is minmax(0,…)
+     so a long line of C cannot widen the grid and push the panel off the window -
+     round-2 finding L2 was exactly that mistake on the clock tab. */
+  #view-pm{grid-template-columns:minmax(0,1fr);overflow:hidden}
+  .pm{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);min-height:0;overflow:hidden}
+  .pmcfg{overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:0 0 14px}
+  .pmsec{padding:10px 14px 14px;border-bottom:1px solid var(--line-soft)}
+  .pmsec h4{margin:0 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .pmsec dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;margin:0;align-items:baseline}
+  .pmsec dt{color:var(--muted);white-space:nowrap}
+  .pmsec dd{margin:0;overflow-wrap:anywhere}
+  .pmsec dd code,.pmsec p code{font:11.5px/1.35 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong);overflow-wrap:anywhere}
+  .pmsec p{margin:8px 0 0;color:var(--muted);font-size:11.5px}
+  .pmsec label.row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .pmsec label.row input[type=text]{flex:1;min-width:0;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .pmsec label.chk{display:flex;align-items:baseline;gap:7px;padding:2px 0;cursor:pointer}
+  .pmsec label.chk input{margin:0;flex:0 0 auto;position:relative;top:1px}
+  .pmsec label.chk small{display:block;color:var(--muted);font-size:11px}
+  /* The project layout, listed before the folder exists. */
+  .pmtree{display:flex;flex-direction:column;gap:1px;margin:8px 0}
+  .pmtree code{font:11px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong);
+               background:var(--bar);padding:1px 6px;border-radius:2px;overflow-wrap:anywhere}
+  /* What main.c will do. Green when it will blink something, muted when the honest
+     answer is "nothing will blink, and here is why". */
+  .pmwill{margin:8px 0 0;color:var(--muted);font-size:11.5px}
+  .pmwill.ok{color:var(--ok-ink)}
+  /* Where it went, and the two commands after it: selectable, and it stays put. */
+  .pmwritten{margin-top:12px;padding:9px 10px;border:1px solid var(--ok-ink);border-radius:3px;background:var(--bar)}
+  .pmwritten b{display:block;font-size:11.5px;margin-bottom:3px}
+  .pmwritten b+.pmpath{margin-bottom:8px}
+  .pmpath{display:block;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;
+          font:11.5px/1.55 ui-monospace,"Cascadia Mono",Consolas,monospace;
+          background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:5px 7px;color:var(--ink-strong)}
+  .pmwritten p{margin:8px 0 0;font-size:11px}
+  .pmgen{padding:12px 14px}
+  .pmgen button{width:100%;background:var(--blue-hdr);color:#fff;border:0;padding:9px 14px;font-weight:600;letter-spacing:.3px;border-radius:3px}
+  .pmgen button:hover{background:var(--blue)}
+  .pmgen button:active{background:#0f5c8a}
+  .pmgen button:focus-visible{outline:2px solid var(--ink-strong);outline-offset:2px}
+  .pmgen button[disabled]{opacity:.45;cursor:not-allowed}
+  .pmgen p{margin:8px 0 0;color:var(--muted);font-size:11.5px}
+  /* The Output row's small buttons: "Choose folder…" / "Back to downloads". Secondary,
+     so not the big blue generate style. */
+  .pmbtn{background:var(--panel);color:var(--ink-strong);border:1px solid var(--line);padding:5px 10px;border-radius:3px;font-size:12px;cursor:pointer;margin-right:6px}
+  .pmbtn:hover{background:var(--bg)}
+  .pmbtn:focus-visible{outline:2px solid var(--ink-strong);outline-offset:2px}
+  .pmprev{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+  .pmprevbody{flex:1;display:grid;grid-template-columns:196px minmax(0,1fr);min-height:0}
+  .pmfiles{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:6px 0}
+  .pmfile{display:block;width:100%;text-align:left;border:0;background:none;color:var(--text);padding:5px 10px;font:inherit;cursor:pointer;border-left:3px solid transparent}
+  .pmfile:hover{background:var(--blue-pale)}
+  .pmfile.on{background:var(--blue-pale);border-left-color:var(--blue);font-weight:600}
+  /* Generated names are long and full of underscores; wrapping them keeps every
+     character readable where an ellipsis would hide which package a file is for. */
+  .pmfile .nm{display:block;overflow-wrap:anywhere;line-height:1.25}
+  .pmfile small{display:block;color:var(--muted);font-size:10.5px;font-weight:400}
+  /* A file the generator complained in is flagged in the LIST as well as in the text:
+     an #error 400 lines down a file nobody scrolled is how a wrong identifier ships. */
+  .pmfile .flag{float:right;color:var(--bad);font-weight:700}
+  .pmfile .flag.todo{color:var(--warn-ink)}
+  .pmtext{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .pmtexthead{display:flex;align-items:center;gap:10px;padding:5px 10px;border-bottom:1px solid var(--line);background:var(--bar);font-size:11.5px;color:var(--muted)}
+  .pmtexthead .spacer{flex:1}
+  .pmtexthead button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:2px 9px;font-size:11.5px}
+  .pmtexthead button:hover{background:var(--blue-pale)}
+  .pmtexthead b{color:var(--text);font-weight:600}
+  .pmcode{flex:1;overflow:auto;background:var(--panel);font:11.5px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace}
+  .pmcode table{border-collapse:collapse;width:100%}
+  .pmcode td{padding:0 8px;white-space:pre;vertical-align:top}
+  .pmcode td.ln{width:1%;text-align:right;color:var(--muted);background:var(--bar);position:sticky;left:0;
+                user-select:none;border-right:1px solid var(--line-soft);padding:0 7px}
+  /* The generator says "I could not work this out" in exactly two spellings and the
+     engine hands them back by line number (cComplaints). They are marked here so they
+     cannot scroll past: an explanation of what is missing is not generated code. */
+  .pmcode tr.error td{background:var(--bad-bg)} .pmcode tr.error td:not(.ln){color:var(--bad);font-weight:600}
+  .pmcode tr.todo td{background:var(--warn-bg)} .pmcode tr.todo td:not(.ln){color:var(--warn-ink)}
+  .pmcode tr.error td.ln,.pmcode tr.todo td.ln{font-weight:700;color:var(--bad)}
+  .pmcode tr.todo td.ln{color:var(--warn-ink)}
+  /* Sticky, and in the UI font rather than the code font: it is a statement about the
+     file, not a line of it, and it has to stay visible while the user scrolls the file. */
+  .pmnote{position:sticky;top:0;z-index:2;padding:6px 10px;font:12px/1.4 var(--font);border-bottom:1px solid var(--line)}
+  .pmnote.bad{background:var(--bad-bg);color:var(--bad)}
+  .pmnote.warn{background:var(--warn-bg);color:var(--warn-ink)}
+  /* Side by side for as long as both halves are usable; below that the settings stack
+     above the preview and the whole view scrolls, rather than either half being crushed. */
+  @media (max-width:1180px){ .pm{grid-template-columns:minmax(258px,320px) minmax(0,1fr)} .pmprevbody{grid-template-columns:158px minmax(0,1fr)} }
+  @media (max-width:900px){
+    #view-pm{overflow:auto}
+    .pm{grid-template-columns:minmax(0,1fr);overflow:visible}
+    .pmcfg{overflow:visible;border-right:0;border-bottom:1px solid var(--line)}
+    .pmprev{min-height:460px}
+  }
+
+  /* Dark theme. Off by default; the toggle in the menu bar sets data-theme on <html>. */
+  :root[data-theme="dark"]{
+    --navy:#0f1923; --blue:#3aa3dd; --blue-lt:#2f8fc4; --blue-pale:#1d3345;
+    --bg:#1a1e23; --panel:#23282e; --line:#3b434c; --text:#e4e8ec; --muted:#98a3ae;
+    --chip:#596069; --chip-dk:#464c54;
+    --pin-unused:#7e858d; --pin-io:#878d94; --pin-power:#b9a94f; --pin-gnd:#a89a48;
+    --pin-sys:#8d8442; --pin-conflict:#e08900; --pin-hover:#5aa9f0; --pin-set:#3a9a22;
+    --ok:#4cc85a; --warn:#e0a000; --bad:#ff7a7a;
+    --head:#343c45; --bar:#1f2429; --tab-off:#2b3138; --line-soft:#2e343b;
+    --link:#6cb8ee; --on-accent:#ffffff; --warn-bg:#3a2c1a; --bad-bg:#3a2323;
+    --res:#a79cff; --res-bg:#2a2740;
+    --chip-text:#f2f5f7; --chip-sub:#f2f5f7; --chip-dot:#aeb5bc;
+    --sys-na:#2b3138; --sys-na-fg:#7d868f; --sys-off:#2b3138; --sys-off-fg:#c3cad1;
+    --shadow:rgba(0,0,0,.6); --ink-strong:#cfe2f2; --blue-hdr:#1c6f9f;
+    --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#e0a000; --ok-ink:#4cc85a; --on-res:#1a1e23;
+  }
+  :root[data-theme="dark"] .mode label{background:#c9a92b;color:#1a1e23}
+  :root[data-theme="dark"] .gen:hover{background:var(--blue)}
+  :root[data-theme="dark"] .variants label.on,:root[data-theme="dark"] .item.selected{color:#fff}
+  :root[data-theme="dark"] img,:root[data-theme="dark"] .cube{filter:none}
+
+  /* misc */
+  .kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 4px;font-size:11px;background:var(--bar)}
+  /* keyboard focus: visible everywhere, never on plain mouse clicks */
+  button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible,.item:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+  .tabs .tab:focus-visible,.crumbs button:focus-visible,.menubar .menu:focus-visible{outline-color:#0b57a4}
+  .tab:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+  .item:focus-visible{outline-offset:-2px}
+  .canvas:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+  .sysblk:focus-visible rect{stroke:var(--blue);stroke-width:2.5}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #fileinput{display:none}
+  .modal{position:fixed;inset:0;background:rgba(3,35,75,.55);display:none;align-items:center;justify-content:center;z-index:200}
+  .modal.show{display:flex}
+  /* The dialog is a resize target: `resize:both` needs `overflow` other than visible,
+     and a grid whose middle row is the only one that grows, so dragging the corner
+     gives the list the space rather than stretching the header and the buttons. The
+     size is remembered per browser (same pattern as the theme). */
+  .dlg{background:var(--panel);width:min(1080px,94vw);height:min(680px,88vh);
+       min-width:560px;min-height:400px;max-width:97vw;max-height:94vh;
+       border-radius:4px;box-shadow:0 12px 40px rgba(0,0,0,.4);
+       overflow:hidden;resize:both;display:grid;grid-template-rows:auto 1fr auto auto}
+  .dlg h3{margin:0;background:var(--navy);color:#fff;font-weight:500;font-size:15px;padding:10px 16px;
+          display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+  .dlg h3 .np-hint{font-size:11px;opacity:.7;font-weight:400}
+  .dlg label{color:var(--text)}
+  .dlg input{padding:5px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+
+  /* two panes: facets, then search + table */
+  .np-body{display:grid;grid-template-columns:216px 1fr;min-height:0;overflow:hidden}
+  .np-facets{border-right:1px solid var(--line-soft);overflow:auto;padding:10px 12px;font-size:12px}
+  .np-facets h4{margin:12px 0 5px;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .np-facets h4:first-child{margin-top:0}
+  .np-facets label{display:flex;align-items:center;gap:6px;padding:2px 3px;border-radius:3px;cursor:pointer}
+  .np-facets label:hover{background:var(--blue-pale)}
+  .np-facets input[type=checkbox]{margin:0;flex:none}
+  .np-facets .np-n{margin-left:auto;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .np-facets .np-range{display:flex;align-items:center;gap:6px;padding:2px 3px}
+  .np-facets .np-range input{width:74px;padding:3px 6px;font-size:12px}
+  .np-clear{margin-top:12px;width:100%;padding:5px;border:1px solid var(--line);border-radius:3px;
+            background:var(--panel);color:var(--text);cursor:pointer;font-size:12px}
+  .np-clear:hover{background:var(--bg)}
+  .np-clear[disabled]{opacity:.45;cursor:default}
+
+  .np-results{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
+  .np-search{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line-soft)}
+  .np-search input{flex:1;min-width:0}
+  .np-count{color:var(--muted);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  /* auto, not hidden: a long part number scrolls rather than being cut off - the
+     same rule the GPIO table follows. */
+  .np-tablewrap{overflow:auto;min-height:0}
+  .np-tablewrap:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+  .np-table{border-collapse:collapse;width:100%;font-size:12.5px}
+  .np-table th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;font-weight:600;
+               padding:6px 10px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;color:var(--text)}
+  .np-table th:hover{background:var(--blue-pale)}
+  .np-table th .np-sort{color:var(--muted);font-size:10px;margin-left:3px}
+  .np-table td{padding:4px 10px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+  .np-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .np-table tbody tr{cursor:pointer}
+  .np-table tbody tr:hover{background:var(--blue-pale)}
+  .np-table tbody tr.on,.np-table tbody tr.on:hover{background:var(--blue-hdr);color:#fff}
+  .np-table tbody tr.on .np-muted,.np-table tbody tr.on .np-no{color:#dbe7f2}
+  .np-muted{color:var(--muted)}
+  .np-no{color:var(--muted);font-style:italic}
+  .np-empty{padding:22px 16px;color:var(--muted);font-size:13px}
+
+  .np-detail{border-top:1px solid var(--line);padding:9px 16px;font-size:12px;color:var(--muted);
+             min-height:34px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+  .np-detail b{color:var(--text);font-weight:600}
+  .np-name{display:flex;align-items:center;gap:8px;margin-right:auto;font-size:13px}
+  .np-name input{width:260px}
+  .btns{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;align-items:center;border-top:1px solid var(--line-soft)}
+  .btns button{padding:6px 16px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px}
+  .btns .primary{background:var(--blue-hdr);color:#fff;border-color:var(--blue-hdr)}
+  .toast{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:8px 14px;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}.pin.newconflict rect{animation:none}}
+  /* layout hardening: keep three columns usable from 1280 to 2560 */
+  @media (max-width:1460px){
+    #view-pinout{grid-template-columns:266px minmax(360px,1fr) minmax(450px,1.3fr)}
+    .subbar{gap:60px}
+    /* 152, not 120: the placeholder "🔍 find pin or signal" measures 132 px in this
+       font, and a 120 px box clipped it to "find pin or sigr" (round-2 finding L5). */
+    #pin-search{width:152px!important}
+    /* The menu bar stops fitting its full wording here. Swap to the short spelling
+       rather than let a label wrap and be clipped by the 44 px row — title= and
+       aria-label= still carry the full phrase for hover and for screen readers. */
+    .menu .lbl-full{display:none}
+    .menu .lbl-short{display:inline}
+    /* Four Configuration tabs of CubeMX's full names do not fit the centre column
+       below this; "Settings" is the same word on all four, so it is the one to lose. */
+    .ctab .tabword{display:none}
+    .ctab{padding:4px 9px}
+  }
+  @media (max-width:1180px){
+    #view-pinout{grid-template-columns:212px minmax(296px,1fr) minmax(356px,1.25fr)}
+    .subbar{gap:28px}
+    table.gpio{font-size:11.5px}
+    .mode{padding:8px 10px}
+    .menubar .menu{padding:6px 8px}
+    .menubar{gap:2px}
+    .logo{margin-right:10px}
+  }
+  @media (min-width:1900px){#view-pinout{grid-template-columns:360px minmax(460px,1fr) minmax(640px,1.5fr)}}
+
+  /* Print pinout — §7 P2's last item. `pinoutSvg()`'s own output (the SAME string
+     `generateAll()` already puts in the Project Manager's file list) dropped into
+     #print-pinout unmodified is what prints; nothing here re-renders it, so a printed
+     sheet and the exported .svg can never read two different things about one pinout —
+     the exact drift `paramTable()`/`paramTableFrom()` and `rccSection()`/
+     `clockSummaryMarkdown()` both shipped before being caught this cycle. Hidden on
+     screen; @media print hides the live app instead of the reverse, so nothing about
+     the app's own layout has to survive a print stylesheet. */
+  #print-pinout{display:none}
+  @media print{
+    body>.app,body>.toast,body>.pinhover,body>#newproj{display:none!important}
+    #print-pinout{display:block;padding:24px}
+    #print-pinout h1{font:600 16px system-ui,sans-serif;margin:0 0 12px}
+    #print-pinout svg{width:100%;height:auto;max-width:100%}
+  }
