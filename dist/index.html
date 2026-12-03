@@ -34219,7 +34219,7 @@ function renderClock() {
 
 // The arrow from a focused peripheral-clock card to its source box in the tree. Drawn in
 // #clock coordinates over both the tree and the grid: out of the source's right edge,
-// down the column gap, along the strip under the tree, down the grid gap into the card.
+// down the column gap, along the strip above the cards, then into the card.
 function clockSrcArrow() {
   const el = document.getElementById('clock'), svg = el.querySelector('#ck-srcarrow');
   el.querySelectorAll('.cnode.srchl').forEach(n => n.classList.remove('srchl'));
@@ -34230,8 +34230,21 @@ function clockSrcArrow() {
   if (!src || !src.offsetParent) return;
   src.classList.add('srchl');
   const o = el.getBoundingClientRect(), a = src.getBoundingClientRect(), b = card.getBoundingClientRect();
-  const lane = el.querySelector('.ctreescroll').getBoundingClientRect().bottom - o.top + 5;
-  const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top, gx = b.left - o.left - 6, y2 = b.top - o.top + 22;
+  // Run along the gap between the grid heading and the cards so the drop into a card never
+  // crosses the heading text.
+  const hd = el.querySelector('.cgridhead').getBoundingClientRect(), gt = el.querySelector('.cgrid').getBoundingClientRect().top;
+  const lane = (hd.bottom + gt) / 2 - o.top;
+  const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top;
+  // First-row cards take the arrow straight down into their top; lower rows would cross
+  // the card above, so they keep the side entry through the grid gap.
+  const firstRow = ![...el.querySelectorAll('.cgrid .cnode')].some(d => d.getBoundingClientRect().bottom <= b.top);
+  if (firstRow) {
+    const cx = b.left + b.width / 2 - o.left, yt = b.top - o.top;
+    svg.innerHTML = `<path d="M${x1} ${y1} h8 V${lane} H${cx} V${yt - 6}"/>`
+      + `<path class="head" d="M${cx} ${yt} l-5 -8 h10 z"/>`;
+    return;
+  }
+  const gx = b.left - o.left - 6, y2 = b.top - o.top + 22;
   svg.innerHTML = `<path d="M${x1} ${y1} h8 V${lane} H${gx} V${y2}"/>`
     + `<path class="head" d="M${gx + 6} ${y2} l-8 -5 v10 z"/>`;
 }

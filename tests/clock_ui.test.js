@@ -425,6 +425,15 @@ test('CH32H417: a focused peripheral clock card shows an arrow from its source; 
       const state = () => ({ paths: document.querySelectorAll('#ck-srcarrow path').length,
         hl: [...document.querySelectorAll('#clock .cnode.srchl')].map(d => d.dataset.id) });
       const order = q('pre:ADC_PLL').offsetTop < q('pre:ADCPRE').offsetTop;
+      // Where the arrow tip lands on the card: 'top' for a first-row card, 'left' below it.
+      const entry = id => {
+        q(id).focus();
+        const [x, y] = document.querySelector('#ck-srcarrow path.head').getAttribute('d').slice(1).split(' ').map(Number);
+        const o = document.getElementById('clock').getBoundingClientRect(), b = q(id).getBoundingClientRect();
+        return Math.abs(y - (b.top - o.top)) < 1 && x > b.left - o.left ? 'top'
+          : Math.abs(x - (b.left - o.left)) < 1 && y > b.top - o.top ? 'left' : 'none';
+      };
+      const ent = { USBFS: entry('pre:USBFS'), ETH1G: entry('pre:ETH1G') };
       q('pre:USBFS').focus();
       const on = state();
       const s = q('pre:USBFS').querySelector('select[data-presrc]');
@@ -435,9 +444,10 @@ test('CH32H417: a focused peripheral clock card shows an arrow from its source; 
       const after = state();
       document.querySelector('#clock button[data-target]').focus();
       await new Promise(res => setTimeout(res, 20));
-      return { order, on, want, after, off: state() };
+      return { order, ent, on, want, after, off: state() };
     })();`);
     assert.ok(r.order, 'ADC_PLL (fed from the top of the tree) sits above ADCPRE (fed from PPRE2)');
+    assert.deep(r.ent, { USBFS: 'top', ETH1G: 'left' }, 'first-row cards are entered from the top, lower rows from the side');
     assert.deep(r.on, { paths: 2, hl: ['pll:USBHS_PLL'] });
     assert.deep(r.after, { paths: 2, hl: [r.want] }, 'the arrow follows a source change made inside the card');
     assert.deep(r.off, { paths: 0, hl: [] }, 'the arrow goes when focus leaves the card');
