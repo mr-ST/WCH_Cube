@@ -68,8 +68,11 @@ test('a real unzipper accepts it, which is the only proof that counts', () => {
       { path: 'proj/README.md', text: '# proj\n\nunicode: naïve π 日本語\n' },
     ]));
     const out = path.join(dir, 'out');
+    // Run from PowerShell 7, Windows PowerShell inherits its PSModulePath and loads the PS7
+    // Archive module, which fails on .NET Framework; Stop makes any such failure a non-zero exit.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PSMODULEPATH'));
     const r = spawnSync('powershell', ['-NoProfile', '-Command',
-      `Expand-Archive -Path '${zip}' -DestinationPath '${out}' -Force`], { encoding: 'utf8' });
+      `$ErrorActionPreference = 'Stop'; Expand-Archive -Path '${zip}' -DestinationPath '${out}' -Force`], { encoding: 'utf8', env });
     if (r.error) return;                       // no powershell here; the other tests still ran
     assert.equal(r.status, 0, `Expand-Archive refused the archive: ${r.stderr}`);
     assert.equal(fs.readFileSync(path.join(out, 'proj', 'src', 'main.c'), 'utf8'),
