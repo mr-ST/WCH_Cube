@@ -4,32 +4,51 @@
 // under the cursor; a click drops a marker, re-runs the bench up to that clock and
 // shows the PIOC program and registers there. The tab exists while PIOC is enabled.
 // Fit recomputes the example's host constants for the PIOC clock from the targets.
+// The program is assembled from the example's .ASM (the same words as its .BIN); Source
+// edits it, and a failed assembly lists its errors while the last good program runs.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
-const pioWords = {};
+const pioProgs = {};
 
 function pioBench() {
   U.pio ??= { id: PIOC_BENCH[0].id, raw: {}, view: null, mark: null };
   return PIOC_BENCH.find(b => b.id === U.pio.id) || PIOC_BENCH[0];
 }
 
-// The example's .BIN, inlined by build.py as base64 under its source path.
-function pioBin(path) {
-  if (!pioWords[path]) {
-    const s = [...document.querySelectorAll('script[data-file]')].find(x => x.dataset.file === path);
-    if (!s) throw new Error(`${path} is not in this build`);
-    pioWords[path] = piocLoadBin(Uint8Array.from(atob(s.textContent.trim()), c => c.charCodeAt(0)));
-  }
-  return pioWords[path];
+// A file inlined by build.py under its source path (names compare case-blind, as INCLUDE does).
+function pioFile(path) {
+  const s = [...document.querySelectorAll('script[data-file]')].find(x => x.dataset.file.toUpperCase() === path.toUpperCase());
+  return s ? s.textContent : null;
+}
+const pioSrcPath = b => b.bin.replace(/BIN$/, 'ASM');
+
+// The bench's program: the last source that assembled cleanly, else the shipped one.
+function pioProg(b) {
+  const path = pioSrcPath(b), text = U.pio.built?.[path] ?? pioFile(path);
+  if (text == null) throw new Error(`${path} is not in this build`);
+  if (pioProgs[path]?.text !== text) pioProgs[path] = { text, ...piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n))) };
+  return pioProgs[path];
 }
 
-// The last run, redone only when the bench, its inputs or the clock change.
+// The last run, redone only when the bench, its inputs, the program or the clock change.
 function pioResult(b, hz) {
   const raw = U.pio.raw[b.id] || {}, key = JSON.stringify([b.id, raw, hz]);
-  if (U.pio.key !== key) {
-    U.pio.key = key; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
-    try { U.pio.res = piocBenchRun(b, pioBin(b.bin), raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
+  let prog;
+  try { prog = pioProg(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
+  if (U.pio.key !== key || U.pio.prog !== prog) {
+    U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
+    try { U.pio.res = piocBenchRun(b, prog.words, raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
   }
   return U.pio.res;
+}
+
+function pioSource(b) {
+  const path = pioSrcPath(b), name = path.split('/').pop();
+  const errs = U.pio.asmErr?.path === path ? U.pio.asmErr.errors : [];
+  return `<details class="pio-src"${U.pio.srcOpen ? ' open' : ''}><summary>Source ${esc(name)}${U.pio.built?.[path] != null ? ' (edited)' : ''}</summary>`
+    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? pioFile(path) ?? '')}</textarea>`
+    + '<div class="pio-src-bar"><button data-pio-build>Assemble and run</button><button data-pio-revert>Restore shipped source</button></div>'
+    + (errs.length ? `<ul class="pio-err">${errs.map(e => `<li>${e.file ? esc(e.file) + ' line ' + e.line : `<button data-pio-line="${e.line}">line ${e.line}</button>`}: ${esc(e.msg)}</li>`).join('')}</ul>` : '')
+    + '</details>';
 }
 
 function renderPioc() {
@@ -61,7 +80,7 @@ function renderPioc() {
     + `<div class="tmwaves pio-main"><div class="tmwhead"><button data-pio-z="in" aria-label="Zoom in">+</button><button data-pio-z="out" aria-label="Zoom out">−</button><button data-pio-z="fit">Fit</button>`
     + '<span class="pio-read" aria-live="polite">Wheel or +/− zooms, drag or arrow keys pan, click sets a marker and shows the program there.</span></div>'
     + '<div class="pio-plot" tabindex="0" role="img" aria-label="PIOC pin waveforms"></div>'
-    + '<div class="pio-asm"></div></div></div>';
+    + '<div class="pio-asm"></div>' + pioSource(b) + '</div></div>';
   if (!res) return;
   U.pio.view ??= pioFit(res);
   pioPlot();
@@ -135,11 +154,18 @@ function pioAsm() {
   if (!box) return;
   if (mk === null) { box.innerHTML = ''; return; }
   const b = pioBench();
-  if (U.pio.at?.t !== mk) U.pio.at = { t: mk, r: piocBenchRun(b, pioBin(b.bin), U.pio.raw[b.id] || {}, U.pio.res.hz, mk) };
-  const e = U.pio.at.r.emu, pc = e.ipc ?? e.pc, s = e.sfr, S = PIOC_SFR;
+  if (U.pio.at?.t !== mk) U.pio.at = { t: mk, r: piocBenchRun(b, U.pio.prog.words, U.pio.raw[b.id] || {}, U.pio.res.hz, mk) };
+  const e = U.pio.at.r.emu, pc = e.ipc ?? e.pc, s = e.sfr, S = PIOC_SFR, p = U.pio.prog, at = p.src[pc];
   const h = (v, n = 2) => v.toString(16).toUpperCase().padStart(n, '0');
   const lines = [];
-  for (let a = Math.max(1, pc - 8); a <= Math.min(0x7FF, pc + 10); a++) {
+  if (at && !at.file) {           // the source around the line that made the word at pc
+    const rows = p.text.split(/\r?\n/), pcOf = [];
+    p.src.forEach((x, a) => { if (!x.file) pcOf[x.line] = a; });
+    for (let n = Math.max(1, at.line - 8); n <= Math.min(rows.length, at.line + 10); n++) {
+      const a = pcOf[n];
+      lines.push(`<div${n === at.line ? ' class="cur"' : ''}><span>${a === undefined ? '' : h(a, 3)}</span><span>${a === undefined ? '' : h(e.code[a], 4)}</span>${esc(rows[n - 1])}</div>`);
+    }
+  } else for (let a = Math.max(1, pc - 8); a <= Math.min(0x7FF, pc + 10); a++) {
     lines.push(`<div${a === pc ? ' class="cur"' : ''}><span>${h(a, 3)}</span><span>${h(e.code[a], 4)}</span>${esc(piocDisasm(e.code[a]))}</div>`);
   }
   const st = s[S.STATUS];
@@ -183,6 +209,10 @@ function pioAsm() {
     el.querySelector('.pio-read').textContent = parts.join(' · ');
   };
   let drag = null;
+  el.addEventListener('input', e => {
+    if (e.target.matches('[data-pio-src]')) (U.pio.draft ??= {})[pioSrcPath(pioBench())] = e.target.value;
+  });
+  el.addEventListener('toggle', e => { if (e.target.matches('.pio-src')) U.pio.srcOpen = e.target.open; }, true);
   el.addEventListener('change', e => {
     const b = pioBench();
     if (e.target.matches('[data-pio-ex]')) U.pio.id = e.target.value;
@@ -197,6 +227,28 @@ function pioAsm() {
   });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-pio-hb]')) { clockSolve('HB', 100); return; }
+    if (e.target.closest('[data-pio-build], [data-pio-revert]')) {
+      const b = pioBench(), path = pioSrcPath(b);
+      U.pio.asmErr = null;
+      if (e.target.closest('[data-pio-revert]')) { delete U.pio.draft?.[path]; delete U.pio.built?.[path]; }
+      else {
+        const text = el.querySelector('[data-pio-src]').value, r = piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n)));
+        if (r.errors.length) U.pio.asmErr = { path, errors: r.errors };
+        else (U.pio.built ??= {})[path] = text;
+      }
+      renderPioc();
+      return;
+    }
+    const ln = e.target.closest('[data-pio-line]');
+    if (ln) {
+      const ta = el.querySelector('[data-pio-src]'), n = +ln.dataset.pioLine;
+      const at = ta.value.split('\n').slice(0, n - 1).reduce((k, l) => k + l.length + 1, 0);
+      ta.focus();
+      const end = ta.value.indexOf('\n', at);
+      ta.setSelectionRange(at, end < 0 ? ta.value.length : end);
+      ta.scrollTop = (n - 4) * parseFloat(getComputedStyle(ta).lineHeight);
+      return;
+    }
     if (e.target.closest('[data-pio-fit]')) {
       const b = pioBench(), raw = U.pio.raw[b.id] ??= {}, hz = periphClockMhz('PIOC') * 1e6;
       try {

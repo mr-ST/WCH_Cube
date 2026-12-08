@@ -84,6 +84,95 @@ export function piocDisasm(w) {
   return i.b === undefined ? i.op : `${i.op} ${i.b}`;
 }
 
+const PIOC_BIT_OPS = ['BC', 'BS', 'BTSC', 'BTSS'];
+const PIOC_JUMP_OPS = ['JNZ', 'JZ', 'JNC', 'JC'];
+const PIOC_BIO_OPS = ['BP1F', 'BP2F', 'BG1F', 'BG2F'];
+const PIOC_BARE_OPS = { NOP: 0x00, CLRA: 0x04, CLRWDT: 0x08, SLEEP: 0x0C, RDCODE: 0x18 };
+
+/** One source line's mnemonic and operands as a word; the inverse of piocDecode. */
+function piocEncode(op, a, val) {
+  const need = (lo, hi = lo) => { if (a.length < lo || a.length > hi) throw new Error(`${op} takes ${lo === hi ? lo : `${lo}-${hi}`} operand(s), got ${a.length}`); };
+  const num = (s, max, min = 0) => {
+    const v = val(s);
+    if (v < min || v > max) throw new Error(`${String(v) === s ? s : `${s} = ${v}`} is out of range ${min}..${max}`);
+    return v;
+  };
+  const d = () => { need(1, 2); if (a.length < 2 || a[1] === 'F') return 1; if (a[1] === 'A') return 0; throw new Error(`destination must be A or F, got ${a[1]}`); };
+  let i;
+  if (op in PIOC_BARE_OPS) return need(0), PIOC_BARE_OPS[op];
+  if ((i = PIOC_STACK_OPS.indexOf(op)) >= 0) return need(0), 0x20 + 4 * i;
+  if (op === 'DW') return need(1), num(a[0], 0xFFFF, -0x8000) & 0xFFFF;
+  if (op === 'CMPZ') return need(2), 0x8000 | num(a[0], 0x7F) << 8 | num(a[1], 0xFF);
+  if (op === 'CALL' || op === 'JMP') return need(1), (op === 'CALL' ? 0x7000 : 0x6000) | num(a[0], 0x7FF);
+  if ((i = PIOC_BIT_OPS.indexOf(op)) >= 0) return need(2), 0x4000 | i << 11 | num(a[1], 7) << 8 | num(a[0], 0xFF);
+  if ((i = PIOC_JUMP_OPS.indexOf(op)) >= 0) return need(1), 0x3000 | i << 10 | num(a[0], 0x3FF);
+  if ((i = PIOC_CONST_OPS.indexOf(op)) >= 0) return need(1), 0x2000 | i << 8 | (num(a[0], 0xFF, -0x80) & 0xFF);
+  if (op === 'MOVA') return need(1), 0x1000 | num(a[0], 0x1FF);
+  if (op === 'MOV') return (d() ? 0x1200 : 0x0200) | num(a[0], 0x1FF);
+  if (op === 'CLR') return need(1), 0x0100 | num(a[0], 0xFF);
+  if ((i = PIOC_BYTE_OPS.indexOf(op)) >= 0) return d() << 12 | i << 8 | num(a[0], 0xFF);
+  if ((i = PIOC_BIO_OPS.indexOf(op)) >= 0) return need(2), 0x80 | i << 5 | num(a[0], 3) << 3 | num(a[1], 7);
+  if (op === 'WAITB') return need(1), 0x10 | num(a[0], 7);
+  if (op === 'BCTC') return need(1), 0x1C | num(a[0], 3);
+  throw new Error(`unknown mnemonic ${op}`);
+}
+
+/**
+ * WASM53B source as PIOC words: labels `NAME:`, `NAME EQU expr`, INCLUDE, ORG, DW, END,
+ * case-insensitive. include(name) returns an INCLUDE file's text, or null if missing.
+ * Returns { words, src, errors }: src[pc] is the {file, line} that emitted word pc, and
+ * each error is {file, line, msg}; words is only meaningful when errors is empty.
+ */
+export function piocAssemble(text, include = () => null, file = '') {
+  const sym = Object.create(null), src = [], errors = [], words = new Uint16Array(2048);
+  let size = 0;
+  for (const pass of [1, 2]) {
+    let pc = 0, done = false;
+    // shortcut: expressions are +/- chains of decimal, 0x hex, 0b binary and symbols; add * / ( ) if a source needs them.
+    const val = s => {
+      if (!/^[+-]?[^+-]+([+-][^+-]+)*$/.test(s)) throw new Error(`bad expression ${s}`);
+      return [...s.matchAll(/([+-]?)([^+-]+)/g)].reduce((v, [, sg, t]) => {
+        t = t.trim();
+        let x = /^0X[0-9A-F]+$|^0B[01]+$|^\d+$/.test(t) ? Number(t) : sym[t];
+        if (x === undefined) { if (pass === 1) x = 0; else throw new Error(/^[A-Z_]\w*$/.test(t) ? `undefined symbol ${t}` : `bad number ${t}`); }
+        return sg === '-' ? v - x : v + x;
+      }, 0);
+    };
+    const run = (text, file, depth) => text.split(/\r?\n/).forEach((raw, n) => {
+      if (done) return;
+      const at = { file, line: n + 1 };
+      try {
+        let l = raw.replace(/;.*/, '').trim().toUpperCase();
+        const lab = /^([A-Z_]\w*):\s*/.exec(l);
+        if (lab) {
+          if (pass === 1 && !(lab[1] in sym)) sym[lab[1]] = pc;
+          else if (pass === 2 && sym[lab[1]] !== pc) errors.push({ ...at, msg: `${lab[1]} is already defined` });
+          l = l.slice(lab[0].length);
+        }
+        if (!l) return;
+        const equ = /^([A-Z_]\w*)\s+EQU\s+(.+)$/.exec(l);
+        if (equ) { sym[equ[1]] = val(equ[2].trim()); return; }
+        const [, op, rest] = /^(\S+)\s*(.*)$/.exec(l);
+        const args = rest ? rest.split(',').map(x => x.trim()) : [];
+        if (op === 'END') { done = true; return; }
+        if (op === 'ORG') { pc = val(rest); return; }
+        if (op === 'INCLUDE') {
+          const t = depth < 8 ? include(rest) : null;
+          if (t == null) throw new Error(depth < 8 ? `cannot include ${rest}` : 'INCLUDE nested too deep');
+          run(t, rest, depth + 1);
+          return;
+        }
+        if (pc >= words.length) throw new Error(`code passes the end of PIOC memory (${words.length} words)`);
+        const w = pc;
+        size = Math.max(size, ++pc);   // a failing line still takes its word, so later labels stay put
+        if (pass === 2) { src[w] = at; words[w] = piocEncode(op, args, val); }
+      } catch (e) { if (pass === 2) errors.push({ ...at, msg: e.message }); }
+    });
+    run(text, file, 0);
+  }
+  return { words: words.slice(0, size), src, errors };
+}
+
 /** A WASM53B .BIN (little-endian 16-bit words) as instruction words. */
 export function piocLoadBin(bytes) {
   if (bytes.length > 4096 || bytes.length % 2) throw new Error(`PIOC: a .BIN must be an even size up to 4096 bytes, got ${bytes.length}`);

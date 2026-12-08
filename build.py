@@ -16,7 +16,6 @@ the import/export keywords stripped, so every engine name becomes a global that
 the app script can use — same public API in both worlds. When we move to Tauri the
 app will import the modules from disk instead and this inlining goes away.
 """
-import base64
 import glob
 import os
 import pathlib
@@ -147,11 +146,11 @@ def data() -> str:
     blocks = [yaml_block("yaml-packages", ROOT / "data" / "packages" / "packages.yaml")]
     for f in sorted(glob.glob(str(ROOT / "data" / "mcus" / "*.yaml"))):
         blocks.append(yaml_block("yaml-mcu-" + pathlib.Path(f).stem, pathlib.Path(f)))
-    # The PIOC examples' assembled programs, for the emulator on the PIOC tab.
-    for f in sorted(glob.glob(str(ROOT / "data" / "sources" / "H417" / "Evt" / "EXAM" / "PIOC" / "*" / "Common" / "Asm" / "*.BIN"))):
+    # The PIOC examples' sources, assembled on the PIOC tab for the emulator; no newline
+    # after the tag, so editor line numbers match the file.
+    for f in sorted(glob.glob(str(ROOT / "data" / "sources" / "H417" / "Evt" / "EXAM" / "PIOC" / "*" / "Common" / "Asm" / "*.ASM"))):
         rel = os.path.relpath(f, ROOT).replace("\\", "/")
-        b64 = base64.b64encode(pathlib.Path(f).read_bytes()).decode()
-        blocks.append(f'<script type="application/octet-stream" data-file="{rel}">{b64}</script>')
+        blocks.append(f'<script type="text/plain" data-file="{rel}">{js_safe(pathlib.Path(f).read_text(encoding="ascii"))}</script>')
     return "\n".join(blocks)
 
 

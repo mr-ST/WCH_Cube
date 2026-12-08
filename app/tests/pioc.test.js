@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, assert, ROOT } from './_harness.js';
-import { piocDisasm, piocLoadBin, PiocEmu, piocRunScript, PIOC_SFR } from '../engine/pioc.js';
+import { piocDisasm, piocAssemble, piocLoadBin, PiocEmu, piocRunScript, PIOC_SFR } from '../engine/pioc.js';
 import { PIOC_BENCH, piocBenchRun, piocBenchParams, piocPlay as play, piocSpan as span, piocIsr as isr, piocBoth as both,
   piocI2cTarget as i2cTarget, piocI2cBus, piocI2cMaster, piocSdiTarget } from '../engine/piocbench.js';
 
@@ -54,6 +54,24 @@ test('every word of the shipped PIOC examples decodes as WASM53B listed it', () 
     }
   }
   assert.ok(n > 4000, `checked ${n} instructions`);
+});
+
+test('every shipped PIOC .ASM assembles to its .BIN word for word', () => {
+  for (const f of listings()) {
+    const dir = path.dirname(f);
+    const read = n => { const x = fs.readdirSync(dir).find(e => e.toUpperCase() === n.toUpperCase()); return x && fs.readFileSync(path.join(dir, x), 'latin1'); };
+    const r = piocAssemble(read(path.basename(f).replace(/LST$/i, 'ASM')), read);
+    assert.deepEqual(r.errors, [], path.basename(f));
+    assert.deepEqual([...r.words], [...piocLoadBin(fs.readFileSync(f.replace(/LST$/i, 'BIN')))], path.basename(f));
+  }
+});
+
+test('assembler errors name the line and keep later addresses in place', () => {
+  const r = piocAssemble('X EQU 3\nTOP: NOP\n  FOO 1\n  BS X,9\n  JMP NOWHERE\nTOP: NOP\n  INC X,Q\n  INCLUDE NONE.ASM\nEND_: JMP END_');
+  assert.deepEqual(r.errors.map(e => [e.line, e.msg]), [[3, 'unknown mnemonic FOO'], [4, '9 is out of range 0..7'],
+    [5, 'undefined symbol NOWHERE'], [6, 'TOP is already defined'], [7, 'destination must be A or F, got Q'], [8, 'cannot include NONE.ASM']]);
+  assert.equal(r.words[6], 0x6006, 'END_ sits at word 6 although four lines before it failed');
+  assert.deepEqual(piocAssemble('inc 0x20,a\nmov 0x20\nmovl -1\ndw 0b101').words, Uint16Array.of(0x0420, 0x1220, 0x28FF, 5));
 });
 
 test('flags, indirect post-increment and cycle counts follow the RISC8B tables', () => {

@@ -45,5 +45,23 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
     assert.empty(r.bad, 'RGB1W at 100 MHz fails a check');
     assert.equal(r.paths, 2, 'IO0 and IO1 should each draw a waveform');
     assert.ok(r.mark && r.cur, 'a click on the plot should set a marker and highlight the PIOC instruction there');
+    const ed = await page.eval(`
+      const q = x => document.querySelector('#pioc ' + x), bad = () => document.querySelectorAll('#pioc .pio-checks tr.bad').length;
+      const go = t => { const ta = q('[data-pio-src]'); ta.value = t; ta.dispatchEvent(new Event('input', { bubbles: true })); q('[data-pio-build]').click(); };
+      const src = q('[data-pio-src]').value, out = {};
+      out.source = [...document.querySelectorAll('#pioc .pio-code div')].some(d => d.textContent.includes(';'));
+      go('  FOO 1\\n' + src);
+      out.err = [...document.querySelectorAll('#pioc .pio-src .pio-err li')].map(li => li.textContent);
+      out.badOnErr = bad();
+      go(src.replace(/HIGH BYTE\\s+BP2F/, m => m.replace('BP2F', ';BP2F')));
+      out.badEdited = bad() > 0;
+      out.title = q('.pio-src summary').textContent;
+      q('[data-pio-revert]').click();
+      out.badBack = bad();
+      out.same = q('[data-pio-src]').value === src;
+      return out;`);
+    assert.deep(ed, { source: true, err: ['line 1: unknown mnemonic FOO'], badOnErr: 0, badEdited: true,
+      title: 'Source RGB1W.ASM (edited)', badBack: 0, same: true },
+      'the marker shows source lines; a bad edit lists its error and keeps the last good program; dropping the first bit of the high byte fails the checks; Restore brings the shipped source back');
   });
 });
