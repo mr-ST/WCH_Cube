@@ -354,10 +354,12 @@ test('generated code loads the PIOC tab\'s program and its host constants once t
   assert.deepEqual(e.cComplaints().map(x => x.text), ['PIOC program: PIOC_IIC.ASM line 1: unknown mnemonic FOO']);
 });
 
-test('a UART example brings its host driver and IRQ handler; the others do not', () => {
+test('the UART and RGB1W examples bring their host drivers; the others do not', () => {
   const e = fresh('CH32H417');
-  for (const dir of [H417 + 'PIOC_UART/Common/Asm/', H417 + 'PIOC_1_Wire/Common/Asm/'])
+  for (const ex of ['PIOC_UART', 'PIOC_1_Wire', 'PIOC_NEC']) {
+    const dir = H417 + ex + '/Common/Asm/';
     for (const f of fs.readdirSync(path.join(ROOT, dir))) if (/\.ASM$/.test(f)) e.PIOC_FILES[dir + f] = fs.readFileSync(path.join(ROOT, dir, f), 'latin1');
+  }
   e.setSetting('PIOC', 'Mode', 'Programmable IO');
   e.setPiocBench('uart-rx');
   let { 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles();
@@ -369,6 +371,12 @@ test('a UART example brings its host driver and IRQ handler; the others do not',
   assert.doesNotMatch(e.cFiles()['wchcube_init.c'], /PIOC_IRQn is off/, 'the note goes once the vector is on');
   e.setPiocBench('rgb1w');
   ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
-  assert.match(c, /WCHCube_PIOC_Code/);
+  assert.ok(c.includes('PIOC->D8_CTRL_WR = 0x80 | WCHCUBE_PIOC_CYCLE;'), 'RAM mode with the fitted bit cycle');
+  assert.match(h, /#define WCHCUBE_PIOC_CYCLE 117 [^\n]*\n(.*\n)*uint8_t WCHCube_PIOC_RGB1W_Send\(const uint8_t \*grb, uint16_t len\);/);
+  assert.match(c, /PIOC_IRQn is on in the NVIC settings, but this driver polls/);
   assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_UART/);
+  e.setPiocBench('nec');
+  ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
+  assert.match(c, /WCHCube_PIOC_Code/);
+  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W)/);
 });
