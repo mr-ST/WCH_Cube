@@ -405,11 +405,17 @@ export const FIXTURES = [
 
       // Manual GPIO, on pads QFN68 actually bonds. PE0 again, because a port letter
       // past D broke every pin regex in this repo once already.
-      eng.assignSignal('PC0', { gpio: 'GPIO_Output' });
-      eng.assignSignal('PC1', { gpio: 'GPIO_Input' });
+      // PC0/PC1 are PIOC_IO1/IO0, claimed by PIOC below.
+      eng.assignSignal('PC2', { gpio: 'GPIO_Output' });
+      eng.assignSignal('PC3', { gpio: 'GPIO_Input' });
       eng.assignSignal('PE0', { gpio: 'GPIO_Output' });
-      eng.setGpioField('PC0', 'label', 'LED');
-      eng.setGpioField('PC0', 'speed', 'Very high');
+      eng.setGpioField('PC2', 'label', 'LED');
+      eng.setGpioField('PC2', 'speed', 'Very high');
+
+      // PIOC with the RGB1W example, so its host driver meets the real SDK and compiler
+      // (the QFN128 fixture carries the UART one).
+      eng.setSetting('PIOC', 'Mode', 'Programmable IO');
+      eng.setPiocBench('rgb1w');
     },
   },
   {
