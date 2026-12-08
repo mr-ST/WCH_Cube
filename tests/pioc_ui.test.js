@@ -17,6 +17,12 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
     await page.waitFor(`document.querySelector('#pioc .pio-checks')`);
     // the default clock is 25 MHz; the examples' host code assumes 100
     assert.ok(await page.eval(`return !!document.querySelector('#pioc [data-pio-hb]');`), 'no "Set HB to 100 MHz" offer at 25 MHz');
+    assert.ok(await page.eval(`return document.querySelectorAll('#pioc .pio-checks tr.bad').length;`), 'RGB1W with the 100 MHz bit cycle passes at 25 MHz');
+    await page.click('#pioc [data-pio-fit]');
+    await page.waitFor(`[...document.querySelectorAll('#pioc .pio-checks caption')].some(c => c.textContent === 'Host constants')`);
+    const fit = await page.eval(`return { cyc: document.querySelector('#pioc [data-pio-p="cycle"]').value, bad: document.querySelectorAll('#pioc .pio-checks tr.bad').length };`);
+    assert.deep(fit, { cyc: '30', bad: 0 }, 'Fit at 25 MHz: a 31-clock (1.24 µs) bit and every check green');
+    await page.eval(`U.pio.raw = {}; return 1;`);
     await page.click('#pioc [data-pio-hb]');
     await page.waitFor(`!document.querySelector('#pioc [data-pio-hb]') && document.querySelector('#pioc .pio-checks')`);
     const r = await page.eval(`

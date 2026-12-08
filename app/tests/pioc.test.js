@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, assert, ROOT } from './_harness.js';
 import { piocDisasm, piocLoadBin, PiocEmu, piocRunScript, PIOC_SFR } from '../engine/pioc.js';
-import { PIOC_BENCH, piocBenchRun, piocPlay as play, piocSpan as span, piocIsr as isr, piocBoth as both,
+import { PIOC_BENCH, piocBenchRun, piocBenchParams, piocPlay as play, piocSpan as span, piocIsr as isr, piocBoth as both,
   piocI2cTarget as i2cTarget, piocI2cBus, piocI2cMaster, piocSdiTarget } from '../engine/piocbench.js';
 
 const EXAMPLES = ['data/sources/H417/Evt/EXAM/PIOC', 'data/sources/X035/Evt/EXAM/PIOC'];
@@ -281,6 +281,17 @@ test('a run stopped at a clock is the full run up to that clock, with the instru
   assert.ok(cut.stopped && cut.end >= 5000 && cut.end <= 5002, `stopped at ${cut.end}`);
   for (const i of [0, 1]) assert.deepEqual(cut.emu.trace[i], full.emu.trace[i].filter(([t]) => t <= cut.end));
   assert.ok(Number.isInteger(cut.emu.ipc) && cut.emu.ipc > 0);
+});
+
+test('fitted host constants pass every check at other clocks; RGB1W runs out of bit cycle above ~150 MHz', () => {
+  const fit = (b, hz) => b.fit(piocBenchParams(b), piocBenchParams({ params: b.targets }), hz).set;
+  const bad = [50e6, 144e6, 400e6].flatMap(hz => PIOC_BENCH.filter(b => b.fit).flatMap(b =>
+    benchRun(b.id, hz, fit(b, hz)).checks.filter(c => !c.ok).map(c => `${b.id} @${hz / 1e6}: ${c.name}`)));
+  assert.deepEqual(bad.filter(s => !s.startsWith('rgb1w @400')), []);
+  assert.ok(bad.length, 'a 125-clock bit at 400 MHz is 0.31 µs, too short for a WS2812');
+  // At 100 MHz TX is the example's table without its fine trims; RX counts quarter bits at /1, not /4.
+  assert.deepEqual(fit(PIOC_BENCH.find(b => b.id === 'uart-tx'), 100e6), { tx: '0x006E2925', rx: '0x00003127' });
+  assert.deepEqual(fit(PIOC_BENCH.find(b => b.id === 'i2c-master'), 100e6), { arr: 124, psc: 7 });
 });
 
 test('skipping idle clocks gives the clock-by-clock result, also when stopped mid-wait', () => {

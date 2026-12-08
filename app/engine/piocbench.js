@@ -7,6 +7,7 @@
 //  The host code was written for HCLK = 100 MHz: its constants (UART baud table, I2C
 //  divider, RGB1W bit cycle) are in PIOC clocks. The devices on the pins live in real
 //  time. So at any other clock the waveform drifts exactly as it would on the board.
+//  A bench with fit(p, t, hz) recomputes those constants for the clock from its targets t.
 // =============================================================================
 import { PIOC_SFR, PiocEmu, piocRunScript } from './pioc.js';
 
@@ -28,6 +29,7 @@ const PIOC_UART_BAUD = {
   4800: [0x0029AF21, 0x0070AF22], 2400: [0x00515D21, 0x00005E22],
 };
 const PIOC_BAUDS = Object.keys(PIOC_UART_BAUD).map(Number).sort((a, b) => b - a).map(b => [b, `${b} baud`]);
+const PIOC_DIV = [1024, 256, 64, 16, 8, 4, 2, 1];   // TIMER_CTRL bits 2:0 -> prescaler
 const PIOC_PSC = [[7, 'PIOC_TIM_PSC2'], [6, 'PSC4'], [5, 'PSC8'], [4, 'PSC16'], [3, 'PSC32'], [2, 'PSC128'], [1, 'PSC512'], [0, 'PSC2048']];
 
 // --- devices and stimuli: board hooks, run once per PIOC clock -----------------------
@@ -206,16 +208,53 @@ function rgb1w(e, p, x) {
   };
 }
 
+// A delay of `c` clocks as the examples' timer loops count it: TIMER_CTRL (enable |
+// prescaler) and the threshold n, done once TMR0_COUNT + n carries. `o` is the loop's
+// own clocks, measured on the emulator. The finest prescaler that fits keeps the error
+// below half a timer tick.
+function piocTicks(c, o) {
+  const i = PIOC_DIV.findIndex((d, k) => k === 7 || Math.round((c - o) / PIOC_DIV[k + 1]) > 255);
+  const n = Math.min(255, Math.max(1, Math.round((c - o) / PIOC_DIV[i])));
+  return [0x20 | i, n];
+}
+
+/** PIOC_UART_INIT's DATA_REG0_3, DATA_REG4_7 for `baud` at `hz` (8N1, no fine trims). */
+export function piocUartWords(baud, hz) {
+  const bc = hz / baud, [tf, tn] = piocTicks(bc, 8), [rf, rn] = piocTicks(bc / 4, 10);
+  const half = Math.max(0, tn - Math.round((bc / 2 - 14) / PIOC_DIV[tf & 7]));   // TMR0_COUNT's start for the last half bit
+  return [(tf | (256 - tn) << 8 | half << 16) >>> 0, rf | (256 - rn) << 8];
+}
+const piocHex32 = v => '0x' + v.toString(16).toUpperCase().padStart(8, '0');
+
+function uartFit(p, t, hz) {
+  const ex = PIOC_UART_BAUD[p.baud], [tx, rx] = piocUartWords(p.baud, hz);
+  return { set: { tx: piocHex32(tx), rx: piocHex32(rx) },
+    rows: [['DATA_REG0_3 (TX)', piocHex32(ex[0]), piocHex32(tx)], ['DATA_REG4_7 (RX)', piocHex32(ex[1]), piocHex32(rx)]] };
+}
+
+// RGB1W RAM mode: a bit lasts cycle + 1 clocks (T0H about 1/4, T1H about 3/4 of it).
+function rgb1wFit(p, t, hz) {
+  const c = Math.min(124, Math.max(8, Math.round(hz * t.bit / 1e9) - 1));
+  return { set: { cycle: c }, rows: [['RGB1W_CYC', 117, c]] };
+}
+
+// The I2C bit is two timer periods: 2 * (arr + 1) * prescaler clocks; never above the target.
+function i2cFit(p, t, hz) {
+  const half = hz / (2 * t.scl * 1e3), i = PIOC_DIV.findIndex((d, k) => k === 7 || Math.ceil(half / PIOC_DIV[k + 1]) > 256);
+  const arr = Math.min(255, Math.max(1, Math.ceil(half / PIOC_DIV[i]) - 1)), psc = PIOC_PSC.find(x => x[0] === i)[1];
+  return { set: { arr, psc: i }, rows: [['arr', 119, arr], ['psc', 'PIOC_TIM_PSC2', psc]] };
+}
+
 function uartInit(p) {
-  const [r0, r4] = PIOC_UART_BAUD[p.baud];
+  const [r0, r4] = [p.tx ?? PIOC_UART_BAUD[p.baud][0], p.rx ?? PIOC_UART_BAUD[p.baud][1]];
   return [...PIOC_BOOT, { write: 'DATA_REG0', value: r0, size: 4 }, { write: 'DATA_REG4', value: r4, size: 4 }];
 }
 
 function uartTx(e, p, x) {
   e.pull = [1, 1];
-  const n = p.data.length, pbit = 1e8 / p.baud;          // the host table assumes 100 MHz
+  const n = p.data.length, pbit = Math.max(1e8, x.hz) / p.baud;   // the example table counts 100 MHz bits, a fit counts hz bits
   piocRunScript(e, [...uartInit(p), ...p.data.map((v, i) => ({ write: PIOC_SFR.DATA_REG8 + i, value: v })),
-    { write: 'DATA_REG24', value: n, size: 2 }, { write: 'DATA_REG7', value: (PIOC_UART_BAUD[p.baud][1] >>> 24) | 1 },
+    { write: 'DATA_REG24', value: n, size: 2 }, { write: 'DATA_REG7', value: ((p.rx ?? PIOC_UART_BAUD[p.baud][1]) >>> 24) | 1 },
     { write: 'CTRL_WR', value: 0x33 }, { delay: Math.ceil((10 * n + 3) * pbit * 1.1) + 1000 }]);
   const bc = x.hz / p.baud, fr = piocUartDecode(e.trace[1], bc, 100), got = fr.map(f => f.byte);
   const baud = x.hz / piocBitTime(e.trace[1], 100), err = (baud / p.baud - 1) * 100;
@@ -240,7 +279,7 @@ function uartRx(e, p, x) {
   const segs = lv.map((l, i) => [Math.round(bc * (i + 1)) - Math.round(bc * i), l, null]);
   const irq = [];
   e.board = piocBoth(piocPlay(at, segs), piocIsr(e => irq.push([e.hostRead(PIOC_SFR.DATA_REG31), e.hostRead(PIOC_SFR.DATA_REG30)])));
-  e.run(piocSpan(segs) + Math.round(20 * 1e8 / p.baud));
+  e.run(piocSpan(segs) + Math.round(20 * Math.max(1e8, x.hz) / p.baud));
   const got = irq.map(r => r[0]);
   return {
     pins: ['IO0 · RX', 'IO1'],
@@ -398,21 +437,29 @@ function i2cSlave(e, p, x) {
   };
 }
 
+const PIOC_UART_WORDS = [
+  { key: 'tx', label: 'TX timing DATA_REG0_3 (blank: table)', kind: 'hex', bits: 32, value: '', blank: true },
+  { key: 'rx', label: 'RX timing DATA_REG4_7 (blank: table)', kind: 'hex', bits: 32, value: '', blank: true }];
+const PIOC_SCL = [{ key: 'scl', label: 'SCL target, kHz', kind: 'int', min: 1, max: 1000, value: 400 }];
+
 /**
  * The benches. params: key, label, kind ('bytes' up to max, 'hex' of `bits`, 'int' in
- * min..max, 'choice' of [value, label]) and the example's own value as the default.
+ * min..max, 'choice' of [value, label]) and the example's own value as the default;
+ * `blank` lets a field stay empty (null). fit(p, t, hz) -> { set: params, rows: [name, example, fitted] }
+ * recomputes the host constants for `hz` from the targets t (same format as params).
  */
 export const PIOC_BENCH = [
   { id: 'rgb1w', name: 'PIOC_1_Wire: RGB1W → WS2812 LEDs', bin: PIOC_EX + 'PIOC_1_Wire/Common/Asm/RGB1W.BIN', run: rgb1w, params: [
     { key: 'mode', label: 'Command', kind: 'choice', choices: [['ram', 'RGB1W_SendRAM (long data)'], ['sfr', 'RGB1W_SendSFR (≤ 32 bytes)']], value: 'ram' },
     { key: 'data', label: 'GRB bytes', kind: 'bytes', max: 3072, value: 'FF 00 00 00 FF 00 00 00 FF' },
-    { key: 'cycle', label: 'RAM bit cycle (RGB1W_CYC_100M)', kind: 'int', min: 4, max: 127, value: 117 }] },
+    { key: 'cycle', label: 'RAM bit cycle (RGB1W_CYC_100M)', kind: 'int', min: 8, max: 124, value: 117 }],
+    fit: rgb1wFit, targets: [{ key: 'bit', label: 'Bit period, ns', kind: 'int', min: 100, max: 100000, value: 1250 }] },
   { id: 'uart-tx', name: 'PIOC_UART: transmit on IO1', bin: PIOC_EX + 'PIOC_UART/Common/Asm/PIOC_UART.BIN', run: uartTx, params: [
     { key: 'baud', label: 'Baud rate', kind: 'choice', choices: PIOC_BAUDS, value: 115200 },
-    { key: 'data', label: 'Bytes', kind: 'bytes', max: 16, value: '55 0A' }] },
+    { key: 'data', label: 'Bytes', kind: 'bytes', max: 16, value: '55 0A' }, ...PIOC_UART_WORDS], fit: uartFit, targets: [] },
   { id: 'uart-rx', name: 'PIOC_UART: receive on IO0', bin: PIOC_EX + 'PIOC_UART/Common/Asm/PIOC_UART.BIN', run: uartRx, params: [
     { key: 'baud', label: 'Baud rate', kind: 'choice', choices: PIOC_BAUDS, value: 115200 },
-    { key: 'data', label: 'Bytes sent by the peer', kind: 'bytes', max: 32, value: '55 A3 00 FF' }] },
+    { key: 'data', label: 'Bytes sent by the peer', kind: 'bytes', max: 32, value: '55 A3 00 FF' }, ...PIOC_UART_WORDS], fit: uartFit, targets: [] },
   { id: 'nec', name: 'PIOC_NEC: IR remote on IO0', bin: PIOC_EX + 'PIOC_NEC/Common/Asm/PIOC_NEC.BIN', run: nec, params: [
     { key: 'addr', label: 'Address', kind: 'hex', bits: 8, value: '00' },
     { key: 'cmd', label: 'Command', kind: 'hex', bits: 8, value: '45' },
@@ -426,14 +473,14 @@ export const PIOC_BENCH = [
     { key: 'psc', label: 'psc', kind: 'choice', choices: PIOC_PSC, value: 7 },
     { key: 'addr', label: 'Target address (7-bit)', kind: 'hex', bits: 7, value: '50' },
     { key: 'wdata', label: 'Bytes to write', kind: 'bytes', max: 16, value: '11 22 33' },
-    { key: 'rdata', label: 'Target answers a read with', kind: 'bytes', max: 8, value: 'C3 3C 5A' }] },
+    { key: 'rdata', label: 'Target answers a read with', kind: 'bytes', max: 8, value: 'C3 3C 5A' }], fit: i2cFit, targets: PIOC_SCL },
   { id: 'i2c-slave', name: 'PIOC_IIC: slave', bin: PIOC_EX + 'PIOC_IIC/Common/Asm/PIOC_IIC.BIN', run: i2cSlave, params: [
     { key: 'arr', label: 'arr (PIOC_IIC_INIT)', kind: 'int', min: 1, max: 255, value: 119 },
     { key: 'psc', label: 'psc', kind: 'choice', choices: PIOC_PSC, value: 7 },
     { key: 'addr', label: 'Own address (7-bit)', kind: 'hex', bits: 7, value: '50' },
     { key: 'tx', label: 'Bytes to send', kind: 'bytes', max: 8, value: 'C3 3C 5A' },
     { key: 'wdata', label: 'Master writes', kind: 'bytes', max: 8, value: '11 22 33' },
-    { key: 'half', label: 'Master half bit, µs', kind: 'int', min: 2, max: 50, value: 3 }] },
+    { key: 'half', label: 'Master half bit, µs', kind: 'int', min: 2, max: 50, value: 3 }], fit: i2cFit, targets: PIOC_SCL },
 ];
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
@@ -441,6 +488,7 @@ export function piocBenchParams(bench, raw = {}) {
   const out = {};
   for (const d of bench.params) {
     const v = String(raw[d.key] ?? d.value).trim();
+    if (d.blank && !v) { out[d.key] = null; continue; }
     if (d.kind === 'bytes') {
       const b = v.split(/[\s,]+/).filter(Boolean).map(s => /^(0x)?[0-9a-f]{1,2}$/i.test(s) ? parseInt(s.replace(/^0x/i, ''), 16) : NaN);
       if (b.some(Number.isNaN)) throw new Error(`${d.label}: hex bytes separated by spaces, e.g. "55 0A"`);

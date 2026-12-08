@@ -3,6 +3,7 @@
 // Clock Configuration. The plot zooms (wheel, +/-), pans (drag, arrows) and measures
 // under the cursor; a click drops a marker, re-runs the bench up to that clock and
 // shows the PIOC program and registers there. The tab exists while PIOC is enabled.
+// Fit recomputes the example's host constants for the PIOC clock from the targets.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 const pioWords = {};
 
@@ -40,6 +41,7 @@ function renderPioc() {
   if (!on || !el.offsetParent) return;
   const b = pioBench(), mhz = periphClockMhz('PIOC'), hz = mhz * 1e6;
   const res = hz > 0 ? pioResult(b, hz) : null, raw = U.pio.raw[b.id] || {};
+  const fitted = U.pio.fitted?.id === b.id && U.pio.fitted.hz === hz ? U.pio.fitted : null;
   const field = d => {
     const v = raw[d.key] ?? d.value, id = `pio-${b.id}-${d.key}`;
     const input = d.kind === 'choice'
@@ -49,9 +51,11 @@ function renderPioc() {
   };
   el.innerHTML = `<div class="pio-head"><label>Example <select data-pio-ex>${PIOC_BENCH.map(x => `<option value="${x.id}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
     + `<span>PIOC clock (HB) <b>${mhz ? tmHz(hz) : '—'}</b></span>`
-    + (mhz === 100 ? '' : `<span class="pio-warn">The example's host constants assume 100 MHz. <button data-pio-hb>Set HB to 100 MHz</button></span>`)
+    + (mhz === 100 ? '' : `<span class="pio-warn">The example's host constants assume 100 MHz${b.fit ? ': fit them below, or' : '.'} <button data-pio-hb>Set HB to 100 MHz</button></span>`)
     + '</div>'
     + `<div class="pio-body"><div class="pio-side"><div class="pio-params">${b.params.map(field).join('')}</div>`
+    + (b.fit && hz > 0 ? (b.targets.length ? `<div class="pio-params">${b.targets.map(field).join('')}</div>` : '') + `<button data-pio-fit>Fit host constants to ${tmHz(hz)}</button>` : '')
+    + (fitted ? pioFitted(fitted) : '')
     + (U.pio.err ? `<p class="pio-err">${esc(U.pio.err)}</p>` : '')
     + (res ? pioChecks(res) : '') + '</div>'
     + `<div class="tmwaves pio-main"><div class="tmwhead"><button data-pio-z="in" aria-label="Zoom in">+</button><button data-pio-z="out" aria-label="Zoom out">−</button><button data-pio-z="fit">Fit</button>`
@@ -68,6 +72,11 @@ function renderPioc() {
 function pioFit(res) {
   const last = Math.max(0, ...res.emu.trace.map(tr => tr.at(-1)?.[0] ?? 0), ...res.marks.map(m => m.t1));
   return [0, Math.min(res.end, Math.max(last * 1.08, 100))];
+}
+
+function pioFitted(f) {
+  return `<table class="pio-checks"><caption>Host constants</caption><tr><th>Constant</th><th>Example (100 MHz)</th><th>For ${tmHz(f.hz)}</th></tr>`
+    + f.rows.map(([n, a, b]) => `<tr><th scope="row">${esc(n)}</th><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('') + '</table>';
 }
 
 function pioChecks(res) {
@@ -183,6 +192,16 @@ function pioAsm() {
   });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-pio-hb]')) { clockSolve('HB', 100); return; }
+    if (e.target.closest('[data-pio-fit]')) {
+      const b = pioBench(), raw = U.pio.raw[b.id] ??= {}, hz = periphClockMhz('PIOC') * 1e6;
+      try {
+        const f = b.fit(piocBenchParams(b, raw), piocBenchParams({ params: b.targets }, raw), hz);
+        Object.assign(raw, f.set);
+        U.pio.fitted = { id: b.id, hz, rows: f.rows };
+      } catch (err) { U.pio.err = err.message; }   // a bad target; the run is unchanged, so the message stays until an edit
+      renderPioc();
+      return;
+    }
     const z = e.target.closest('[data-pio-z]');
     if (!z || !res()) return;
     if (z.dataset.pioZ === 'fit') setView(...pioFit(res())); else zoom(z.dataset.pioZ === 'in' ? 0.5 : 2);
