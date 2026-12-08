@@ -9,35 +9,17 @@
 // The example, its inputs and a clean source edit are kept in S (piocbench.js setters), so
 // they undo and are saved in the .wchproj.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
-const pioProgs = {};
 
 function pioBench() {
   U.pio ??= { view: null, mark: null };
   return PIOC_BENCH.find(b => b.id === S.pioc.bench) || PIOC_BENCH[0];
 }
 
-// A file inlined by build.py under its source path (names compare case-blind, as INCLUDE does).
-function pioFile(path) {
-  const s = [...document.querySelectorAll('script[data-file]')].find(x => x.dataset.file.toUpperCase() === path.toUpperCase());
-  return s ? s.textContent : null;
-}
-
-// The bench's program: the edited source in the project, else the shipped one.
-function pioProg(b) {
-  const path = piocSourcePath(b), text = S.pioc.src[path] ?? pioFile(path);
-  if (text == null) throw new Error(`${path} is not in this build`);
-  if (pioProgs[path]?.text !== text) pioProgs[path] = { text, ...piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n))) };
-  // only a hand-edited .wchproj gets here: the tab keeps sources that assemble
-  const e = pioProgs[path].errors[0];
-  if (e) throw new Error(`${e.file || path.split('/').pop()} line ${e.line}: ${e.msg}`);
-  return pioProgs[path];
-}
-
 // The last run, redone only when the bench, its inputs, the program or the clock change.
 function pioResult(b, hz) {
   const raw = S.pioc.raw[b.id] || {}, key = JSON.stringify([b.id, raw, hz]);
   let prog;
-  try { prog = pioProg(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
+  try { prog = piocProgram(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
   if (U.pio.key !== key || U.pio.prog !== prog) {
     U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
     try { U.pio.res = piocBenchRun(b, prog.words, raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
@@ -49,7 +31,7 @@ function pioSource(b) {
   const path = piocSourcePath(b), name = path.split('/').pop();
   const errs = U.pio.asmErr?.path === path ? U.pio.asmErr.errors : [];
   return `<details class="pio-src"${U.pio.srcOpen ? ' open' : ''}><summary>Source ${esc(name)}${S.pioc.src[path] != null ? ' (edited)' : ''}</summary>`
-    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? S.pioc.src[path] ?? pioFile(path) ?? '')}</textarea>`
+    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? S.pioc.src[path] ?? piocFile(path) ?? '')}</textarea>`
     + '<div class="pio-src-bar"><button data-pio-build>Assemble and run</button><button data-pio-revert>Restore shipped source</button></div>'
     + (errs.length ? `<ul class="pio-err">${errs.map(e => `<li>${e.file ? esc(e.file) + ' line ' + e.line : `<button data-pio-line="${e.line}">line ${e.line}</button>`}: ${esc(e.msg)}</li>`).join('')}</ul>` : '')
     + '</details>';
@@ -236,10 +218,10 @@ function pioAsm() {
       U.pio.asmErr = null;
       if (e.target.closest('[data-pio-revert]')) { delete U.pio.draft?.[path]; setPiocSource(path, null); }
       else {
-        const text = el.querySelector('[data-pio-src]').value, r = piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n)));
+        const text = el.querySelector('[data-pio-src]').value, r = piocAssemble(text, n => piocFile(path.replace(/[^/]+$/, n)));
         if (r.errors.length) { U.pio.asmErr = { path, errors: r.errors }; renderPioc(); return; }
         // the textarea reads line ends as \n, so the shipped source is compared the same way
-        setPiocSource(path, text === pioFile(path).replace(/\r\n?/g, '\n') ? null : text);
+        setPiocSource(path, text === piocFile(path).replace(/\r\n?/g, '\n') ? null : text);
         delete U.pio.draft?.[path];
       }
       renderAll();

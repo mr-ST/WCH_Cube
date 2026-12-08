@@ -51,6 +51,7 @@ import {
   analogClaim, analogAdvice,
 } from './constraints.js';
 import { isConstParam } from './util.js';
+import { piocGenerated } from './piocbench.js';
 
 const PIN_RE = /^P([A-Z])(\d+)$/;
 const hex = (v, digits = 8) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(digits, '0') + 'U';
@@ -602,6 +603,7 @@ export function cHeader() {
     ...(generatorOption('split_peripherals') ? [] : initPeripherals().map(
       pid => `void ${periphInitName(pid)}(void);   /* ${pid} */`)),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
+    ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocDefines() : []),
     ...user('Prototypes'),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
@@ -1731,13 +1733,46 @@ function periphFunction(pid) {
   const body = periphBlock(pid);
   const L = [];
   L.push(body[0].trimStart());          // the "---- PID ----" banner, now at file scope
+  const pioc = pid === 'PIOC' ? piocCode() : null;
+  if (pioc) L.push(...pioc.top);
   L.push(`void ${periphInitName(pid)}(void)`);
   L.push('{');
   for (const line of body.slice(1)) L.push(line);
   while (L[L.length - 1] === '') L.pop();
+  if (pioc) L.push(...pioc.body);
   L.push(...user(`Periph_${cIdent(pid)}`, '    '));
   L.push('}');
   return L.join('\n');
+}
+
+// ---- PIOC program ---------------------------------------------------------------
+//  The PIOC tab's example (piocGenerated()): its assembled words go into PIOC code RAM
+//  the way the shipped drivers load them - PIOC held in reset with IO0/IO1 handed over,
+//  then memcpy. The example's driver starts PIOC with its first command.
+
+function piocCode() {
+  let g;
+  try { g = piocGenerated(); } catch (e) { return { top: [`#error "PIOC program: ${e.message.replace(/"/g, "'")}"`, ''], body: [] }; }
+  if (!g) return null;
+  const file = g.path.split('/').pop(), w = [...g.words];
+  const rows = [];
+  for (let i = 0; i < w.length; i += 8) rows.push('    ' + w.slice(i, i + 8).map(v => hex(v, 4)).join(', ') + ',');
+  return {
+    top: ['#include <string.h>', '#include "ch32h417_pioc.h"', '',
+      `/* ${g.bench.name}: ${file}, assembled by WCH Cube */`,
+      `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', ''],
+    body: ['', '    PIOC->D8_SYS_CFG = RB_MST_RESET | RB_MST_IO_EN0 | RB_MST_IO_EN1;   /* hold PIOC in reset, hand it IO0/IO1 */',
+      '    memcpy((uint8_t *)PIOC_SRAM_BASE, WCHCube_PIOC_Code, sizeof(WCHCube_PIOC_Code));   /* the driver starts PIOC */'],
+  };
+}
+
+// The example driver's host constants, for the PIOC clock the tab fitted them to.
+function piocDefines() {
+  let g;
+  try { g = piocGenerated(); } catch (e) { return []; }   // piocCode() reports it
+  if (!g || !g.consts.length) return [];
+  return [...g.consts.map(([k, v, note]) =>
+    `#define WCHCUBE_PIOC_${k.toUpperCase()} ${k === 'tx' || k === 'rx' ? hex(v) : v}   /* ${note} */`), ''];
 }
 
 /** `WCHCube_Periph_Init()`: call each one, in the order they are declared. */
@@ -2000,6 +2035,7 @@ function periphHeader(pid) {
     '',
     `void ${periphInitName(pid)}(void);`,
     '',
+    ...(pid === 'PIOC' ? piocDefines() : []),
     ...user(`Prototypes_${cIdent(pid)}`),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,

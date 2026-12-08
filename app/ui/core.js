@@ -19,6 +19,7 @@ loadPackages(jsyaml.load(document.getElementById('yaml-packages').textContent));
 document.querySelectorAll('script[id^="yaml-mcu-"]').forEach(s => {
   try { registerMcuFile(s.textContent); } catch (e) { console.error('bad MCU file', s.id, e); }
 });
+document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => { PIOC_FILES[s.dataset.file] = s.textContent; });
 
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
