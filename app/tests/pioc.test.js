@@ -3,7 +3,7 @@
 // 29/88-clock highs; UART: 115200 baud at 100 MHz) must come out of the emulator.
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, assert, ROOT } from './_harness.js';
+import { test, assert, ROOT, fresh } from './_harness.js';
 import { piocDisasm, piocAssemble, piocLoadBin, PiocEmu, piocRunScript, PIOC_SFR } from '../engine/pioc.js';
 import { PIOC_BENCH, piocBenchRun, piocBenchParams, piocPlay as play, piocSpan as span, piocIsr as isr, piocBoth as both,
   piocI2cTarget as i2cTarget, piocI2cBus, piocI2cMaster, piocSdiTarget } from '../engine/piocbench.js';
@@ -328,4 +328,23 @@ test('skipping idle clocks gives the clock-by-clock result, also when stopped mi
       }
     }
   } finally { PiocEmu.prototype.quiet = quiet; PiocEmu.prototype.step = step; }
+});
+
+test('generated code loads the PIOC tab\'s program and its host constants once the user picks one', () => {
+  const e = fresh('CH32H417');
+  const dir = H417 + 'PIOC_IIC/Common/Asm/';
+  for (const f of fs.readdirSync(path.join(ROOT, dir))) if (/\.ASM$/.test(f)) e.PIOC_FILES[dir + f] = fs.readFileSync(path.join(ROOT, dir, f), 'latin1');
+  e.setSetting('PIOC', 'Mode', 'Programmable IO');
+  e.compute();
+  assert.doesNotMatch(e.cFiles()['wchcube_init.c'], /WCHCube_PIOC_Code/, 'enabling PIOC alone loads nothing');
+  e.setPiocBench('i2c-master');
+  e.setPiocParams('i2c-master', { arr: 49, psc: '6' });
+  const { 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles();
+  const words = [...c.matchAll(/0x([0-9A-F]{4})U/g)].map(m => parseInt(m[1], 16));
+  assert.deepEqual(words, [...bin(dir + 'PIOC_IIC.BIN')], 'the array is the shipped .BIN');
+  assert.match(c, /RB_MST_RESET \| RB_MST_IO_EN0 \| RB_MST_IO_EN1;[^\n]*\n\s*memcpy\(\(uint8_t \*\)PIOC_SRAM_BASE, WCHCube_PIOC_Code/);
+  assert.match(h, /#define WCHCUBE_PIOC_ARR 49 /);
+  assert.match(h, /#define WCHCUBE_PIOC_PSC 6 /);
+  e.setPiocSource(dir + 'PIOC_IIC.ASM', '  FOO 1\n');
+  assert.deepEqual(e.cComplaints().map(x => x.text), ['PIOC program: PIOC_IIC.ASM line 1: unknown mnemonic FOO']);
 });

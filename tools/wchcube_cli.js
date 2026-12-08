@@ -137,6 +137,15 @@ function registerAll(mcuDir) {
     try { names.push({ name: eng.registerMcuFile(text), file: f }); }
     catch (e) { process.stderr.write(`wchcube: skipping ${f}: ${e.message}\n`); }
   }
+  // The PIOC examples' sources, for a project that loads one of their programs.
+  const pioc = 'data/sources/H417/Evt/EXAM/PIOC';
+  for (const ex of fs.existsSync(path.join(ROOT, pioc)) ? fs.readdirSync(path.join(ROOT, pioc)) : []) {
+    const dir = `${pioc}/${ex}/Common/Asm`;
+    if (!fs.existsSync(path.join(ROOT, dir))) continue;
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter(n => /\.ASM$/i.test(n))) {
+      eng.PIOC_FILES[`${dir}/${f}`] = fs.readFileSync(path.join(ROOT, dir, f), 'latin1');
+    }
+  }
   return names;
 }
 

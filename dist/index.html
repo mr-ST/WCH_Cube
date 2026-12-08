@@ -33415,6 +33415,7 @@ function projectDiff(srcA, srcB) {
 
 
 
+
 const PIN_RE = /^P([A-Z])(\d+)$/;
 const hex = (v, digits = 8) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(digits, '0') + 'U';
 const bin = (v, bits) => (v >>> 0).toString(2).padStart(bits, '0');
@@ -33965,6 +33966,7 @@ function cHeader() {
     ...(generatorOption('split_peripherals') ? [] : initPeripherals().map(
       pid => `void ${periphInitName(pid)}(void);   /* ${pid} */`)),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
+    ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocDefines() : []),
     ...user('Prototypes'),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
@@ -35094,13 +35096,46 @@ function periphFunction(pid) {
   const body = periphBlock(pid);
   const L = [];
   L.push(body[0].trimStart());          // the "---- PID ----" banner, now at file scope
+  const pioc = pid === 'PIOC' ? piocCode() : null;
+  if (pioc) L.push(...pioc.top);
   L.push(`void ${periphInitName(pid)}(void)`);
   L.push('{');
   for (const line of body.slice(1)) L.push(line);
   while (L[L.length - 1] === '') L.pop();
+  if (pioc) L.push(...pioc.body);
   L.push(...user(`Periph_${cIdent(pid)}`, '    '));
   L.push('}');
   return L.join('\n');
+}
+
+// ---- PIOC program ---------------------------------------------------------------
+//  The PIOC tab's example (piocGenerated()): its assembled words go into PIOC code RAM
+//  the way the shipped drivers load them - PIOC held in reset with IO0/IO1 handed over,
+//  then memcpy. The example's driver starts PIOC with its first command.
+
+function piocCode() {
+  let g;
+  try { g = piocGenerated(); } catch (e) { return { top: [`#error "PIOC program: ${e.message.replace(/"/g, "'")}"`, ''], body: [] }; }
+  if (!g) return null;
+  const file = g.path.split('/').pop(), w = [...g.words];
+  const rows = [];
+  for (let i = 0; i < w.length; i += 8) rows.push('    ' + w.slice(i, i + 8).map(v => hex(v, 4)).join(', ') + ',');
+  return {
+    top: ['#include <string.h>', '#include "ch32h417_pioc.h"', '',
+      `/* ${g.bench.name}: ${file}, assembled by WCH Cube */`,
+      `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', ''],
+    body: ['', '    PIOC->D8_SYS_CFG = RB_MST_RESET | RB_MST_IO_EN0 | RB_MST_IO_EN1;   /* hold PIOC in reset, hand it IO0/IO1 */',
+      '    memcpy((uint8_t *)PIOC_SRAM_BASE, WCHCube_PIOC_Code, sizeof(WCHCube_PIOC_Code));   /* the driver starts PIOC */'],
+  };
+}
+
+// The example driver's host constants, for the PIOC clock the tab fitted them to.
+function piocDefines() {
+  let g;
+  try { g = piocGenerated(); } catch (e) { return []; }   // piocCode() reports it
+  if (!g || !g.consts.length) return [];
+  return [...g.consts.map(([k, v, note]) =>
+    `#define WCHCUBE_PIOC_${k.toUpperCase()} ${k === 'tx' || k === 'rx' ? hex(v) : v}   /* ${note} */`), ''];
 }
 
 /** `WCHCube_Periph_Init()`: call each one, in the order they are declared. */
@@ -35363,6 +35398,7 @@ function periphHeader(pid) {
     '',
     `void ${periphInitName(pid)}(void);`,
     '',
+    ...(pid === 'PIOC' ? piocDefines() : []),
     ...user(`Prototypes_${cIdent(pid)}`),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
@@ -37645,6 +37681,46 @@ const PIOC_BENCH = [
 /** The .ASM a bench assembles: the example's source beside its shipped .BIN. */
 const piocSourcePath = b => b.bin.replace(/BIN$/, 'ASM');
 
+/** The examples' .ASM files by repository path: build.py inlines them, Node reads them from data/. */
+const PIOC_FILES = {};
+/** A file of PIOC_FILES; names compare case-blind, as INCLUDE does. */
+function piocFile(path) {
+  const k = Object.keys(PIOC_FILES).find(x => x.toUpperCase() === path.toUpperCase());
+  return k === undefined ? null : PIOC_FILES[k];
+}
+const piocProgs = {};
+
+/** A bench's program: the edited source in the project, else the shipped one. Throws the first error. */
+function piocProgram(b) {
+  const path = piocSourcePath(b), text = S.pioc.src[path] ?? piocFile(path);
+  if (text == null) throw new Error(`${path} is not in this build`);
+  if (piocProgs[path]?.text !== text) piocProgs[path] = { text, ...piocAssemble(text, n => piocFile(path.replace(/[^/]+$/, n))) };
+  const e = piocProgs[path].errors[0];
+  if (e) throw new Error(`${e.file || path.split('/').pop()} line ${e.line}: ${e.msg}`);
+  return piocProgs[path];
+}
+
+// The host constants an example's driver takes, which Fit recomputes for the PIOC clock.
+const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIOC clocks'],
+  ['tx', 'PIOC_UART_INIT DATA_REG0_3 (TX timing)'], ['rx', 'PIOC_UART_INIT DATA_REG4_7 (RX timing)'],
+  ['arr', 'PIOC_IIC_INIT arr'], ['psc', 'PIOC_IIC_INIT psc (TIMER_CTRL prescaler)']];
+
+/**
+ * What the generated code loads into PIOC: the PIOC tab's example, once the user chose
+ * it, edited its source or set an input; null before that. Throws on a bad input or source.
+ * Returns { bench, path, words, consts: [[key, value, note]] }.
+ */
+function piocGenerated() {
+  const p = S.pioc;
+  if (p.bench == null && !Object.keys(p.src).length && !Object.keys(p.raw).length) return null;
+  const b = piocExamples().find(x => x.id === p.bench) || PIOC_BENCH[0];
+  const v = piocBenchParams(b, p.raw[b.id]);
+  const table = { tx: 0, rx: 1 };
+  const consts = PIOC_HOST.filter(([k]) => k in v)
+    .map(([k, note]) => [k, v[k] ?? PIOC_UART_BAUD[v.baud][table[k]], note]);
+  return { bench: b, path: piocSourcePath(b), words: piocProgram(b).words, consts };
+}
+
 // The examples, and so their state in a project, exist on this part only.
 function piocExamples() {
   if (M.mcu.name !== 'CH32H417' || !M.peripherals.PIOC) throw new Error(`${M.mcu.name} has no PIOC examples`);
@@ -37943,6 +38019,7 @@ loadPackages(jsyaml.load(document.getElementById('yaml-packages').textContent));
 document.querySelectorAll('script[id^="yaml-mcu-"]').forEach(s => {
   try { registerMcuFile(s.textContent); } catch (e) { console.error('bad MCU file', s.id, e); }
 });
+document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => { PIOC_FILES[s.dataset.file] = s.textContent; });
 
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
@@ -41339,35 +41416,17 @@ function tmWaves(tl, width) {
 // The example, its inputs and a clean source edit are kept in S (piocbench.js setters), so
 // they undo and are saved in the .wchproj.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
-const pioProgs = {};
 
 function pioBench() {
   U.pio ??= { view: null, mark: null };
   return PIOC_BENCH.find(b => b.id === S.pioc.bench) || PIOC_BENCH[0];
 }
 
-// A file inlined by build.py under its source path (names compare case-blind, as INCLUDE does).
-function pioFile(path) {
-  const s = [...document.querySelectorAll('script[data-file]')].find(x => x.dataset.file.toUpperCase() === path.toUpperCase());
-  return s ? s.textContent : null;
-}
-
-// The bench's program: the edited source in the project, else the shipped one.
-function pioProg(b) {
-  const path = piocSourcePath(b), text = S.pioc.src[path] ?? pioFile(path);
-  if (text == null) throw new Error(`${path} is not in this build`);
-  if (pioProgs[path]?.text !== text) pioProgs[path] = { text, ...piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n))) };
-  // only a hand-edited .wchproj gets here: the tab keeps sources that assemble
-  const e = pioProgs[path].errors[0];
-  if (e) throw new Error(`${e.file || path.split('/').pop()} line ${e.line}: ${e.msg}`);
-  return pioProgs[path];
-}
-
 // The last run, redone only when the bench, its inputs, the program or the clock change.
 function pioResult(b, hz) {
   const raw = S.pioc.raw[b.id] || {}, key = JSON.stringify([b.id, raw, hz]);
   let prog;
-  try { prog = pioProg(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
+  try { prog = piocProgram(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
   if (U.pio.key !== key || U.pio.prog !== prog) {
     U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
     try { U.pio.res = piocBenchRun(b, prog.words, raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
@@ -41379,7 +41438,7 @@ function pioSource(b) {
   const path = piocSourcePath(b), name = path.split('/').pop();
   const errs = U.pio.asmErr?.path === path ? U.pio.asmErr.errors : [];
   return `<details class="pio-src"${U.pio.srcOpen ? ' open' : ''}><summary>Source ${esc(name)}${S.pioc.src[path] != null ? ' (edited)' : ''}</summary>`
-    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? S.pioc.src[path] ?? pioFile(path) ?? '')}</textarea>`
+    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? S.pioc.src[path] ?? piocFile(path) ?? '')}</textarea>`
     + '<div class="pio-src-bar"><button data-pio-build>Assemble and run</button><button data-pio-revert>Restore shipped source</button></div>'
     + (errs.length ? `<ul class="pio-err">${errs.map(e => `<li>${e.file ? esc(e.file) + ' line ' + e.line : `<button data-pio-line="${e.line}">line ${e.line}</button>`}: ${esc(e.msg)}</li>`).join('')}</ul>` : '')
     + '</details>';
@@ -41566,10 +41625,10 @@ function pioAsm() {
       U.pio.asmErr = null;
       if (e.target.closest('[data-pio-revert]')) { delete U.pio.draft?.[path]; setPiocSource(path, null); }
       else {
-        const text = el.querySelector('[data-pio-src]').value, r = piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n)));
+        const text = el.querySelector('[data-pio-src]').value, r = piocAssemble(text, n => piocFile(path.replace(/[^/]+$/, n)));
         if (r.errors.length) { U.pio.asmErr = { path, errors: r.errors }; renderPioc(); return; }
         // the textarea reads line ends as \n, so the shipped source is compared the same way
-        setPiocSource(path, text === pioFile(path).replace(/\r\n?/g, '\n') ? null : text);
+        setPiocSource(path, text === piocFile(path).replace(/\r\n?/g, '\n') ? null : text);
         delete U.pio.draft?.[path];
       }
       renderAll();

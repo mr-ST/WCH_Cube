@@ -9,7 +9,7 @@
 //  time. So at any other clock the waveform drifts exactly as it would on the board.
 //  A bench with fit(p, t, hz) recomputes those constants for the clock from its targets t.
 // =============================================================================
-import { PIOC_SFR, PiocEmu, piocRunScript } from './pioc.js';
+import { PIOC_SFR, PiocEmu, piocAssemble, piocRunScript } from './pioc.js';
 import { M, S } from './model.js';
 import { record } from './history.js';
 
@@ -487,6 +487,46 @@ export const PIOC_BENCH = [
 
 /** The .ASM a bench assembles: the example's source beside its shipped .BIN. */
 export const piocSourcePath = b => b.bin.replace(/BIN$/, 'ASM');
+
+/** The examples' .ASM files by repository path: build.py inlines them, Node reads them from data/. */
+export const PIOC_FILES = {};
+/** A file of PIOC_FILES; names compare case-blind, as INCLUDE does. */
+export function piocFile(path) {
+  const k = Object.keys(PIOC_FILES).find(x => x.toUpperCase() === path.toUpperCase());
+  return k === undefined ? null : PIOC_FILES[k];
+}
+const piocProgs = {};
+
+/** A bench's program: the edited source in the project, else the shipped one. Throws the first error. */
+export function piocProgram(b) {
+  const path = piocSourcePath(b), text = S.pioc.src[path] ?? piocFile(path);
+  if (text == null) throw new Error(`${path} is not in this build`);
+  if (piocProgs[path]?.text !== text) piocProgs[path] = { text, ...piocAssemble(text, n => piocFile(path.replace(/[^/]+$/, n))) };
+  const e = piocProgs[path].errors[0];
+  if (e) throw new Error(`${e.file || path.split('/').pop()} line ${e.line}: ${e.msg}`);
+  return piocProgs[path];
+}
+
+// The host constants an example's driver takes, which Fit recomputes for the PIOC clock.
+const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIOC clocks'],
+  ['tx', 'PIOC_UART_INIT DATA_REG0_3 (TX timing)'], ['rx', 'PIOC_UART_INIT DATA_REG4_7 (RX timing)'],
+  ['arr', 'PIOC_IIC_INIT arr'], ['psc', 'PIOC_IIC_INIT psc (TIMER_CTRL prescaler)']];
+
+/**
+ * What the generated code loads into PIOC: the PIOC tab's example, once the user chose
+ * it, edited its source or set an input; null before that. Throws on a bad input or source.
+ * Returns { bench, path, words, consts: [[key, value, note]] }.
+ */
+export function piocGenerated() {
+  const p = S.pioc;
+  if (p.bench == null && !Object.keys(p.src).length && !Object.keys(p.raw).length) return null;
+  const b = piocExamples().find(x => x.id === p.bench) || PIOC_BENCH[0];
+  const v = piocBenchParams(b, p.raw[b.id]);
+  const table = { tx: 0, rx: 1 };
+  const consts = PIOC_HOST.filter(([k]) => k in v)
+    .map(([k, note]) => [k, v[k] ?? PIOC_UART_BAUD[v.baud][table[k]], note]);
+  return { bench: b, path: piocSourcePath(b), words: piocProgram(b).words, consts };
+}
 
 // The examples, and so their state in a project, exist on this part only.
 function piocExamples() {
