@@ -22,7 +22,14 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
     await page.waitFor(`[...document.querySelectorAll('#pioc .pio-checks caption')].some(c => c.textContent === 'Host constants')`);
     const fit = await page.eval(`return { cyc: document.querySelector('#pioc [data-pio-p="cycle"]').value, bad: document.querySelectorAll('#pioc .pio-checks tr.bad').length };`);
     assert.deep(fit, { cyc: '30', bad: 0 }, 'Fit at 25 MHz: a 31-clock (1.24 µs) bit and every check green');
-    await page.eval(`U.pio.raw = {}; return 1;`);
+    const tx = await page.eval(`
+      U.pio.id = 'uart-tx'; renderPioc();
+      document.querySelector('#pioc [data-pio-fit]').click();
+      const a = document.querySelector('#pioc [data-pio-p="tx"]').value, s = document.querySelector('#pioc [data-pio-p="baud"]');
+      s.value = '9600'; s.dispatchEvent(new Event('change', { bubbles: true }));
+      return [a, document.querySelector('#pioc [data-pio-p="tx"]').value];`);
+    assert.deep(tx, ['0x00722F27', ''], 'a new baud should drop the words fitted for the old one');
+    await page.eval(`U.pio.raw = {}; U.pio.id = 'rgb1w'; return 1;`);
     await page.click('#pioc [data-pio-hb]');
     await page.waitFor(`!document.querySelector('#pioc [data-pio-hb]') && document.querySelector('#pioc .pio-checks')`);
     const r = await page.eval(`

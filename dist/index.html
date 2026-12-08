@@ -37953,7 +37953,12 @@ function pioAsm() {
   el.addEventListener('change', e => {
     const b = pioBench();
     if (e.target.matches('[data-pio-ex]')) U.pio.id = e.target.value;
-    else if (e.target.matches('[data-pio-p]')) (U.pio.raw[b.id] ??= {})[e.target.dataset.pioP] = e.target.value;
+    else if (e.target.matches('[data-pio-p]')) {
+      const raw = U.pio.raw[b.id] ??= {}, k = e.target.dataset.pioP;
+      raw[k] = e.target.value;
+      // UART timing words belong to one baud: a new baud falls back to the example table.
+      if (k === 'baud') { delete raw.tx; delete raw.rx; U.pio.fitted = null; }
+    }
     else return;
     renderPioc();
   });
