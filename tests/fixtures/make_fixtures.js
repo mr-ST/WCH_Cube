@@ -304,11 +304,12 @@ export const FIXTURES = [
 
       // Manual GPIO on three ports INCLUDING PE, which is past the A..D range every
       // pin regex in this repo used to assume. PE0 is here on purpose.
-      eng.assignSignal('PC0', { gpio: 'GPIO_Output' });
-      eng.assignSignal('PC1', { gpio: 'GPIO_Input' });
+      // PC0/PC1 are PIOC_IO1/IO0, claimed by PIOC at the end of this fixture.
+      eng.assignSignal('PC2', { gpio: 'GPIO_Output' });
+      eng.assignSignal('PC3', { gpio: 'GPIO_Input' });
       eng.assignSignal('PE0', { gpio: 'GPIO_Output' });
-      eng.setGpioField('PC0', 'label', 'LED');
-      eng.setGpioField('PC0', 'speed', 'Very high');  // four speeds on this part, not one
+      eng.setGpioField('PC2', 'label', 'LED');
+      eng.setGpioField('PC2', 'speed', 'Very high');  // four speeds on this part, not one
 
       // ONE DMA REQUEST ON EACH CONTROLLER, because until 2026-09-14 both of them shipped
       // "Mode: Disable, zero requests" in every fixture on this part - the compile gate's
@@ -331,6 +332,11 @@ export const FIXTURES = [
       // generated C it is checked against is produced fresh, from CURRENT data, every run.
       eng.addDmaRequest('USART1_TX', '1');
       eng.addDmaRequest('USART2_RX', '9');
+
+      // PIOC, so the program array, `#include "ch32h417_pioc.h"`, the memcpy into
+      // PIOC_SRAM_BASE and the WCHCUBE_PIOC_* host constants meet the real SDK and compiler.
+      eng.setSetting('PIOC', 'Mode', 'Programmable IO');
+      eng.setPiocBench('uart-tx');
     },
   },
   {
