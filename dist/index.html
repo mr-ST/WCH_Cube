@@ -35118,7 +35118,9 @@ function periphFunction(pid) {
 //  the way the shipped drivers load them - PIOC held in reset with IO0/IO1 handed over,
 //  then memcpy. The example's driver starts PIOC with its first command.
 
-const piocUart = g => /^uart-/.test(g.bench.id);
+// The host driver each example brings: { c: lines after the program, h: prototypes }.
+const piocDriver = g => ({ 'uart-tx': piocUartDriver, 'uart-rx': piocUartDriver, rgb1w: piocRgb1wDriver })[g.bench.id]?.() ?? null;
+const piocVector = () => ((nvicState() || {}).vectors || []).find(x => x.irqn === 'PIOC_IRQn');
 
 function piocCode() {
   let g;
@@ -35131,7 +35133,7 @@ function piocCode() {
     top: ['#include <string.h>', '#include "ch32h417_pioc.h"', '',
       `/* ${g.bench.name}: ${file}, assembled by WCH Cube */`,
       `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', '',
-      ...(piocUart(g) ? piocUartDriver() : [])],
+      ...((piocDriver(g) || {}).c || [])],
     body: ['', '    PIOC->D8_SYS_CFG = RB_MST_RESET | RB_MST_IO_EN0 | RB_MST_IO_EN1;   /* hold PIOC in reset, hand it IO0/IO1 */',
       '    memcpy((uint8_t *)PIOC_SRAM_BASE, WCHCube_PIOC_Code, sizeof(WCHCube_PIOC_Code));   /* the driver starts PIOC */'],
   };
@@ -35141,8 +35143,13 @@ function piocCode() {
 // WCHCUBE_PIOC_TX/RX. The program goes back to receive after a send and clears
 // DATA_REG7 bit 0 as it does (PIOC_UART.ASM, UART_RX), which is what Busy() reads.
 function piocUartDriver() {
-  const v = ((nvicState() || {}).vectors || []).find(x => x.irqn === 'PIOC_IRQn');
-  return [
+  const v = piocVector();
+  return { h: [
+    'void WCHCube_PIOC_UART_Start(void);                               /* restart PIOC, receiving */',
+    'void WCHCube_PIOC_UART_Send(const uint8_t *data, uint16_t len);   /* restart PIOC and send; data must stay valid until Busy() is 0 */',
+    'uint8_t WCHCube_PIOC_UART_Busy(void);                             /* 1 until the send is out, then PIOC receives */',
+    'void WCHCube_PIOC_UART_RxCallback(uint8_t byte, uint8_t status);  /* weak; override it to take received bytes */'],
+  c: [
     '/* PIOC_UART host driver, from the example\'s Common/hardware.c.',
     '   shortcut: 8N1 only - PIOC_UART_INIT\'s parity, stop-bit and word-length bits are not',
     '   written; add them when the UART bench models them. */',
@@ -35215,22 +35222,51 @@ function piocUartDriver() {
     '    PIOC->D8_CTRL_RD = 11;   /* any write clears RB_INT_REQ */',
     '}',
     '',
-  ];
+  ] };
+}
+
+// PIOC_1_Wire/Common/RGB1W.c's RGB1W_SendRAM_Wait for IO0, on the tab's WCHCUBE_PIOC_CYCLE.
+// The data area is the code RAM above 0x400, where the program keeps only its DS1820
+// routines (RGB1W.LST: WRITE_DS1W at word 0x206 onward), so the example overwrites them too.
+function piocRgb1wDriver() {
+  const v = piocVector();
+  return { h: [
+    'uint8_t WCHCube_PIOC_RGB1W_Send(const uint8_t *grb, uint16_t len);   /* 1-3072 GRB bytes on IO0; waits, returns 0 or RGB1W_ERR_* */'],
+  c: [
+    '/* PIOC_1_Wire host driver, from the example\'s Common/RGB1W.c.',
+    '   shortcut: RAM mode on IO0 only - the SFR mode times its bits for 100 MHz and the bench',
+    '   drives IO0 only; add them when the bench models them. */',
+    ...(v && v.enabled ? ['/* PIOC_IRQn is on in the NVIC settings, but this driver polls RB_INT_REQ: nothing here',
+      '   handles the interrupt every send ends with. */'] : []),
+    '#define WCHCUBE_PIOC_RGB1W_RAM  ((uint8_t *)(PIOC_SRAM_BASE + 0x400))',
+    '#define WCHCUBE_PIOC_RGB1W_MAX  3072',
+    '',
+    'uint8_t WCHCube_PIOC_RGB1W_Send(const uint8_t *grb, uint16_t len)',
+    '{',
+    '    if (!len || len > WCHCUBE_PIOC_RGB1W_MAX) return 2;   /* RGB1W_ERR_PARA */',
+    '    PIOC->D8_SYS_CFG = RB_MST_RESET | RB_MST_IO_EN0 | RB_MST_IO_EN1;      /* halt PIOC while its RAM is written */',
+    '    memcpy(WCHCUBE_PIOC_RGB1W_RAM, grb, len);',
+    '    PIOC->D8_SYS_CFG = RB_MST_CLK_GATE | RB_MST_IO_EN0 | RB_MST_IO_EN1;',
+    '    PIOC->D16_DATA_REG0_1 = len;',
+    '    PIOC->D8_DATA_REG2 = 0;                                  /* IO0 */',
+    '    PIOC->D8_CTRL_WR = 0x80 | WCHCUBE_PIOC_CYCLE;            /* RAM mode with the bit cycle starts it */',
+    '    while (!(PIOC->D8_SYS_CFG & RB_INT_REQ));',
+    '    return PIOC->D8_CTRL_RD;                                 /* reading clears RB_INT_REQ */',
+    '}',
+    '',
+  ] };
 }
 
 // The example driver's host constants, for the PIOC clock the tab fitted them to, and
-// the UART driver's prototypes.
+// its driver's prototypes.
 function piocHeader() {
   let g;
   try { g = piocGenerated(); } catch (e) { return []; }   // piocCode() reports it
   if (!g) return [];
   const L = g.consts.map(([k, v, note]) =>
     `#define WCHCUBE_PIOC_${k.toUpperCase()} ${k === 'tx' || k === 'rx' ? hex(v) : v}   /* ${note} */`);
-  if (piocUart(g)) L.push('',
-    'void WCHCube_PIOC_UART_Start(void);                               /* restart PIOC, receiving */',
-    'void WCHCube_PIOC_UART_Send(const uint8_t *data, uint16_t len);   /* restart PIOC and send; data must stay valid until Busy() is 0 */',
-    'uint8_t WCHCube_PIOC_UART_Busy(void);                             /* 1 until the send is out, then PIOC receives */',
-    'void WCHCube_PIOC_UART_RxCallback(uint8_t byte, uint8_t status);  /* weak; override it to take received bytes */');
+  const d = piocDriver(g);
+  if (d) L.push('', ...d.h);
   return L.length ? [...L, ''] : [];
 }
 
