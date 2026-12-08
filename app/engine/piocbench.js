@@ -31,6 +31,8 @@ const PIOC_BAUDS = Object.keys(PIOC_UART_BAUD).map(Number).sort((a, b) => b - a)
 const PIOC_PSC = [[7, 'PIOC_TIM_PSC2'], [6, 'PSC4'], [5, 'PSC8'], [4, 'PSC16'], [3, 'PSC32'], [2, 'PSC128'], [1, 'PSC512'], [0, 'PSC2048']];
 
 // --- devices and stimuli: board hooks, run once per PIOC clock -----------------------
+// Each hook has next(emu): the first clock it may act at, so the emulator can skip idle clocks.
+// A device that only reacts to the pins acts next when a pin moved since its last call.
 
 /** Drive IO0/IO1 from [clocks, io0, io1] segments (null = released) starting at `at`, then let go. */
 export function piocPlay(at, segs) {
@@ -38,18 +40,28 @@ export function piocPlay(at, segs) {
   for (const [n, a, b] of segs) { ev.push([at, a, b]); at += n; }
   ev.push([at, null, null]);
   let k = 0;
-  return e => { while (k < ev.length && e.t >= ev[k][0]) { [e.ext[0], e.ext[1]] = ev[k].slice(1); k++; } };
+  const f = e => { while (k < ev.length && e.t >= ev[k][0]) { [e.ext[0], e.ext[1]] = ev[k].slice(1); k++; } };
+  f.next = () => ev[k]?.[0] ?? Infinity;
+  return f;
 }
 export const piocSpan = segs => segs.reduce((s, x) => s + x[0], 0);
 /** The main core's PIOC_IRQHandler: on INT_REQ run `fn`, then clear the request as the examples do. */
-export const piocIsr = fn => e => { if (e.sfr[PIOC_SFR.SYS_CFG] & 0x80) { fn(e); e.hostWrite(PIOC_SFR.CTRL_RD, 11); } };
-export const piocBoth = (...fs) => e => fs.forEach(f => f(e));
+export function piocIsr(fn) {
+  const f = e => { if (e.sfr[PIOC_SFR.SYS_CFG] & 0x80) { fn(e); e.hostWrite(PIOC_SFR.CTRL_RD, 11); } };
+  f.next = e => e.sfr[PIOC_SFR.SYS_CFG] & 0x80 ? e.t + 1 : Infinity;
+  return f;
+}
+export function piocBoth(...fs) {
+  const f = e => { for (const g of fs) g(e); };
+  f.next = e => Math.min(...fs.map(g => g.next ? g.next(e) : e.t + 1));
+  return f;
+}
 
 /** A 7-bit I2C target on SCL IO0 / SDA IO1: ACKs its address and written bytes, answers reads from `tx`. */
 export function piocI2cTarget(addr, tx) {
   tx = [...tx];
   let ps = 1, pd = 1, k = 0, sh = 0, mode = null, drive = null, cur = 0, acked = true;
-  return e => {
+  const f = e => {
     const scl = e.level[0], sda = e.level[1];
     if (ps && scl && pd && !sda) { mode = 'addr'; k = 0; sh = 0; }
     else if (ps && scl && !pd && sda) mode = null;
@@ -67,6 +79,8 @@ export function piocI2cTarget(addr, tx) {
     }
     ps = scl; pd = sda; e.ext[1] = drive;
   };
+  f.next = e => e.level[0] !== ps || e.level[1] !== pd ? e.t + 1 : Infinity;
+  return f;
 }
 
 /**
@@ -86,11 +100,13 @@ export function piocI2cMaster(h, transfers) {
 /** A Single-Wire target answering a read: it stretches the master's low by `hold` clocks for each 0 of `reply`. */
 export function piocSdiTarget(reply, hold) {
   let prev = 1, falls = 0, holdTo = 0;
-  return e => {
+  const f = e => {
     if (prev && !e.level[0] && reply[falls++ - 9] === 0) holdTo = e.t + hold;
     prev = e.level[0];
     e.ext[0] = e.t < holdTo ? 0 : null;
   };
+  f.next = e => e.level[0] !== prev ? e.t + 1 : holdTo > e.t ? holdTo : Infinity;
+  return f;
 }
 
 // --- reading the pins -------------------------------------------------------------
@@ -459,7 +475,8 @@ export function piocBenchRun(bench, words, raw, hz, stopAt) {
   const e = new PiocEmu(words);
   if (stopAt !== undefined) {
     const step = e.step.bind(e);
-    e.step = () => { const pc = e.pc; step(); if (e.t >= stopAt) { e.ipc = pc; throw PIOC_STOP; } };
+    e.cap = stopAt;
+    e.step = end => { const pc = e.pc; step(end); if (e.t >= stopAt) { e.ipc = pc; throw PIOC_STOP; } };
   }
   try {
     const r = bench.run(e, p, { hz, us: v => Math.max(1, Math.round(v * hz / 1e6)) });

@@ -282,3 +282,21 @@ test('a run stopped at a clock is the full run up to that clock, with the instru
   for (const i of [0, 1]) assert.deepEqual(cut.emu.trace[i], full.emu.trace[i].filter(([t]) => t <= cut.end));
   assert.ok(Number.isInteger(cut.emu.ipc) && cut.emu.ipc > 0);
 });
+
+test('skipping idle clocks gives the clock-by-clock result, also when stopped mid-wait', () => {
+  const quiet = PiocEmu.prototype.quiet, step = PiocEmu.prototype.step;
+  const sig = r => JSON.stringify([r.end, r.emu.trace, r.checks, r.host, r.marks, r.emu.ipc, r.emu.pc, [...r.emu.sfr], r.emu.a]);
+  let steps = 0;
+  PiocEmu.prototype.step = function (end) { steps++; return step.call(this, end); };
+  const run = (id, at, ff) => { PiocEmu.prototype.quiet = ff ? quiet : () => 0; steps = 0; return [sig(benchRun(id, 25e6, {}, at)), steps]; };
+  try {
+    for (const b of PIOC_BENCH) {
+      const end = benchRun(b.id, 25e6).end;
+      for (const at of [undefined, Math.round(end / 3), Math.round(end * 2 / 3)]) {
+        const [a, n] = run(b.id, at, true), [s, m] = run(b.id, at, false);
+        assert.equal(a, s, `${b.id} stopAt ${at}`);
+        if (b.id === 'nec' && at === undefined) assert.ok(n * 2 < m, `nec: ${n} steps skipping vs ${m}`);
+      }
+    }
+  } finally { PiocEmu.prototype.quiet = quiet; PiocEmu.prototype.step = step; }
+});

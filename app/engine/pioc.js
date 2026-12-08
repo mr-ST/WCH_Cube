@@ -111,6 +111,7 @@ export class PiocEmu {
     this.board = null;
     this.level = [null, null];
     this.trace = [[], []];
+    this.cap = Infinity;                  // a clock that idle skipping never jumps past
     this.reset();
     if (words) this.loadCode(words);
   }
@@ -180,6 +181,9 @@ export class PiocEmu {
   setC(on) { this.sfr[PSFR.STATUS] = on ? this.sfr[PSFR.STATUS] | 1 : this.sfr[PSFR.STATUS] & ~1; }
   push(v) { if (this.stack.length === 6) this.stack.shift(); this.stack.push(v & 0x7FF); }
   pop() { return this.stack.pop() ?? 0; }
+  // A taken skip or a return; both cost 2 cycles.
+  skipNext() { this.pc = (this.pc + 1) & 0x7FF; return 2; }
+  ret() { this.pc = this.pop(); return 2; }
 
   // Independent bits of BCTC/BG*F (inputs) and BP*F (outputs).
   getBit(a) { return [this.sfr[PSFR.STATUS] & 1, 0, this.level[0], this.level[1]][a]; }
@@ -270,24 +274,62 @@ export class PiocEmu {
     }
   }
 
-  // --- execution ------------------------------------------------------------------
-  /** Execute one instruction (or one cycle of WAITB / sleep / clock gated off). */
-  step() {
+  // --- idle skipping ----------------------------------------------------------------
+  // While the eMCU polls WAITB or sleeps, most clocks change nothing but the Timer0
+  // count. These clocks are jumped in one go, bounded by the board's next action
+  // (board.next(emu) = the first clock its hook may change anything; a board without
+  // it is never skipped over), the timer's next visible event, `end` and `cap`.
+
+  /** Clocks from now that are certain to be idle; `counting` = timer and codec run. */
+  quiet(end, counting) {
+    let q = Math.min(end, this.cap) - this.t - 1;
+    if (this.board) q = this.board.next ? Math.min(q, this.board.next(this) - this.t - 1) : 0;
+    if (counting) q = this.sfr[PSFR.BIT_CYCLE] & 0x7C ? 0 : Math.min(q, this.timerQuiet());
+    return Number.isFinite(q) && q > 0 ? q : 0;
+  }
+
+  timerOn() {
     const s = this.sfr;
-    if ((s[PSFR.SYS_CFG] & 3) !== 1 || this.sleeping) { this.t++; this.board?.(this); this.pins(); return; }
+    return !!(s[PSFR.TIMER_CTRL] & 0x20) || !!(s[PSFR.STATUS] & 0x20) && this.waiting;
+  }
+
+  // Clocks before a Timer0 count does more than count: TCYC/TDIV change or the timeout fires.
+  timerQuiet() {
+    if (!this.timerOn()) return Infinity;
+    const s = this.sfr, c = s[PSFR.TIMER_CTRL], n = s[PSFR.TMR0_COUNT];
+    let m = 0;                            // counts that change nothing else
+    if (c & 8) while (m < 256 && +(((n + m + 1) & 0xFF) > s[PSFR.TMR0_INIT]) === this.tcyc) m++;
+    else m = Math.max(0, 0xFE - n);
+    return (m + 1) * PIOC_TMR_DIV[c & 7] - this.presc - 1;
+  }
+
+  idle(k, counting) {
+    this.t += k;
+    if (!counting || !this.timerOn()) return;
+    const d = PIOC_TMR_DIV[this.sfr[PSFR.TIMER_CTRL] & 7], p = this.presc + k;
+    this.sfr[PSFR.TMR0_COUNT] += Math.floor(p / d);
+    this.presc = p % d;
+  }
+
+  // --- execution ------------------------------------------------------------------
+  /** Execute one instruction (or one cycle of WAITB / sleep / clock gated off, after any idle clocks before `end`). */
+  step(end = Infinity) {
+    const s = this.sfr;
+    if ((s[PSFR.SYS_CFG] & 3) !== 1 || this.sleeping) {
+      this.idle(this.quiet(end, false), false);
+      this.t++; this.board?.(this); this.pins(); return;
+    }
     const pc = this.pc, i = this.dec[pc] ??= piocDecode(this.code[pc]);
     this.pc = (pc + 1) & 0x7FF;
     this.extra = 0;
     let n = 1;
-    const skip = () => { this.pc = (this.pc + 1) & 0x7FF; n = 2; };
-    const ret = () => { this.pc = this.pop(); n = 2; };
     switch (i.op) {
       case 'NOP': case 'CLRWDT': break;
       case 'CLRA': this.a = 0; this.setZ(1); break;
       case 'SLEEP': this.sleeping = true; break;
       case 'WAITB':
         // assumption: each poll is one cycle and the exit cycle runs nothing else
-        if (!this.waitDone(i.b)) { this.pc = pc; this.waiting = true; break; }
+        if (!this.waitDone(i.b)) { this.pc = pc; this.waiting = true; this.idle(this.quiet(end, true), true); break; }
         this.waiting = false;
         if (i.b === 2) this.fall = false;
         if (i.b === 3) this.rise = false;
@@ -303,10 +345,10 @@ export class PiocEmu {
       case 'POPAS': { const v = this.pop(); this.a = v & 0xFF; s[PSFR.STATUS] = (s[PSFR.STATUS] & ~5) | ((v >> 8) & 5); break; }
       case 'PUSHA2': this.push(s[PSFR.INDIR_ADDR2]); break;
       case 'POPA2': s[PSFR.INDIR_ADDR2] = this.pop(); break;
-      case 'RET': case 'RETIE': ret(); break;
-      case 'RETZ': ret(); this.setZ(1); break;
-      case 'RETL': this.a = i.k; ret(); break;
-      case 'RETLN': this.a = i.k; this.setZ(0); ret(); break;
+      case 'RET': case 'RETIE': n = this.ret(); break;
+      case 'RETZ': n = this.ret(); this.setZ(1); break;
+      case 'RETL': this.a = i.k; n = this.ret(); break;
+      case 'RETLN': this.a = i.k; this.setZ(0); n = this.ret(); break;
       case 'BP1F': case 'BP2F': this.putBit(i.a, (s[i.op === 'BP1F' ? PSFR.INDIR_ADDR : PSFR.DATA_EXCH] >> i.b) & 1); break;
       case 'BG1F': case 'BG2F': {
         const r = i.op === 'BG1F' ? PSFR.INDIR_ADDR : PSFR.DATA_EXCH;
@@ -340,7 +382,7 @@ export class PiocEmu {
         r &= 0xFF;
         if (i.d) this.wr(i.f, r); else this.a = r;
         // assumption: a taken INCSZ/DECSZ skip costs 2 cycles like BTSC/BTSS
-        if (i.op.endsWith('SZ')) { if (!r) skip(); } else { if (z) this.setZ(!r); if (c !== null) this.setC(c); }
+        if (i.op.endsWith('SZ')) { if (!r) n = this.skipNext(); } else { if (z) this.setZ(!r); if (c !== null) this.setC(c); }
         break;
       }
       case 'MOVIP': s[PSFR.INDIR_ADDR] = i.k; break;
@@ -365,21 +407,22 @@ export class PiocEmu {
       case 'CMPZ': if (this.a === i.k) { this.pc = (pc & 0x700) | i.addr; n = 2; } break;
       case 'BC': this.wr(i.f, this.rd(i.f) & ~(1 << i.b)); break;
       case 'BS': this.wr(i.f, this.rd(i.f) | (1 << i.b)); break;
-      case 'BTSC': if (!((this.rd(i.f) >> i.b) & 1)) skip(); break;
-      case 'BTSS': if ((this.rd(i.f) >> i.b) & 1) skip(); break;
+      case 'BTSC': if (!((this.rd(i.f) >> i.b) & 1)) n = this.skipNext(); break;
+      case 'BTSS': if ((this.rd(i.f) >> i.b) & 1) n = this.skipNext(); break;
       default: throw new Error(`PIOC: illegal opcode ${piocHex(this.code[pc], 4)} at ${piocHex(pc, 3)}`);
     }
     n += this.extra;                      // writing PRG_COUNT is a jump: one more cycle
     for (let k = 0; k < n; k++) this.tick();
   }
 
-  run(cycles) { const end = this.t + cycles; while (this.t < end) this.step(); }
+  run(cycles) { const end = this.t + cycles; while (this.t < end) this.step(end); }
 
+  /** Step until done(emu); `done` must read state, not the clock, because idle clocks are skipped. */
   runUntil(done, maxCycles = 1e7) {
     const end = this.t + maxCycles;
     while (!done(this)) {
       if (this.t >= end) throw new Error(`PIOC: still waiting after ${maxCycles} cycles (PC ${piocHex(this.pc, 3)})`);
-      this.step();
+      this.step(end);
     }
   }
 
