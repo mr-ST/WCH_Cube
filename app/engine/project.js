@@ -19,6 +19,8 @@ import {
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
 import { compute } from './engine.js';
+import { setPiocSource, setPiocBench, setPiocParams } from './piocbench.js';
+import { deepClone } from './util.js';
 
 export const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 
@@ -90,7 +92,17 @@ export function projectObject() {
     ...dmaObject(),
     ...nvicObject(),
     ...generatorObject(),
+    ...piocObject(),
   };
+}
+
+// Only what the user chose on the PIOC tab; the shipped sources and inputs are in the build.
+function piocObject() {
+  const p = S.pioc || {}, out = {};
+  if (p.bench) out.example = p.bench;
+  if (Object.keys(p.raw || {}).length) out.inputs = deepClone(p.raw);
+  if (Object.keys(p.src || {}).length) out.sources = { ...p.src };
+  return Object.keys(out).length ? { pioc: out } : {};
 }
 
 // Only options the user actually changed, so a project written by a build with fewer
@@ -306,6 +318,18 @@ function applyNvic(obj) {
   return out;
 }
 
+/** The PIOC tab. An example, input or source this part or build does not have is dropped and named. */
+function applyPioc(obj) {
+  const out = [], tryIt = f => { try { f(); } catch (e) { out.push(`pioc: ${e.message}`); } };
+  if (!obj || typeof obj !== 'object') return out;
+  if (obj.example !== undefined) tryIt(() => setPiocBench(obj.example));
+  for (const [id, vals] of Object.entries(obj.inputs || {})) {
+    for (const [k, v] of Object.entries(vals || {})) tryIt(() => setPiocParams(id, { [k]: v }));
+  }
+  for (const [path, text] of Object.entries(obj.sources || {})) tryIt(() => setPiocSource(path, text));
+  return out;
+}
+
 // Restore a project. Throws with a human sentence if the MCU file is not loaded.
 export function projectApply(src) {
   const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
@@ -354,6 +378,7 @@ export function projectApply(src) {
   dropped.push(...applyNvic(obj.nvic));
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
+  dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
   PROJECT.dirty = false;
   // A project saved against an older MCU file may name parameters that no longer

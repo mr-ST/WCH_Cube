@@ -114,6 +114,8 @@ export function initState(m) {
     project: { options: {} },
     dma: { requests: [] },     // [{ id, request, channel, params: {key: value} }]
     nvic: { group: defaultNvicGroup(m.nvic), vectors: {} },  // name -> { enabled, preempt, sub }
+    // PIOC tab (app/engine/piocbench.js): the example shown, its typed inputs, edited .ASM sources
+    pioc: { bench: null, raw: {}, src: {} },   // raw: bench id -> { key: value }; src: .ASM path -> text
     zoom: 1, panX: 0, panY: 0,
   };
   for (const [pid, P] of Object.entries(m.peripherals)) {

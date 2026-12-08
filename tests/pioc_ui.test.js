@@ -23,13 +23,13 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
     const fit = await page.eval(`return { cyc: document.querySelector('#pioc [data-pio-p="cycle"]').value, bad: document.querySelectorAll('#pioc .pio-checks tr.bad').length };`);
     assert.deep(fit, { cyc: '30', bad: 0 }, 'Fit at 25 MHz: a 31-clock (1.24 µs) bit and every check green');
     const tx = await page.eval(`
-      U.pio.id = 'uart-tx'; renderPioc();
+      setPiocBench('uart-tx'); renderPioc();
       document.querySelector('#pioc [data-pio-fit]').click();
       const a = document.querySelector('#pioc [data-pio-p="tx"]').value, s = document.querySelector('#pioc [data-pio-p="baud"]');
       s.value = '9600'; s.dispatchEvent(new Event('change', { bubbles: true }));
-      return [a, document.querySelector('#pioc [data-pio-p="tx"]').value];`);
-    assert.deep(tx, ['0x00722F27', ''], 'a new baud should drop the words fitted for the old one');
-    await page.eval(`U.pio.raw = {}; U.pio.id = 'rgb1w'; return 1;`);
+      return [a, document.querySelector('#pioc [data-pio-p="tx"]').value, S.pioc.raw['uart-tx']];`);
+    assert.deep(tx, ['0x00722F27', '', { baud: '9600' }], 'a new baud should drop the words fitted for the old one, in the project state too');
+    await page.eval(`S.pioc.raw = {}; setPiocBench('rgb1w'); return 1;`);
     await page.click('#pioc [data-pio-hb]');
     await page.waitFor(`!document.querySelector('#pioc [data-pio-hb]') && document.querySelector('#pioc .pio-checks')`);
     const r = await page.eval(`
@@ -56,12 +56,14 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       go(src.replace(/HIGH BYTE\\s+BP2F/, m => m.replace('BP2F', ';BP2F')));
       out.badEdited = bad() > 0;
       out.title = q('.pio-src summary').textContent;
+      applyProjectFile(projectSerialize());
+      out.reopened = q('.pio-src summary').textContent === out.title && bad() > 0 && S.pioc.src[piocSourcePath(PIOC_BENCH[0])] !== undefined;
       q('[data-pio-revert]').click();
       out.badBack = bad();
       out.same = q('[data-pio-src]').value === src;
       return out;`);
     assert.deep(ed, { source: true, err: ['line 1: unknown mnemonic FOO'], badOnErr: 0, badEdited: true,
-      title: 'Source RGB1W.ASM (edited)', badBack: 0, same: true },
-      'the marker shows source lines; a bad edit lists its error and keeps the last good program; dropping the first bit of the high byte fails the checks; Restore brings the shipped source back');
+      title: 'Source RGB1W.ASM (edited)', reopened: true, badBack: 0, same: true },
+      'the marker shows source lines; a bad edit lists its error and keeps the last good program; dropping the first bit of the high byte fails the checks and survives a save and reopen; Restore brings the shipped source back');
   });
 });
