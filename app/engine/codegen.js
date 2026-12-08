@@ -603,7 +603,7 @@ export function cHeader() {
     ...(generatorOption('split_peripherals') ? [] : initPeripherals().map(
       pid => `void ${periphInitName(pid)}(void);   /* ${pid} */`)),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
-    ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocDefines() : []),
+    ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocHeader() : []),
     ...user('Prototypes'),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
@@ -1750,6 +1750,8 @@ function periphFunction(pid) {
 //  the way the shipped drivers load them - PIOC held in reset with IO0/IO1 handed over,
 //  then memcpy. The example's driver starts PIOC with its first command.
 
+const piocUart = g => /^uart-/.test(g.bench.id);
+
 function piocCode() {
   let g;
   try { g = piocGenerated(); } catch (e) { return { top: [`#error "PIOC program: ${e.message.replace(/"/g, "'")}"`, ''], body: [] }; }
@@ -1760,19 +1762,108 @@ function piocCode() {
   return {
     top: ['#include <string.h>', '#include "ch32h417_pioc.h"', '',
       `/* ${g.bench.name}: ${file}, assembled by WCH Cube */`,
-      `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', ''],
+      `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', '',
+      ...(piocUart(g) ? piocUartDriver() : [])],
     body: ['', '    PIOC->D8_SYS_CFG = RB_MST_RESET | RB_MST_IO_EN0 | RB_MST_IO_EN1;   /* hold PIOC in reset, hand it IO0/IO1 */',
       '    memcpy((uint8_t *)PIOC_SRAM_BASE, WCHCube_PIOC_Code, sizeof(WCHCube_PIOC_Code));   /* the driver starts PIOC */'],
   };
 }
 
-// The example driver's host constants, for the PIOC clock the tab fitted them to.
-function piocDefines() {
+// PIOC_UART/Common/hardware.c's PIOC_UART_INIT, _SEND and PIOC_IRQHandler, on the tab's
+// WCHCUBE_PIOC_TX/RX. The program goes back to receive after a send and clears
+// DATA_REG7 bit 0 as it does (PIOC_UART.ASM, UART_RX), which is what Busy() reads.
+function piocUartDriver() {
+  const v = ((nvicState() || {}).vectors || []).find(x => x.irqn === 'PIOC_IRQn');
+  return [
+    '/* PIOC_UART host driver, from the example\'s Common/hardware.c.',
+    '   shortcut: 8N1 only - PIOC_UART_INIT\'s parity, stop-bit and word-length bits are not',
+    '   written; add them when the UART bench models them. */',
+    ...(v && !v.enabled ? ['/* PIOC_IRQn is off in the NVIC settings: receiving and sends of more than 16 bytes need it. */'] : []),
+    '#define WCHCUBE_PIOC_UART_BUF1   ((uint8_t *)&PIOC->D8_DATA_REG8)     /* transmit buffers, 8 bytes each */',
+    '#define WCHCUBE_PIOC_UART_BUF2   ((uint8_t *)&PIOC->D8_DATA_REG16)',
+    '#define WCHCUBE_PIOC_UART_COUNT  (*(volatile uint16_t *)&PIOC->D8_DATA_REG24)',
+    '',
+    'static volatile uint8_t  WCHCube_PIOC_TxBuf;    /* buffer the next 8 bytes go to: 1 or 2; 0 when all are queued */',
+    'static volatile uint16_t WCHCube_PIOC_TxLeft;',
+    'static const uint8_t    *WCHCube_PIOC_TxNext;',
+    '',
+    '/* Defined here: a second PIOC_IRQHandler in user code is a link error. */',
+    'void PIOC_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));',
+    '',
+    '/* One received byte. status is DATA_REG30 - 0x01 parity, 0x02 framing, 0x04 noise error -',
+    '   and keeps its bits until the next Start() or Send(). Called from PIOC_IRQHandler. */',
+    '__attribute__((weak)) void WCHCube_PIOC_UART_RxCallback(uint8_t byte, uint8_t status)',
+    '{',
+    '    (void)byte;',
+    '    (void)status;',
+    '}',
+    '',
+    'static void WCHCube_PIOC_UART_Reset(void)',
+    '{',
+    '    PIOC->D8_SYS_CFG |= RB_MST_RESET;',
+    '    PIOC->D8_SYS_CFG = RB_MST_IO_EN1 | RB_MST_IO_EN0;',
+    '    PIOC->D8_SYS_CFG |= RB_MST_CLK_GATE;   /* the program waits for a CTRL_WR write */',
+    '    PIOC->D32_DATA_REG0_3 = WCHCUBE_PIOC_TX;',
+    '    PIOC->D32_DATA_REG4_7 = WCHCUBE_PIOC_RX;',
+    '}',
+    '',
+    'void WCHCube_PIOC_UART_Start(void)',
+    '{',
+    '    WCHCube_PIOC_UART_Reset();',
+    '    PIOC->D8_CTRL_WR = 0x33;   /* any write starts it; DATA_REG7 bit 0 clear: receive */',
+    '}',
+    '',
+    'void WCHCube_PIOC_UART_Send(const uint8_t *data, uint16_t len)',
+    '{',
+    '    if (!len) return;',
+    '    WCHCube_PIOC_UART_Reset();',
+    '    uint16_t first = len <= 16 ? len : 16;',
+    '    memcpy(WCHCUBE_PIOC_UART_BUF1, data, first);',
+    '    WCHCube_PIOC_TxNext = data + first;',
+    '    WCHCube_PIOC_TxLeft = len - first;',
+    '    WCHCube_PIOC_TxBuf = WCHCube_PIOC_TxLeft ? 1 : 0;',
+    '    WCHCUBE_PIOC_UART_COUNT = len;',
+    '    PIOC->D8_DATA_REG7 |= 0x01;   /* transmit */',
+    '    PIOC->D8_CTRL_WR = 0x33;',
+    '}',
+    '',
+    'uint8_t WCHCube_PIOC_UART_Busy(void)',
+    '{',
+    '    return PIOC->D8_DATA_REG7 & 0x01;',
+    '}',
+    '',
+    'void PIOC_IRQHandler(void)',
+    '{',
+    '    if (!(PIOC->D8_SYS_CFG & RB_INT_REQ)) return;',
+    '    if (!(PIOC->D8_DATA_REG7 & 0x01)) {',
+    '        WCHCube_PIOC_UART_RxCallback(PIOC->D8_DATA_REG31, PIOC->D8_DATA_REG30);',
+    '    } else if (WCHCube_PIOC_TxBuf) {',
+    '        uint16_t n = WCHCube_PIOC_TxLeft <= 8 ? WCHCube_PIOC_TxLeft : 8;',
+    '        memcpy(WCHCube_PIOC_TxBuf == 1 ? WCHCUBE_PIOC_UART_BUF1 : WCHCUBE_PIOC_UART_BUF2, WCHCube_PIOC_TxNext, n);',
+    '        WCHCube_PIOC_TxNext += n;',
+    '        WCHCube_PIOC_TxLeft -= n;',
+    '        WCHCube_PIOC_TxBuf = WCHCube_PIOC_TxLeft ? 3 - WCHCube_PIOC_TxBuf : 0;',
+    '    }',
+    '    PIOC->D8_CTRL_RD = 11;   /* any write clears RB_INT_REQ */',
+    '}',
+    '',
+  ];
+}
+
+// The example driver's host constants, for the PIOC clock the tab fitted them to, and
+// the UART driver's prototypes.
+function piocHeader() {
   let g;
   try { g = piocGenerated(); } catch (e) { return []; }   // piocCode() reports it
-  if (!g || !g.consts.length) return [];
-  return [...g.consts.map(([k, v, note]) =>
-    `#define WCHCUBE_PIOC_${k.toUpperCase()} ${k === 'tx' || k === 'rx' ? hex(v) : v}   /* ${note} */`), ''];
+  if (!g) return [];
+  const L = g.consts.map(([k, v, note]) =>
+    `#define WCHCUBE_PIOC_${k.toUpperCase()} ${k === 'tx' || k === 'rx' ? hex(v) : v}   /* ${note} */`);
+  if (piocUart(g)) L.push('',
+    'void WCHCube_PIOC_UART_Start(void);                               /* restart PIOC, receiving */',
+    'void WCHCube_PIOC_UART_Send(const uint8_t *data, uint16_t len);   /* restart PIOC and send; data must stay valid until Busy() is 0 */',
+    'uint8_t WCHCube_PIOC_UART_Busy(void);                             /* 1 until the send is out, then PIOC receives */',
+    'void WCHCube_PIOC_UART_RxCallback(uint8_t byte, uint8_t status);  /* weak; override it to take received bytes */');
+  return L.length ? [...L, ''] : [];
 }
 
 /** `WCHCube_Periph_Init()`: call each one, in the order they are declared. */
@@ -2035,7 +2126,7 @@ function periphHeader(pid) {
     '',
     `void ${periphInitName(pid)}(void);`,
     '',
-    ...(pid === 'PIOC' ? piocDefines() : []),
+    ...(pid === 'PIOC' ? piocHeader() : []),
     ...user(`Prototypes_${cIdent(pid)}`),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
