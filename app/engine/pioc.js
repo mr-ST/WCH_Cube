@@ -96,6 +96,8 @@ export function piocLoadBin(bytes) {
  * The PIOC plus its two pins. The host side drives it through hostWrite/hostRead (or
  * piocRunScript); the board drives a pin by setting ext[i] to 0/1 (null = released),
  * and pull[i] is the level a released, undriven pin settles to (1 = board pull-up).
+ * board(emu), when set, runs every clock before the pins settle: device models, stimulus
+ * waveforms and host interrupt handlers live there.
  * trace[i] lists [cycle, level] for every change of pin i, starting at its first level.
  */
 export class PiocEmu {
@@ -106,6 +108,7 @@ export class PiocEmu {
     this.t = 0;
     this.ext = [null, null];
     this.pull = [0, 0];
+    this.board = null;
     this.level = [null, null];
     this.trace = [[], []];
     this.reset();
@@ -206,6 +209,7 @@ export class PiocEmu {
     this.t++;
     this.timer();
     this.codec();
+    this.board?.(this);
     this.pins();
   }
 
@@ -270,7 +274,7 @@ export class PiocEmu {
   /** Execute one instruction (or one cycle of WAITB / sleep / clock gated off). */
   step() {
     const s = this.sfr;
-    if ((s[PSFR.SYS_CFG] & 3) !== 1 || this.sleeping) { this.t++; this.pins(); return; }
+    if ((s[PSFR.SYS_CFG] & 3) !== 1 || this.sleeping) { this.t++; this.board?.(this); this.pins(); return; }
     const pc = this.pc, i = this.dec[pc] ??= piocDecode(this.code[pc]);
     this.pc = (pc + 1) & 0x7FF;
     this.extra = 0;
