@@ -41,6 +41,13 @@
 *.hex       binary
 *.exe       binary
 
+# ---------------------------------------------------------- pinned line endings
+# Tests compare these byte for byte with engine output (fixtures) or plant breaks
+# with '\n'-anchored edits (tests/lib/mutant.js on the MCU YAML), so a global
+# core.autocrlf=true must not check them out as CRLF. Both are LF in the index.
+tests/fixtures/*.wchproj    text eol=lf
+data/mcus/*.yaml            text eol=lf
+
 # ------------------------------------------------------- release archives only
 # The vendor's material: theirs, large, and not needed to build the app. Each part
 # folder is listed separately so the tree stays readable and a new part is an
