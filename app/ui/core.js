@@ -23,6 +23,7 @@ document.querySelectorAll('script[id^="yaml-mcu-"]').forEach(s => {
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
 function syncMcuUi() {
+  if (U.pio) { U.pio.draft = {}; U.pio.asmErr = null; }   // a PIOC edit in progress belonged to the old document
   document.getElementById('crumb-mcu').textContent = M.mcu.name;
   const meta = document.getElementById('mcu-meta');
   const core = M.mcu.core || '';

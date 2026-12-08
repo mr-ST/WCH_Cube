@@ -19,6 +19,7 @@ import {
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
 import { compute } from './engine.js';
+import { setPiocSource } from './piocbench.js';
 
 export const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 
@@ -90,7 +91,14 @@ export function projectObject() {
     ...dmaObject(),
     ...nvicObject(),
     ...generatorObject(),
+    ...piocObject(),
   };
+}
+
+// Only the example sources the user edited; the shipped ones are in the build.
+function piocObject() {
+  const src = (S.pioc || {}).src || {};
+  return Object.keys(src).length ? { pioc: { sources: { ...src } } } : {};
 }
 
 // Only options the user actually changed, so a project written by a build with fewer
@@ -306,6 +314,15 @@ function applyNvic(obj) {
   return out;
 }
 
+/** Edited PIOC sources. One the part or this build has no example for is dropped and named. */
+function applyPioc(obj) {
+  const out = [];
+  for (const [path, text] of Object.entries((obj || {}).sources || {})) {
+    try { setPiocSource(path, text); } catch (e) { out.push(`pioc: ${e.message}`); }
+  }
+  return out;
+}
+
 // Restore a project. Throws with a human sentence if the MCU file is not loaded.
 export function projectApply(src) {
   const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
@@ -354,6 +371,7 @@ export function projectApply(src) {
   dropped.push(...applyNvic(obj.nvic));
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
+  dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
   PROJECT.dirty = false;
   // A project saved against an older MCU file may name parameters that no longer

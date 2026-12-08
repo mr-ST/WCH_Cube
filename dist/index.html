@@ -28212,6 +28212,7 @@ function initState(m) {
     project: { options: {} },
     dma: { requests: [] },     // [{ id, request, channel, params: {key: value} }]
     nvic: { group: defaultNvicGroup(m.nvic), vectors: {} },  // name -> { enabled, preempt, sub }
+    pioc: { src: {} },         // edited PIOC example sources: .ASM path -> text (app/engine/piocbench.js)
     zoom: 1, panX: 0, panY: 0,
   };
   for (const [pid, P] of Object.entries(m.peripherals)) {
@@ -32842,6 +32843,7 @@ function setClock(patch) {
 
 
 
+
 const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 
 // The .wchproj format number. Bump it only when an OLD file would be read wrongly
@@ -32912,7 +32914,14 @@ function projectObject() {
     ...dmaObject(),
     ...nvicObject(),
     ...generatorObject(),
+    ...piocObject(),
   };
+}
+
+// Only the example sources the user edited; the shipped ones are in the build.
+function piocObject() {
+  const src = (S.pioc || {}).src || {};
+  return Object.keys(src).length ? { pioc: { sources: { ...src } } } : {};
 }
 
 // Only options the user actually changed, so a project written by a build with fewer
@@ -33128,6 +33137,15 @@ function applyNvic(obj) {
   return out;
 }
 
+/** Edited PIOC sources. One the part or this build has no example for is dropped and named. */
+function applyPioc(obj) {
+  const out = [];
+  for (const [path, text] of Object.entries((obj || {}).sources || {})) {
+    try { setPiocSource(path, text); } catch (e) { out.push(`pioc: ${e.message}`); }
+  }
+  return out;
+}
+
 // Restore a project. Throws with a human sentence if the MCU file is not loaded.
 function projectApply(src) {
   const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
@@ -33176,6 +33194,7 @@ function projectApply(src) {
   dropped.push(...applyNvic(obj.nvic));
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
+  dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
   PROJECT.dirty = false;
   // A project saved against an older MCU file may name parameters that no longer
@@ -37141,6 +37160,8 @@ function piocRunScript(emu, steps) {
 // =============================================================================
 
 
+
+
 const PIOC_EX = 'data/sources/H417/Evt/EXAM/PIOC/';
 // The examples' start-up: reset, hand IO0/IO1 over, clock on.
 const PIOC_BOOT = [{ write: 'SYS_CFG', value: 0x0E }, { write: 'SYS_CFG', value: 0x0C }, { write: 'SYS_CFG', value: 0x0D }, { delay: 100 }];
@@ -37613,6 +37634,19 @@ const PIOC_BENCH = [
     { key: 'half', label: 'Master half bit, µs', kind: 'int', min: 2, max: 50, value: 3 }], fit: i2cFit, targets: PIOC_SCL },
 ];
 
+/** The .ASM a bench assembles: the example's source beside its shipped .BIN. */
+const piocSourcePath = b => b.bin.replace(/BIN$/, 'ASM');
+
+/** Keep an edited example source in the project (null brings the shipped one back). */
+function setPiocSource(path, text) {
+  if (M.mcu.name !== 'CH32H417' || !M.peripherals.PIOC) throw new Error(`${M.mcu.name} has no PIOC examples`);
+  if (!PIOC_BENCH.some(b => piocSourcePath(b) === path)) throw new Error(`${path} is not a PIOC example source`);
+  if (text !== null && typeof text !== 'string') throw new Error(`${path}: the source is not text`);
+  if ((S.pioc.src[path] ?? null) === text) return;
+  record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
+  if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
+}
+
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
 function piocBenchParams(bench, raw = {}) {
   const out = {};
@@ -37876,6 +37910,7 @@ document.querySelectorAll('script[id^="yaml-mcu-"]').forEach(s => {
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
 function syncMcuUi() {
+  if (U.pio) { U.pio.draft = {}; U.pio.asmErr = null; }   // a PIOC edit in progress belonged to the old document
   document.getElementById('crumb-mcu').textContent = M.mcu.name;
   const meta = document.getElementById('mcu-meta');
   const core = M.mcu.core || '';
@@ -41264,6 +41299,7 @@ function tmWaves(tl, width) {
 // Fit recomputes the example's host constants for the PIOC clock from the targets.
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
 // edits it, and a failed assembly lists its errors while the last good program runs.
+// A clean edit is kept in S (setPiocSource), so it undoes and is saved in the .wchproj.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 const pioProgs = {};
 
@@ -41277,13 +41313,15 @@ function pioFile(path) {
   const s = [...document.querySelectorAll('script[data-file]')].find(x => x.dataset.file.toUpperCase() === path.toUpperCase());
   return s ? s.textContent : null;
 }
-const pioSrcPath = b => b.bin.replace(/BIN$/, 'ASM');
 
-// The bench's program: the last source that assembled cleanly, else the shipped one.
+// The bench's program: the edited source in the project, else the shipped one.
 function pioProg(b) {
-  const path = pioSrcPath(b), text = U.pio.built?.[path] ?? pioFile(path);
+  const path = piocSourcePath(b), text = S.pioc.src[path] ?? pioFile(path);
   if (text == null) throw new Error(`${path} is not in this build`);
   if (pioProgs[path]?.text !== text) pioProgs[path] = { text, ...piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n))) };
+  // only a hand-edited .wchproj gets here: the tab keeps sources that assemble
+  const e = pioProgs[path].errors[0];
+  if (e) throw new Error(`${e.file || path.split('/').pop()} line ${e.line}: ${e.msg}`);
   return pioProgs[path];
 }
 
@@ -41300,10 +41338,10 @@ function pioResult(b, hz) {
 }
 
 function pioSource(b) {
-  const path = pioSrcPath(b), name = path.split('/').pop();
+  const path = piocSourcePath(b), name = path.split('/').pop();
   const errs = U.pio.asmErr?.path === path ? U.pio.asmErr.errors : [];
-  return `<details class="pio-src"${U.pio.srcOpen ? ' open' : ''}><summary>Source ${esc(name)}${U.pio.built?.[path] != null ? ' (edited)' : ''}</summary>`
-    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? pioFile(path) ?? '')}</textarea>`
+  return `<details class="pio-src"${U.pio.srcOpen ? ' open' : ''}><summary>Source ${esc(name)}${S.pioc.src[path] != null ? ' (edited)' : ''}</summary>`
+    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? S.pioc.src[path] ?? pioFile(path) ?? '')}</textarea>`
     + '<div class="pio-src-bar"><button data-pio-build>Assemble and run</button><button data-pio-revert>Restore shipped source</button></div>'
     + (errs.length ? `<ul class="pio-err">${errs.map(e => `<li>${e.file ? esc(e.file) + ' line ' + e.line : `<button data-pio-line="${e.line}">line ${e.line}</button>`}: ${esc(e.msg)}</li>`).join('')}</ul>` : '')
     + '</details>';
@@ -41468,7 +41506,7 @@ function pioAsm() {
   };
   let drag = null;
   el.addEventListener('input', e => {
-    if (e.target.matches('[data-pio-src]')) (U.pio.draft ??= {})[pioSrcPath(pioBench())] = e.target.value;
+    if (e.target.matches('[data-pio-src]')) (U.pio.draft ??= {})[piocSourcePath(pioBench())] = e.target.value;
   });
   el.addEventListener('toggle', e => { if (e.target.matches('.pio-src')) U.pio.srcOpen = e.target.open; }, true);
   el.addEventListener('change', e => {
@@ -41486,15 +41524,17 @@ function pioAsm() {
   el.addEventListener('click', e => {
     if (e.target.closest('[data-pio-hb]')) { clockSolve('HB', 100); return; }
     if (e.target.closest('[data-pio-build], [data-pio-revert]')) {
-      const b = pioBench(), path = pioSrcPath(b);
+      const b = pioBench(), path = piocSourcePath(b);
       U.pio.asmErr = null;
-      if (e.target.closest('[data-pio-revert]')) { delete U.pio.draft?.[path]; delete U.pio.built?.[path]; }
+      if (e.target.closest('[data-pio-revert]')) { delete U.pio.draft?.[path]; setPiocSource(path, null); }
       else {
         const text = el.querySelector('[data-pio-src]').value, r = piocAssemble(text, n => pioFile(path.replace(/[^/]+$/, n)));
-        if (r.errors.length) U.pio.asmErr = { path, errors: r.errors };
-        else (U.pio.built ??= {})[path] = text;
+        if (r.errors.length) { U.pio.asmErr = { path, errors: r.errors }; renderPioc(); return; }
+        // the textarea reads line ends as \n, so the shipped source is compared the same way
+        setPiocSource(path, text === pioFile(path).replace(/\r\n?/g, '\n') ? null : text);
+        delete U.pio.draft?.[path];
       }
-      renderPioc();
+      renderAll();
       return;
     }
     const ln = e.target.closest('[data-pio-line]');

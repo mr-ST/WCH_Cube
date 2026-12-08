@@ -56,12 +56,14 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       go(src.replace(/HIGH BYTE\\s+BP2F/, m => m.replace('BP2F', ';BP2F')));
       out.badEdited = bad() > 0;
       out.title = q('.pio-src summary').textContent;
+      applyProjectFile(projectSerialize());
+      out.reopened = q('.pio-src summary').textContent === out.title && bad() > 0 && S.pioc.src[piocSourcePath(PIOC_BENCH[0])] !== undefined;
       q('[data-pio-revert]').click();
       out.badBack = bad();
       out.same = q('[data-pio-src]').value === src;
       return out;`);
     assert.deep(ed, { source: true, err: ['line 1: unknown mnemonic FOO'], badOnErr: 0, badEdited: true,
-      title: 'Source RGB1W.ASM (edited)', badBack: 0, same: true },
-      'the marker shows source lines; a bad edit lists its error and keeps the last good program; dropping the first bit of the high byte fails the checks; Restore brings the shipped source back');
+      title: 'Source RGB1W.ASM (edited)', reopened: true, badBack: 0, same: true },
+      'the marker shows source lines; a bad edit lists its error and keeps the last good program; dropping the first bit of the high byte fails the checks and survives a save and reopen; Restore brings the shipped source back');
   });
 });

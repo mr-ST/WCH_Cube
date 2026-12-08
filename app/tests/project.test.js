@@ -366,3 +366,23 @@ test('projectDiff on a project naming an MCU that is not loaded says which of th
   assert.throws(() => e.projectDiff(a, bogus), /B: "CH32V999" is not loaded/);
   assert.throws(() => e.projectDiff(bogus, a), /A: "CH32V999" is not loaded/);
 });
+
+test('an edited PIOC source is saved in the project and comes back; a stray one is dropped and named', () => {
+  const e = fresh('CH32H417');
+  assert.equal(e.projectObject().pioc, undefined, 'an untouched project should not gain a pioc block');
+  const path = e.piocSourcePath(e.PIOC_BENCH[0]);
+  e.setPiocSource(path, '  NOP\n');
+  const text = e.projectSerialize();
+  e.loadMcu(e.MCU_FILES.CH32H417);
+  e.projectApply(text);
+  assert.deepEqual(e.S.pioc.src, { [path]: '  NOP\n' });
+  assert.deepEqual(e.PROJECT.warnings, []);
+  const obj = jsyaml.load(text);
+  obj.pioc.sources['x/NOPE.ASM'] = '  NOP\n';
+  e.projectApply(obj);
+  assert.deepEqual(Object.keys(e.S.pioc.src), [path]);
+  assert.ok(e.PROJECT.warnings.some(w => /NOPE\.ASM is not a PIOC example source/.test(w)), JSON.stringify(e.PROJECT.warnings));
+  e.projectApply({ ...obj, mcu: 'CH32V006' });
+  assert.deepEqual(e.S.pioc.src, {});
+  assert.ok(e.PROJECT.warnings.some(w => /CH32V006 has no PIOC/.test(w)), JSON.stringify(e.PROJECT.warnings));
+});
