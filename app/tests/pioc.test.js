@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, assert, ROOT } from './_harness.js';
 import { piocDisasm, piocLoadBin, PiocEmu, piocRunScript, PIOC_SFR } from '../engine/pioc.js';
+import { PIOC_BENCH, piocBenchRun, piocPlay as play, piocSpan as span, piocIsr as isr, piocBoth as both,
+  piocI2cTarget as i2cTarget, piocI2cBus, piocI2cMaster, piocSdiTarget } from '../engine/piocbench.js';
 
 const EXAMPLES = ['data/sources/H417/Evt/EXAM/PIOC', 'data/sources/X035/Evt/EXAM/PIOC'];
 const H417 = 'data/sources/H417/Evt/EXAM/PIOC/';
@@ -127,61 +129,8 @@ test('UART TX at 115200 8N1 on IO1: 868 clocks per bit at 100 MHz', () => {
   }
 });
 
-// --- Device models and stimuli: run through the board hook, once per clock. ---
-
-// Drive IO0/IO1 from a list of [clocks, io0, io1] segments (null = released), then let go.
-function play(at, segs) {
-  const ev = [];
-  for (const [n, a, b] of segs) { ev.push([at, a, b]); at += n; }
-  ev.push([at, null, null]);
-  let k = 0;
-  return e => { while (k < ev.length && e.t >= ev[k][0]) { [e.ext[0], e.ext[1]] = ev[k].slice(1); k++; } };
-}
-const span = segs => segs.reduce((s, x) => s + x[0], 0);
-// The main core's PIOC_IRQHandler: on INT_REQ run `fn`, then clear the request like the examples do.
-const isr = fn => e => { if (e.sfr[PIOC_SFR.SYS_CFG] & 0x80) { fn(e); e.hostWrite(PIOC_SFR.CTRL_RD, 11); } };
-const both = (f, g) => e => { f(e); g(e); };
-
-// I2C bus from the pin traces (SCL IO0, SDA IO1): 'S', 'P', or 'xxa'/'xxn' per byte + ACK/NACK.
-function i2cLog(e) {
-  const ev = [...e.trace[0].map(([t, l]) => [t, 0, l]), ...e.trace[1].map(([t, l]) => [t, 1, l])]
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const out = [];
-  let scl = 1, sda = 1, bits = [];
-  for (const [, pin, l] of ev) {
-    if (pin === 1 && scl && sda && !l) { out.push('S'); bits = []; }
-    else if (pin === 1 && scl && !sda && l) out.push('P');
-    else if (pin === 0 && !scl && l && (bits.push(sda), bits.length === 9)) {
-      out.push(bytesOf(bits.slice(0, 8))[0].toString(16).padStart(2, '0') + (bits[8] ? 'n' : 'a'));
-      bits = [];
-    }
-    if (pin) sda = l; else scl = l;
-  }
-  return out.join(' ');
-}
-
-// A 7-bit I2C target on the bus: ACKs its address and written bytes, answers reads from `tx`.
-function i2cTarget(addr, tx) {
-  let ps = 1, pd = 1, k = 0, sh = 0, mode = null, drive = null, cur = 0, acked = true;
-  return e => {
-    const scl = e.level[0], sda = e.level[1];
-    if (ps && scl && pd && !sda) { mode = 'addr'; k = 0; sh = 0; }
-    else if (ps && scl && !pd && sda) mode = null;
-    else if (mode && !ps && scl) {
-      if (k < 8 && mode !== 'tx') sh = (sh << 1 | sda) & 0xFF;
-      if (k === 8 && mode === 'tx') acked = !sda;
-      k++;
-    } else if (mode && ps && !scl) {
-      if (k === 8) drive = mode === 'tx' || (mode === 'addr' && sh >> 1 !== addr) ? null : 0;
-      else if (k === 9) {
-        k = 0;
-        if (mode === 'addr') mode = sh >> 1 !== addr ? null : sh & 1 ? 'tx' : 'rx';
-        if (mode === 'tx' && acked) { cur = tx.shift() ?? 0xFF; drive = cur & 0x80 ? null : 0; } else drive = null;
-      } else if (mode === 'tx') drive = (cur << k) & 0x80 ? null : 0;
-    }
-    ps = scl; pd = sda; e.ext[1] = drive;
-  };
-}
+// --- Device models and stimuli (app/engine/piocbench.js): run through the board hook, once per clock. ---
+const i2cLog = e => piocI2cBus(e.trace[0], e.trace[1]).map(x => x.text).join(' ');
 
 test('UART RX at 115200 8N1 on IO0: one interrupt per byte, byte in DATA_REG31, no error', () => {
   const e = new PiocEmu(bin(H417 + 'PIOC_UART/Common/Asm/PIOC_UART.BIN'));
@@ -247,12 +196,9 @@ test('Single-Wire (SDI) write and read on IO0: address, R/W, 32 data bits, even 
   for (const flip of [0, 1]) {
     const addr = 0x11, data = 0x12345678;
     const reply = [...Array.from({ length: 32 }, (_, i) => (data >>> (31 - i)) & 1), (1 + pop(addr) + pop(data) + flip) & 1];
-    let prev = 1, falls = 0, holdTo = 0;
-    e.board = e => {
-      if (prev && !e.level[0] && reply[falls++ - 9] === 0) holdTo = e.t + 80;
-      prev = e.level[0];
-      e.ext[0] = e.t < holdTo ? 0 : null;
-    };
+    let prev = 1, falls = 0;
+    const target = piocSdiTarget(reply, 80);
+    e.board = e => { if (prev && !e.level[0]) falls++; prev = e.level[0]; target(e); };
     t0 = e.t;
     piocRunScript(e, [{ write: 'DATA_REG3', value: addr }, { write: 'DATA_REG0', value: 0x05 }, { write: 'CTRL_WR', value: 0x33 }]);
     e.runUntil(e => e.sfr[PIOC_SFR.DATA_REG0] & 0x20, 1e6);
@@ -295,13 +241,7 @@ test('I2C slave: receive, transmit and ignore a foreign address, with the exampl
     ...[0xC3, 0x3C, 0x5A].map((v, i) => ({ write: PIOC_SFR.DATA_REG24 + i, value: v })),
     { write: 'DATA_REG6', value: 0 }, { write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
   // A 100 kHz-ish master as a fixed waveform: it releases SDA for ACK and read slots.
-  const H = 300, bit = b => [[H, 0, b ? null : 0], [H, null, b ? null : 0], [1, 0, b ? null : 0]];
-  const byte = v => Array.from({ length: 8 }, (_, i) => bit((v >> (7 - i)) & 1)).flat();
-  const xfer = (addrRw, data, readN) => [[H, null, null], [H, null, 0], [H, 0, 0], ...byte(addrRw), ...bit(1),
-    ...data.flatMap(v => [...byte(v), ...bit(1)]),
-    ...Array.from({ length: readN }, (_, i) => [...byte(0xFF), ...bit(i === readN - 1)]).flat(),
-    [H, 0, 0], [H, null, 0], [H, null, null], [3000, null, null]];
-  const segs = [...xfer(0xA0, [0x11, 0x22, 0x33], 0), ...xfer(0xA1, [], 3), ...xfer(0xA2, [0x44], 0)];
+  const segs = piocI2cMaster(300, [[0xA0, [0x11, 0x22, 0x33], 0], [0xA1, [], 3], [0xA2, [0x44], 0]]);
   const irq = [];
   e.trace = [[], []];
   e.board = both(play(e.t + 100, segs), isr(e => {
@@ -315,4 +255,30 @@ test('I2C slave: receive, transmit and ignore a foreign address, with the exampl
   assert.deepEqual([0, 1, 2].map(i => e.sfr[PIOC_SFR.DATA_REG8 + i]), [0x11, 0x22, 0x33], 'received bytes');
   // [DATA_REG3 bit0 (1: host collects received data), bytes done at STOP]
   assert.deepEqual(irq, [[1, 3], [0, null], [0, 3]], 'RX done; TX refill request; TX done');
+});
+
+// --- The benches behind the PIOC tab ---
+const benchRun = (id, hz, raw = {}, stopAt) => {
+  const b = PIOC_BENCH.find(x => x.id === id);
+  return piocBenchRun(b, bin(b.bin), raw, hz, stopAt);
+};
+
+test('every bench passes its device checks at 100 MHz; only the shipped 417 kHz I2C clock breaks Fast-mode', () => {
+  const bad = PIOC_BENCH.flatMap(b => benchRun(b.id, 100e6).checks.filter(c => !c.ok).map(c => `${b.id}: ${c.name} (${c.got})`));
+  assert.deepEqual(bad, ['i2c-master: SCL ≤ 400 kHz (Fast-mode) (416.7 kHz)']);
+});
+
+test('at 50 MHz the 100 MHz host constants misfire the way the board would', () => {
+  const tx = benchRun('uart-tx', 50e6).checks;
+  assert.match(tx[0].got, /^5760\d baud/, 'the 868-clock bit is twice as long');
+  assert.deepEqual(tx.map(c => c.ok), [false, false, false]);
+  assert.equal(benchRun('i2c-master', 50e6).checks[0].got, '208.3 kHz');
+  assert.throws(() => benchRun('uart-tx', 100e6, { data: '55 zz' }), /hex bytes/);
+});
+
+test('a run stopped at a clock is the full run up to that clock, with the instruction executing then', () => {
+  const full = benchRun('rgb1w', 100e6), cut = benchRun('rgb1w', 100e6, {}, 5000);
+  assert.ok(cut.stopped && cut.end >= 5000 && cut.end <= 5002, `stopped at ${cut.end}`);
+  for (const i of [0, 1]) assert.deepEqual(cut.emu.trace[i], full.emu.trace[i].filter(([t]) => t <= cut.end));
+  assert.ok(Number.isInteger(cut.emu.ipc) && cut.emu.ipc > 0);
 });

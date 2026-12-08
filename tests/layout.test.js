@@ -36,7 +36,8 @@ test('the CubeMX tabs and the Timers tab are present, in order, with the first o
   const a = boot();
   try {
     const tabs = [...a.document.querySelectorAll('.tabs .tab')];
-    assert.deep(tabs.map(text), ['Pinout & Configuration', 'Clock Configuration', 'Timers', 'Project Manager', 'Tools']);
+    assert.deep(tabs.map(text), ['Pinout & Configuration', 'Clock Configuration', 'Timers', 'PIOC', 'Project Manager', 'Tools']);
+    assert.ok(tabs[3].hidden, 'the PIOC tab shows only while PIOC is enabled');
     assert.ok(tabs[0].classList.contains('active'), 'Pinout & Configuration should be the tab you land on');
   } finally { a.close(); }
 });

@@ -16,6 +16,7 @@ the import/export keywords stripped, so every engine name becomes a global that
 the app script can use — same public API in both worlds. When we move to Tauri the
 app will import the modules from disk instead and this inlining goes away.
 """
+import base64
 import glob
 import os
 import pathlib
@@ -27,12 +28,12 @@ ROOT = pathlib.Path(__file__).parent
 # dependency order; index.js is the Node-only barrel and is deliberately skipped
 ENGINE_MODULES = ["util.js", "zip.js", "inherit.js", "history.js", "model.js", "params.js",
                   "clock.js", "timeline.js", "resources.js", "constraints.js", "glossary.js", "engine.js",
-                  "project.js", "codegen.js", "export.js"]
+                  "project.js", "codegen.js", "export.js", "pioc.js", "piocbench.js"]
 
 # The UI is one classic script cut into files by section. They share one global scope and
 # their top-level statements run in this order, exactly as when they were one file.
 UI_MODULES = ["core.js", "chip.js", "system.js", "toolbar.js", "tree.js", "centre.js",
-              "dma-nvic.js", "params.js", "clock.js", "timers.js", "project.js", "tools.js", "pm.js",
+              "dma-nvic.js", "params.js", "clock.js", "timers.js", "pioc.js", "project.js", "tools.js", "pm.js",
               "newproject.js", "main.js"]
 
 IMPORT_RE = re.compile(r"^import\s[\s\S]*?from\s+['\"][^'\"]+['\"];[ \t]*$", re.M)
@@ -146,6 +147,11 @@ def data() -> str:
     blocks = [yaml_block("yaml-packages", ROOT / "data" / "packages" / "packages.yaml")]
     for f in sorted(glob.glob(str(ROOT / "data" / "mcus" / "*.yaml"))):
         blocks.append(yaml_block("yaml-mcu-" + pathlib.Path(f).stem, pathlib.Path(f)))
+    # The PIOC examples' assembled programs, for the emulator on the PIOC tab.
+    for f in sorted(glob.glob(str(ROOT / "data" / "sources" / "H417" / "Evt" / "EXAM" / "PIOC" / "*" / "Common" / "Asm" / "*.BIN"))):
+        rel = os.path.relpath(f, ROOT).replace("\\", "/")
+        b64 = base64.b64encode(pathlib.Path(f).read_bytes()).decode()
+        blocks.append(f'<script type="application/octet-stream" data-file="{rel}">{b64}</script>')
     return "\n".join(blocks)
 
 

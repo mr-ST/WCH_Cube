@@ -652,6 +652,45 @@
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
+  /* ---- PIOC: an example run on the emulator, its pins, checks and program ---- */
+  #view-pioc{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .pioc{padding:16px 22px 24px;display:flex;flex-direction:column;gap:14px;max-width:100%}
+  .pio-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+  .pio-head select,.pio-params input,.pio-params select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .pio-head b{color:var(--ink-strong)}
+  .pio-warn{background:var(--warn-bg);color:var(--warn-ink);padding:3px 8px;border-radius:3px}
+  .pio-warn button,.pioc .tmwhead button{margin-left:4px;padding:1px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
+  .pio-body{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
+  @media (max-width:900px){.pio-body{grid-template-columns:minmax(0,1fr)}}
+  .pio-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .pio-params{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px}
+  .pio-params input,.pio-params select{width:100%;min-width:0;box-sizing:border-box}
+  .pio-params input{font-family:Consolas,monospace}
+  .pio-err{margin:0;color:var(--bad)}
+  .pio-checks{border-collapse:collapse;background:var(--panel);border:1px solid var(--line);font-size:12px;width:100%}
+  .pio-checks caption{text-align:left;font-weight:600;color:var(--ink-strong);padding:0 0 3px}
+  .pio-checks td,.pio-checks th{padding:2px 6px;border-top:1px solid var(--line-soft);text-align:left;font-weight:normal;vertical-align:top}
+  .pio-checks tr.ok td:first-child{color:var(--ok-ink)}
+  .pio-checks tr.bad td:first-child,.pio-checks tr.bad th{color:var(--bad);font-weight:600}
+  .pio-host{font:11.5px Consolas,monospace;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+  .pio-host b{display:block;font-family:var(--font);color:var(--ink-strong)}
+  .pio-read{color:var(--muted);font-variant-numeric:tabular-nums}
+  .pio-plot{overflow:hidden;cursor:crosshair;user-select:none}
+  .pio-plot:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+  .pio-plot svg{display:block}
+  .pio-plot svg text{font-family:var(--font);fill:var(--text)}
+  .pio-mark{fill:var(--blue-pale);stroke:var(--blue);stroke-width:.8}
+  .pio-tick{stroke:var(--warn-ink);stroke-width:1.2}
+  .pio-marker{stroke:var(--bad);stroke-width:1.2}
+  .pio-cur{stroke:var(--muted);stroke-dasharray:2 3;pointer-events:none}
+  .pio-asm:empty{display:none}
+  .pio-asm-head{padding:5px 9px;background:var(--tab-off);border-top:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--ink-strong)}
+  .pio-asm-body{display:flex;flex-wrap:wrap;gap:6px 24px;padding:6px 9px;font:11.5px/1.45 Consolas,monospace}
+  .pio-code div,.pio-regs div{white-space:pre}
+  .pio-code span,.pio-regs span{display:inline-block;color:var(--muted);margin-right:8px}
+  .pio-code span:first-child{width:3ch}
+  .pio-regs span{min-width:10ch}
+  .pio-code .cur{background:var(--blue-pale);color:var(--ink-strong);font-weight:600}
 
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
@@ -24294,6 +24333,11 @@ constraints:
     source: "CH32X035DS0.md Note 4 (p.19)"
 
 </script>
+<script type="application/octet-stream" data-file="data/sources/H417/Evt/EXAM/PIOC/PIOC_1_Wire/Common/Asm/RGB1W.BIN">AAAAAAAAAAAfYAAAAAAAAAAAAAAAAAAAAAAwAAAACHAAAAhwAAAIcAAAAAAAAAhwCHAAAAAAAAAwAAAAAAAcXhxHHF0fYBxHHgIJEDzBScI/wzqAIC9MOGAvnjiHLzo4/C/tOAAAAAAAAAAAAAAAAAAAAAABKJlgAAAncplgAAAncpkwSyQoIuVxBBVEMAkVQzAAADNymWAAAAgBC0AKSAwBBigLVJlgCQIEECAkAAALSBVwAV8LQA5wC0AUcAtIFXABXgtADnALQBRwC0gVcAFdC0AOcAtAFHALSBVwAVwLQA5wC0AUcAtIFXABWwtADnALQBRwC0gVcAFaC0AOcAtAFHALSBVwAVkLQA5wC0AUcAtIFXABWAtAD3ABAgtAF3AEFVgwHijqcepxBAALVAQoHRAcTx9gAiiZYAAACUYIAQtBCkkMAQYoC1WZYAkCBBAgJAAAC0kVcAFfC0EOcAtBFHALSRVwAV4LQQ5wC0EUcAtJFXABXQtBDnALQRRwC0kVcAFcC0EOcAtBFHALSRVwAVsLQQ5wC0EUcAtJFXABWgtBDnALQRRwC0kVcAFZC0EOcAtBFHALSRVwAVgLQQ9wAQILQRdwBBWrMB4o6nHqcQQAC1UEKJlgAAAiUEVhCAELQIAoDBAgAiEKnDQKSAlHPgEEAQYoC1SZYAIoPxAYAB8QgCkJCgAACBATAK4AEwCtABMArAATAKsAEwCqABMAIBUgBANSIRWpABMAIAIhCj81qAATAAQCHxCvABMArgATAK0AEwCsABMAIBUgBANSIRWrABMAPhQDUj8UqgATAD4CBBCpABMAIAIhCj81PwKoABMAGAAfEK8ABmGoABMACEcSAAgBk2AAAAgBDAELQSACIQqcNApJPgEEAQYoC1SZYAIoPxAYAB8QC0kVcB9fC0EOcAtBFHALSRVwH14LQQ5wC0EUcAtJFXAfXQtBDnALQRRwC0kVcB9cC0EOcAtBFHALSRVwH1sLQQ5wC0EUcAtJFXAfWgtBDnALQRRwC0kVcB9ZC0EOcAtBFHALSRVwH1gLQQ5wC0EIcAhwAAAgFSAEA1IhFSACIQrmNAQCHxALSRVwH18LQQ5wC0EUcAtJFXAfXgtBDnALQRRwC0kVcB9dC0EOcAtBFHALSRVwH1wLQQ5wC0EUcAtJFXAfWwtBDnALQRRwC0kVcB9aC0EOcAtBFHALSRVwH1kLQQ5wC0EIcAhwAAAgFSAEA1IhFT4UA1I/FD4CBBALSRVwH1gLQQ5wC0EIcAhwAAAgAiEK5jQ/AhgAHxBWYfoo6mFBKOphAigUcAAAFHAAABRwAAAIcAAA/yzqMTAACkAIAQwBBSjqcQtACkjlceVxCkDncQkBC1QEJOVxCQIwAAkQCCILQApI6XEJUApA53EKQAUoCVjqcQkfBBUIMjAACCILQApI6XEKQAoo6nEJHwlHC1QJTzco6nEEFRcyCQIwAPVxMjLMKAZyRCgGchxcMWILSApIBAAwAPVxPjLMKAZyvigGchZyIBAWciEQ9XEwAAAA</script>
+<script type="application/octet-stream" data-file="data/sources/H417/Evt/EXAM/PIOC/PIOC_IIC/Common/Asm/PIOC_IIC.BIN">AADnYf8PAAAwAAAAA3ADcANwAAAwAAZwAAAGcAAABnAAAAZwAAADcAAAA3AAAP8sAAALMDAAIQIHECACBhAwABQAHgILSAtJDyMDQQNDJlEDSwgoJxAoJBtwBSgLcAtBBSgLcCECBRAGTQZMIwIfEBcAvwAWABcAvgAWABcAvQAWABcAvAAWABcAuwAWABcAugAWABcAuQAWABcAA1MfQLgAFgAXAApBFgAfAAI9A1uMYBcAC0EKSSICHxC/ABYAFwC+ABYAFwC9ABYAFwC8ABYAFwC7ABYAFwC6ABYAFwC5ABYAFwC4ABYAFwAKQRYAHwACPSNYz2AXAAtJCkkLQAZFBkQBKAtwBk0GTAtIFgAGRQZEA0MtYB9Yz2AXAAtABkUGRAsoC3AGTQZMC0gXAApBFgD/ABcAFgD+ABcAFgD9ABcAFgD8ABcAFgD7ABcAFgD6ABcAFgD5ABcAJBUkBANSJRUWAPgAJAIlCsc0FwALQQpJHwIBEBYAJxWXMANRKCQCKAMbCCgnEBxPl2AXAAtJCkkfAgEQFgAcTwJhFwALQQpJAQIfEL8AFgAXAAVwvgAWABcAvQAWABcAvAAWABcAuwAWABcAugAWABcAuQAWACcV8jADUSgkAigDGwgoJxAcTxcAuAAWACQVJAQDUiUVFwAKQRYAHwACPSQCJQoCNc9gFwALQQpJFgAGRQZEASgLcAtJIGADQQNDKCQLSAtJDCMWAB8AEjkVAAVwHgASOQgoJxAjQBcAFgD/ABcAFgD+ABcAFgD9ABcAFgD8ABcAFgD7ABcAFgD6ABcAFgD5AB9AHwIjCwwxFwAWAPgAA1N4YR9YQmEmUQxhFwALQQpJs2EmUUhhFwALQQpJfmEXAAtBCkkWABcACkEWAP8AFwAWAP4AFwAWAP0AFwAWAPwAFwAWAPsAFwAWAPoAFwAWAPkAFwAWAPgAHwIiCwwxFwALQQpJFgAXAApBFgD/AB8AjjkLX3JhHgCQOQNLHGEfWAxhFwALQQpJs2EjSBYAFwAKQRYA/wAfAI89BXALV4dhHgCQOSZKHE8MYSNIFwAWAP4AFwAWAP0AFwAWAPwAFwAWAPsAFwAWAPoAFwAWAPkAFwAWAPgAHwIBEBcAC0EKSScVfjEDUSgkAigDGwgoJxAcT35hI0AcTzgkA0kWABcABAABCh8QAQEBAr8ACkkWABcAvgAWABcAvQAWABcAvAAWABcAuwAWABcAugAWABcAuQAWACcV3DEDUSgkAigDGwgoJxAcTxcAuAAWABcACkEWAB8AtzkmShxPDGEAAAAAFAAmWAxhIGDnYe5h</script>
+<script type="application/octet-stream" data-file="data/sources/H417/Evt/EXAM/PIOC/PIOC_NEC/Common/Asm/PIOC_NEC.BIN">AAC9YP8PAAAwAANwA3ADcAAAMAAFcAAABXAAAAVwAAAFcAAAA3AAAANwAAD/LAAACjAwABQAHgIgUG9gJWBAKB0QHE8gUG9gAAALSApAFgAhAQQoIxAIKCIQKyIXADIoCnAhFAtSL2AhAq4vIDi8LyA8IQEWADIoCnAhFAtaO2AhAiYvIDg0Lx84Ui8gOGAvIDxKYBcAIQEgQRYACigKcCEUC1pOYCECHi8gOFAvXTiCLyA4vi8gPCBJJB4gUSQUIhUDWkpgCCgiECQCJAEAEAQVIxUDWkpggCggYAAAC0EKQRUAIQEEKCMQCCgiECsiC0kVADIoCnAhFAtTemAhAq4vIDi8LyA8IQELQRUAMigKcCEUC1OHYCECJi8gODQvHzhSLyA4YC8gPJZgC0kVACEBIEELQRUACigKcCEUC1OcYCECHi8gOFAvqziCLyA4vi8gPCBJJB4gUSQUIhUDWpZgCCgiECQCJAEAEAQVIxUDWpZggCggYAAAAAAAABpgvWA=</script>
+<script type="application/octet-stream" data-file="data/sources/H417/Evt/EXAM/PIOC/PIOC_Single_Wire/Common/Asm/PIOC_Single_Wire.BIN">AAANYf8PBAAHEAMoIAkHKwYQMAAAADAACnAKcApwAAAwAAxwAAAMcAAADHAAAAxwAAAKcAAACnAAAP8sAAARMDAAAAAAAAAAAAAAAAAAAAAAAAAAMAAhcCFwIXAhcCFwIXAKcAAAAAAAADAAIFEvcApwAAAAADAAIFErcApwAAAAADAAIFA8cCBRLXAhcCFwIXAKcDAAC0AgUDZwIFEvcANZQnAKcApwC0ghcCFwIXADUSIUA0EKcApwMAAFAQtACkgGTSBQNnAgUS9wCnAAAAAAAAADQQYoCkAXAAZFGigFDQNSA0kDUANJA1EiFCFwIXAwABQAHgIDcCIBA0EKSAQoIRAgUgNJS3AgWqFgIwIfEB9WA0lLcB9VA0lLcB9UA0lLcB9TA0lLcB9SA0lLcB9RA0lLcB9QA0lLcCBTA0lLcCciIFvGYAACHxAfVwNJS3AfVgNJS3AfVQNJS3AfVANJS3AfUwNJS3AfUgNJS3AfUQNJS3AfUANJS3AEFSEVA1qkYCJQA0lLcOlgHwFecANRH09ecANRH05ecANRH01ecANRH0xecANRH0tecANRH0pecANRH0lecANRH0gfAgAQBBUDQSEVA1rGYF5wIlAgTApIIFYcTyBNAiggUAEsIFEGLBFwemALSApI/ygRcAtA/ygRcP8oEXD/KBFw/ygRcP8oEXD/KBFw/ygRcMwoEXALSAEoEXAwAAAAAAD0cHpgDWE=</script>
+<script type="application/octet-stream" data-file="data/sources/H417/Evt/EXAM/PIOC/PIOC_UART/Common/Asm/PIOC_UART.BIN">AAAwY/8PAAAAAAAAAAAAAAAAMAAAKAcQIAIGEAtBBQEBAh8QI1s6QAUCIQwUOCNTOkgAALgABQE6Ah8AOh46GwUCIQwgOAAAAAAAALkABQE6Ah8AOh46GwUCIQwsOAAAAAAAALoABQE6Ah8AOh46GwUCIQw4OAAAAAAAALsABQE6Ah8AOh46GwUCIQxEOAAAAAAAALwABQE6Ah8AOh46GwAAJ1WAYAAABQIhDFQ4AAAAAAAAvQAFAToCHwA6HjobAAAnVoBgAAAFAiEMZDgAAAAAAAC+AAUBOgIfADoeOhsAACdXgGAAAAUCIQx0OAAAAAAAAL8ABQE6Ah8AOh46GzgVOAQDUjkVAAAAAAAAOgInXI9gBAAjUwEsAAAAAB8QBQIhDJA4I1qeYAAAuAAFAQUCIQyYOAAAAAAAAAtJBQE4AjkK0TQ7Fa4wJ1EoJAIoJxsIKDsQHE8AAAAAAAAAAAUCIQywOCNYDmAiAgUQBQIhDLc4I1y9YL1gI13BYAAAwWAjWQ5gIgIFEAUCIQzFOCNey2DLYCNfz2AAAM9gAAAOYAUCIQzROCNY8mAiAgUQBQIhDNg4I1zeYN5gI13iYAAA4mAjWfJgIgIFEAUCIQzmOCNe7GDsYCNf8GAAAPBgAADyYCdAACgHECQCBhAWABcABQE8AR8BPQEAAAUCJQz+OB4AA1A9FAAABQEAAAAAAAAAAAUCJQwKOR4AA1A9FCZWA3AFAQAAAAAAAAAABQIlDBc5HgADUD0UJlUDcAUBPVH3YAAAAAAFAiUMJDk9Aj0fPRsmVANwBQE9UD5KPQEAAAUCJQwxOQAAHgADUD0UAAAFAQAAAAAAAAAABQIlDD45HgADUD0UJlYDcAUBAAAAAAAAAAAFAiUMSzkeAANQPRQmVQNwBQE9UR9IPVE8FAUCJQxYOT0CPR89GyZUA3AFAT1QPko9AQAABQIlDGU5AAAeAANQPRQAAAUBAAAAAAAAAAAFAiUMcjkeAANQPRQmVgNwBQEAAAAAAAAAAAUCJQx/OR4AA1A9FCZVA3AFAT1RH0k9UTwUBQIlDIw5PQI9Hz0bJlQDcAUBPVA+Sj0BAAAFAiUMmTkAAB4AA1A9FAAABQEAAAAAAAAAAAUCJQymOR4AA1A9FCZWA3AFAQAAAAAAAAAABQIlDLM5HgADUD0UJlUDcAUBPVEfSj1RPBQFAiUMwDk9Aj0fPRsmVANwBQE9UD5KPQEAAAUCJQzNOQAAHgADUD0UAAAFAQAAAAAAAAAABQIlDNo5HgADUD0UJlYDcAUBAAAAAAAAAAAFAiUM5zkeAANQPRQmVQNwBQE9UR9LPVE8FAUCJQz0OT0CPR89GyZUA3AFAT1QPko9AQAABQIlDAE6AAAeAANQPRQAAAUBAAAAAAAAAAAFAiUMDjoeAANQPRQmVgNwBQEAAAAAAAAAAAUCJQwbOh4AA1A9FCZVA3AFAT1RH0w9UTwUBQIlDCg6PQI9Hz0bJlQDcAUBPVA+Sj0BAAAFAiUMNToeAANQPRQnVdliBQEAAAAAAAAAAAUCJQxCOh4AA1A9FCZWA3AFAQAAAAAAAAAABQIlDE86HgADUD0UJlUDcAUBPVEfTT1RPBQFAiUMXDo9Aj0fPRsmVANwBQE9UD5KPQEAAAUCJQxpOh4AA1A9FCdW2WIFAQAAAAAAAAAABQIlDHY6HgADUD0UJlYDcAUBAAAAAAAAAAAFAiUMgzoeAANQPRQmVQNwBQE9UR9OPVE8FAUCJQyQOj0CPR89GyZUA3AFAT1QPko9AQAABQIlDJ06HgADUD0UJ1fZYgUBAAAAAAAAAAAFAiUMqjoeAANQPRQmVgNwBQEAAAAAAAAAAAUCJQy3Oh4AA1A9FCZVA3AFAT1RH089UTwUBQIlDMQ6PQI9Hz0bJlQDcAUBPVA+Sj0BAAAFAiUM0ToAAB4AA1A9FAAABQEmWRFjAAAAAAUCJQzeOh4AA1A9FCZWA3AFASdUPAEAAAAABQIlDOs6HgADUD0UJlUDcAUBPVE8FCYCPBsFAiUM+Do9Aj0fPRsmVANwBQE9UD5KPQEAAAUCJQwFOwAAHgADUD0UAAAFATxQPkgAAAAABQIlDBI7HgADUD0UJlYDcAUBJlciYwAAAAAFAiUMHzseAANQPRQ9WT5JPQI9Hz0bPVA+Sh8CPxAcT/dgAAAAAAtJC0gCIxQACCg7ED4BKCQnUApg8mAwYw==</script>
 <script>
 "use strict";
 // Bundled from app/engine/*.js by build.py — do not edit here.
@@ -33113,6 +33157,916 @@ function projectZip() {
     bytes: zipFiles(projectFiles().map(f => ({ path: `${folder}/${f.path}`, text: f.text }))),
   };
 }
+
+// ===== app/engine/pioc.js =====================================================
+// =============================================================================
+//  pioc.js — cycle-level emulator of the CH32H417 PIOC (eMCU, RISC8B core), no DOM.
+//  It runs the same .BIN the host copies into PIOC SRAM and records every level
+//  change on IO0/IO1 with the cycle it happened in, so a waveform can be measured in
+//  clocks (PIOC runs at HCLK: 100 MHz in every shipped example).
+//
+//  Sources: CHRISC8B.PDF (instruction set and cycle table), PIOC manual V1.0 and
+//  RM ch. 34 (SFRs, Timer0, bit codec, WAITB events, host handshake).
+//
+//  Timing model: an instruction executes at once, then the clock ticks once per cycle
+//  it takes; each tick advances Timer0 and the codec and resolves the pins. A pin change
+//  made by an instruction starting at cycle t is therefore logged at t+1. Assumptions
+//  the manuals leave open are marked `assumption:`; only real hardware can settle them.
+// =============================================================================
+
+const PIOC_SFR = Object.freeze({
+  INDIR_PORT: 0x00, INDIR_PORT2: 0x01, PRG_COUNT: 0x02, STATUS: 0x03, INDIR_ADDR: 0x04,
+  TMR0_COUNT: 0x05, TIMER_CTRL: 0x06, TMR0_INIT: 0x07, BIT_CYCLE: 0x08, INDIR_ADDR2: 0x09,
+  PORT_DIR: 0x0A, PORT_IO: 0x0B, BIT_CONFIG: 0x0C, SYS_CFG: 0x1C, CTRL_RD: 0x1D,
+  CTRL_WR: 0x1E, DATA_EXCH: 0x1F,
+  ...Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`DATA_REG${i}`, 0x20 + i])),
+});
+const PSFR = PIOC_SFR;
+const piocSfrName = Object.fromEntries(Object.entries(PIOC_SFR).map(([k, v]) => [v, k]));
+const piocHex = (v, w = 2) => '0x' + v.toString(16).toUpperCase().padStart(w, '0');
+
+const PIOC_CTRL_OPS = { 0x00: 'NOP', 0x08: 'CLRWDT', 0x18: 'RDCODE' };
+const PIOC_STACK_OPS = ['PUSHAS', 'POPAS', 'PUSHA2', 'POPA2', 'RET', 'RETZ', 'RETIE'];
+const PIOC_BYTE_OPS = [, , , , 'INC', 'DEC', 'INCSZ', 'DECSZ', 'SWAP', 'AND', 'IOR', 'XOR', 'ADD', 'SUB', 'RCL', 'RCR'];
+const PIOC_CONST_OPS = ['RETL', 'RETLN', 'MOVIP', 'MOVA1F', 'MOVIA', 'MOVA2F', 'MOVA2P', 'MOVA1P',
+  'MOVL', 'ANDL', 'IORL', 'XORL', 'ADDL', 'SUBL', 'CMPLN', 'CMPL'];
+const PIOC_TMR_DIV = [1024, 256, 64, 16, 8, 4, 2, 1];
+
+/**
+ * One instruction word as { op, ...operands }: f register, d (1 = result to f, 0 = to
+ * A), b bit or WAITB event, a independent-bit index, k constant, addr jump target.
+ * Unknown words decode to op '?'.
+ */
+function piocDecode(w) {
+  const lo = w & 0xFF;
+  if (w & 0x8000) return { op: 'CMPZ', k: (w >> 8) & 0x7F, addr: lo };
+  switch (w >> 12) {
+    case 7: return { op: 'CALL', addr: w & 0x7FF };
+    case 6: return { op: 'JMP', addr: w & 0x7FF };
+    case 5: case 4: return { op: ['BC', 'BS', 'BTSC', 'BTSS'][(w >> 11) & 3], f: lo, b: (w >> 8) & 7 };
+    case 3: return { op: ['JNZ', 'JZ', 'JNC', 'JC'][(w >> 10) & 3], addr: w & 0x3FF };
+    case 2: return { op: PIOC_CONST_OPS[(w >> 8) & 0xF], k: lo };
+  }
+  if (w & 0x1000) {                       // 0x1xxx: d = 1 (or MOVA)
+    const sub = (w >> 8) & 0xF;
+    if (sub < 2) return { op: 'MOVA', f: w & 0x1FF };
+    if (sub < 4) return { op: 'MOV', f: w & 0x1FF, d: 1 };
+    return { op: PIOC_BYTE_OPS[sub], f: lo, d: 1 };
+  }
+  const sub = (w >> 8) & 0xF;
+  if (sub === 1) return { op: 'CLR', f: lo };
+  if (sub === 2 || sub === 3) return { op: 'MOV', f: w & 0x1FF, d: 0 };
+  if (sub > 3) return { op: PIOC_BYTE_OPS[sub], f: lo, d: 0 };
+  // 0x00xx: control and bit-transfer
+  if (lo & 0x80) return { op: ['BP1F', 'BP2F', 'BG1F', 'BG2F'][(lo >> 5) & 3], a: (lo >> 3) & 3, b: lo & 7 };
+  if (lo >= 0x04 && lo < 0x08) return { op: 'CLRA' };
+  if (lo >= 0x0C && lo < 0x10) return { op: 'SLEEP' };   // SLEEPX k: the mode is not modelled
+  if (lo >= 0x10 && lo < 0x18) return { op: 'WAITB', b: lo & 7 };
+  if (lo >= 0x1C && lo < 0x20) return { op: 'BCTC', a: lo & 3 };
+  if (lo >= 0x20 && lo < 0x3C) return { op: PIOC_STACK_OPS[(lo - 0x20) >> 2] };
+  return { op: PIOC_CTRL_OPS[lo] || '?' };
+}
+
+/** WASM53B-style text for one word, with SFR names; e.g. "BS PORT_IO,0", "INC DATA_REG0,A". */
+function piocDisasm(w) {
+  const i = piocDecode(w);
+  const f = i.f === undefined ? '' : piocSfrName[i.f] || piocHex(i.f);
+  switch (i.op) {
+    case '?': return `DW ${piocHex(w, 4)}`;
+    case 'CMPZ': return `CMPZ ${piocHex(i.k)},${piocHex(i.addr, 3)}`;
+    case 'MOVA': case 'CLR': return `${i.op} ${f}`;
+    case 'MOV': return `MOV ${f},${i.d ? 'F' : 'A'}`;
+  }
+  if (i.addr !== undefined) return `${i.op} ${piocHex(i.addr, 3)}`;
+  if (i.d !== undefined) return `${i.op} ${f}${i.d ? '' : ',A'}`;
+  if (i.f !== undefined) return `${i.op} ${f},${i.b}`;
+  if (i.k !== undefined) return `${i.op} ${piocHex(i.k)}`;
+  if (i.a !== undefined) return i.b === undefined ? `${i.op} ${i.a}` : `${i.op} ${i.a},${i.b}`;
+  return i.b === undefined ? i.op : `${i.op} ${i.b}`;
+}
+
+/** A WASM53B .BIN (little-endian 16-bit words) as instruction words. */
+function piocLoadBin(bytes) {
+  if (bytes.length > 4096 || bytes.length % 2) throw new Error(`PIOC: a .BIN must be an even size up to 4096 bytes, got ${bytes.length}`);
+  const w = new Uint16Array(bytes.length / 2);
+  for (let i = 0; i < w.length; i++) w[i] = bytes[2 * i] | (bytes[2 * i + 1] << 8);
+  return w;
+}
+
+/**
+ * The PIOC plus its two pins. The host side drives it through hostWrite/hostRead (or
+ * piocRunScript); the board drives a pin by setting ext[i] to 0/1 (null = released),
+ * and pull[i] is the level a released, undriven pin settles to (1 = board pull-up).
+ * board(emu), when set, runs every clock before the pins settle: device models, stimulus
+ * waveforms and host interrupt handlers live there.
+ * trace[i] lists [cycle, level] for every change of pin i, starting at its first level.
+ */
+class PiocEmu {
+  constructor(words) {
+    this.code = new Uint16Array(2048);
+    this.dec = new Array(2048);
+    this.sfr = new Uint8Array(64);
+    this.t = 0;
+    this.ext = [null, null];
+    this.pull = [0, 0];
+    this.board = null;
+    this.level = [null, null];
+    this.trace = [[], []];
+    this.reset();
+    if (words) this.loadCode(words);
+  }
+
+  /** The host's memcpy into PIOC SRAM, in words. */
+  loadCode(words, at = 0) {
+    if (at + words.length > 2048) throw new Error('PIOC: code past word 0x7FF');
+    this.code.set(words, at);
+    this.dec.fill(undefined);
+  }
+
+  // Power-on or MST_RESET: everything but the host's own SYS_CFG bits and GP_BIT_X/Y.
+  reset() {
+    const s = this.sfr, keep = s[PSFR.SYS_CFG] & 0x1F, gp = s[PSFR.STATUS] & 0x0A;
+    s.fill(0);
+    s[PSFR.SYS_CFG] = keep;
+    s[PSFR.STATUS] = gp;
+    s[PSFR.BIT_CONFIG] = 0x10;
+    this.a = 0;
+    this.pc = 1;                          // word 0 is never executed
+    this.stack = [];
+    this.presc = 0; this.tcyc = 0; this.tdiv = 0;
+    this.ccnt = 0; this.cbit = 0;
+    this.rise = this.fall = false;
+    this.waiting = this.sleeping = false;
+    this.pins();
+  }
+
+  // --- registers as the eMCU sees them --------------------------------------------
+  rd(f) {
+    const s = this.sfr;
+    switch (f) {
+      case PSFR.INDIR_PORT: return s[PSFR.INDIR_ADDR] > 1 ? this.rd(s[PSFR.INDIR_ADDR]) : 0;
+      case PSFR.INDIR_PORT2: return s[PSFR.INDIR_ADDR2] > 1 ? this.rd(s[PSFR.INDIR_ADDR2]) : 0;
+      // assumption: reads the PC already advanced past this instruction
+      case PSFR.PRG_COUNT: return this.pc & 0xFF;
+      case PSFR.STATUS: return s[f] | (this.stack.length ? 0x10 : 0);
+      case PSFR.PORT_IO: {
+        const [i0, i1] = this.level, o = s[f];
+        // shortcut: BIT_RX_I0 (bit 6) reads 0 - the receive decoder is not modelled, no shipped example uses it.
+        return (o & 3) | ((i0 ^ (o & 1)) << 2) | ((i1 ^ ((o >> 1) & 1)) << 3) | (i0 << 4) | (i1 << 5) | ((i0 ^ i1) << 7);
+      }
+      case PSFR.CTRL_WR: s[PSFR.SYS_CFG] &= ~0x20; return s[f];
+      default: return f < 64 ? s[f] : 0;
+    }
+  }
+
+  wr(f, v) {
+    const s = this.sfr;
+    v &= 0xFF;
+    switch (f) {
+      case PSFR.INDIR_PORT: if (s[PSFR.INDIR_ADDR] > 1) this.wr(s[PSFR.INDIR_ADDR], v); return;
+      case PSFR.INDIR_PORT2: if (s[PSFR.INDIR_ADDR2] > 1) this.wr(s[PSFR.INDIR_ADDR2], v); return;
+      case PSFR.PRG_COUNT: this.pc = (this.pc & 0x700) | v; this.extra = 1; return;
+      case PSFR.STATUS: s[f] = v & 0x2F; return;
+      case PSFR.BIT_CYCLE: s[f] = v; this.rise = this.fall = false; return;
+      case PSFR.PORT_IO: s[f] = (s[f] & ~3) | (v & 3); return;
+      case PSFR.BIT_CONFIG: s[f] = (s[f] & 0x1F) | (v & 0xE0); return;
+      case PSFR.SYS_CFG: s[f] = (s[f] & 0x7F) | (v & 0x80); return;   // the eMCU owns INT_REQ only
+      case PSFR.CTRL_RD: s[f] = v; s[PSFR.SYS_CFG] |= 0x40; return;
+      case PSFR.CTRL_WR: return;
+      default: if (f < 64) s[f] = v;
+    }
+  }
+
+  setZ(on) { this.sfr[PSFR.STATUS] = on ? this.sfr[PSFR.STATUS] | 4 : this.sfr[PSFR.STATUS] & ~4; }
+  setC(on) { this.sfr[PSFR.STATUS] = on ? this.sfr[PSFR.STATUS] | 1 : this.sfr[PSFR.STATUS] & ~1; }
+  push(v) { if (this.stack.length === 6) this.stack.shift(); this.stack.push(v & 0x7FF); }
+  pop() { return this.stack.pop() ?? 0; }
+
+  // Independent bits of BCTC/BG*F (inputs) and BP*F (outputs).
+  getBit(a) { return [this.sfr[PSFR.STATUS] & 1, 0, this.level[0], this.level[1]][a]; }
+  putBit(a, v) {
+    const s = this.sfr;
+    if (a === 0) return this.setC(v);
+    const [r, m] = a === 1 ? [PSFR.BIT_CYCLE, 0x80] : [PSFR.PORT_IO, a === 2 ? 1 : 2];
+    s[r] = v ? s[r] | m : s[r] & ~m;
+  }
+
+  waitDone(b) {
+    const s = this.sfr, io = this.rd(PSFR.PORT_IO);
+    switch (b) {
+      case 0: return !(s[PSFR.SYS_CFG] & 0x40);
+      case 1: return !!(s[PSFR.BIT_CONFIG] & 0x10);
+      case 2: return this.fall;
+      case 3: return this.rise;
+      case 4: return !!(s[PSFR.SYS_CFG] & 0x20);
+      case 5: return !!(io & 8);
+      case 6: return !(io & 4);
+      default: return !!(io & 4);
+    }
+  }
+
+  // --- one clock ------------------------------------------------------------------
+  tick() {
+    this.t++;
+    this.timer();
+    this.codec();
+    this.board?.(this);
+    this.pins();
+  }
+
+  timer() {
+    const s = this.sfr, c = s[PSFR.TIMER_CTRL];
+    const tout = !(c & 0x20) && (s[PSFR.STATUS] & 0x20) && this.waiting;
+    if (!(c & 0x20) && !tout) return;
+    // assumption: the prescaler runs only while Timer0 counts and keeps its phase across CLR TMR0_COUNT
+    if (++this.presc < PIOC_TMR_DIV[c & 7]) return;
+    this.presc = 0;
+    const n = s[PSFR.TMR0_COUNT];
+    if (c & 8) {                          // PWM: 0..FF, high while count > INIT
+      s[PSFR.TMR0_COUNT] = n + 1;
+      this.tcyc = s[PSFR.TMR0_COUNT] > s[PSFR.TMR0_INIT] ? 1 : 0;
+    } else if (n === 0xFF) {              // timer: INIT..FF, high for the FF count
+      s[PSFR.TMR0_COUNT] = s[PSFR.TMR0_INIT];
+      this.tcyc = 0;
+    } else {
+      s[PSFR.TMR0_COUNT] = n + 1;
+      if (n + 1 === 0xFF) { this.tcyc = 1; this.tdiv ^= 1; if (tout) this.reset(); }
+    }
+  }
+
+  codec() {
+    const s = this.sfr, bc = s[PSFR.BIT_CYCLE];
+    if (!(bc & 0x7C)) { this.ccnt = 0; s[PSFR.BIT_CONFIG] = (s[PSFR.BIT_CONFIG] & 0xE0) | 0x10; return; }
+    const n = (bc & 0x7F) + 1, k = this.ccnt, quarter = n >> 2;
+    if (k === 0) this.cbit = bc >> 7;    // TX_O0 is double-buffered: latched as each bit starts
+    s[PSFR.BIT_CONFIG] = (s[PSFR.BIT_CONFIG] & 0xE0) | (k >= n - quarter ? 0x10 : 0) | ((k >> 3) & 0xF);
+    if (s[PSFR.BIT_CONFIG] & 0x80) {
+      // shortcut: PWM coding only (0 = 25 %, 1 = 75 % high); Manchester (CODE_MOD) is not modelled, no shipped example uses it.
+      const hi = k < (this.cbit ? n - quarter : quarter);
+      s[PSFR.PORT_IO] = (s[PSFR.PORT_IO] & ~1) | (hi ? 1 : 0);
+    }
+    this.ccnt = (k + 1) % n;
+  }
+
+  // What the eMCU drives on pin i, or null when it is not driving it.
+  drive(i) {
+    const s = this.sfr;
+    if (!(s[PSFR.SYS_CFG] & (4 << i)) || !(s[PSFR.PORT_DIR] & (1 << i))) return null;
+    if (i === 0 && (s[PSFR.TIMER_CTRL] & 0x10)) return s[PSFR.TIMER_CTRL] & 8 ? this.tcyc : this.tdiv;
+    return (s[PSFR.PORT_IO] >> i) & 1;
+  }
+
+  // shortcut: IN0/IN1 sample the pin each whole cycle; PORT_IN_EDGE's half-cycle shift is not modelled.
+  pins() {
+    for (let i = 0; i < 2; i++) {
+      const o = this.drive(i), e = this.ext[i];
+      const pu = (this.sfr[PSFR.SYS_CFG] & (4 << i)) && (this.sfr[PSFR.PORT_DIR] & (4 << i));
+      let lv = o ?? e ?? (pu ? 1 : this.pull[i]);
+      if (o !== null && e !== null) lv = o & e;   // wired-AND: whoever pulls low wins
+      if (lv === this.level[i]) continue;
+      if (i === 0 && this.level[0] !== null) { if (lv) this.rise = true; else this.fall = true; }
+      if (this.sfr[PSFR.TIMER_CTRL] & (0x40 << i)) this.sleeping = false;
+      this.level[i] = lv;
+      this.trace[i].push([this.t, lv]);
+    }
+  }
+
+  // --- execution ------------------------------------------------------------------
+  /** Execute one instruction (or one cycle of WAITB / sleep / clock gated off). */
+  step() {
+    const s = this.sfr;
+    if ((s[PSFR.SYS_CFG] & 3) !== 1 || this.sleeping) { this.t++; this.board?.(this); this.pins(); return; }
+    const pc = this.pc, i = this.dec[pc] ??= piocDecode(this.code[pc]);
+    this.pc = (pc + 1) & 0x7FF;
+    this.extra = 0;
+    let n = 1;
+    const skip = () => { this.pc = (this.pc + 1) & 0x7FF; n = 2; };
+    const ret = () => { this.pc = this.pop(); n = 2; };
+    switch (i.op) {
+      case 'NOP': case 'CLRWDT': break;
+      case 'CLRA': this.a = 0; this.setZ(1); break;
+      case 'SLEEP': this.sleeping = true; break;
+      case 'WAITB':
+        // assumption: each poll is one cycle and the exit cycle runs nothing else
+        if (!this.waitDone(i.b)) { this.pc = pc; this.waiting = true; break; }
+        this.waiting = false;
+        if (i.b === 2) this.fall = false;
+        if (i.b === 3) this.rise = false;
+        if (!(s[PSFR.TIMER_CTRL] & 0x20) && (s[PSFR.STATUS] & 0x20)) s[PSFR.TMR0_COUNT] = s[PSFR.TMR0_INIT];
+        break;
+      case 'RDCODE': {
+        const w = this.code[((this.a & 7) << 8) | s[PSFR.INDIR_ADDR]];
+        this.a = w & 0xFF; s[PSFR.INDIR_ADDR] = w >> 8; n = 2;
+        break;
+      }
+      case 'BCTC': this.setC(i.a === 0 ? (s[PSFR.STATUS] & 1) ^ this.level[0] : this.getBit(i.a)); break;
+      case 'PUSHAS': this.push(this.a | ((s[PSFR.STATUS] & 5) << 8)); break;
+      case 'POPAS': { const v = this.pop(); this.a = v & 0xFF; s[PSFR.STATUS] = (s[PSFR.STATUS] & ~5) | ((v >> 8) & 5); break; }
+      case 'PUSHA2': this.push(s[PSFR.INDIR_ADDR2]); break;
+      case 'POPA2': s[PSFR.INDIR_ADDR2] = this.pop(); break;
+      case 'RET': case 'RETIE': ret(); break;
+      case 'RETZ': ret(); this.setZ(1); break;
+      case 'RETL': this.a = i.k; ret(); break;
+      case 'RETLN': this.a = i.k; this.setZ(0); ret(); break;
+      case 'BP1F': case 'BP2F': this.putBit(i.a, (s[i.op === 'BP1F' ? PSFR.INDIR_ADDR : PSFR.DATA_EXCH] >> i.b) & 1); break;
+      case 'BG1F': case 'BG2F': {
+        const r = i.op === 'BG1F' ? PSFR.INDIR_ADDR : PSFR.DATA_EXCH;
+        s[r] = this.getBit(i.a) ? s[r] | (1 << i.b) : s[r] & ~(1 << i.b);
+        break;
+      }
+      case 'CLR': this.wr(i.f, 0); this.setZ(1); break;
+      case 'MOVA': this.wr(i.f, this.a); if (i.f === PSFR.INDIR_PORT2) s[PSFR.INDIR_ADDR2]++; break;
+      case 'MOV': {
+        const v = this.rd(i.f);
+        if (i.d) this.wr(i.f, v); else { this.a = v; if (i.f === PSFR.INDIR_PORT2) s[PSFR.INDIR_ADDR2]++; }
+        this.setZ(!v);
+        break;
+      }
+      case 'INC': case 'DEC': case 'INCSZ': case 'DECSZ': case 'SWAP': case 'AND': case 'IOR':
+      case 'XOR': case 'ADD': case 'SUB': case 'RCL': case 'RCR': {
+        const f = this.rd(i.f), A = this.a, C = s[PSFR.STATUS] & 1;
+        let r, z = true, c = null;
+        switch (i.op) {
+          case 'INC': case 'INCSZ': r = f + 1; break;
+          case 'DEC': case 'DECSZ': r = f - 1; break;
+          case 'SWAP': r = (f >> 4) | (f << 4); z = false; break;
+          case 'AND': r = A & f; break;
+          case 'IOR': r = A | f; break;
+          case 'XOR': r = A ^ f; break;
+          case 'ADD': r = A + f; c = r > 0xFF; break;
+          case 'SUB': r = f - A; c = r < 0; break;   // C is a borrow: set when A > f
+          case 'RCL': r = (f << 1) | C; c = f >> 7; z = false; break;
+          default: r = (f >> 1) | (C << 7); c = f & 1; z = false; break;
+        }
+        r &= 0xFF;
+        if (i.d) this.wr(i.f, r); else this.a = r;
+        // assumption: a taken INCSZ/DECSZ skip costs 2 cycles like BTSC/BTSS
+        if (i.op.endsWith('SZ')) { if (!r) skip(); } else { if (z) this.setZ(!r); if (c !== null) this.setC(c); }
+        break;
+      }
+      case 'MOVIP': s[PSFR.INDIR_ADDR] = i.k; break;
+      case 'MOVIA': s[PSFR.INDIR_ADDR2] = i.k; break;
+      case 'MOVA1F': this.wr(PSFR.PORT_DIR, i.k); break;
+      case 'MOVA2F': this.wr(PSFR.PORT_IO, i.k); break;
+      case 'MOVA1P': this.wr(s[PSFR.INDIR_ADDR], i.k); break;
+      case 'MOVA2P': this.wr(s[PSFR.INDIR_ADDR2], i.k); break;
+      case 'MOVL': this.a = i.k; break;
+      case 'ANDL': this.a &= i.k; this.setZ(!this.a); break;
+      case 'IORL': this.a |= i.k; this.setZ(!this.a); break;
+      case 'XORL': this.a ^= i.k; this.setZ(!this.a); break;
+      case 'ADDL': case 'CMPLN': { const r = this.a + i.k; this.setZ(!(r & 0xFF)); this.setC(r > 0xFF); if (i.op === 'ADDL') this.a = r & 0xFF; break; }
+      case 'SUBL': case 'CMPL': { const r = i.k - this.a; this.setZ(!(r & 0xFF)); this.setC(r < 0); if (i.op === 'SUBL') this.a = r & 0xFF; break; }
+      case 'JMP': this.pc = i.addr; n = 2; break;
+      case 'CALL': this.push(this.pc); this.pc = i.addr; n = 2; break;
+      case 'JZ': case 'JNZ': case 'JC': case 'JNC': {
+        const flag = i.op.endsWith('Z') ? s[PSFR.STATUS] & 4 : s[PSFR.STATUS] & 1;
+        if (!flag === (i.op[1] === 'N')) { this.pc = (pc & 0x400) | i.addr; n = 2; }
+        break;
+      }
+      case 'CMPZ': if (this.a === i.k) { this.pc = (pc & 0x700) | i.addr; n = 2; } break;
+      case 'BC': this.wr(i.f, this.rd(i.f) & ~(1 << i.b)); break;
+      case 'BS': this.wr(i.f, this.rd(i.f) | (1 << i.b)); break;
+      case 'BTSC': if (!((this.rd(i.f) >> i.b) & 1)) skip(); break;
+      case 'BTSS': if ((this.rd(i.f) >> i.b) & 1) skip(); break;
+      default: throw new Error(`PIOC: illegal opcode ${piocHex(this.code[pc], 4)} at ${piocHex(pc, 3)}`);
+    }
+    n += this.extra;                      // writing PRG_COUNT is a jump: one more cycle
+    for (let k = 0; k < n; k++) this.tick();
+  }
+
+  run(cycles) { const end = this.t + cycles; while (this.t < end) this.step(); }
+
+  runUntil(done, maxCycles = 1e7) {
+    const end = this.t + maxCycles;
+    while (!done(this)) {
+      if (this.t >= end) throw new Error(`PIOC: still waiting after ${maxCycles} cycles (PC ${piocHex(this.pc, 3)})`);
+      this.step();
+    }
+  }
+
+  // --- the host side (registers at 0x40025C00 + f) ----------------------------------
+  /** A host store of `size` bytes, little-endian, as R8_/R16_/R32_ accesses do. */
+  hostWrite(f, v, size = 1) {
+    const s = this.sfr;
+    for (let n = 0; n < size; n++, f++) {
+      const b = (v >>> (8 * n)) & 0xFF;
+      if (f === PSFR.SYS_CFG) {
+        const was = s[f];
+        s[f] = (was & 0xE0) | (b & 0x1F);
+        if (b & 2) this.reset();
+        if (!(was & 1) && (b & 1)) this.sleeping = false;
+        this.pins();
+      } else if (f === PSFR.CTRL_WR) { s[f] = b; s[PSFR.SYS_CFG] |= 0x20; }
+      else if (f === PSFR.CTRL_RD) s[PSFR.SYS_CFG] &= ~0x80;   // a dummy write clears INT_REQ
+      else if (f < 64) s[f] = b;
+    }
+  }
+
+  hostRead(f) {
+    if (f === PSFR.CTRL_RD) this.sfr[PSFR.SYS_CFG] &= ~0x40;
+    return f === PSFR.PORT_IO || f === PSFR.STATUS || f === PSFR.PRG_COUNT ? this.rd(f) : this.sfr[f];
+  }
+}
+
+/**
+ * Play a host timeline against an emulator and return what the reads saw. Steps:
+ * { write: reg, value, size? }, { read: reg }, { code: words, at? }, { delay: cycles },
+ * { waitInt: maxCycles } (until INT_REQ), { pin, level } (board drives a pin; null releases).
+ * `reg` is a PIOC_SFR name or an offset.
+ */
+function piocRunScript(emu, steps) {
+  const reg = r => {
+    const f = typeof r === 'string' ? PIOC_SFR[r] : r;
+    if (!Number.isInteger(f) || f < 0 || f > 0x3F) throw new Error(`PIOC script: no register ${r}`);
+    return f;
+  };
+  const reads = [];
+  for (const st of steps) {
+    if (st.write !== undefined) emu.hostWrite(reg(st.write), st.value, st.size);
+    else if (st.read !== undefined) reads.push(emu.hostRead(reg(st.read)));
+    else if (st.code) emu.loadCode(st.code, st.at);
+    else if (st.delay !== undefined) emu.run(st.delay);
+    else if (st.waitInt !== undefined) emu.runUntil(e => e.sfr[PSFR.SYS_CFG] & 0x80, st.waitInt);
+    else if (st.pin !== undefined) { emu.ext[st.pin] = st.level; emu.pins(); }
+    else throw new Error(`PIOC script: unknown step ${JSON.stringify(st)}`);
+  }
+  return reads;
+}
+
+// ===== app/engine/piocbench.js ================================================
+// =============================================================================
+//  piocbench.js — the five CH32H417 PIOC examples as runnable benches, no DOM.
+//  Each bench plays its example's host code (hardware.c) against the emulator, puts
+//  the devices of the example on the pins (an IR remote, a UART peer, an I2C target,
+//  ...), decodes the waveform and checks it against the device's own limits.
+//
+//  The host code was written for HCLK = 100 MHz: its constants (UART baud table, I2C
+//  divider, RGB1W bit cycle) are in PIOC clocks. The devices on the pins live in real
+//  time. So at any other clock the waveform drifts exactly as it would on the board.
+// =============================================================================
+
+
+const PIOC_EX = 'data/sources/H417/Evt/EXAM/PIOC/';
+// The examples' start-up: reset, hand IO0/IO1 over, clock on.
+const PIOC_BOOT = [{ write: 'SYS_CFG', value: 0x0E }, { write: 'SYS_CFG', value: 0x0C }, { write: 'SYS_CFG', value: 0x0D }, { delay: 100 }];
+const PIOC_STOP = { stop: true };
+const piocH2 = v => v.toString(16).toUpperCase().padStart(2, '0');
+const piocBits = (v, n) => Array.from({ length: n }, (_, i) => (v >>> (n - 1 - i)) & 1);
+const piocVal = bits => bits.reduce((v, b) => v * 2 + b, 0);
+const piocWord = (e, r) => (e.sfr[r] | e.sfr[r + 1] << 8 | e.sfr[r + 2] << 16 | e.sfr[r + 3] << 24) >>> 0;
+const piocSame = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const piocHexList = a => a.length ? a.map(piocH2).join(' ') : '(none)';
+// PIOC_UART_INIT's table, "base on hclk 100MHz": DATA_REG0_3, DATA_REG4_7 per baud.
+const PIOC_UART_BAUD = {
+  921600: [0xB010E725, 0x0010FC25], 460800: [0xE01DCC25, 0x0010F525], 230400: [0xE0389625, 0x0030E825],
+  115200: [0xA06E2925, 0x0000CC25], 57600: [0xF06E2824, 0x00109625], 38400: [0x70525D23, 0x00306025],
+  19200: [0x0029AF22, 0x0000AF23], 14400: [0x00369422, 0x00009423], 9600: [0x00515D22, 0x00105E23],
+  4800: [0x0029AF21, 0x0070AF22], 2400: [0x00515D21, 0x00005E22],
+};
+const PIOC_BAUDS = Object.keys(PIOC_UART_BAUD).map(Number).sort((a, b) => b - a).map(b => [b, `${b} baud`]);
+const PIOC_PSC = [[7, 'PIOC_TIM_PSC2'], [6, 'PSC4'], [5, 'PSC8'], [4, 'PSC16'], [3, 'PSC32'], [2, 'PSC128'], [1, 'PSC512'], [0, 'PSC2048']];
+
+// --- devices and stimuli: board hooks, run once per PIOC clock -----------------------
+
+/** Drive IO0/IO1 from [clocks, io0, io1] segments (null = released) starting at `at`, then let go. */
+function piocPlay(at, segs) {
+  const ev = [];
+  for (const [n, a, b] of segs) { ev.push([at, a, b]); at += n; }
+  ev.push([at, null, null]);
+  let k = 0;
+  return e => { while (k < ev.length && e.t >= ev[k][0]) { [e.ext[0], e.ext[1]] = ev[k].slice(1); k++; } };
+}
+const piocSpan = segs => segs.reduce((s, x) => s + x[0], 0);
+/** The main core's PIOC_IRQHandler: on INT_REQ run `fn`, then clear the request as the examples do. */
+const piocIsr = fn => e => { if (e.sfr[PIOC_SFR.SYS_CFG] & 0x80) { fn(e); e.hostWrite(PIOC_SFR.CTRL_RD, 11); } };
+const piocBoth = (...fs) => e => fs.forEach(f => f(e));
+
+/** A 7-bit I2C target on SCL IO0 / SDA IO1: ACKs its address and written bytes, answers reads from `tx`. */
+function piocI2cTarget(addr, tx) {
+  tx = [...tx];
+  let ps = 1, pd = 1, k = 0, sh = 0, mode = null, drive = null, cur = 0, acked = true;
+  return e => {
+    const scl = e.level[0], sda = e.level[1];
+    if (ps && scl && pd && !sda) { mode = 'addr'; k = 0; sh = 0; }
+    else if (ps && scl && !pd && sda) mode = null;
+    else if (mode && !ps && scl) {
+      if (k < 8 && mode !== 'tx') sh = (sh << 1 | sda) & 0xFF;
+      if (k === 8 && mode === 'tx') acked = !sda;
+      k++;
+    } else if (mode && ps && !scl) {
+      if (k === 8) drive = mode === 'tx' || (mode === 'addr' && sh >> 1 !== addr) ? null : 0;
+      else if (k === 9) {
+        k = 0;
+        if (mode === 'addr') mode = sh >> 1 !== addr ? null : sh & 1 ? 'tx' : 'rx';
+        if (mode === 'tx' && acked) { cur = tx.shift() ?? 0xFF; drive = cur & 0x80 ? null : 0; } else drive = null;
+      } else if (mode === 'tx') drive = (cur << k) & 0x80 ? null : 0;
+    }
+    ps = scl; pd = sda; e.ext[1] = drive;
+  };
+}
+
+/**
+ * An I2C master as a fixed waveform with half-bit `h` clocks: per transfer [address byte,
+ * bytes to write, bytes to read]. It releases SDA for the target's ACK and data, and
+ * NACKs the last byte it reads.
+ */
+function piocI2cMaster(h, transfers) {
+  const bit = b => [[h, 0, b ? null : 0], [h, null, b ? null : 0], [1, 0, b ? null : 0]];
+  const byte = v => piocBits(v, 8).flatMap(bit);
+  return transfers.flatMap(([addrRw, data, readN]) => [[h, null, null], [h, null, 0], [h, 0, 0], ...byte(addrRw), ...bit(1),
+    ...data.flatMap(v => [...byte(v), ...bit(1)]),
+    ...Array.from({ length: readN }, (_, i) => [...byte(0xFF), ...bit(i === readN - 1)]).flat(),
+    [h, 0, 0], [h, null, 0], [h, null, null], [10 * h, null, null]]);
+}
+
+/** A Single-Wire target answering a read: it stretches the master's low by `hold` clocks for each 0 of `reply`. */
+function piocSdiTarget(reply, hold) {
+  let prev = 1, falls = 0, holdTo = 0;
+  return e => {
+    if (prev && !e.level[0] && reply[falls++ - 9] === 0) holdTo = e.t + hold;
+    prev = e.level[0];
+    e.ext[0] = e.t < holdTo ? 0 : null;
+  };
+}
+
+// --- reading the pins -------------------------------------------------------------
+
+/** Pin level at clock t from a trace of [cycle, level] changes. */
+function piocLevelAt(tr, t) {
+  let lo = 0, hi = tr.length - 1;
+  if (hi < 0 || t < tr[0][0]) return null;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tr[m][0] <= t) lo = m; else hi = m - 1; }
+  return tr[lo][1];
+}
+/** Every finished stretch of level `lv` on a trace, from clock `from`: { t, w } in clocks. */
+const piocSegs = (tr, lv, from = 0) =>
+  tr.flatMap(([t, l], i) => l === lv && t >= from && tr[i + 1] ? [{ t, w: tr[i + 1][0] - t }] : []);
+
+/** I2C on SCL IO0 / SDA IO1: 'S', 'P' and one { byte, ack } per 9 clocks, with the clocks they span. */
+function piocI2cBus(tr0, tr1) {
+  // Start from the levels at clock 0: the pull-ups settle then, and that is no START.
+  const ev = [...tr0.map(([t, l]) => [t, 0, l]), ...tr1.map(([t, l]) => [t, 1, l])].filter(x => x[0] > 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const out = [];
+  let scl = piocLevelAt(tr0, 0) ?? 1, sda = piocLevelAt(tr1, 0) ?? 1, bits = [], t0 = 0;
+  for (const [t, pin, l] of ev) {
+    if (pin === 1 && scl && sda && !l) { out.push({ t0: t, t1: t, text: 'S' }); bits = []; }
+    else if (pin === 1 && scl && !sda && l) out.push({ t0: t, t1: t, text: 'P' });
+    else if (pin === 0 && !scl && l) {
+      if (!bits.length) t0 = t;
+      bits.push(sda);
+      if (bits.length === 9) {
+        const byte = piocVal(bits.slice(0, 8)), ack = !bits[8];
+        out.push({ t0, t1: t, byte, ack, text: piocH2(byte).toLowerCase() + (ack ? 'a' : 'n') });
+        bits = [];
+      }
+    }
+    if (pin) sda = l; else scl = l;
+  }
+  return out;
+}
+
+/** 8N1 frames on a trace as a receiver at `bc` clocks per bit sees them (mid-bit samples). */
+function piocUartDecode(tr, bc, from = 0) {
+  const out = [];
+  let next = from;
+  for (const [t, l] of tr) {
+    if (l || t < next || piocLevelAt(tr, t - 1) !== 1) continue;
+    const s = k => piocLevelAt(tr, Math.round(t + bc * (k + 0.5)));
+    if (s(0) !== 0) continue;
+    const bits = Array.from({ length: 8 }, (_, k) => s(k + 1));
+    out.push({ t0: t, t1: Math.round(t + 10 * bc), byte: piocVal(bits.reverse()), stop: s(9) });
+    next = t + 9.5 * bc;
+  }
+  return out;
+}
+
+// The bit time the PIOC sends: the shortest edge-to-edge gap is one bit, and every gap
+// is a whole number of them.
+// shortcut: data with no single-bit run (only 00/FF bytes) reads as a multiple of the bit; send a mixed byte to measure.
+function piocBitTime(tr, from) {
+  const gaps = tr.slice(1).map(([t], i) => [tr[i][0], t - tr[i][0]]).filter(([t]) => t >= from).map(g => g[1]);
+  const unit = Math.min(...gaps);
+  let sum = 0, n = 0;
+  for (const d of gaps) { const k = Math.round(d / unit); if (k <= 9) { sum += d; n += k; } }
+  return n ? sum / n : NaN;
+}
+
+const piocRange = (v, f) => v.length ? `${f(Math.min(...v))}${Math.min(...v) === Math.max(...v) ? '' : ' – ' + f(Math.max(...v))}` : '—';
+const piocUs = (c, hz) => `${+(c / hz * 1e6).toPrecision(3)} µs`;
+const piocCheck = (name, got, ok) => ({ name, got, ok: !!ok });
+
+// --- the benches ------------------------------------------------------------------
+
+function rgb1w(e, p, x) {
+  const n = p.data.length;
+  const errs = { 0: 'RGB1W_ERR_OK', 1: 'RGB1W_ERR_CMD', 2: 'RGB1W_ERR_PARA', 4: 'RGB1W_ERR_OUTH', 6: 'RGB1W_ERR_PINH' };
+  const words = Array.from({ length: (n + 1) >> 1 }, (_, i) => p.data[2 * i] | (p.data[2 * i + 1] ?? 0) << 8);
+  const cmd = p.mode === 'ram'
+    ? [{ code: words, at: 0x200 }, { write: 'DATA_REG0', value: n, size: 2 }, { write: 'CTRL_WR', value: p.cycle | 0x80 }]
+    : [...p.data.map((v, i) => ({ write: PIOC_SFR.DATA_REG0 + i, value: v })), { write: 'CTRL_WR', value: n }];
+  const [st] = piocRunScript(e, [...PIOC_BOOT, ...cmd, { waitInt: 4e4 + n * 8 * 300 }, { read: 'CTRL_RD' }, { delay: 300 }]);
+  // A WS2812 latches a 1 for a high longer than about 0.56 us (T0H <= 0.5 us, T1H >= 0.625 us).
+  const highs = piocSegs(e.trace[0], 1), one = h => h.w / x.hz > 0.5625e-6;
+  const bits = highs.map(h => +one(h)), got = Array.from({ length: bits.length >> 3 }, (_, i) => piocVal(bits.slice(8 * i, 8 * i + 8)));
+  const per = highs.slice(1).map((h, i) => h.t - highs[i].t);
+  const t0h = highs.filter(h => !one(h)).map(h => h.w), t1h = highs.filter(one).map(h => h.w);
+  const ones = p.data.reduce((s, b) => s + piocBits(b, 8).filter(v => v).length, 0), zeros = 8 * n - ones;
+  const us = c => c / x.hz * 1e6;
+  return {
+    pins: ['IO0 · WS2812 DIN', 'IO1'],
+    host: [`CTRL_RD = 0x${piocH2(st)} (${errs[st] || 'unknown'})`],
+    marks: got.map((b, i) => ({ pin: 0, t0: highs[8 * i].t, t1: highs[8 * i + 7].t + highs[8 * i + 7].w, text: `LED${Math.floor(i / 3) + 1} 0x${piocH2(b)}` })),
+    checks: [
+      piocCheck('PIOC reports success', `0x${piocH2(st)}`, st === 0),
+      piocCheck('T0H 0.2 – 0.5 µs', piocRange(t0h, c => piocUs(c, x.hz)), t0h.length === zeros && t0h.every(c => us(c) >= 0.2 && us(c) <= 0.5)),
+      piocCheck('T1H ≥ 0.625 µs', piocRange(t1h, c => piocUs(c, x.hz)), t1h.length === ones && t1h.every(c => us(c) >= 0.625)),
+      piocCheck('Bit period 1.25 µs ± 0.6', piocRange(per, c => piocUs(c, x.hz)), per.every(c => Math.abs(us(c) - 1.25) <= 0.6)),
+      piocCheck('LEDs receive the data', piocHexList(got), piocSame(got, p.data)),
+    ],
+  };
+}
+
+function uartInit(p) {
+  const [r0, r4] = PIOC_UART_BAUD[p.baud];
+  return [...PIOC_BOOT, { write: 'DATA_REG0', value: r0, size: 4 }, { write: 'DATA_REG4', value: r4, size: 4 }];
+}
+
+function uartTx(e, p, x) {
+  e.pull = [1, 1];
+  const n = p.data.length, pbit = 1e8 / p.baud;          // the host table assumes 100 MHz
+  piocRunScript(e, [...uartInit(p), ...p.data.map((v, i) => ({ write: PIOC_SFR.DATA_REG8 + i, value: v })),
+    { write: 'DATA_REG24', value: n, size: 2 }, { write: 'DATA_REG7', value: (PIOC_UART_BAUD[p.baud][1] >>> 24) | 1 },
+    { write: 'CTRL_WR', value: 0x33 }, { delay: Math.ceil((10 * n + 3) * pbit * 1.1) + 1000 }]);
+  const bc = x.hz / p.baud, fr = piocUartDecode(e.trace[1], bc, 100), got = fr.map(f => f.byte);
+  const baud = x.hz / piocBitTime(e.trace[1], 100), err = (baud / p.baud - 1) * 100;
+  return {
+    pins: ['IO0', 'IO1 · TX'],
+    host: [`PIOC_UART_SEND(${n} bytes) at ${p.baud} baud`],
+    marks: fr.map(f => ({ pin: 1, t0: f.t0, t1: f.t1, text: `0x${piocH2(f.byte)}${f.stop ? '' : ' ⚠ stop'}` })),
+    checks: [
+      piocCheck('Baud rate within ±2 %', Number.isFinite(err) ? `${Math.round(baud)} baud (${err >= 0 ? '+' : ''}${err.toFixed(2)} %)` : '—', Math.abs(err) <= 2),
+      piocCheck('Stop bits are high', `${fr.filter(f => f.stop).length} of ${fr.length}`, fr.length && fr.every(f => f.stop)),
+      piocCheck('Receiver gets the data', piocHexList(got), piocSame(got, p.data)),
+    ],
+  };
+}
+
+function uartRx(e, p, x) {
+  e.pull = [1, 1];
+  piocRunScript(e, [...uartInit(p), { write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
+  const bc = x.hz / p.baud, at = e.t + 500;
+  // The sender is a real UART: its bit grid is in time, not in PIOC clocks.
+  const lv = p.data.flatMap(b => [0, ...piocBits(b, 8).reverse(), 1]);
+  const segs = lv.map((l, i) => [Math.round(bc * (i + 1)) - Math.round(bc * i), l, null]);
+  const irq = [];
+  e.board = piocBoth(piocPlay(at, segs), piocIsr(e => irq.push([e.hostRead(PIOC_SFR.DATA_REG31), e.hostRead(PIOC_SFR.DATA_REG30)])));
+  e.run(piocSpan(segs) + Math.round(20 * 1e8 / p.baud));
+  const got = irq.map(r => r[0]);
+  return {
+    pins: ['IO0 · RX', 'IO1'],
+    host: irq.map(([b, s]) => `IRQ: DATA_REG31 = 0x${piocH2(b)}, DATA_REG30 = 0x${piocH2(s)}`),
+    marks: p.data.map((b, i) => ({ pin: 0, t0: at + Math.round(bc * 10 * i), t1: at + Math.round(bc * 10 * (i + 1)), text: `0x${piocH2(b)}` })),
+    checks: [
+      piocCheck('One interrupt per byte', `${irq.length} of ${p.data.length}`, irq.length === p.data.length),
+      piocCheck('Host reads the data', piocHexList(got), piocSame(got, p.data)),
+      piocCheck('No error status', piocHexList(irq.map(r => r[1])), irq.every(r => !r[1])),
+    ],
+  };
+}
+
+function nec(e, p, x) {
+  e.pull = [1, 1];
+  piocRunScript(e, [...PIOC_BOOT, { write: 'DATA_REG0', value: 0 }, { write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
+  const frame = [p.addr, ~p.addr & 0xFF, p.cmd, ~p.cmd & 0xFF], at = e.t + 1000, marks = [];
+  // The remote's timing is in microseconds, whatever the PIOC clock.
+  let t = at;
+  const seg = (us, lv) => { const n = x.us(us); t += n; return [n, lv, null]; };
+  const mark = (text, from) => marks.push({ pin: 0, t0: from, t1: t, text });
+  const segs = [seg(9000, 0), seg(4500, 1)];
+  mark('leader', at);
+  for (const b of frame) {
+    const from = t;
+    for (const bit of piocBits(b, 8).reverse()) segs.push(seg(560, 0), seg(bit ? 1690 : 560, 1));
+    mark(`0x${piocH2(b)}`, from);
+  }
+  segs.push(seg(560, 0), seg(40000, 1));
+  for (let r = 0; r < p.repeats; r++) {
+    const from = t;
+    segs.push(seg(9000, 0), seg(2250, 1), seg(560, 0));
+    mark('repeat', from);
+    segs.push(seg(r === p.repeats - 1 ? 2000 : 96000, 1));
+  }
+  const irq = [];
+  e.board = piocBoth(piocPlay(at, segs), piocIsr(e => irq.push([e.hostRead(PIOC_SFR.CTRL_RD), piocWord(e, PIOC_SFR.DATA_REG8)])));
+  e.run(t - e.t + 2000);
+  // The first byte on air lands in DATA_REG11, each byte's first bit as its MSB.
+  const want = frame.reduce((v, b) => v * 256 + piocVal(piocBits(b, 8).reverse()), 0);
+  const codes = irq.map(r => r[0]);
+  return {
+    pins: ['IO0 · IR receiver', 'IO1'],
+    host: irq.map(([c, d]) => `IRQ: CTRL_RD = 0x${piocH2(c)}, DATA_REG8_11 = 0x${d.toString(16).toUpperCase().padStart(8, '0')}`),
+    marks,
+    checks: [
+      piocCheck('Frame decoded (code 0x80)', codes.length ? piocHexList(codes.slice(0, 1)) : 'no interrupt', codes[0] === 0x80 && irq[0][1] === want),
+      piocCheck('Data in DATA_REG8_11', irq.length ? `0x${irq[0][1].toString(16).toUpperCase().padStart(8, '0')}` : '—', irq.length && irq[0][1] === want),
+      piocCheck(`Repeats seen (code 0x40) ×${p.repeats}`, `${codes.filter(c => c === 0x40).length}`, piocSame(codes.slice(1), Array(p.repeats).fill(0x40))),
+    ],
+  };
+}
+
+function sdi(e, p, x) {
+  e.pull = [1, 1];
+  // MCU_START drives the RES pulse first; the host waits it out.
+  piocRunScript(e, [{ write: 'SYS_CFG', value: 0x06 }, { write: 'SYS_CFG', value: 0x04 }, { write: 'SYS_CFG', value: 0x05 },
+    { write: 'DATA_REG0', value: 1 }, { delay: x.us(3000) }]);
+  const done = e => e.sfr[PIOC_SFR.DATA_REG0] & 0x20;
+  const frame = (from, to) => {
+    // A target reads a low shorter than 0.6 us as 1 (29 vs 92 PIOC clocks at 100 MHz).
+    const lows = piocSegs(e.trace[0], 0, from).filter(s => s.t < to);
+    const bits = lows.map(s => +(s.w / x.hz < 0.6e-6));
+    return { bits, t0: lows[0]?.t ?? from, t1: lows.length ? lows[lows.length - 1].t + lows[lows.length - 1].w : from,
+      addr: piocVal(bits.slice(1, 8)), data: piocVal(bits.slice(9, 41)), even: bits.filter(b => b).length % 2 === 0 };
+  };
+  let t0 = e.t;
+  piocRunScript(e, [{ write: 'DATA_REG3', value: p.addr }, { write: 'DATA_REG4', value: p.wdata, size: 4 },
+    { write: 'DATA_REG0', value: 0x0D }, { write: 'CTRL_WR', value: 0x33 }]);
+  e.runUntil(done, 1e6);
+  const w = frame(t0, e.t);
+  const reply = [...piocBits(p.rdata, 32)];
+  reply.push((1 + piocBits(p.addr, 7).concat(reply).filter(b => b).length) & 1);
+  e.board = piocSdiTarget(reply, x.us(0.8));
+  t0 = e.t;
+  piocRunScript(e, [{ write: 'DATA_REG3', value: p.addr }, { write: 'DATA_REG0', value: 0x05 }, { write: 'CTRL_WR', value: 0x33 }]);
+  e.runUntil(done, 1e6);
+  e.board = null;
+  const r = frame(t0, e.t), got = piocWord(e, PIOC_SFR.DATA_REG4), perr = e.sfr[PIOC_SFR.DATA_REG0] & 0x10;
+  e.run(200);
+  const h8 = v => '0x' + v.toString(16).toUpperCase().padStart(8, '0');
+  return {
+    pins: ['IO0 · SDI', 'IO1'],
+    host: [`write: DATA_REG0 = 0x${piocH2(0x0D)} … done`, `read: DATA_REG4_7 = ${h8(got)}, DATA_REG0 bit4 (parity error) = ${perr ? 1 : 0}`],
+    marks: [{ pin: 0, t0: w.t0, t1: w.t1, text: `W 0x${piocH2(w.addr)} ← ${h8(w.data)}` }, { pin: 0, t0: r.t0, t1: r.t1, text: `R 0x${piocH2(r.addr)} → ${h8(r.data)}` }],
+    checks: [
+      piocCheck('Write frame: 42 bits, address, data', `${w.bits.length} bits, 0x${piocH2(w.addr)} ← ${h8(w.data)}`,
+        w.bits.length === 42 && w.addr === p.addr && w.data === p.wdata && w.bits[8] === 1),
+      piocCheck('Write frame parity is even', w.even ? 'even' : 'odd', w.even),
+      piocCheck('Host reads the target data', h8(got), got === p.rdata),
+      piocCheck('No parity error', perr ? 'flagged' : 'clear', !perr),
+    ],
+  };
+}
+
+function i2cInit(p, addr) {
+  return [...PIOC_BOOT, { write: 'DATA_REG0', value: p.psc }, { write: 'DATA_REG1', value: 0xFF - p.arr },
+    { write: 'DATA_REG2', value: 0 }, { write: 'DATA_REG3', value: addr }];
+}
+const i2cMarks = bus => bus.map(b => ({ pin: 1, t0: b.t0, t1: b.t1, text: b.byte === undefined ? b.text : `0x${piocH2(b.byte)} ${b.ack ? 'ACK' : 'NACK'}` }));
+
+function i2cMaster(e, p, x) {
+  e.pull = [1, 1];
+  const n = p.wdata.length, m = p.rdata.length, bitc = 2 * (p.arr + 1) * [1024, 256, 64, 16, 8, 4, 2, 1][p.psc];
+  const go = (rw, data, len) => [{ write: 'DATA_REG3', value: p.addr << 1 | rw },
+    ...data.map((v, i) => ({ write: PIOC_SFR.DATA_REG8 + i, value: v })), { write: 'DATA_REG4', value: len, size: 2 },
+    { write: 'DATA_REG6', value: 0x01 }, { write: 'CTRL_WR', value: 0x33 }, { delay: (len + 3) * 9 * bitc + 2000 }];
+  const got = [];
+  // Like the example's ISR: only a read hands data to the host.
+  e.board = piocBoth(piocI2cTarget(p.addr, p.rdata), piocIsr(e => {
+    if (e.sfr[PIOC_SFR.DATA_REG3] & 1) got.push(...Array.from({ length: m }, (_, i) => e.sfr[PIOC_SFR.DATA_REG8 + i]));
+  }));
+  piocRunScript(e, [...i2cInit(p, p.addr << 1), ...(n ? go(0, p.wdata, n) : []), ...(m ? go(1, [], m) : [])]);
+  const bus = piocI2cBus(e.trace[0], e.trace[1]), bytes = bus.filter(b => b.byte !== undefined);
+  const scl = bytes.map(b => x.hz * 8 / (b.t1 - b.t0)), khz = scl.length ? Math.max(...scl) / 1e3 : NaN;
+  const wrote = bytes.slice(1, 1 + n);
+  return {
+    pins: ['IO0 · SCL', 'IO1 · SDA'],
+    host: [n ? `PIOC_IIC_SEND(${n} bytes)` : '', m ? `PIOC_IIC_Receive(${m}): ${piocHexList(got)}` : ''].filter(Boolean),
+    marks: i2cMarks(bus),
+    checks: [
+      piocCheck('SCL ≤ 400 kHz (Fast-mode)', Number.isFinite(khz) ? `${khz.toFixed(1)} kHz` : '—', khz <= 400),
+      piocCheck('Target ACKs address and data', bus.map(b => b.text).join(' '), n === 0 || (wrote.length === n && bytes[0].ack && wrote.every(b => b.ack))),
+      piocCheck('Target gets the data', piocHexList(wrote.map(b => b.byte)), piocSame(wrote.map(b => b.byte), p.wdata)),
+      piocCheck('Host reads the target data', piocHexList(got), piocSame(got, p.rdata)),
+    ],
+  };
+}
+
+function i2cSlave(e, p, x) {
+  e.pull = [1, 1];
+  piocRunScript(e, [...i2cInit(p, p.addr << 1), ...p.tx.map((v, i) => ({ write: PIOC_SFR.DATA_REG24 + i, value: v })),
+    { write: 'DATA_REG6', value: 0 }, { write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
+  const segs = piocI2cMaster(x.us(p.half), [[p.addr << 1, p.wdata, 0], [p.addr << 1 | 1, [], p.tx.length]]);
+  const irq = [];
+  e.board = piocBoth(piocPlay(e.t + 100, segs), piocIsr(e => {
+    const r6 = e.sfr[PIOC_SFR.DATA_REG6];
+    irq.push(r6 & 4 ? `IRQ: ${e.sfr[PIOC_SFR.DATA_REG3] & 1 ? 'received' : 'sent'} ${8 - e.sfr[PIOC_SFR.DATA_REG7]} bytes, STOP` : 'IRQ: refill the transmit buffer');
+    // On STOP the example re-arms with PIOC_IIC_SLAVE.
+    if (r6 & 4) { e.sfr[PIOC_SFR.DATA_REG6] = r6 & ~4; e.hostWrite(PIOC_SFR.CTRL_WR, 0x33); }
+  }));
+  e.run(piocSpan(segs) + 2000);
+  const bus = piocI2cBus(e.trace[0], e.trace[1]), bytes = bus.filter(b => b.byte !== undefined);
+  const rx = Array.from({ length: p.wdata.length }, (_, i) => e.sfr[PIOC_SFR.DATA_REG8 + i]);
+  const read = bytes.slice(-p.tx.length).map(b => b.byte);
+  return {
+    pins: ['IO0 · SCL', 'IO1 · SDA'],
+    host: irq,
+    marks: i2cMarks(bus),
+    checks: [
+      piocCheck('Slave ACKs its address', bus.map(b => b.text).join(' '), bytes.length && bytes[0].ack && bytes[1 + p.wdata.length]?.ack),
+      piocCheck('Host gets the written bytes', piocHexList(rx), piocSame(rx, p.wdata)),
+      piocCheck('Master reads the slave data', piocHexList(read), piocSame(read, p.tx)),
+    ],
+  };
+}
+
+/**
+ * The benches. params: key, label, kind ('bytes' up to max, 'hex' of `bits`, 'int' in
+ * min..max, 'choice' of [value, label]) and the example's own value as the default.
+ */
+const PIOC_BENCH = [
+  { id: 'rgb1w', name: 'PIOC_1_Wire: RGB1W → WS2812 LEDs', bin: PIOC_EX + 'PIOC_1_Wire/Common/Asm/RGB1W.BIN', run: rgb1w, params: [
+    { key: 'mode', label: 'Command', kind: 'choice', choices: [['ram', 'RGB1W_SendRAM (long data)'], ['sfr', 'RGB1W_SendSFR (≤ 32 bytes)']], value: 'ram' },
+    { key: 'data', label: 'GRB bytes', kind: 'bytes', max: 3072, value: 'FF 00 00 00 FF 00 00 00 FF' },
+    { key: 'cycle', label: 'RAM bit cycle (RGB1W_CYC_100M)', kind: 'int', min: 4, max: 127, value: 117 }] },
+  { id: 'uart-tx', name: 'PIOC_UART: transmit on IO1', bin: PIOC_EX + 'PIOC_UART/Common/Asm/PIOC_UART.BIN', run: uartTx, params: [
+    { key: 'baud', label: 'Baud rate', kind: 'choice', choices: PIOC_BAUDS, value: 115200 },
+    { key: 'data', label: 'Bytes', kind: 'bytes', max: 16, value: '55 0A' }] },
+  { id: 'uart-rx', name: 'PIOC_UART: receive on IO0', bin: PIOC_EX + 'PIOC_UART/Common/Asm/PIOC_UART.BIN', run: uartRx, params: [
+    { key: 'baud', label: 'Baud rate', kind: 'choice', choices: PIOC_BAUDS, value: 115200 },
+    { key: 'data', label: 'Bytes sent by the peer', kind: 'bytes', max: 32, value: '55 A3 00 FF' }] },
+  { id: 'nec', name: 'PIOC_NEC: IR remote on IO0', bin: PIOC_EX + 'PIOC_NEC/Common/Asm/PIOC_NEC.BIN', run: nec, params: [
+    { key: 'addr', label: 'Address', kind: 'hex', bits: 8, value: '00' },
+    { key: 'cmd', label: 'Command', kind: 'hex', bits: 8, value: '45' },
+    { key: 'repeats', label: 'Repeat frames', kind: 'int', min: 0, max: 3, value: 1 }] },
+  { id: 'sdi', name: 'PIOC_Single_Wire: write and read', bin: PIOC_EX + 'PIOC_Single_Wire/Common/Asm/PIOC_Single_Wire.BIN', run: sdi, params: [
+    { key: 'addr', label: 'Address (7-bit)', kind: 'hex', bits: 7, value: '7E' },
+    { key: 'wdata', label: 'Write data', kind: 'hex', bits: 32, value: '5AA50400' },
+    { key: 'rdata', label: 'Target reply to a read', kind: 'hex', bits: 32, value: '12345678' }] },
+  { id: 'i2c-master', name: 'PIOC_IIC: master write and read', bin: PIOC_EX + 'PIOC_IIC/Common/Asm/PIOC_IIC.BIN', run: i2cMaster, params: [
+    { key: 'arr', label: 'arr (PIOC_IIC_INIT)', kind: 'int', min: 1, max: 255, value: 119 },
+    { key: 'psc', label: 'psc', kind: 'choice', choices: PIOC_PSC, value: 7 },
+    { key: 'addr', label: 'Target address (7-bit)', kind: 'hex', bits: 7, value: '50' },
+    { key: 'wdata', label: 'Bytes to write', kind: 'bytes', max: 16, value: '11 22 33' },
+    { key: 'rdata', label: 'Target answers a read with', kind: 'bytes', max: 8, value: 'C3 3C 5A' }] },
+  { id: 'i2c-slave', name: 'PIOC_IIC: slave', bin: PIOC_EX + 'PIOC_IIC/Common/Asm/PIOC_IIC.BIN', run: i2cSlave, params: [
+    { key: 'arr', label: 'arr (PIOC_IIC_INIT)', kind: 'int', min: 1, max: 255, value: 119 },
+    { key: 'psc', label: 'psc', kind: 'choice', choices: PIOC_PSC, value: 7 },
+    { key: 'addr', label: 'Own address (7-bit)', kind: 'hex', bits: 7, value: '50' },
+    { key: 'tx', label: 'Bytes to send', kind: 'bytes', max: 8, value: 'C3 3C 5A' },
+    { key: 'wdata', label: 'Master writes', kind: 'bytes', max: 8, value: '11 22 33' },
+    { key: 'half', label: 'Master half bit, µs', kind: 'int', min: 2, max: 50, value: 3 }] },
+];
+
+/** A bench's parameters from what the user typed (strings or values); throws on bad input. */
+function piocBenchParams(bench, raw = {}) {
+  const out = {};
+  for (const d of bench.params) {
+    const v = String(raw[d.key] ?? d.value).trim();
+    if (d.kind === 'bytes') {
+      const b = v.split(/[\s,]+/).filter(Boolean).map(s => /^(0x)?[0-9a-f]{1,2}$/i.test(s) ? parseInt(s.replace(/^0x/i, ''), 16) : NaN);
+      if (b.some(Number.isNaN)) throw new Error(`${d.label}: hex bytes separated by spaces, e.g. "55 0A"`);
+      if (!b.length || b.length > d.max) throw new Error(`${d.label}: 1 to ${d.max} bytes`);
+      out[d.key] = b;
+    } else if (d.kind === 'hex') {
+      const n = /^(0x)?[0-9a-f]+$/i.test(v) ? parseInt(v.replace(/^0x/i, ''), 16) : NaN;
+      if (!(n >= 0 && n < 2 ** d.bits)) throw new Error(`${d.label}: hex, ${d.bits} bits`);
+      out[d.key] = n;
+    } else if (d.kind === 'int') {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < d.min || n > d.max) throw new Error(`${d.label}: a whole number ${d.min} to ${d.max}`);
+      out[d.key] = n;
+    } else {
+      const c = d.choices.find(([k]) => String(k) === v);
+      if (!c) throw new Error(`${d.label}: unknown choice ${v}`);
+      out[d.key] = c[0];
+    }
+  }
+  return out;
+}
+
+/**
+ * Run a bench at a PIOC clock of `hz` on the example's code `words`. Returns the pin
+ * traces, decoded marks { pin, t0, t1, text }, checks { name, got, ok }, what the host
+ * saw, and `end` (last clock). With `stopAt` the run halts at that clock instead and
+ * returns { emu, stopped } with emu.ipc the instruction that was executing.
+ * A run that hangs (e.g. a timeout at a far-off clock) returns `error` and the traces so far.
+ */
+function piocBenchRun(bench, words, raw, hz, stopAt) {
+  const p = piocBenchParams(bench, raw);
+  const e = new PiocEmu(words);
+  if (stopAt !== undefined) {
+    const step = e.step.bind(e);
+    e.step = () => { const pc = e.pc; step(); if (e.t >= stopAt) { e.ipc = pc; throw PIOC_STOP; } };
+  }
+  try {
+    const r = bench.run(e, p, { hz, us: v => Math.max(1, Math.round(v * hz / 1e6)) });
+    if (stopAt !== undefined) e.ipc = e.pc;
+    return { ...r, emu: e, hz, end: e.t, stopped: stopAt !== undefined };
+  } catch (err) {
+    if (err === PIOC_STOP) return { emu: e, hz, end: e.t, stopped: true };
+    if (!/^PIOC/.test(err.message)) throw err;
+    return { emu: e, hz, end: e.t, error: err.message, pins: ['IO0', 'IO1'], marks: [], host: [], checks: [piocCheck('Run completes', err.message, false)] };
+  }
+}
 </script>
 
 <div class="app">
@@ -33148,6 +34102,7 @@ function projectZip() {
     <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
     <button class="tab" data-view="clock" role="tab" aria-selected="false">Clock Configuration</button>
         <button class="tab" data-view="timers" role="tab" aria-selected="false">Timers</button>
+        <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
     <button class="tab" data-view="pm" role="tab" aria-selected="false">Project Manager</button>
     <button class="tab" data-view="tools" role="tab" aria-selected="false">Tools</button>
   </div>
@@ -33213,6 +34168,11 @@ function projectZip() {
   <!-- ================= TIMERS VIEW ================= -->
   <div class="view" id="view-timers">
     <div class="timers" id="timers"></div>
+  </div>
+
+  <!-- ================= PIOC VIEW ================= -->
+  <div class="view" id="view-pioc">
+    <div class="pioc" id="pioc"></div>
   </div>
 
   <!-- ================= TOOLS VIEW =================
@@ -36697,6 +37657,235 @@ function tmWaves(tl, width) {
     renderAll();
   });
 }
+// ---------- PIOC tab (drawing only; the benches are app/engine/piocbench.js) ----
+// One of the shipped CH32H417 PIOC examples runs on the emulator at the PIOC clock from
+// Clock Configuration. The plot zooms (wheel, +/-), pans (drag, arrows) and measures
+// under the cursor; a click drops a marker, re-runs the bench up to that clock and
+// shows the PIOC program and registers there. The tab exists while PIOC is enabled.
+const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
+const pioWords = {};
+
+function pioBench() {
+  U.pio ??= { id: PIOC_BENCH[0].id, raw: {}, view: null, mark: null };
+  return PIOC_BENCH.find(b => b.id === U.pio.id) || PIOC_BENCH[0];
+}
+
+// The example's .BIN, inlined by build.py as base64 under its source path.
+function pioBin(path) {
+  if (!pioWords[path]) {
+    const s = [...document.querySelectorAll('script[data-file]')].find(x => x.dataset.file === path);
+    if (!s) throw new Error(`${path} is not in this build`);
+    pioWords[path] = piocLoadBin(Uint8Array.from(atob(s.textContent.trim()), c => c.charCodeAt(0)));
+  }
+  return pioWords[path];
+}
+
+// The last run, redone only when the bench, its inputs or the clock change.
+function pioResult(b, hz) {
+  const raw = U.pio.raw[b.id] || {}, key = JSON.stringify([b.id, raw, hz]);
+  if (U.pio.key !== key) {
+    U.pio.key = key; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
+    try { U.pio.res = piocBenchRun(b, pioBin(b.bin), raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
+  }
+  return U.pio.res;
+}
+
+function renderPioc() {
+  const tab = document.querySelector('.tab[data-view="pioc"]');
+  const on = M.mcu.name === 'CH32H417' && !!M.peripherals.PIOC && isEnabled('PIOC');
+  tab.hidden = !on;
+  if (!on && tab.classList.contains('active')) document.querySelector('.tab[data-view="pinout"]').click();
+  const el = document.getElementById('pioc');
+  if (!on || !el.offsetParent) return;
+  const b = pioBench(), mhz = periphClockMhz('PIOC'), hz = mhz * 1e6;
+  const res = hz > 0 ? pioResult(b, hz) : null, raw = U.pio.raw[b.id] || {};
+  const field = d => {
+    const v = raw[d.key] ?? d.value, id = `pio-${b.id}-${d.key}`;
+    const input = d.kind === 'choice'
+      ? `<select id="${id}" data-pio-p="${d.key}">${d.choices.map(([k, l]) => `<option value="${attr(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      : `<input id="${id}" data-pio-p="${d.key}" value="${attr(v)}" spellcheck="false">`;
+    return `<label for="${id}">${esc(d.label)}</label>${input}`;
+  };
+  el.innerHTML = `<div class="pio-head"><label>Example <select data-pio-ex>${PIOC_BENCH.map(x => `<option value="${x.id}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
+    + `<span>PIOC clock (HB) <b>${mhz ? tmHz(hz) : '—'}</b></span>`
+    + (mhz === 100 ? '' : `<span class="pio-warn">The example's host constants assume 100 MHz. <button data-pio-hb>Set HB to 100 MHz</button></span>`)
+    + '</div>'
+    + `<div class="pio-body"><div class="pio-side"><div class="pio-params">${b.params.map(field).join('')}</div>`
+    + (U.pio.err ? `<p class="pio-err">${esc(U.pio.err)}</p>` : '')
+    + (res ? pioChecks(res) : '') + '</div>'
+    + `<div class="tmwaves pio-main"><div class="tmwhead"><button data-pio-z="in" aria-label="Zoom in">+</button><button data-pio-z="out" aria-label="Zoom out">−</button><button data-pio-z="fit">Fit</button>`
+    + '<span class="pio-read" aria-live="polite">Wheel or +/− zooms, drag or arrow keys pan, click sets a marker and shows the program there.</span></div>'
+    + '<div class="pio-plot" tabindex="0" role="img" aria-label="PIOC pin waveforms"></div>'
+    + '<div class="pio-asm"></div></div></div>';
+  if (!res) return;
+  U.pio.view ??= pioFit(res);
+  pioPlot();
+  pioAsm();
+}
+
+// The window that holds every edge and decoded mark, with a margin; the idle tail is cut.
+function pioFit(res) {
+  const last = Math.max(0, ...res.emu.trace.map(tr => tr.at(-1)?.[0] ?? 0), ...res.marks.map(m => m.t1));
+  return [0, Math.min(res.end, Math.max(last * 1.08, 100))];
+}
+
+function pioChecks(res) {
+  return '<table class="pio-checks"><caption>Checks</caption>'
+    + res.checks.map(c => `<tr class="${c.ok ? 'ok' : 'bad'}"><td>${c.ok ? '✓' : '✗'}</td><th scope="row">${esc(c.name)}</th><td>${esc(c.got)}</td></tr>`).join('')
+    + '</table>'
+    + (res.host.length ? `<div class="pio-host"><b>Host</b>${res.host.map(h => `<div>${esc(h)}</div>`).join('')}</div>` : '');
+}
+
+function pioPlot() {
+  const plot = document.querySelector('#pioc .pio-plot'), res = U.pio.res;
+  if (!plot || !res) return;
+  const width = Math.max(520, plot.clientWidth), PW = width - PIO.LX - PIO.R, [v0, v1] = U.pio.view;
+  const X = t => +(PIO.LX + (t - v0) / (v1 - v0) * PW).toFixed(2);
+  let y = 8, body = '';
+  for (const i of [0, 1]) {
+    const tr = res.emu.trace[i], yh = y, yl = y + PIO.ROW - 12;
+    body += `<text class="tw-l" x="6" y="${y + 12}">${esc(res.pins[i])}</text>`;
+    const edges = tr.filter(([t]) => t > v0 && t <= v1);
+    if (edges.length > PW / 2) {
+      body += `<rect class="tw-dense" x="${PIO.LX}" y="${yh}" width="${PW}" height="${yl - yh}"/><text class="tw-s" x="${PIO.LX + 6}" y="${yh + 11}">${edges.length} edges, zoom in</text>`;
+    } else {
+      const lv = piocLevelAt(tr, v0);
+      let d = `M${PIO.LX} ${lv ? yh : yl}`;
+      for (const [t, l] of edges) d += ` H${X(t)} V${l ? yh : yl}`;
+      body += `<path class="tw-sig" d="${d} H${PIO.LX + PW}"/>`;
+    }
+    y += PIO.ROW;
+    for (const m of res.marks.filter(m => m.pin === i && m.t1 >= v0 && m.t0 <= v1)) {
+      const a = X(Math.max(m.t0, v0)), w = X(Math.min(m.t1, v1)) - a;
+      body += m.t0 === m.t1
+        ? `<path class="pio-tick" d="M${a} ${y} v${PIO.MARK - 4}"/><text class="tw-s" x="${a + 3}" y="${y + 11}">${esc(m.text)}</text>`
+        : `<rect class="pio-mark" x="${a}" y="${y}" width="${Math.max(w, 1)}" height="${PIO.MARK - 4}" rx="2"/>`
+          + (w > m.text.length * 5.6 + 4 ? `<text class="tw-s" x="${a + w / 2}" y="${y + 10}" text-anchor="middle">${esc(m.text)}</text>` : '');
+    }
+    y += PIO.MARK + 4;
+  }
+  // time axis: a 1-2-5 step over the window
+  const span = (v1 - v0) / res.hz, raw = span / 8, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(k => k * mag).find(v => v >= raw);
+  let axis = '';
+  for (let s = Math.ceil(v0 / res.hz / step) * step; s <= v1 / res.hz; s += step) {
+    const x = X(s * res.hz);
+    axis += `<line class="tw-grid" x1="${x}" x2="${x}" y1="0" y2="${y}"/><text class="tw-s" x="${x}" y="${y + 12}" text-anchor="middle">${s ? tmTime(s) : '0'}</text>`;
+  }
+  const mk = U.pio.mark;
+  const marker = mk !== null && mk >= v0 && mk <= v1 ? `<line class="pio-marker" x1="${X(mk)}" x2="${X(mk)}" y1="0" y2="${y}"/>` : '';
+  const H = y + 18;
+  plot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}">${axis}${body}${marker}`
+    + `<line class="pio-cur" x1="0" x2="0" y1="0" y2="${y}" visibility="hidden"/></svg>`;
+}
+
+// The program and registers at the marker: the bench re-run up to that clock.
+function pioAsm() {
+  const box = document.querySelector('#pioc .pio-asm'), mk = U.pio.mark;
+  if (!box) return;
+  if (mk === null) { box.innerHTML = ''; return; }
+  const b = pioBench();
+  if (U.pio.at?.t !== mk) U.pio.at = { t: mk, r: piocBenchRun(b, pioBin(b.bin), U.pio.raw[b.id] || {}, U.pio.res.hz, mk) };
+  const e = U.pio.at.r.emu, pc = e.ipc ?? e.pc, s = e.sfr, S = PIOC_SFR;
+  const h = (v, n = 2) => v.toString(16).toUpperCase().padStart(n, '0');
+  const lines = [];
+  for (let a = Math.max(1, pc - 8); a <= Math.min(0x7FF, pc + 10); a++) {
+    lines.push(`<div${a === pc ? ' class="cur"' : ''}><span>${h(a, 3)}</span><span>${h(e.code[a], 4)}</span>${esc(piocDisasm(e.code[a]))}</div>`);
+  }
+  const st = s[S.STATUS];
+  const regs = [['PC', h(pc, 3)], ['A', h(e.a)], ['STATUS', `${h(st)} (Z${st >> 2 & 1} C${st & 1})`], ['PORT_DIR', h(s[S.PORT_DIR])],
+    ['PORT_IO', h(e.rd(S.PORT_IO))], ['TMR0', `${h(s[S.TMR0_COUNT])} / ${h(s[S.TMR0_INIT])}`], ['TIMER_CTRL', h(s[S.TIMER_CTRL])],
+    ['BIT_CYCLE', h(s[S.BIT_CYCLE])], ['SYS_CFG', h(s[S.SYS_CFG])], ['stack', String(e.stack.length)]];
+  const data = Array.from({ length: 4 }, (_, r) => `<div><span>DATA_REG${r * 8}</span>${Array.from({ length: 8 }, (_, k) => h(s[S.DATA_REG0 + r * 8 + k])).join(' ')}</div>`).join('');
+  box.innerHTML = `<div class="pio-asm-head">At the marker: ${tmTime(mk / U.pio.res.hz)} (clock ${mk})</div>`
+    + `<div class="pio-asm-body"><div class="pio-code">${lines.join('')}</div>`
+    + `<div class="pio-regs">${regs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}${data}</div></div>`;
+}
+
+// ---- interaction, bound once by delegation like the timers tab ----
+{
+  const el = document.getElementById('pioc');
+  const res = () => U.pio && U.pio.res;
+  const geom = svg => {
+    const r = svg.getBoundingClientRect(), PW = r.width - PIO.LX - PIO.R, [v0, v1] = U.pio.view;
+    return { r, PW, v0, v1, t: x => v0 + (x - r.left - PIO.LX) / PW * (v1 - v0) };
+  };
+  const setView = (a, b) => {
+    const end = res().end, w = Math.min(Math.max(b - a, 20), end);
+    a = Math.min(Math.max(a, 0), end - w);
+    U.pio.view = [a, a + w];
+    pioPlot();
+  };
+  const zoom = (k, at) => { const [a, b] = U.pio.view; at ??= (a + b) / 2; setView(at - (at - a) * k, at + (b - at) * k); };
+  const pan = f => { const [a, b] = U.pio.view; setView(a + (b - a) * f, b + (b - a) * f); };
+  // What the pins do under the cursor: level, its width, the period it belongs to.
+  const readout = t => {
+    const r = res(), hz = r.hz, parts = [`${tmTime(Math.max(t, 0) / hz)} (clock ${Math.round(t)})`];
+    for (const i of [0, 1]) {
+      const tr = r.emu.trace[i];
+      let k = tr.findIndex(([c]) => c > t) - 1;
+      if (k < -1) k = tr.length - 1;
+      if (k < 0) continue;
+      const nx = tr[k + 1], pv = tr[k - 1];
+      parts.push(`IO${i} ${tr[k][1] ? 'high' : 'low'}${nx ? ' ' + tmTime((nx[0] - tr[k][0]) / hz) : ''}${nx && pv ? `, period ${tmTime((nx[0] - pv[0]) / hz)}` : ''}`);
+    }
+    if (U.pio.mark !== null) parts.push(`Δ marker ${tmTime(Math.abs(t - U.pio.mark) / hz)}`);
+    el.querySelector('.pio-read').textContent = parts.join(' · ');
+  };
+  let drag = null;
+  el.addEventListener('change', e => {
+    const b = pioBench();
+    if (e.target.matches('[data-pio-ex]')) U.pio.id = e.target.value;
+    else if (e.target.matches('[data-pio-p]')) (U.pio.raw[b.id] ??= {})[e.target.dataset.pioP] = e.target.value;
+    else return;
+    renderPioc();
+  });
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-pio-hb]')) { clockSolve('HB', 100); return; }
+    const z = e.target.closest('[data-pio-z]');
+    if (!z || !res()) return;
+    if (z.dataset.pioZ === 'fit') setView(...pioFit(res())); else zoom(z.dataset.pioZ === 'in' ? 0.5 : 2);
+  });
+  el.addEventListener('wheel', e => {
+    const svg = e.target.closest('.pio-plot svg');
+    if (!svg || !res()) return;
+    e.preventDefault();
+    zoom(e.deltaY < 0 ? 0.8 : 1.25, geom(svg).t(e.clientX));
+  }, { passive: false });
+  el.addEventListener('keydown', e => {
+    if (!e.target.matches('.pio-plot') || !res()) return;
+    const k = { ArrowLeft: () => pan(-0.2), ArrowRight: () => pan(0.2), '+': () => zoom(0.5), '=': () => zoom(0.5), '-': () => zoom(2), Home: () => setView(...pioFit(res())) }[e.key];
+    if (k) { e.preventDefault(); k(); }
+  });
+  el.addEventListener('mousedown', e => {
+    const svg = e.target.closest('.pio-plot svg');
+    if (svg && res() && e.button === 0) { drag = { x: e.clientX, view: U.pio.view, g: geom(svg) }; e.preventDefault(); }
+  });
+  window.addEventListener('mousemove', e => {
+    if (drag) {
+      const { g } = drag, dt = (drag.x - e.clientX) / g.PW * (g.v1 - g.v0);
+      if (Math.abs(drag.x - e.clientX) > 3) { drag.moved = true; setView(drag.view[0] + dt, drag.view[1] + dt); }
+      return;
+    }
+    const svg = e.target.closest && e.target.closest('#pioc .pio-plot svg');
+    const cur = el.querySelector('.pio-cur');
+    if (!svg || !cur || !res()) { if (cur) cur.setAttribute('visibility', 'hidden'); return; }
+    const x = e.clientX - svg.getBoundingClientRect().left;
+    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', x >= PIO.LX ? 'visible' : 'hidden');
+    readout(geom(svg).t(e.clientX));
+  });
+  window.addEventListener('mouseup', e => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.moved) return;
+    const t = Math.round(d.g.t(e.clientX));
+    if (t < 0 || t > res().end) return;
+    U.pio.mark = t;
+    pioPlot();
+    pioAsm();
+  });
+}
 // ---------- 7b. projects (dialogs and files; state is app/engine/project.js) --
 // Restore a saved project, then resync every part of the shell it can change.
 function applyProjectFile(text) {
@@ -37873,7 +39062,7 @@ function renderAll(fit) {
   firstRender = false; updateCrumb();
   compute();
   syncShellSelectors();
-  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderProjectManager(); renderTools();
+  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
@@ -37906,6 +39095,7 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   if (b.dataset.view === 'pm') renderProjectManager();
   if (b.dataset.view === 'tools') renderTools();
   if (b.dataset.view === 'timers') renderTimers();
+  if (b.dataset.view === 'pioc') renderPioc();
 });
 document.getElementById('pkgsel').onchange = e => {
   closePicker();

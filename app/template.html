@@ -46,6 +46,7 @@
     <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
     <button class="tab" data-view="clock" role="tab" aria-selected="false">Clock Configuration</button>
         <button class="tab" data-view="timers" role="tab" aria-selected="false">Timers</button>
+        <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
     <button class="tab" data-view="pm" role="tab" aria-selected="false">Project Manager</button>
     <button class="tab" data-view="tools" role="tab" aria-selected="false">Tools</button>
   </div>
@@ -111,6 +112,11 @@
   <!-- ================= TIMERS VIEW ================= -->
   <div class="view" id="view-timers">
     <div class="timers" id="timers"></div>
+  </div>
+
+  <!-- ================= PIOC VIEW ================= -->
+  <div class="view" id="view-pioc">
+    <div class="pioc" id="pioc"></div>
   </div>
 
   <!-- ================= TOOLS VIEW =================

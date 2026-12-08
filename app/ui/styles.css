@@ -640,6 +640,45 @@
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
+  /* ---- PIOC: an example run on the emulator, its pins, checks and program ---- */
+  #view-pioc{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .pioc{padding:16px 22px 24px;display:flex;flex-direction:column;gap:14px;max-width:100%}
+  .pio-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+  .pio-head select,.pio-params input,.pio-params select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .pio-head b{color:var(--ink-strong)}
+  .pio-warn{background:var(--warn-bg);color:var(--warn-ink);padding:3px 8px;border-radius:3px}
+  .pio-warn button,.pioc .tmwhead button{margin-left:4px;padding:1px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
+  .pio-body{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
+  @media (max-width:900px){.pio-body{grid-template-columns:minmax(0,1fr)}}
+  .pio-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .pio-params{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px}
+  .pio-params input,.pio-params select{width:100%;min-width:0;box-sizing:border-box}
+  .pio-params input{font-family:Consolas,monospace}
+  .pio-err{margin:0;color:var(--bad)}
+  .pio-checks{border-collapse:collapse;background:var(--panel);border:1px solid var(--line);font-size:12px;width:100%}
+  .pio-checks caption{text-align:left;font-weight:600;color:var(--ink-strong);padding:0 0 3px}
+  .pio-checks td,.pio-checks th{padding:2px 6px;border-top:1px solid var(--line-soft);text-align:left;font-weight:normal;vertical-align:top}
+  .pio-checks tr.ok td:first-child{color:var(--ok-ink)}
+  .pio-checks tr.bad td:first-child,.pio-checks tr.bad th{color:var(--bad);font-weight:600}
+  .pio-host{font:11.5px Consolas,monospace;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+  .pio-host b{display:block;font-family:var(--font);color:var(--ink-strong)}
+  .pio-read{color:var(--muted);font-variant-numeric:tabular-nums}
+  .pio-plot{overflow:hidden;cursor:crosshair;user-select:none}
+  .pio-plot:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+  .pio-plot svg{display:block}
+  .pio-plot svg text{font-family:var(--font);fill:var(--text)}
+  .pio-mark{fill:var(--blue-pale);stroke:var(--blue);stroke-width:.8}
+  .pio-tick{stroke:var(--warn-ink);stroke-width:1.2}
+  .pio-marker{stroke:var(--bad);stroke-width:1.2}
+  .pio-cur{stroke:var(--muted);stroke-dasharray:2 3;pointer-events:none}
+  .pio-asm:empty{display:none}
+  .pio-asm-head{padding:5px 9px;background:var(--tab-off);border-top:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--ink-strong)}
+  .pio-asm-body{display:flex;flex-wrap:wrap;gap:6px 24px;padding:6px 9px;font:11.5px/1.45 Consolas,monospace}
+  .pio-code div,.pio-regs div{white-space:pre}
+  .pio-code span,.pio-regs span{display:inline-block;color:var(--muted);margin-right:8px}
+  .pio-code span:first-child{width:3ch}
+  .pio-regs span{min-width:10ch}
+  .pio-code .cur{background:var(--blue-pale);color:var(--ink-strong);font-weight:600}
 
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}

@@ -15,3 +15,5 @@ export * from './engine.js';
 export * from './project.js';
 export * from './codegen.js';
 export * from './export.js';
+export * from './pioc.js';
+export * from './piocbench.js';
