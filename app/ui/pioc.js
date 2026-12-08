@@ -6,13 +6,14 @@
 // Fit recomputes the example's host constants for the PIOC clock from the targets.
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
 // edits it, and a failed assembly lists its errors while the last good program runs.
-// A clean edit is kept in S (setPiocSource), so it undoes and is saved in the .wchproj.
+// The example, its inputs and a clean source edit are kept in S (piocbench.js setters), so
+// they undo and are saved in the .wchproj.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 const pioProgs = {};
 
 function pioBench() {
-  U.pio ??= { id: PIOC_BENCH[0].id, raw: {}, view: null, mark: null };
-  return PIOC_BENCH.find(b => b.id === U.pio.id) || PIOC_BENCH[0];
+  U.pio ??= { view: null, mark: null };
+  return PIOC_BENCH.find(b => b.id === S.pioc.bench) || PIOC_BENCH[0];
 }
 
 // A file inlined by build.py under its source path (names compare case-blind, as INCLUDE does).
@@ -34,7 +35,7 @@ function pioProg(b) {
 
 // The last run, redone only when the bench, its inputs, the program or the clock change.
 function pioResult(b, hz) {
-  const raw = U.pio.raw[b.id] || {}, key = JSON.stringify([b.id, raw, hz]);
+  const raw = S.pioc.raw[b.id] || {}, key = JSON.stringify([b.id, raw, hz]);
   let prog;
   try { prog = pioProg(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
   if (U.pio.key !== key || U.pio.prog !== prog) {
@@ -62,7 +63,7 @@ function renderPioc() {
   const el = document.getElementById('pioc');
   if (!on || !el.offsetParent) return;
   const b = pioBench(), mhz = periphClockMhz('PIOC'), hz = mhz * 1e6;
-  const res = hz > 0 ? pioResult(b, hz) : null, raw = U.pio.raw[b.id] || {};
+  const res = hz > 0 ? pioResult(b, hz) : null, raw = S.pioc.raw[b.id] || {};
   const fitted = U.pio.fitted?.id === b.id && U.pio.fitted.hz === hz ? U.pio.fitted : null;
   const field = d => {
     const v = raw[d.key] ?? d.value, id = `pio-${b.id}-${d.key}`;
@@ -157,8 +158,8 @@ function pioAsm() {
   if (!box) return;
   if (mk === null) { box.innerHTML = ''; return; }
   const b = pioBench();
-  if (U.pio.at?.t !== mk) U.pio.at = { t: mk, r: piocBenchRun(b, U.pio.prog.words, U.pio.raw[b.id] || {}, U.pio.res.hz, mk) };
-  const e = U.pio.at.r.emu, pc = e.ipc ?? e.pc, s = e.sfr, S = PIOC_SFR, p = U.pio.prog, at = p.src[pc];
+  if (U.pio.at?.t !== mk) U.pio.at = { t: mk, r: piocBenchRun(b, U.pio.prog.words, S.pioc.raw[b.id] || {}, U.pio.res.hz, mk) };
+  const e = U.pio.at.r.emu, pc = e.ipc ?? e.pc, s = e.sfr, R = PIOC_SFR, p = U.pio.prog, at = p.src[pc];
   const h = (v, n = 2) => v.toString(16).toUpperCase().padStart(n, '0');
   const lines = [];
   if (at && !at.file) {           // the source around the line that made the word at pc
@@ -171,11 +172,11 @@ function pioAsm() {
   } else for (let a = Math.max(1, pc - 8); a <= Math.min(0x7FF, pc + 10); a++) {
     lines.push(`<div${a === pc ? ' class="cur"' : ''}><span>${h(a, 3)}</span><span>${h(e.code[a], 4)}</span>${esc(piocDisasm(e.code[a]))}</div>`);
   }
-  const st = s[S.STATUS];
-  const regs = [['PC', h(pc, 3)], ['A', h(e.a)], ['STATUS', `${h(st)} (Z${st >> 2 & 1} C${st & 1})`], ['PORT_DIR', h(s[S.PORT_DIR])],
-    ['PORT_IO', h(e.rd(S.PORT_IO))], ['TMR0', `${h(s[S.TMR0_COUNT])} / ${h(s[S.TMR0_INIT])}`], ['TIMER_CTRL', h(s[S.TIMER_CTRL])],
-    ['BIT_CYCLE', h(s[S.BIT_CYCLE])], ['SYS_CFG', h(s[S.SYS_CFG])], ['stack', String(e.stack.length)]];
-  const data = Array.from({ length: 4 }, (_, r) => `<div><span>DATA_REG${r * 8}</span>${Array.from({ length: 8 }, (_, k) => h(s[S.DATA_REG0 + r * 8 + k])).join(' ')}</div>`).join('');
+  const st = s[R.STATUS];
+  const regs = [['PC', h(pc, 3)], ['A', h(e.a)], ['STATUS', `${h(st)} (Z${st >> 2 & 1} C${st & 1})`], ['PORT_DIR', h(s[R.PORT_DIR])],
+    ['PORT_IO', h(e.rd(R.PORT_IO))], ['TMR0', `${h(s[R.TMR0_COUNT])} / ${h(s[R.TMR0_INIT])}`], ['TIMER_CTRL', h(s[R.TIMER_CTRL])],
+    ['BIT_CYCLE', h(s[R.BIT_CYCLE])], ['SYS_CFG', h(s[R.SYS_CFG])], ['stack', String(e.stack.length)]];
+  const data = Array.from({ length: 4 }, (_, r) => `<div><span>DATA_REG${r * 8}</span>${Array.from({ length: 8 }, (_, k) => h(s[R.DATA_REG0 + r * 8 + k])).join(' ')}</div>`).join('');
   box.innerHTML = `<div class="pio-asm-head">At the marker: ${tmTime(mk / U.pio.res.hz)} (clock ${mk})</div>`
     + `<div class="pio-asm-body"><div class="pio-code">${lines.join('')}</div>`
     + `<div class="pio-regs">${regs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}${data}</div></div>`;
@@ -218,15 +219,15 @@ function pioAsm() {
   el.addEventListener('toggle', e => { if (e.target.matches('.pio-src')) U.pio.srcOpen = e.target.open; }, true);
   el.addEventListener('change', e => {
     const b = pioBench();
-    if (e.target.matches('[data-pio-ex]')) U.pio.id = e.target.value;
+    if (e.target.matches('[data-pio-ex]')) setPiocBench(e.target.value);
     else if (e.target.matches('[data-pio-p]')) {
-      const raw = U.pio.raw[b.id] ??= {}, k = e.target.dataset.pioP;
-      raw[k] = e.target.value;
+      const k = e.target.dataset.pioP, v = e.target.value;
       // UART timing words belong to one baud: a new baud falls back to the example table.
-      if (k === 'baud') { delete raw.tx; delete raw.rx; U.pio.fitted = null; }
+      if (k === 'baud') { setPiocParams(b.id, { baud: v, tx: undefined, rx: undefined }); U.pio.fitted = null; }
+      else setPiocParams(b.id, { [k]: v });
     }
     else return;
-    renderPioc();
+    renderAll();
   });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-pio-hb]')) { clockSolve('HB', 100); return; }
@@ -255,13 +256,13 @@ function pioAsm() {
       return;
     }
     if (e.target.closest('[data-pio-fit]')) {
-      const b = pioBench(), raw = U.pio.raw[b.id] ??= {}, hz = periphClockMhz('PIOC') * 1e6;
+      const b = pioBench(), raw = S.pioc.raw[b.id] || {}, hz = periphClockMhz('PIOC') * 1e6;
       try {
         const f = b.fit(piocBenchParams(b, raw), piocBenchParams({ params: b.targets }, raw), hz);
-        Object.assign(raw, f.set);
+        setPiocParams(b.id, f.set);
         U.pio.fitted = { id: b.id, hz, rows: f.rows };
-      } catch (err) { U.pio.err = err.message; }   // a bad target; the run is unchanged, so the message stays until an edit
-      renderPioc();
+      } catch (err) { U.pio.err = err.message; renderPioc(); return; }   // a bad target; the run is unchanged, so the message stays until an edit
+      renderAll();
       return;
     }
     const z = e.target.closest('[data-pio-z]');

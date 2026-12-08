@@ -19,7 +19,8 @@ import {
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
 import { compute } from './engine.js';
-import { setPiocSource } from './piocbench.js';
+import { setPiocSource, setPiocBench, setPiocParams } from './piocbench.js';
+import { deepClone } from './util.js';
 
 export const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 
@@ -95,10 +96,13 @@ export function projectObject() {
   };
 }
 
-// Only the example sources the user edited; the shipped ones are in the build.
+// Only what the user chose on the PIOC tab; the shipped sources and inputs are in the build.
 function piocObject() {
-  const src = (S.pioc || {}).src || {};
-  return Object.keys(src).length ? { pioc: { sources: { ...src } } } : {};
+  const p = S.pioc || {}, out = {};
+  if (p.bench) out.example = p.bench;
+  if (Object.keys(p.raw || {}).length) out.inputs = deepClone(p.raw);
+  if (Object.keys(p.src || {}).length) out.sources = { ...p.src };
+  return Object.keys(out).length ? { pioc: out } : {};
 }
 
 // Only options the user actually changed, so a project written by a build with fewer
@@ -314,12 +318,15 @@ function applyNvic(obj) {
   return out;
 }
 
-/** Edited PIOC sources. One the part or this build has no example for is dropped and named. */
+/** The PIOC tab. An example, input or source this part or build does not have is dropped and named. */
 function applyPioc(obj) {
-  const out = [];
-  for (const [path, text] of Object.entries((obj || {}).sources || {})) {
-    try { setPiocSource(path, text); } catch (e) { out.push(`pioc: ${e.message}`); }
+  const out = [], tryIt = f => { try { f(); } catch (e) { out.push(`pioc: ${e.message}`); } };
+  if (!obj || typeof obj !== 'object') return out;
+  if (obj.example !== undefined) tryIt(() => setPiocBench(obj.example));
+  for (const [id, vals] of Object.entries(obj.inputs || {})) {
+    for (const [k, v] of Object.entries(vals || {})) tryIt(() => setPiocParams(id, { [k]: v }));
   }
+  for (const [path, text] of Object.entries(obj.sources || {})) tryIt(() => setPiocSource(path, text));
   return out;
 }
 

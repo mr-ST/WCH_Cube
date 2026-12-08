@@ -367,22 +367,29 @@ test('projectDiff on a project naming an MCU that is not loaded says which of th
   assert.throws(() => e.projectDiff(bogus, a), /A: "CH32V999" is not loaded/);
 });
 
-test('an edited PIOC source is saved in the project and comes back; a stray one is dropped and named', () => {
+test('the PIOC example, its inputs and an edited source are saved and come back; stray ones are dropped and named', () => {
   const e = fresh('CH32H417');
   assert.equal(e.projectObject().pioc, undefined, 'an untouched project should not gain a pioc block');
   const path = e.piocSourcePath(e.PIOC_BENCH[0]);
   e.setPiocSource(path, '  NOP\n');
+  e.setPiocBench('uart-tx');
+  e.setPiocParams('uart-tx', { baud: '9600', data: '01 02' });
   const text = e.projectSerialize();
   e.loadMcu(e.MCU_FILES.CH32H417);
   e.projectApply(text);
-  assert.deepEqual(e.S.pioc.src, { [path]: '  NOP\n' });
+  assert.deepEqual(e.S.pioc, { bench: 'uart-tx', raw: { 'uart-tx': { baud: '9600', data: '01 02' } }, src: { [path]: '  NOP\n' } });
   assert.deepEqual(e.PROJECT.warnings, []);
   const obj = jsyaml.load(text);
   obj.pioc.sources['x/NOPE.ASM'] = '  NOP\n';
+  obj.pioc.inputs['uart-tx'].nope = 1;
+  obj.pioc.inputs.gone = { baud: '9600' };
   e.projectApply(obj);
   assert.deepEqual(Object.keys(e.S.pioc.src), [path]);
-  assert.ok(e.PROJECT.warnings.some(w => /NOPE\.ASM is not a PIOC example source/.test(w)), JSON.stringify(e.PROJECT.warnings));
+  assert.deepEqual(e.S.pioc.raw, { 'uart-tx': { baud: '9600', data: '01 02' } });
+  for (const re of [/NOPE\.ASM is not a PIOC example source/, /has no input "nope"/, /"gone" is not a PIOC example/]) {
+    assert.ok(e.PROJECT.warnings.some(w => re.test(w)), `${re} not in ${JSON.stringify(e.PROJECT.warnings)}`);
+  }
   e.projectApply({ ...obj, mcu: 'CH32V006' });
-  assert.deepEqual(e.S.pioc.src, {});
+  assert.deepEqual(e.S.pioc, { bench: null, raw: {}, src: {} });
   assert.ok(e.PROJECT.warnings.some(w => /CH32V006 has no PIOC/.test(w)), JSON.stringify(e.PROJECT.warnings));
 });

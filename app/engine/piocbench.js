@@ -488,14 +488,43 @@ export const PIOC_BENCH = [
 /** The .ASM a bench assembles: the example's source beside its shipped .BIN. */
 export const piocSourcePath = b => b.bin.replace(/BIN$/, 'ASM');
 
+// The examples, and so their state in a project, exist on this part only.
+function piocExamples() {
+  if (M.mcu.name !== 'CH32H417' || !M.peripherals.PIOC) throw new Error(`${M.mcu.name} has no PIOC examples`);
+  return PIOC_BENCH;
+}
+
 /** Keep an edited example source in the project (null brings the shipped one back). */
 export function setPiocSource(path, text) {
-  if (M.mcu.name !== 'CH32H417' || !M.peripherals.PIOC) throw new Error(`${M.mcu.name} has no PIOC examples`);
-  if (!PIOC_BENCH.some(b => piocSourcePath(b) === path)) throw new Error(`${path} is not a PIOC example source`);
+  if (!piocExamples().some(b => piocSourcePath(b) === path)) throw new Error(`${path} is not a PIOC example source`);
   if (text !== null && typeof text !== 'string') throw new Error(`${path}: the source is not text`);
   if ((S.pioc.src[path] ?? null) === text) return;
   record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
   if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
+}
+
+/** The example the PIOC tab runs. A view choice, so not an undo step, but it is saved. */
+export function setPiocBench(id) {
+  if (!piocExamples().some(b => b.id === id)) throw new Error(`"${id}" is not a PIOC example`);
+  S.pioc.bench = id;
+}
+
+/**
+ * What the user typed into an example's inputs, as typed (piocBenchParams() reads it);
+ * undefined clears a key back to the example's value. A key the example lacks is refused.
+ */
+export function setPiocParams(id, patch) {
+  const b = piocExamples().find(x => x.id === id);
+  if (!b) throw new Error(`"${id}" is not a PIOC example`);
+  const keys = [...b.params, ...(b.targets || [])].map(d => d.key);
+  for (const [k, v] of Object.entries(patch)) {
+    if (!keys.includes(k)) throw new Error(`${b.name} has no input "${k}"`);
+    if (v !== undefined && typeof v !== 'string' && typeof v !== 'number') throw new Error(`${b.name} ${k}: not a value`);
+  }
+  record('PIOC example inputs');
+  const raw = S.pioc.raw[id] ??= {};
+  for (const [k, v] of Object.entries(patch)) if (v === undefined) delete raw[k]; else raw[k] = v;
+  if (!Object.keys(raw).length) delete S.pioc.raw[id];
 }
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
