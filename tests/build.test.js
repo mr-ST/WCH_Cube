@@ -53,6 +53,7 @@ test('every data file is inlined and parses', () => {
     ...fs.readdirSync(path.join(ROOT, 'data', 'mcus'))
       .filter(f => f.endsWith('.yaml'))
       .map(f => path.join('data', 'mcus', f)),
+    ...piocBins().map(f => path.relative(ROOT, f)),
   ];
   for (const rel of dataFiles) {
     const tag = `data-file="${rel.replace(/\\/g, '/')}"`;
@@ -60,6 +61,15 @@ test('every data file is inlined and parses', () => {
   }
   assert.empty(missing, 'data files that build.py did not inline');
 });
+
+/** The PIOC examples' programs that build.py inlines for the PIOC tab. */
+function piocBins() {
+  const d = path.join(ROOT, 'data', 'sources', 'H417', 'Evt', 'EXAM', 'PIOC');
+  return fs.readdirSync(d).flatMap(ex => {
+    const asm = path.join(d, ex, 'Common', 'Asm');
+    return fs.existsSync(asm) ? fs.readdirSync(asm).filter(f => f.endsWith('.BIN')).map(f => path.join(asm, f)) : [];
+  });
+}
 
 /** Fingerprint everything build.py reads, so we can tell if the tree moved under us. */
 function sourceStamp() {
@@ -69,6 +79,7 @@ function sourceStamp() {
     if (!fs.existsSync(d)) continue;
     for (const f of fs.readdirSync(d)) files.push(path.join(d, f));
   }
+  files.push(...piocBins());
   return files.sort().map(f => {
     try { const st = fs.statSync(f); return `${f}:${st.size}:${st.mtimeMs}`; } catch { return `${f}:gone`; }
   }).join('|');
