@@ -621,7 +621,7 @@ peripherals:
     remap: 0
   PIOC:
     settings:
-      Mode: Disable
+      Mode: Programmable IO
     remap: 0
   PWR:
     settings:
@@ -999,16 +999,16 @@ peripherals:
       window: 127
       counter: 127
 gpio_manual:
-  PC0: GPIO_Output
-  PC1: GPIO_Input
+  PC2: GPIO_Output
+  PC3: GPIO_Input
   PE0: GPIO_Output
 gpio_settings:
-  PC0:
+  PC2:
     mode: Output Push Pull
     pull: No pull
     speed: Very high
     label: LED
-  PC1:
+  PC3:
     mode: Input
     pull: No pull
     speed: Low
@@ -1080,3 +1080,6 @@ dma:
       m2m: false
       buffer_mode: false
       double_buffer_start: Memory 0
+pioc:
+  example: uart-tx
+  generate: true

@@ -240,6 +240,12 @@ for (const fixture of FIXTURES) {
           `${fixture.file} generated only ${inits} GPIO_Init() call(s). A fixture that assigns no pins `
           + 'compiles trivially and proves nothing — regenerate it with node tests/fixtures/make_fixtures.js');
 
+        // A tab selection that never reaches the C compiles trivially; the PIOC block
+        // was lost that way once (the PIOC peripheral itself was left disabled).
+        if (/^pioc:/m.test(fs.readFileSync(path.join(HERE, 'fixtures', fixture.file), 'utf8'))) {
+          assert.includes(c, 'memcpy((uint8_t *)PIOC_SRAM_BASE, WCHCube_PIOC_Code', `${fixture.file} selects a PIOC program but the generated C does not load it`);
+        }
+
         r = build(fixture.env);
         if (dropZoneState() === before) break;
         if (++attempt >= 2) {
@@ -587,6 +593,15 @@ test('generated C contains no TODO or #error that is not a tracked data gap', as
   const dir = path.join(ROOT, 'data', 'mcus');
   for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.yaml')).sort()) {
     eng.registerMcuFile(fs.readFileSync(path.join(dir, f), 'utf8'));
+  }
+  // The PIOC example sources, as tools/wchcube_cli.js registers them.
+  const pioc = 'data/sources/H417/Evt/EXAM/PIOC';
+  for (const ex of fs.readdirSync(path.join(ROOT, pioc))) {
+    const asm = `${pioc}/${ex}/Common/Asm`;
+    if (!fs.existsSync(path.join(ROOT, asm))) continue;
+    for (const f of fs.readdirSync(path.join(ROOT, asm)).filter(n => /\.ASM$/i.test(n))) {
+      eng.PIOC_FILES[`${asm}/${f}`] = fs.readFileSync(path.join(ROOT, asm, f), 'latin1');
+    }
   }
   if (typeof eng.cComplaints !== 'function') skip('app/engine/codegen.js exports no cComplaints() yet');
 
