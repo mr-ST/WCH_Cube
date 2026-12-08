@@ -1856,6 +1856,26 @@ peripherals:
       The programmable I/O controller. Its two pins are shared with the SDI debug
       interface (PC18/PC19 are DIO/DCK), which is why enabling it and keeping SDI are
       a genuine conflict rather than a warning. `GPIO_Remap_PIOC` moves them.
+    # examples: the same five programs and host protocol as CH32H417's (the .ASM assemble
+    # byte for byte to the .BIN beside them), timed for 48 MHz: RGB1W.h RGB1W_CYC_48M 56,
+    # main.c PIOC_IIC_INIT(60-1, ...) and its own UART table. PIOC_SRAM_BASE is
+    # SRAM_BASE+0x4000, so the examples' Link.ld cut RAM to 16K.
+    examples:
+      mhz: 48
+      bins:
+        rgb1w: data/sources/X035/Evt/EXAM/PIOC/1_Wire/Asm/RGB1W.BIN
+        uart-tx: data/sources/X035/Evt/EXAM/PIOC/PIOC_UART/Ams/PIOC_UART.BIN
+        uart-rx: data/sources/X035/Evt/EXAM/PIOC/PIOC_UART/Ams/PIOC_UART.BIN
+        nec: data/sources/X035/Evt/EXAM/PIOC/PIOC_NEC/Asm/PIOC_NEC.BIN
+        sdi: data/sources/X035/Evt/EXAM/PIOC/PIOC_Single_Wire/Asm/PIOC_Single_Wire.BIN
+        i2c-master: data/sources/X035/Evt/EXAM/PIOC/PIOC_IIC/Asm/PIOC_IIC.BIN
+        i2c-slave: data/sources/X035/Evt/EXAM/PIOC/PIOC_IIC/Asm/PIOC_IIC.BIN
+      params:
+        cycle: { label: RAM bit cycle (RGB1W_CYC_48M), value: 56 }
+        arr: { value: 59 }
+      no_generate: >-
+        This part runs PIOC code from the top 4 KB of system SRAM, where the default
+        linker script keeps the stack, so generated code does not load a PIOC program here yet.
     settings:
       - name: Mode
         choices:

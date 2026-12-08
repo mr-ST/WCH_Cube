@@ -6817,6 +6817,10 @@ peripherals:
     # NEC, Single-Wire, UART) - not by filling an init struct this generator could emit.
     # `params:` is deliberately empty rather than filled with register-address rows no
     # `codegen.init_structs` entry could ever apply. TASKS.md carries the finding.
+    # examples: the shipped programs the PIOC tab runs on its emulator (piocbench.js);
+    # their host constants are timed for HCLK `mhz`.
+    examples:
+      mhz: 100
     settings:
       - name: Mode
         choices:
