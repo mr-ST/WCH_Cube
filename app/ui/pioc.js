@@ -7,7 +7,8 @@
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
 // edits it, and a failed assembly lists its errors while the last good program runs.
 // The example, its inputs and a clean source edit are kept in S (piocbench.js setters), so
-// they undo and are saved in the .wchproj.
+// they undo and are saved in the .wchproj. "In generated code" says whether
+// WCHCube_PIOC_Init loads the example's program; any of those choices ticks it.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 
 function pioBench() {
@@ -55,6 +56,8 @@ function renderPioc() {
     return `<label for="${id}">${esc(d.label)}</label>${input}`;
   };
   el.innerHTML = `<div class="pio-head"><label>Example <select data-pio-ex>${PIOC_BENCH.map(x => `<option value="${x.id}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
+    + `<label class="pio-gen"><input type="checkbox" data-pio-gen${S.pioc.gen ? ' checked' : ''}> In generated code</label>`
+    + `<span class="pio-gen-note">${S.pioc.gen ? `WCHCube_PIOC_Init loads ${esc(piocSourcePath(b).split('/').pop())}` : 'WCHCube_PIOC_Init loads no program'}</span>`
     + `<span>PIOC clock (HB) <b>${mhz ? tmHz(hz) : '—'}</b></span>`
     + (mhz === 100 ? '' : `<span class="pio-warn">The example's host constants assume 100 MHz${b.fit ? ': fit them below, or' : '.'} <button data-pio-hb>Set HB to 100 MHz</button></span>`)
     + '</div>'
@@ -202,6 +205,7 @@ function pioAsm() {
   el.addEventListener('change', e => {
     const b = pioBench();
     if (e.target.matches('[data-pio-ex]')) setPiocBench(e.target.value);
+    else if (e.target.matches('[data-pio-gen]')) setPiocGenerate(e.target.checked);
     else if (e.target.matches('[data-pio-p]')) {
       const k = e.target.dataset.pioP, v = e.target.value;
       // UART timing words belong to one baud: a new baud falls back to the example table.

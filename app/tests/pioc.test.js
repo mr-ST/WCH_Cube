@@ -345,6 +345,11 @@ test('generated code loads the PIOC tab\'s program and its host constants once t
   assert.match(c, /RB_MST_RESET \| RB_MST_IO_EN0 \| RB_MST_IO_EN1;[^\n]*\n\s*memcpy\(\(uint8_t \*\)PIOC_SRAM_BASE, WCHCube_PIOC_Code/);
   assert.match(h, /#define WCHCUBE_PIOC_ARR 49 /);
   assert.match(h, /#define WCHCUBE_PIOC_PSC 6 /);
+  e.setPiocGenerate(false);
+  assert.doesNotMatch(e.cFiles()['wchcube_init.c'], /WCHCube_PIOC_Code/, 'unticked, the program stays out');
+  assert.deepEqual(e.S.pioc.raw, { 'i2c-master': { arr: 49, psc: '6' } }, 'and the inputs stay');
+  e.undo();
+  assert.match(e.cFiles()['wchcube_init.c'], /WCHCube_PIOC_Code/, 'unticking is an undo step');
   e.setPiocSource(dir + 'PIOC_IIC.ASM', '  FOO 1\n');
   assert.deepEqual(e.cComplaints().map(x => x.text), ['PIOC program: PIOC_IIC.ASM line 1: unknown mnemonic FOO']);
 });

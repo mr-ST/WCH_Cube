@@ -513,13 +513,13 @@ const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIO
   ['arr', 'PIOC_IIC_INIT arr'], ['psc', 'PIOC_IIC_INIT psc (TIMER_CTRL prescaler)']];
 
 /**
- * What the generated code loads into PIOC: the PIOC tab's example, once the user chose
- * it, edited its source or set an input; null before that. Throws on a bad input or source.
+ * What the generated code loads into PIOC: the PIOC tab's example while S.pioc.gen is on
+ * (setPiocGenerate()); null otherwise. Throws on a bad input or source.
  * Returns { bench, path, words, consts: [[key, value, note]] }.
  */
 export function piocGenerated() {
   const p = S.pioc;
-  if (p.bench == null && !Object.keys(p.src).length && !Object.keys(p.raw).length) return null;
+  if (!p.gen) return null;
   const b = piocExamples().find(x => x.id === p.bench) || PIOC_BENCH[0];
   const v = piocBenchParams(b, p.raw[b.id]);
   const table = { tx: 0, rx: 1 };
@@ -541,12 +541,26 @@ export function setPiocSource(path, text) {
   if ((S.pioc.src[path] ?? null) === text) return;
   record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
   if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
+  S.pioc.gen = true;
 }
 
 /** The example the PIOC tab runs. A view choice, so not an undo step, but it is saved. */
 export function setPiocBench(id) {
   if (!piocExamples().some(b => b.id === id)) throw new Error(`"${id}" is not a PIOC example`);
   S.pioc.bench = id;
+  S.pioc.gen = true;
+}
+
+/**
+ * Whether the generated code loads the tab's program. Choosing an example, editing its
+ * source or setting an input turns it on; turning it off keeps all of them.
+ */
+export function setPiocGenerate(on) {
+  piocExamples();
+  if (typeof on !== 'boolean') throw new Error('generate: not true or false');
+  if (S.pioc.gen === on) return;
+  record(on ? 'Generate PIOC program' : 'Do not generate PIOC program');
+  S.pioc.gen = on;
 }
 
 /**
@@ -565,6 +579,7 @@ export function setPiocParams(id, patch) {
   const raw = S.pioc.raw[id] ??= {};
   for (const [k, v] of Object.entries(patch)) if (v === undefined) delete raw[k]; else raw[k] = v;
   if (!Object.keys(raw).length) delete S.pioc.raw[id];
+  S.pioc.gen = true;
 }
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */

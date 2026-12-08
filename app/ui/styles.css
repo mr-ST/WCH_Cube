@@ -646,6 +646,7 @@
   .pio-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
   .pio-head select,.pio-params input,.pio-params select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .pio-head b{color:var(--ink-strong)}
+  .pio-gen-note{color:var(--muted);margin-left:-12px}
   .pio-warn{background:var(--warn-bg);color:var(--warn-ink);padding:3px 8px;border-radius:3px}
   .pio-warn button,.pioc .tmwhead button{margin-left:4px;padding:1px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
   .pio-body{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}

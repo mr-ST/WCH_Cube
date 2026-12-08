@@ -658,6 +658,7 @@
   .pio-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
   .pio-head select,.pio-params input,.pio-params select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .pio-head b{color:var(--ink-strong)}
+  .pio-gen-note{color:var(--muted);margin-left:-12px}
   .pio-warn{background:var(--warn-bg);color:var(--warn-ink);padding:3px 8px;border-radius:3px}
   .pio-warn button,.pioc .tmwhead button{margin-left:4px;padding:1px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
   .pio-body{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
@@ -28212,8 +28213,9 @@ function initState(m) {
     project: { options: {} },
     dma: { requests: [] },     // [{ id, request, channel, params: {key: value} }]
     nvic: { group: defaultNvicGroup(m.nvic), vectors: {} },  // name -> { enabled, preempt, sub }
-    // PIOC tab (app/engine/piocbench.js): the example shown, its typed inputs, edited .ASM sources
-    pioc: { bench: null, raw: {}, src: {} },   // raw: bench id -> { key: value }; src: .ASM path -> text
+    // PIOC tab (app/engine/piocbench.js): the example shown, its typed inputs, edited .ASM sources,
+    // and whether the generated code loads its program
+    pioc: { bench: null, raw: {}, src: {}, gen: false },   // raw: bench id -> { key: value }; src: .ASM path -> text
     zoom: 1, panX: 0, panY: 0,
   };
   for (const [pid, P] of Object.entries(m.peripherals)) {
@@ -32926,6 +32928,7 @@ function piocObject() {
   if (p.bench) out.example = p.bench;
   if (Object.keys(p.raw || {}).length) out.inputs = deepClone(p.raw);
   if (Object.keys(p.src || {}).length) out.sources = { ...p.src };
+  if (p.gen || Object.keys(out).length) out.generate = !!p.gen;
   return Object.keys(out).length ? { pioc: out } : {};
 }
 
@@ -33151,6 +33154,8 @@ function applyPioc(obj) {
     for (const [k, v] of Object.entries(vals || {})) tryIt(() => setPiocParams(id, { [k]: v }));
   }
   for (const [path, text] of Object.entries(obj.sources || {})) tryIt(() => setPiocSource(path, text));
+  // the setters above turn generation on; a file from before `generate` existed keeps that
+  if (obj.generate !== undefined) tryIt(() => setPiocGenerate(obj.generate));
   return out;
 }
 
@@ -37706,13 +37711,13 @@ const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIO
   ['arr', 'PIOC_IIC_INIT arr'], ['psc', 'PIOC_IIC_INIT psc (TIMER_CTRL prescaler)']];
 
 /**
- * What the generated code loads into PIOC: the PIOC tab's example, once the user chose
- * it, edited its source or set an input; null before that. Throws on a bad input or source.
+ * What the generated code loads into PIOC: the PIOC tab's example while S.pioc.gen is on
+ * (setPiocGenerate()); null otherwise. Throws on a bad input or source.
  * Returns { bench, path, words, consts: [[key, value, note]] }.
  */
 function piocGenerated() {
   const p = S.pioc;
-  if (p.bench == null && !Object.keys(p.src).length && !Object.keys(p.raw).length) return null;
+  if (!p.gen) return null;
   const b = piocExamples().find(x => x.id === p.bench) || PIOC_BENCH[0];
   const v = piocBenchParams(b, p.raw[b.id]);
   const table = { tx: 0, rx: 1 };
@@ -37734,12 +37739,26 @@ function setPiocSource(path, text) {
   if ((S.pioc.src[path] ?? null) === text) return;
   record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
   if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
+  S.pioc.gen = true;
 }
 
 /** The example the PIOC tab runs. A view choice, so not an undo step, but it is saved. */
 function setPiocBench(id) {
   if (!piocExamples().some(b => b.id === id)) throw new Error(`"${id}" is not a PIOC example`);
   S.pioc.bench = id;
+  S.pioc.gen = true;
+}
+
+/**
+ * Whether the generated code loads the tab's program. Choosing an example, editing its
+ * source or setting an input turns it on; turning it off keeps all of them.
+ */
+function setPiocGenerate(on) {
+  piocExamples();
+  if (typeof on !== 'boolean') throw new Error('generate: not true or false');
+  if (S.pioc.gen === on) return;
+  record(on ? 'Generate PIOC program' : 'Do not generate PIOC program');
+  S.pioc.gen = on;
 }
 
 /**
@@ -37758,6 +37777,7 @@ function setPiocParams(id, patch) {
   const raw = S.pioc.raw[id] ??= {};
   for (const [k, v] of Object.entries(patch)) if (v === undefined) delete raw[k]; else raw[k] = v;
   if (!Object.keys(raw).length) delete S.pioc.raw[id];
+  S.pioc.gen = true;
 }
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
@@ -41414,7 +41434,8 @@ function tmWaves(tl, width) {
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
 // edits it, and a failed assembly lists its errors while the last good program runs.
 // The example, its inputs and a clean source edit are kept in S (piocbench.js setters), so
-// they undo and are saved in the .wchproj.
+// they undo and are saved in the .wchproj. "In generated code" says whether
+// WCHCube_PIOC_Init loads the example's program; any of those choices ticks it.
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 
 function pioBench() {
@@ -41462,6 +41483,8 @@ function renderPioc() {
     return `<label for="${id}">${esc(d.label)}</label>${input}`;
   };
   el.innerHTML = `<div class="pio-head"><label>Example <select data-pio-ex>${PIOC_BENCH.map(x => `<option value="${x.id}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
+    + `<label class="pio-gen"><input type="checkbox" data-pio-gen${S.pioc.gen ? ' checked' : ''}> In generated code</label>`
+    + `<span class="pio-gen-note">${S.pioc.gen ? `WCHCube_PIOC_Init loads ${esc(piocSourcePath(b).split('/').pop())}` : 'WCHCube_PIOC_Init loads no program'}</span>`
     + `<span>PIOC clock (HB) <b>${mhz ? tmHz(hz) : '—'}</b></span>`
     + (mhz === 100 ? '' : `<span class="pio-warn">The example's host constants assume 100 MHz${b.fit ? ': fit them below, or' : '.'} <button data-pio-hb>Set HB to 100 MHz</button></span>`)
     + '</div>'
@@ -41609,6 +41632,7 @@ function pioAsm() {
   el.addEventListener('change', e => {
     const b = pioBench();
     if (e.target.matches('[data-pio-ex]')) setPiocBench(e.target.value);
+    else if (e.target.matches('[data-pio-gen]')) setPiocGenerate(e.target.checked);
     else if (e.target.matches('[data-pio-p]')) {
       const k = e.target.dataset.pioP, v = e.target.value;
       // UART timing words belong to one baud: a new baud falls back to the example table.

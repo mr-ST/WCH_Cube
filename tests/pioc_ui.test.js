@@ -15,6 +15,16 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
     await page.eval(`setSetting('PIOC', 'Mode', 'Programmable IO'); renderAll(); return 1;`);
     await page.click('[data-view="pioc"]');
     await page.waitFor(`document.querySelector('#pioc .pio-checks')`);
+    const gen = await page.eval(`
+      const q = s => document.querySelector('#pioc ' + s), out = [q('[data-pio-gen]').checked, q('.pio-gen-note').textContent];
+      const x = q('[data-pio-ex]'); x.value = 'nec'; x.dispatchEvent(new Event('change', { bubbles: true }));
+      out.push(q('[data-pio-gen]').checked, q('.pio-gen-note').textContent, /WCHCube_PIOC_Code/.test(cFiles()['wchcube_init.c']));
+      q('[data-pio-gen]').click();
+      out.push(q('.pio-gen-note').textContent, /WCHCube_PIOC_Code/.test(cFiles()['wchcube_init.c']), S.pioc.bench);
+      return out;`);
+    assert.deep(gen, [false, 'WCHCube_PIOC_Init loads no program', true, 'WCHCube_PIOC_Init loads PIOC_NEC.ASM', true,
+      'WCHCube_PIOC_Init loads no program', false, 'nec'], 'choosing an example ticks "In generated code"; unticking keeps the example');
+    await page.eval(`setPiocBench('rgb1w'); renderPioc(); return 1;`);
     // the default clock is 25 MHz; the examples' host code assumes 100
     assert.ok(await page.eval(`return !!document.querySelector('#pioc [data-pio-hb]');`), 'no "Set HB to 100 MHz" offer at 25 MHz');
     assert.ok(await page.eval(`return document.querySelectorAll('#pioc .pio-checks tr.bad').length;`), 'RGB1W with the 100 MHz bit cycle passes at 25 MHz');

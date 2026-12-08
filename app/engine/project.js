@@ -19,7 +19,7 @@ import {
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
 import { compute } from './engine.js';
-import { setPiocSource, setPiocBench, setPiocParams } from './piocbench.js';
+import { setPiocSource, setPiocBench, setPiocParams, setPiocGenerate } from './piocbench.js';
 import { deepClone } from './util.js';
 
 export const PROJECT = { name: 'Untitled', variant: null, dirty: false };
@@ -102,6 +102,7 @@ function piocObject() {
   if (p.bench) out.example = p.bench;
   if (Object.keys(p.raw || {}).length) out.inputs = deepClone(p.raw);
   if (Object.keys(p.src || {}).length) out.sources = { ...p.src };
+  if (p.gen || Object.keys(out).length) out.generate = !!p.gen;
   return Object.keys(out).length ? { pioc: out } : {};
 }
 
@@ -327,6 +328,8 @@ function applyPioc(obj) {
     for (const [k, v] of Object.entries(vals || {})) tryIt(() => setPiocParams(id, { [k]: v }));
   }
   for (const [path, text] of Object.entries(obj.sources || {})) tryIt(() => setPiocSource(path, text));
+  // the setters above turn generation on; a file from before `generate` existed keeps that
+  if (obj.generate !== undefined) tryIt(() => setPiocGenerate(obj.generate));
   return out;
 }
 
