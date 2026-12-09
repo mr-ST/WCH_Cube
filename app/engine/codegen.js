@@ -1757,7 +1757,7 @@ function periphFunction(pid) {
 //  then memcpy. The example's driver starts PIOC with its first command.
 
 // The host driver each example brings: { c: lines after the program, h: prototypes }.
-const piocDriver = g => ({ 'uart-tx': piocUartDriver, 'uart-rx': piocUartDriver, rgb1w: piocRgb1wDriver })[g.bench.id]?.() ?? null;
+const piocDriver = g => ({ 'uart-tx': piocUartDriver, 'uart-rx': piocUartDriver, rgb1w: piocRgb1wDriver, nec: piocNecDriver })[g.bench.id]?.(g) ?? null;
 const piocVector = () => ((nvicState() || {}).vectors || []).find(x => x.irqn === 'PIOC_IRQn');
 
 function piocCode() {
@@ -1890,6 +1890,52 @@ function piocRgb1wDriver() {
     '    PIOC->D8_CTRL_WR = 0x80 | WCHCUBE_PIOC_CYCLE;            /* RAM mode with the bit cycle starts it */',
     '    while (!(PIOC->D8_SYS_CFG & RB_INT_REQ));',
     '    return PIOC->D8_CTRL_RD;                                 /* reading clears RB_INT_REQ */',
+    '}',
+    '',
+  ] };
+}
+
+// PIOC_NEC/Common/hardware.c's PIOC_REMOTE_INIT and PIOC_IRQHandler. The program times the
+// NEC pulses itself and takes nothing from the host but the input pin (DATA_REG0).
+function piocNecDriver(g) {
+  const v = piocVector();
+  return { h: [
+    'void WCHCube_PIOC_NEC_Start(uint8_t io);                          /* restart PIOC, receiving on IO0 (0) or IO1 (1) */',
+    'void WCHCube_PIOC_NEC_RxCallback(uint32_t frame, uint8_t code);   /* weak; override it to take frames */'],
+  c: [
+    '/* PIOC_NEC host driver, from the example\'s Common/hardware.c.',
+    `   shortcut: the program counts the NEC pulse widths in PIOC clocks at ${g.bench.mhz} MHz HCLK; at another`,
+    '   clock it misses every frame - the PIOC tab shows it. Scale its delays when that is needed. */',
+    ...(v && !v.enabled ? ['/* PIOC_IRQn is off in the NVIC settings: no frame reaches the callback without it. */'] : []),
+    '',
+    '/* Defined here: a second PIOC_IRQHandler in user code is a link error. */',
+    'void PIOC_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));',
+    '',
+    '/* code 0x80: a frame; 0x40: a repeat code, frame is the last one again; other: an error.',
+    '   frame is DATA_REG8_11: bits 31:24 address, 23:16 its inverse, 15:8 command, 7:0 its inverse,',
+    '   each byte with its first bit on air as MSB - bit-reversed against the LSB-first NEC code,',
+    '   as in the example. Called from PIOC_IRQHandler. */',
+    '__attribute__((weak)) void WCHCube_PIOC_NEC_RxCallback(uint32_t frame, uint8_t code)',
+    '{',
+    '    (void)frame;',
+    '    (void)code;',
+    '}',
+    '',
+    'void WCHCube_PIOC_NEC_Start(uint8_t io)',
+    '{',
+    '    PIOC->D8_SYS_CFG |= RB_MST_RESET;',
+    '    PIOC->D8_SYS_CFG = RB_MST_IO_EN1 | RB_MST_IO_EN0;',
+    '    PIOC->D8_SYS_CFG |= RB_MST_CLK_GATE;   /* the program waits for a CTRL_WR write */',
+    '    PIOC->D8_DATA_REG0 = io ? 1 : 0;',
+    '    PIOC->D8_CTRL_WR = 0x33;               /* any write starts it */',
+    '}',
+    '',
+    'void PIOC_IRQHandler(void)',
+    '{',
+    '    if (!(PIOC->D8_SYS_CFG & RB_INT_REQ)) return;',
+    '    uint8_t code = PIOC->D8_CTRL_RD;       /* reading clears RB_INT_REQ */',
+    '    WCHCube_PIOC_NEC_RxCallback(PIOC->D32_DATA_REG8_11, code);',
+    '    PIOC->D8_CTRL_RD = 11;',
     '}',
     '',
   ] };

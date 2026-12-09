@@ -377,9 +377,9 @@ test('generated code loads the PIOC tab\'s program and its host constants once t
   assert.deepEqual(e.cComplaints().map(x => x.text), ['PIOC program: PIOC_IIC.ASM line 1: unknown mnemonic FOO']);
 });
 
-test('the UART and RGB1W examples bring their host drivers; the others do not', () => {
+test('the UART, RGB1W and NEC examples bring their host drivers; the others do not', () => {
   const e = fresh('CH32H417');
-  for (const ex of ['PIOC_UART', 'PIOC_1_Wire', 'PIOC_NEC']) {
+  for (const ex of ['PIOC_UART', 'PIOC_1_Wire', 'PIOC_NEC', 'PIOC_Single_Wire']) {
     const dir = H417 + ex + '/Common/Asm/';
     for (const f of fs.readdirSync(path.join(ROOT, dir))) if (/\.ASM$/.test(f)) e.PIOC_FILES[dir + f] = fs.readFileSync(path.join(ROOT, dir, f), 'latin1');
   }
@@ -400,6 +400,12 @@ test('the UART and RGB1W examples bring their host drivers; the others do not', 
   assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_UART/);
   e.setPiocBench('nec');
   ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
+  for (const s of ['PIOC->D8_DATA_REG0 = io ? 1 : 0;', 'WCHCube_PIOC_NEC_RxCallback(PIOC->D32_DATA_REG8_11, code);',
+    'NEC pulse widths in PIOC clocks at 100 MHz HCLK']) assert.ok(c.includes(s), s);
+  assert.match(h, /void WCHCube_PIOC_NEC_Start\(uint8_t io\);/);
+  assert.doesNotMatch(c, /PIOC_IRQn is (on|off)/, 'the vector is on, as this driver wants');
+  e.setPiocBench('sdi');
+  ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
   assert.match(c, /WCHCube_PIOC_Code/);
-  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W)/);
+  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W|NEC)/);
 });

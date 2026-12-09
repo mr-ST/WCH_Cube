@@ -340,9 +340,10 @@ export const FIXTURES = [
       eng.addDmaRequest('USART2_RX', '9');
 
       // PIOC, so the program array, `#include "ch32h417_pioc.h"`, the memcpy into
-      // PIOC_SRAM_BASE and the WCHCUBE_PIOC_* host constants meet the real SDK and compiler.
+      // PIOC_SRAM_BASE and the NEC host driver meet the real SDK and compiler (the UART
+      // driver is the same C for uart-tx and uart-rx, and the X035 fixture carries it).
       eng.setSetting('PIOC', 'Mode', 'Programmable IO');
-      eng.setPiocBench('uart-tx');
+      eng.setPiocBench('nec');
     },
   },
   {
