@@ -7865,6 +7865,7 @@ peripherals:
     # their host constants are timed for HCLK `mhz`.
     examples:
       mhz: 100
+      header: ch32h417_pioc.h
     settings:
       - name: Mode
         choices:
@@ -23498,7 +23499,7 @@ peripherals:
     # examples: the same five programs and host protocol as CH32H417's (the .ASM assemble
     # byte for byte to the .BIN beside them), timed for 48 MHz: RGB1W.h RGB1W_CYC_48M 56,
     # main.c PIOC_IIC_INIT(60-1, ...) and its own UART table. PIOC_SRAM_BASE is
-    # SRAM_BASE+0x4000, so the examples' Link.ld cut RAM to 16K.
+    # SRAM_BASE+0x4000, so the examples' Link.ld cut RAM to 16K (app_ram).
     examples:
       mhz: 48
       bins:
@@ -23512,9 +23513,8 @@ peripherals:
       params:
         cycle: { label: RAM bit cycle (RGB1W_CYC_48M), value: 56 }
         arr: { value: 59 }
-      no_generate: >-
-        This part runs PIOC code from the top 4 KB of system SRAM, where the default
-        linker script keeps the stack, so generated code does not load a PIOC program here yet.
+      header: PIOC_SFR.h
+      app_ram: 16384
     settings:
       - name: Mode
         choices:
@@ -24160,7 +24160,10 @@ codegen:
       register: RCC_AHBPCENR
       fn: RCC_AHBPeriphClockCmd
       prefix: RCC_AHBPeriph_
-      bits: { DMA1: 0, USBFS: 12, USBPD: 17 }
+      bits: { DMA1: 0, USBFS: 12, PIOC: 13, USBPD: 17 }
+      sdk: { PIOC: IO2W }
+      # The PlatformIO package's ch32x035_rcc.h predates RCC_AHBPeriph_IO2W (EVT has it).
+      define_if_missing: [PIOC]
     APB2:
       register: RCC_APB2PCENR
       fn: RCC_APB2PeriphClockCmd
@@ -24173,11 +24176,11 @@ codegen:
       bits: { TIM2: 0, TIM3: 1, WWDG: 11, USART2: 17, USART3: 18, USART4: 19, I2C1: 21, PWR: 28 }
     notes: >
       Only the peripherals this file actually models are listed. The header also defines
-      RCC_AHBPeriph_SRAM and RCC_AHBPeriph_IO2W (the 1-wire controller) and
-      RCC_APB1Periph_PWR - they go in with their peripherals, not before them, so that a
+      RCC_AHBPeriph_SRAM and RCC_APB1Periph_PWR - they go in with their peripherals, not before them, so that a
       clock enable can never name hardware the tree does not offer. Every bit number here
       is the bit position of the macro in ch32x035_rcc.h, not a guess: RCC_APB1Periph_I2C1
-      is 0x00200000, which is bit 21.
+      is 0x00200000, which is bit 21. RCC_AHBPeriph_IO2W is the PIOC clock: the PIOC
+      1_Wire and NEC examples set it before they load a program.
 
   # Signal name -> SDK macro, for ADC1's `sample` param (sdk_repeat: channels,
   # ADC_RegularChannelConfig). THIS BLOCK DID NOT EXIST until 2026-09-14, which meant
@@ -38298,7 +38301,8 @@ function clockBitOf(pid) {
     // may therefore carry `sdk: { <peripheral>: <macro suffix> }`; a peripheral not named
     // there keeps using its own name, so data files that predate this are unaffected.
     const suffix = (spec.sdk || {})[pid] || pid;
-    return { bus, fn: spec.fn, macro: `${spec.prefix || ''}${suffix}`, register: spec.register };
+    const own = (spec.define_if_missing || []).includes(pid) ? ((1 << spec.bits[pid]) >>> 0) : undefined;
+    return { bus, fn: spec.fn, macro: `${spec.prefix || ''}${suffix}`, register: spec.register, own };
   }
   return null;
 }
@@ -38369,12 +38373,17 @@ function emitCall(c, L) {
   if (c.note) L.push(`    /* ${c.note} */`);
 }
 
+/** The RCC enable call, behind its own #define when the data says some SDK headers lack the macro. */
+const clockEnable = clk => [...(clk.own === undefined ? [] : [`#ifndef ${clk.macro}   /* the PlatformIO package's SDK headers lack it */`,
+  `#define ${clk.macro} ((uint32_t)0x${clk.own.toString(16).toUpperCase().padStart(8, '0')})`, '#endif']),
+  `    ${clk.fn}(${clk.macro}, ENABLE);`];
+
 function periphBlock(pid) {
   const plan = initPlan(pid);
   const L = [];
   const clk = clockBitOf(pid);
   L.push(`    /* ---- ${pid} ${'-'.repeat(Math.max(0, 58 - pid.length))} */`);
-  if (clk && clk.fn) L.push(`    ${clk.fn}(${clk.macro}, ENABLE);`);
+  if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
 
   // `sdk_call_order: before_structs` calls run here — before any struct in this
@@ -38495,7 +38504,7 @@ function piocCode() {
   const rows = [];
   for (let i = 0; i < w.length; i += 8) rows.push('    ' + w.slice(i, i + 8).map(v => hex(v, 4)).join(', ') + ',');
   return {
-    top: ['#include <string.h>', '#include "ch32h417_pioc.h"', '',
+    top: ['#include <string.h>', `#include "${M.peripherals.PIOC.examples.header}"`, '',
       `/* ${g.bench.name}: ${file}, assembled by WCH Cube */`,
       `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', '',
       ...((piocDriver(g) || {}).c || [])],
@@ -38707,7 +38716,7 @@ function dmaSection() {
   for (const c of dmaControllers()) {
     if (!c.controller || !live.has(c.controller)) continue;
     const clk = clockBitOf(c.controller);
-    if (clk && clk.fn) L.push(`    ${clk.fn}(${clk.macro}, ENABLE);`);
+    if (clk && clk.fn) L.push(...clockEnable(clk));
     else L.push(`    /* TODO: ${c.controller} has no clock enable bit in codegen.periph_clock. */`);
   }
   L.push('');
@@ -39885,6 +39894,12 @@ function iniFile(t) {
     'monitor_speed   = 115200',
     '',
   );
+  const appRam = M.peripherals.PIOC?.examples?.app_ram;
+  if (appRam && S.pioc?.gen && initPeripherals().includes('PIOC')) L.splice(L.indexOf('upload_protocol = wch-link'), 0,
+    '; PIOC runs its program from the top of system SRAM, where the default linker',
+    '; script keeps the stack. Cutting RAM here moves the stack below it.',
+    `board_upload.maximum_ram_size = ${appRam}`,
+    '');
   return L.join('\n');
 }
 
@@ -41250,8 +41265,6 @@ function piocBenches() {
   }
   return piocSets.get(x);
 }
-/** Why generated code cannot load a PIOC program on the open part, or undefined. */
-const piocNoGenerate = () => M.peripherals.PIOC?.examples?.no_generate;
 
 // The examples, and so their state in a project, exist on those parts only.
 function piocExamples() {
@@ -41267,14 +41280,14 @@ function setPiocSource(path, text) {
   if ((S.pioc.src[path] ?? null) === text) return;
   record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
   if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
-  S.pioc.gen = !piocNoGenerate();
+  S.pioc.gen = true;
 }
 
 /** The example the PIOC tab runs. A view choice, so not an undo step, but it is saved. */
 function setPiocBench(id) {
   if (!piocExamples().some(b => b.id === id)) throw new Error(`"${id}" is not a PIOC example`);
   S.pioc.bench = id;
-  S.pioc.gen = !piocNoGenerate();
+  S.pioc.gen = true;
 }
 
 /**
@@ -41284,7 +41297,6 @@ function setPiocBench(id) {
 function setPiocGenerate(on) {
   piocExamples();
   if (typeof on !== 'boolean') throw new Error('generate: not true or false');
-  if (on && piocNoGenerate()) throw new Error(piocNoGenerate());
   if (S.pioc.gen === on) return;
   record(on ? 'Generate PIOC program' : 'Do not generate PIOC program');
   S.pioc.gen = on;
@@ -41306,7 +41318,7 @@ function setPiocParams(id, patch) {
   const raw = S.pioc.raw[id] ??= {};
   for (const [k, v] of Object.entries(patch)) if (v === undefined) delete raw[k]; else raw[k] = v;
   if (!Object.keys(raw).length) delete S.pioc.raw[id];
-  S.pioc.gen = !piocNoGenerate();
+  S.pioc.gen = true;
 }
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
@@ -45012,11 +45024,9 @@ function renderPioc() {
       : `<input id="${id}" data-pio-p="${d.key}" value="${attr(v)}" spellcheck="false">`;
     return `<label for="${id}">${esc(d.label)}</label>${input}`;
   };
-  const noGen = piocNoGenerate();
   el.innerHTML = `<div class="pio-head"><label>Example <select data-pio-ex>${piocBenches().map(x => `<option value="${x.id}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
-    + (noGen ? `<span class="pio-gen-note">${esc(noGen)}</span>`
-      : `<label class="pio-gen"><input type="checkbox" data-pio-gen${S.pioc.gen ? ' checked' : ''}> In generated code</label>`
-      + `<span class="pio-gen-note">${S.pioc.gen ? `WCHCube_PIOC_Init loads ${esc(piocSourcePath(b).split('/').pop())}` : 'WCHCube_PIOC_Init loads no program'}</span>`)
+    + `<label class="pio-gen"><input type="checkbox" data-pio-gen${S.pioc.gen ? ' checked' : ''}> In generated code</label>`
+    + `<span class="pio-gen-note">${S.pioc.gen ? `WCHCube_PIOC_Init loads ${esc(piocSourcePath(b).split('/').pop())}` : 'WCHCube_PIOC_Init loads no program'}</span>`
     + `<span>PIOC clock (HB) <b>${mhz ? tmHz(hz) : '—'}</b></span>`
     + (mhz === b.mhz ? '' : `<span class="pio-warn">The example's host constants assume ${b.mhz} MHz${b.fit ? ': fit them below, or' : '.'} <button data-pio-hb>Set HB to ${b.mhz} MHz</button></span>`)
     + '</div>'

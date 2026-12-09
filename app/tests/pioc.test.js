@@ -330,7 +330,7 @@ test('skipping idle clocks gives the clock-by-clock result, also when stopped mi
   } finally { PiocEmu.prototype.quiet = quiet; PiocEmu.prototype.step = step; }
 });
 
-test('CH32X035 runs its own examples at 48 MHz, fits them to other clocks, and generated code loads no program', () => {
+test('CH32X035 runs its own examples at 48 MHz, fits them to other clocks, and generated code loads them below a 16K RAM cap', () => {
   const e = fresh('CH32X035');
   e.setSetting('PIOC', 'Mode', 'Activated');
   const l = e.piocBenches();
@@ -339,10 +339,18 @@ test('CH32X035 runs its own examples at 48 MHz, fits them to other clocks, and g
   const fit = (b, hz) => b.fit(e.piocBenchParams(b), e.piocBenchParams({ params: b.targets }), hz, b).set;
   assert.deepEqual(l.flatMap(b => run(b, 48e6, {})), []);
   assert.deepEqual(l.filter(b => b.fit).flatMap(b => run(b, 24e6, fit(b, 24e6))), []);
-  assert.throws(() => e.setPiocGenerate(true), /top 4 KB of system SRAM/);
+  const b = l.find(x => x.id === 'uart-tx'), dir = b.bin.replace(/[^/]+$/, '');
+  for (const f of fs.readdirSync(path.join(ROOT, dir))) if (/\.ASM$/.test(f)) e.PIOC_FILES[dir + f] = fs.readFileSync(path.join(ROOT, dir, f), 'latin1');
+  const ini = () => e.projectFiles().find(f => f.path === 'platformio.ini').text;
+  assert.doesNotMatch(ini(), /maximum_ram_size/, 'no program, no cap');
   e.setPiocBench('uart-tx');
-  assert.equal(e.S.pioc.gen, false);
-  assert.doesNotMatch(e.cFiles()['wchcube_init.c'], /WCHCube_PIOC_Code/);
+  const c = e.cFiles()['wchcube_init.c'];
+  assert.match(c, /#include "PIOC_SFR.h"/);
+  assert.match(c, /#ifndef RCC_AHBPeriph_IO2W[^\n]*\n#define RCC_AHBPeriph_IO2W \(\(uint32_t\)0x00002000\)\n#endif\n\s+RCC_AHBPeriphClockCmd\(RCC_AHBPeriph_IO2W, ENABLE\)/, 'the PIOC clock, defined where the SDK lacks it');
+  assert.deepEqual([...c.matchAll(/0x([0-9A-F]{4})U,/g)].map(m => parseInt(m[1], 16)), [...bin(b.bin)], 'the array is the shipped .BIN');
+  assert.match(ini(), /\nboard_upload\.maximum_ram_size = 16384\n/);
+  e.setPiocGenerate(false);
+  assert.doesNotMatch(ini(), /maximum_ram_size/, 'unticked, the cap goes');
 });
 
 test('generated code loads the PIOC tab\'s program and its host constants once the user picks one', () => {

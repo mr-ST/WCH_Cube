@@ -178,8 +178,7 @@ export const FIXTURES = [
       // package, so assigning PC16 exercises the shorted-pin path on a part that
       // is not CH32V006.
       //
-      // PC18 and PC19 are the SDI debug pins and are deliberately left alone:
-      // claiming them is a real conflict, which the fixture generator refuses.
+      // PC18 and PC19 are the SDI debug pins: PIOC below claims them, so SDI goes.
       eng.assignSignal('PA0', { gpio: 'GPIO_Output' });
       eng.assignSignal('PA5', { gpio: 'GPIO_Input' });
       eng.assignSignal('PB3', { gpio: 'GPIO_Output' });
@@ -188,6 +187,13 @@ export const FIXTURES = [
       eng.assignSignal('PC16', { gpio: 'GPIO_Input' });
       eng.setGpioField('PA0', 'label', 'STATUS_LED');
       eng.setGpioField('PA5', 'pull', 'Pull-up');
+
+      // PIOC, so PIOC_SFR.h, the program array and the UART driver meet the X035 SDK and
+      // compiler. Its remap pin PC7 is not bonded on QFN28, so it takes the SDI pins, as in
+      // WCH's own examples, and the debug interface goes.
+      eng.setSetting('SYS', 'Debug interface', 'Disable');
+      eng.setSetting('PIOC', 'Mode', 'Activated');
+      eng.setPiocBench('uart-rx');
     },
   },
   {

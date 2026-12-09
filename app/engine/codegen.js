@@ -1565,7 +1565,8 @@ export function clockBitOf(pid) {
     // may therefore carry `sdk: { <peripheral>: <macro suffix> }`; a peripheral not named
     // there keeps using its own name, so data files that predate this are unaffected.
     const suffix = (spec.sdk || {})[pid] || pid;
-    return { bus, fn: spec.fn, macro: `${spec.prefix || ''}${suffix}`, register: spec.register };
+    const own = (spec.define_if_missing || []).includes(pid) ? ((1 << spec.bits[pid]) >>> 0) : undefined;
+    return { bus, fn: spec.fn, macro: `${spec.prefix || ''}${suffix}`, register: spec.register, own };
   }
   return null;
 }
@@ -1636,12 +1637,17 @@ function emitCall(c, L) {
   if (c.note) L.push(`    /* ${c.note} */`);
 }
 
+/** The RCC enable call, behind its own #define when the data says some SDK headers lack the macro. */
+const clockEnable = clk => [...(clk.own === undefined ? [] : [`#ifndef ${clk.macro}   /* the PlatformIO package's SDK headers lack it */`,
+  `#define ${clk.macro} ((uint32_t)0x${clk.own.toString(16).toUpperCase().padStart(8, '0')})`, '#endif']),
+  `    ${clk.fn}(${clk.macro}, ENABLE);`];
+
 function periphBlock(pid) {
   const plan = initPlan(pid);
   const L = [];
   const clk = clockBitOf(pid);
   L.push(`    /* ---- ${pid} ${'-'.repeat(Math.max(0, 58 - pid.length))} */`);
-  if (clk && clk.fn) L.push(`    ${clk.fn}(${clk.macro}, ENABLE);`);
+  if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
 
   // `sdk_call_order: before_structs` calls run here — before any struct in this
@@ -1762,7 +1768,7 @@ function piocCode() {
   const rows = [];
   for (let i = 0; i < w.length; i += 8) rows.push('    ' + w.slice(i, i + 8).map(v => hex(v, 4)).join(', ') + ',');
   return {
-    top: ['#include <string.h>', '#include "ch32h417_pioc.h"', '',
+    top: ['#include <string.h>', `#include "${M.peripherals.PIOC.examples.header}"`, '',
       `/* ${g.bench.name}: ${file}, assembled by WCH Cube */`,
       `static const uint16_t WCHCube_PIOC_Code[${w.length}] __attribute__((aligned(16))) = {`, ...rows, '};', '',
       ...((piocDriver(g) || {}).c || [])],
@@ -1974,7 +1980,7 @@ function dmaSection() {
   for (const c of dmaControllers()) {
     if (!c.controller || !live.has(c.controller)) continue;
     const clk = clockBitOf(c.controller);
-    if (clk && clk.fn) L.push(`    ${clk.fn}(${clk.macro}, ENABLE);`);
+    if (clk && clk.fn) L.push(...clockEnable(clk));
     else L.push(`    /* TODO: ${c.controller} has no clock enable bit in codegen.periph_clock. */`);
   }
   L.push('');

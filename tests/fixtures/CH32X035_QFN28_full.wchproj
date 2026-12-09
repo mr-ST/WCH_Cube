@@ -7,7 +7,7 @@ package: QFN28
 peripherals:
   SYS:
     settings:
-      Debug interface: Serial Wire (SDI)
+      Debug interface: Disable
       External reset pin: RST disabled - pin is GPIO (RST_MODE=11, factory default)
     remap: 0
   RCC:
@@ -192,7 +192,7 @@ peripherals:
     remap: 0
   PIOC:
     settings:
-      Mode: Disable
+      Mode: Activated
     remap: 0
   PWR:
     settings:
@@ -272,3 +272,6 @@ clock:
   sys: HSI
   pre:
     HB: 1
+pioc:
+  example: uart-rx
+  generate: true
