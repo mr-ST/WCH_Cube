@@ -6821,6 +6821,7 @@ peripherals:
     # their host constants are timed for HCLK `mhz`.
     examples:
       mhz: 100
+      header: ch32h417_pioc.h
     settings:
       - name: Mode
         choices:

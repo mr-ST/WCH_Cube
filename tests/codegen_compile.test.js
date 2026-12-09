@@ -595,12 +595,11 @@ test('generated C contains no TODO or #error that is not a tracked data gap', as
     eng.registerMcuFile(fs.readFileSync(path.join(dir, f), 'utf8'));
   }
   // The PIOC example sources, as tools/wchcube_cli.js registers them.
-  const pioc = 'data/sources/H417/Evt/EXAM/PIOC';
-  for (const ex of fs.readdirSync(path.join(ROOT, pioc))) {
-    const asm = `${pioc}/${ex}/Common/Asm`;
-    if (!fs.existsSync(path.join(ROOT, asm))) continue;
-    for (const f of fs.readdirSync(path.join(ROOT, asm)).filter(n => /\.ASM$/i.test(n))) {
-      eng.PIOC_FILES[`${asm}/${f}`] = fs.readFileSync(path.join(ROOT, asm, f), 'latin1');
+  for (const part of fs.readdirSync(path.join(ROOT, 'data', 'sources'))) {
+    const pioc = `data/sources/${part}/Evt/EXAM/PIOC`;
+    if (!fs.existsSync(path.join(ROOT, pioc))) continue;
+    for (const f of fs.readdirSync(path.join(ROOT, pioc), { recursive: true }).filter(n => /\.ASM$/i.test(n))) {
+      eng.PIOC_FILES[`${pioc}/${f.replace(/\\/g, '/')}`] = fs.readFileSync(path.join(ROOT, pioc, f), 'latin1');
     }
   }
   if (typeof eng.cComplaints !== 'function') skip('app/engine/codegen.js exports no cComplaints() yet');

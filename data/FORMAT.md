@@ -392,7 +392,8 @@ differ.
 | `mhz` | yes | the HCLK the examples' host constants are timed for. piocbench.js needs a UART table for it (100 and 48 exist) |
 | `bins` | no | bench id → repository path of this part's `.BIN`; the `.ASM` beside it is the source. Omitted = the CH32H417 layout |
 | `params` | no | param key → fields that replace the bench's own (`value`, `label`), for constants the part's examples set differently |
-| `no_generate` | no | why generated code cannot load a PIOC program on this part; the tab shows it instead of the "In generated code" box |
+| `header` | yes | the SDK header that defines the PIOC registers; generated code includes it |
+| `app_ram` | no | bytes of RAM left to the application while generated code loads a PIOC program; the generated `platformio.ini` sets `board_upload.maximum_ram_size` to it. Set it where the PIOC code RAM is the top of system SRAM |
 
 ## Peripheral parameters (`params:`)
 

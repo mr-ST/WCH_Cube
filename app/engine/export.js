@@ -10,7 +10,7 @@ import { E, compute } from './engine.js';
 import { clockCalc, firstPre, hclkTap, tapSetting } from './clock.js';
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
-import { cFiles, gpioPlan, cfg, user, unwritableRemaps } from './codegen.js';
+import { cFiles, gpioPlan, cfg, user, unwritableRemaps, initPeripherals } from './codegen.js';
 // The same answer codegen gives about whether GPIO_Init may touch a pad, so the pin map
 // and the generated C cannot disagree about which pads belong to the part itself.
 import { skippedClaim } from './constraints.js';
@@ -921,6 +921,12 @@ function iniFile(t) {
     'monitor_speed   = 115200',
     '',
   );
+  const appRam = M.peripherals.PIOC?.examples?.app_ram;
+  if (appRam && S.pioc?.gen && initPeripherals().includes('PIOC')) L.splice(L.indexOf('upload_protocol = wch-link'), 0,
+    '; PIOC runs its program from the top of system SRAM, where the default linker',
+    '; script keeps the stack. Cutting RAM here moves the stack below it.',
+    `board_upload.maximum_ram_size = ${appRam}`,
+    '');
   return L.join('\n');
 }
 

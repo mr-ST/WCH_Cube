@@ -78,16 +78,18 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
   });
 });
 
-test('CH32X035: the PIOC tab runs the X035 examples at 48 MHz and offers no generated code', async () => {
+test('CH32X035: the PIOC tab runs the X035 examples at 48 MHz and puts them in generated code', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
     await page.eval(`openMcu(MCU_FILES['CH32X035']); setSetting('PIOC', 'Mode', 'Activated'); renderAll(); return 1;`);
     await page.click('[data-view="pioc"]');
     await page.waitFor(`document.querySelector('#pioc .pio-checks')`);
     const head = await page.eval(`const q = s => document.querySelector('#pioc ' + s);
-      return [!!q('[data-pio-gen]'), q('.pio-gen-note').textContent.includes('top 4 KB of system SRAM'), !!q('[data-pio-hb]'),
-        document.querySelectorAll('#pioc .pio-checks tr.bad').length];`);
-    assert.deep(head, [false, true, false, 0], 'no generate box, the reason instead; RGB1W passes at the default 48 MHz');
+      return [!!q('[data-pio-gen]'), !!q('[data-pio-hb]'), document.querySelectorAll('#pioc .pio-checks tr.bad').length];`);
+    assert.deep(head, [true, false, 0], 'the generate box; RGB1W passes at the default 48 MHz');
+    await page.click('#pioc [data-pio-gen]');
+    assert.deep(await page.eval(`return [/#include "PIOC_SFR.h"[^]*WCHCube_PIOC_Code/.test(cFiles()['wchcube_init.c']),
+      document.querySelector('#pioc .pio-gen-note').textContent];`), [true, 'WCHCube_PIOC_Init loads RGB1W.ASM'], 'the embedded X035 source assembles');
     await page.eval(`clockSolve('HB', 24); renderPioc(); return 1;`);
     assert.equal(await page.eval(`return document.querySelector('#pioc [data-pio-hb]')?.textContent;`), 'Set HB to 48 MHz');
     await page.click('#pioc [data-pio-hb]');

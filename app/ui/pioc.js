@@ -56,11 +56,9 @@ function renderPioc() {
       : `<input id="${id}" data-pio-p="${d.key}" value="${attr(v)}" spellcheck="false">`;
     return `<label for="${id}">${esc(d.label)}</label>${input}`;
   };
-  const noGen = piocNoGenerate();
   el.innerHTML = `<div class="pio-head"><label>Example <select data-pio-ex>${piocBenches().map(x => `<option value="${x.id}"${x === b ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
-    + (noGen ? `<span class="pio-gen-note">${esc(noGen)}</span>`
-      : `<label class="pio-gen"><input type="checkbox" data-pio-gen${S.pioc.gen ? ' checked' : ''}> In generated code</label>`
-      + `<span class="pio-gen-note">${S.pioc.gen ? `WCHCube_PIOC_Init loads ${esc(piocSourcePath(b).split('/').pop())}` : 'WCHCube_PIOC_Init loads no program'}</span>`)
+    + `<label class="pio-gen"><input type="checkbox" data-pio-gen${S.pioc.gen ? ' checked' : ''}> In generated code</label>`
+    + `<span class="pio-gen-note">${S.pioc.gen ? `WCHCube_PIOC_Init loads ${esc(piocSourcePath(b).split('/').pop())}` : 'WCHCube_PIOC_Init loads no program'}</span>`
     + `<span>PIOC clock (HB) <b>${mhz ? tmHz(hz) : '—'}</b></span>`
     + (mhz === b.mhz ? '' : `<span class="pio-warn">The example's host constants assume ${b.mhz} MHz${b.fit ? ': fit them below, or' : '.'} <button data-pio-hb>Set HB to ${b.mhz} MHz</button></span>`)
     + '</div>'

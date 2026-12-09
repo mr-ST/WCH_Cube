@@ -1859,7 +1859,7 @@ peripherals:
     # examples: the same five programs and host protocol as CH32H417's (the .ASM assemble
     # byte for byte to the .BIN beside them), timed for 48 MHz: RGB1W.h RGB1W_CYC_48M 56,
     # main.c PIOC_IIC_INIT(60-1, ...) and its own UART table. PIOC_SRAM_BASE is
-    # SRAM_BASE+0x4000, so the examples' Link.ld cut RAM to 16K.
+    # SRAM_BASE+0x4000, so the examples' Link.ld cut RAM to 16K (app_ram).
     examples:
       mhz: 48
       bins:
@@ -1873,9 +1873,8 @@ peripherals:
       params:
         cycle: { label: RAM bit cycle (RGB1W_CYC_48M), value: 56 }
         arr: { value: 59 }
-      no_generate: >-
-        This part runs PIOC code from the top 4 KB of system SRAM, where the default
-        linker script keeps the stack, so generated code does not load a PIOC program here yet.
+      header: PIOC_SFR.h
+      app_ram: 16384
     settings:
       - name: Mode
         choices:
@@ -2521,7 +2520,10 @@ codegen:
       register: RCC_AHBPCENR
       fn: RCC_AHBPeriphClockCmd
       prefix: RCC_AHBPeriph_
-      bits: { DMA1: 0, USBFS: 12, USBPD: 17 }
+      bits: { DMA1: 0, USBFS: 12, PIOC: 13, USBPD: 17 }
+      sdk: { PIOC: IO2W }
+      # The PlatformIO package's ch32x035_rcc.h predates RCC_AHBPeriph_IO2W (EVT has it).
+      define_if_missing: [PIOC]
     APB2:
       register: RCC_APB2PCENR
       fn: RCC_APB2PeriphClockCmd
@@ -2534,11 +2536,11 @@ codegen:
       bits: { TIM2: 0, TIM3: 1, WWDG: 11, USART2: 17, USART3: 18, USART4: 19, I2C1: 21, PWR: 28 }
     notes: >
       Only the peripherals this file actually models are listed. The header also defines
-      RCC_AHBPeriph_SRAM and RCC_AHBPeriph_IO2W (the 1-wire controller) and
-      RCC_APB1Periph_PWR - they go in with their peripherals, not before them, so that a
+      RCC_AHBPeriph_SRAM and RCC_APB1Periph_PWR - they go in with their peripherals, not before them, so that a
       clock enable can never name hardware the tree does not offer. Every bit number here
       is the bit position of the macro in ch32x035_rcc.h, not a guess: RCC_APB1Periph_I2C1
-      is 0x00200000, which is bit 21.
+      is 0x00200000, which is bit 21. RCC_AHBPeriph_IO2W is the PIOC clock: the PIOC
+      1_Wire and NEC examples set it before they load a program.
 
   # Signal name -> SDK macro, for ADC1's `sample` param (sdk_repeat: channels,
   # ADC_RegularChannelConfig). THIS BLOCK DID NOT EXIST until 2026-09-14, which meant

@@ -560,8 +560,6 @@ export function piocBenches() {
   }
   return piocSets.get(x);
 }
-/** Why generated code cannot load a PIOC program on the open part, or undefined. */
-export const piocNoGenerate = () => M.peripherals.PIOC?.examples?.no_generate;
 
 // The examples, and so their state in a project, exist on those parts only.
 function piocExamples() {
@@ -577,14 +575,14 @@ export function setPiocSource(path, text) {
   if ((S.pioc.src[path] ?? null) === text) return;
   record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
   if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
-  S.pioc.gen = !piocNoGenerate();
+  S.pioc.gen = true;
 }
 
 /** The example the PIOC tab runs. A view choice, so not an undo step, but it is saved. */
 export function setPiocBench(id) {
   if (!piocExamples().some(b => b.id === id)) throw new Error(`"${id}" is not a PIOC example`);
   S.pioc.bench = id;
-  S.pioc.gen = !piocNoGenerate();
+  S.pioc.gen = true;
 }
 
 /**
@@ -594,7 +592,6 @@ export function setPiocBench(id) {
 export function setPiocGenerate(on) {
   piocExamples();
   if (typeof on !== 'boolean') throw new Error('generate: not true or false');
-  if (on && piocNoGenerate()) throw new Error(piocNoGenerate());
   if (S.pioc.gen === on) return;
   record(on ? 'Generate PIOC program' : 'Do not generate PIOC program');
   S.pioc.gen = on;
@@ -616,7 +613,7 @@ export function setPiocParams(id, patch) {
   const raw = S.pioc.raw[id] ??= {};
   for (const [k, v] of Object.entries(patch)) if (v === undefined) delete raw[k]; else raw[k] = v;
   if (!Object.keys(raw).length) delete S.pioc.raw[id];
-  S.pioc.gen = !piocNoGenerate();
+  S.pioc.gen = true;
 }
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
