@@ -1,13 +1,14 @@
 // =============================================================================
-//  piocbench.js — the five CH32H417 PIOC examples as runnable benches, no DOM.
+//  piocbench.js — the five PIOC examples of CH32H417 and CH32X035 as runnable benches, no DOM.
 //  Each bench plays its example's host code (hardware.c) against the emulator, puts
 //  the devices of the example on the pins (an IR remote, a UART peer, an I2C target,
 //  ...), decodes the waveform and checks it against the device's own limits.
 //
-//  The host code was written for HCLK = 100 MHz: its constants (UART baud table, I2C
-//  divider, RGB1W bit cycle) are in PIOC clocks. The devices on the pins live in real
-//  time. So at any other clock the waveform drifts exactly as it would on the board.
-//  A bench with fit(p, t, hz) recomputes those constants for the clock from its targets t.
+//  The host code was written for one HCLK (bench.mhz: 100 MHz on H417, 48 MHz on X035):
+//  its constants (UART baud table, I2C divider, RGB1W bit cycle) are in PIOC clocks. The
+//  devices on the pins live in real time. So at any other clock the waveform drifts exactly
+//  as it would on the board. A bench with fit(p, t, hz, bench) recomputes those constants
+//  for the clock from its targets t.
 // =============================================================================
 import { PIOC_SFR, PiocEmu, piocAssemble, piocRunScript } from './pioc.js';
 import { M, S } from './model.js';
@@ -30,7 +31,16 @@ const PIOC_UART_BAUD = {
   19200: [0x0029AF22, 0x0000AF23], 14400: [0x00369422, 0x00009423], 9600: [0x00515D22, 0x00105E23],
   4800: [0x0029AF21, 0x0070AF22], 2400: [0x00515D21, 0x00005E22],
 };
-const PIOC_BAUDS = Object.keys(PIOC_UART_BAUD).map(Number).sort((a, b) => b - a).map(b => [b, `${b} baud`]);
+// The same table in the CH32X035 example (main.c PIOC_UART_INIT), for HCLK 48 MHz.
+const PIOC_UART_BAUD_48 = {
+  921600: [0x5008F525, 0x0080FF25], 460800: [0xB00FE825, 0x0010FC25], 230400: [0xE01CCE25, 0x0070F625],
+  115200: [0xE0369A25, 0x0070E925], 57600: [0xA06A3225, 0x0070CF25], 38400: [0xF04F6524, 0x0070B525],
+  19200: [0x704F6423, 0x00306725], 14400: [0x001ACC22, 0x00303325], 9600: [0x0027B222, 0x00006524],
+  4800: [0x004E6422, 0x00006423], 2400: [0x0027B221, 0x0000B222], 1200: [0x004E6421, 0x00006422],
+  600: [0x0027B220, 0x0000B221], 300: [0x004E6420, 0x00006421],
+};
+const piocBauds = t => Object.keys(t).map(Number).sort((a, b) => b - a).map(b => [b, `${b} baud`]);
+const PIOC_BAUDS = piocBauds(PIOC_UART_BAUD);
 const PIOC_DIV = [1024, 256, 64, 16, 8, 4, 2, 1];   // TIMER_CTRL bits 2:0 -> prescaler
 const PIOC_PSC = [[7, 'PIOC_TIM_PSC2'], [6, 'PSC4'], [5, 'PSC8'], [4, 'PSC16'], [3, 'PSC32'], [2, 'PSC128'], [1, 'PSC512'], [0, 'PSC2048']];
 
@@ -228,35 +238,36 @@ export function piocUartWords(baud, hz) {
 }
 const piocHex32 = v => '0x' + v.toString(16).toUpperCase().padStart(8, '0');
 
-function uartFit(p, t, hz) {
-  const ex = PIOC_UART_BAUD[p.baud], [tx, rx] = piocUartWords(p.baud, hz);
+function uartFit(p, t, hz, b) {
+  const ex = b.baud[p.baud], [tx, rx] = piocUartWords(p.baud, hz);
   return { set: { tx: piocHex32(tx), rx: piocHex32(rx) },
     rows: [['DATA_REG0_3 (TX)', piocHex32(ex[0]), piocHex32(tx)], ['DATA_REG4_7 (RX)', piocHex32(ex[1]), piocHex32(rx)]] };
 }
 
 // RGB1W RAM mode: a bit lasts cycle + 1 clocks (T0H about 1/4, T1H about 3/4 of it).
-function rgb1wFit(p, t, hz) {
+function rgb1wFit(p, t, hz, b) {
   const c = Math.min(124, Math.max(8, Math.round(hz * t.bit / 1e9) - 1));
-  return { set: { cycle: c }, rows: [['RGB1W_CYC', 117, c]] };
+  return { set: { cycle: c }, rows: [['RGB1W_CYC', piocDefault(b, 'cycle'), c]] };
 }
 
 // The I2C bit is two timer periods: 2 * (arr + 1) * prescaler clocks; never above the target.
-function i2cFit(p, t, hz) {
+function i2cFit(p, t, hz, b) {
   const half = hz / (2 * t.scl * 1e3), i = PIOC_DIV.findIndex((d, k) => k === 7 || Math.ceil(half / PIOC_DIV[k + 1]) > 256);
   const arr = Math.min(255, Math.max(1, Math.ceil(half / PIOC_DIV[i]) - 1)), psc = PIOC_PSC.find(x => x[0] === i)[1];
-  return { set: { arr, psc: i }, rows: [['arr', 119, arr], ['psc', 'PIOC_TIM_PSC2', psc]] };
+  return { set: { arr, psc: i }, rows: [['arr', piocDefault(b, 'arr'), arr], ['psc', 'PIOC_TIM_PSC2', psc]] };
 }
+const piocDefault = (b, key) => b.params.find(d => d.key === key).value;
 
-function uartInit(p) {
-  const [r0, r4] = [p.tx ?? PIOC_UART_BAUD[p.baud][0], p.rx ?? PIOC_UART_BAUD[p.baud][1]];
+function uartInit(p, b) {
+  const [r0, r4] = [p.tx ?? b.baud[p.baud][0], p.rx ?? b.baud[p.baud][1]];
   return [...PIOC_BOOT, { write: 'DATA_REG0', value: r0, size: 4 }, { write: 'DATA_REG4', value: r4, size: 4 }];
 }
 
 function uartTx(e, p, x) {
   e.pull = [1, 1];
-  const n = p.data.length, pbit = Math.max(1e8, x.hz) / p.baud;   // the example table counts 100 MHz bits, a fit counts hz bits
-  piocRunScript(e, [...uartInit(p), ...p.data.map((v, i) => ({ write: PIOC_SFR.DATA_REG8 + i, value: v })),
-    { write: 'DATA_REG24', value: n, size: 2 }, { write: 'DATA_REG7', value: ((p.rx ?? PIOC_UART_BAUD[p.baud][1]) >>> 24) | 1 },
+  const b = x.bench, n = p.data.length, pbit = Math.max(b.mhz * 1e6, x.hz) / p.baud;   // the example table counts bench.mhz bits, a fit counts hz bits
+  piocRunScript(e, [...uartInit(p, b), ...p.data.map((v, i) => ({ write: PIOC_SFR.DATA_REG8 + i, value: v })),
+    { write: 'DATA_REG24', value: n, size: 2 }, { write: 'DATA_REG7', value: ((p.rx ?? b.baud[p.baud][1]) >>> 24) | 1 },
     { write: 'CTRL_WR', value: 0x33 }, { delay: Math.ceil((10 * n + 3) * pbit * 1.1) + 1000 }]);
   const bc = x.hz / p.baud, fr = piocUartDecode(e.trace[1], bc, 100), got = fr.map(f => f.byte);
   const baud = x.hz / piocBitTime(e.trace[1], 100), err = (baud / p.baud - 1) * 100;
@@ -274,14 +285,14 @@ function uartTx(e, p, x) {
 
 function uartRx(e, p, x) {
   e.pull = [1, 1];
-  piocRunScript(e, [...uartInit(p), { write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
+  piocRunScript(e, [...uartInit(p, x.bench), { write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
   const bc = x.hz / p.baud, at = e.t + 500;
   // The sender is a real UART: its bit grid is in time, not in PIOC clocks.
   const lv = p.data.flatMap(b => [0, ...piocBits(b, 8).reverse(), 1]);
   const segs = lv.map((l, i) => [Math.round(bc * (i + 1)) - Math.round(bc * i), l, null]);
   const irq = [];
   e.board = piocBoth(piocPlay(at, segs), piocIsr(e => irq.push([e.hostRead(PIOC_SFR.DATA_REG31), e.hostRead(PIOC_SFR.DATA_REG30)])));
-  e.run(piocSpan(segs) + Math.round(20 * Math.max(1e8, x.hz) / p.baud));
+  e.run(piocSpan(segs) + Math.round(20 * Math.max(x.bench.mhz * 1e6, x.hz) / p.baud));
   const got = irq.map(r => r[0]);
   return {
     pins: ['IO0 · RX', 'IO1'],
@@ -447,8 +458,9 @@ const PIOC_SCL = [{ key: 'scl', label: 'SCL target, kHz', kind: 'int', min: 1, m
 /**
  * The benches. params: key, label, kind ('bytes' up to max, 'hex' of `bits`, 'int' in
  * min..max, 'choice' of [value, label]) and the example's own value as the default;
- * `blank` lets a field stay empty (null). fit(p, t, hz) -> { set: params, rows: [name, example, fitted] }
+ * `blank` lets a field stay empty (null). fit(p, t, hz, bench) -> { set: params, rows: [name, example, fitted] }
  * recomputes the host constants for `hz` from the targets t (same format as params).
+ * PIOC_BENCH is the set at 100 MHz; piocBenches() is the set of the open part.
  */
 export const PIOC_BENCH = [
   { id: 'rgb1w', name: 'PIOC_1_Wire: RGB1W → WS2812 LEDs', bin: PIOC_EX + 'PIOC_1_Wire/Common/Asm/RGB1W.BIN', run: rgb1w, params: [
@@ -483,7 +495,11 @@ export const PIOC_BENCH = [
     { key: 'tx', label: 'Bytes to send', kind: 'bytes', max: 8, value: 'C3 3C 5A' },
     { key: 'wdata', label: 'Master writes', kind: 'bytes', max: 8, value: '11 22 33' },
     { key: 'half', label: 'Master half bit, µs', kind: 'int', min: 2, max: 50, value: 3 }], fit: i2cFit, targets: PIOC_SCL },
-];
+].map(b => ({ ...b, mhz: 100, baud: PIOC_UART_BAUD }));
+
+// The examples' UART tables by the HCLK they are timed for.
+const PIOC_UART_BAUDS = { 100: PIOC_UART_BAUD, 48: PIOC_UART_BAUD_48 };
+const piocSets = new WeakMap();
 
 /** The .ASM a bench assembles: the example's source beside its shipped .BIN. */
 export const piocSourcePath = b => b.bin.replace(/BIN$/, 'ASM');
@@ -520,18 +536,38 @@ const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIO
 export function piocGenerated() {
   const p = S.pioc;
   if (!p.gen) return null;
-  const b = piocExamples().find(x => x.id === p.bench) || PIOC_BENCH[0];
+  const b = piocExamples().find(x => x.id === p.bench) || piocExamples()[0];
   const v = piocBenchParams(b, p.raw[b.id]);
   const table = { tx: 0, rx: 1 };
   const consts = PIOC_HOST.filter(([k]) => k in v)
-    .map(([k, note]) => [k, v[k] ?? PIOC_UART_BAUD[v.baud][table[k]], note]);
+    .map(([k, note]) => [k, v[k] ?? b.baud[v.baud][table[k]], note]);
   return { bench: b, path: piocSourcePath(b), words: piocProgram(b).words, consts };
 }
 
-// The examples, and so their state in a project, exist on this part only.
+/**
+ * The open part's benches, or null when its MCU file lists no PIOC examples. The file's
+ * `PIOC.examples` gives the HCLK they are timed for and what its copies change.
+ */
+export function piocBenches() {
+  const x = M.peripherals.PIOC?.examples;
+  if (!x) return null;
+  if (!piocSets.has(x)) {
+    const baud = PIOC_UART_BAUDS[x.mhz];
+    if (!baud) throw new Error(`PIOC examples at ${x.mhz} MHz: no UART table for that clock`);
+    const over = { ...x.params, baud: { choices: piocBauds(baud) } };
+    piocSets.set(x, PIOC_BENCH.map(b => ({ ...b, mhz: x.mhz, baud, bin: x.bins?.[b.id] ?? b.bin,
+      params: b.params.map(d => ({ ...d, ...over[d.key] })) })));
+  }
+  return piocSets.get(x);
+}
+/** Why generated code cannot load a PIOC program on the open part, or undefined. */
+export const piocNoGenerate = () => M.peripherals.PIOC?.examples?.no_generate;
+
+// The examples, and so their state in a project, exist on those parts only.
 function piocExamples() {
-  if (M.mcu.name !== 'CH32H417' || !M.peripherals.PIOC) throw new Error(`${M.mcu.name} has no PIOC examples`);
-  return PIOC_BENCH;
+  const l = piocBenches();
+  if (!l) throw new Error(`${M.mcu.name} has no PIOC examples`);
+  return l;
 }
 
 /** Keep an edited example source in the project (null brings the shipped one back). */
@@ -541,14 +577,14 @@ export function setPiocSource(path, text) {
   if ((S.pioc.src[path] ?? null) === text) return;
   record(text === null ? 'Restore PIOC source' : 'Edit PIOC source');
   if (text === null) delete S.pioc.src[path]; else S.pioc.src[path] = text;
-  S.pioc.gen = true;
+  S.pioc.gen = !piocNoGenerate();
 }
 
 /** The example the PIOC tab runs. A view choice, so not an undo step, but it is saved. */
 export function setPiocBench(id) {
   if (!piocExamples().some(b => b.id === id)) throw new Error(`"${id}" is not a PIOC example`);
   S.pioc.bench = id;
-  S.pioc.gen = true;
+  S.pioc.gen = !piocNoGenerate();
 }
 
 /**
@@ -558,6 +594,7 @@ export function setPiocBench(id) {
 export function setPiocGenerate(on) {
   piocExamples();
   if (typeof on !== 'boolean') throw new Error('generate: not true or false');
+  if (on && piocNoGenerate()) throw new Error(piocNoGenerate());
   if (S.pioc.gen === on) return;
   record(on ? 'Generate PIOC program' : 'Do not generate PIOC program');
   S.pioc.gen = on;
@@ -579,7 +616,7 @@ export function setPiocParams(id, patch) {
   const raw = S.pioc.raw[id] ??= {};
   for (const [k, v] of Object.entries(patch)) if (v === undefined) delete raw[k]; else raw[k] = v;
   if (!Object.keys(raw).length) delete S.pioc.raw[id];
-  S.pioc.gen = true;
+  S.pioc.gen = !piocNoGenerate();
 }
 
 /** A bench's parameters from what the user typed (strings or values); throws on bad input. */
@@ -626,7 +663,7 @@ export function piocBenchRun(bench, words, raw, hz, stopAt) {
     e.step = end => { const pc = e.pc; step(end); if (e.t >= stopAt) { e.ipc = pc; throw PIOC_STOP; } };
   }
   try {
-    const r = bench.run(e, p, { hz, us: v => Math.max(1, Math.round(v * hz / 1e6)) });
+    const r = bench.run(e, p, { hz, bench, us: v => Math.max(1, Math.round(v * hz / 1e6)) });
     if (stopAt !== undefined) e.ipc = e.pc;
     return { ...r, emu: e, hz, end: e.t, stopped: stopAt !== undefined };
   } catch (err) {

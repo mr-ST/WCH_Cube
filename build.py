@@ -148,7 +148,9 @@ def data() -> str:
         blocks.append(yaml_block("yaml-mcu-" + pathlib.Path(f).stem, pathlib.Path(f)))
     # The PIOC examples' sources, assembled on the PIOC tab for the emulator; no newline
     # after the tag, so editor line numbers match the file.
-    for f in sorted(glob.glob(str(ROOT / "data" / "sources" / "H417" / "Evt" / "EXAM" / "PIOC" / "*" / "Common" / "Asm" / "*.ASM"))):
+    src = ROOT / "data" / "sources"
+    for f in sorted(glob.glob(str(src / "H417" / "Evt" / "EXAM" / "PIOC" / "*" / "Common" / "Asm" / "*.ASM"))
+                    + glob.glob(str(src / "X035" / "Evt" / "EXAM" / "PIOC" / "*" / "*" / "*.ASM"))):
         rel = os.path.relpath(f, ROOT).replace("\\", "/")
         blocks.append(f'<script type="text/plain" data-file="{rel}">{js_safe(pathlib.Path(f).read_text(encoding="ascii"))}</script>')
     return "\n".join(blocks)

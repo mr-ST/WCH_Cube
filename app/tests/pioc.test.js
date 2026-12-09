@@ -302,7 +302,7 @@ test('a run stopped at a clock is the full run up to that clock, with the instru
 });
 
 test('fitted host constants pass every check at other clocks; RGB1W runs out of bit cycle above ~150 MHz', () => {
-  const fit = (b, hz) => b.fit(piocBenchParams(b), piocBenchParams({ params: b.targets }), hz).set;
+  const fit = (b, hz) => b.fit(piocBenchParams(b), piocBenchParams({ params: b.targets }), hz, b).set;
   const bad = [50e6, 144e6, 400e6].flatMap(hz => PIOC_BENCH.filter(b => b.fit).flatMap(b =>
     benchRun(b.id, hz, fit(b, hz)).checks.filter(c => !c.ok).map(c => `${b.id} @${hz / 1e6}: ${c.name}`)));
   assert.deepEqual(bad.filter(s => !s.startsWith('rgb1w @400')), []);
@@ -328,6 +328,21 @@ test('skipping idle clocks gives the clock-by-clock result, also when stopped mi
       }
     }
   } finally { PiocEmu.prototype.quiet = quiet; PiocEmu.prototype.step = step; }
+});
+
+test('CH32X035 runs its own examples at 48 MHz, fits them to other clocks, and generated code loads no program', () => {
+  const e = fresh('CH32X035');
+  e.setSetting('PIOC', 'Mode', 'Activated');
+  const l = e.piocBenches();
+  assert.deepEqual(l.map(b => b.id), PIOC_BENCH.map(b => b.id));
+  const run = (b, hz, raw) => e.piocBenchRun(b, bin(b.bin), raw, hz).checks.filter(c => !c.ok).map(c => `${b.id} @${hz / 1e6}: ${c.name} (${c.got})`);
+  const fit = (b, hz) => b.fit(e.piocBenchParams(b), e.piocBenchParams({ params: b.targets }), hz, b).set;
+  assert.deepEqual(l.flatMap(b => run(b, 48e6, {})), []);
+  assert.deepEqual(l.filter(b => b.fit).flatMap(b => run(b, 24e6, fit(b, 24e6))), []);
+  assert.throws(() => e.setPiocGenerate(true), /top 4 KB of system SRAM/);
+  e.setPiocBench('uart-tx');
+  assert.equal(e.S.pioc.gen, false);
+  assert.doesNotMatch(e.cFiles()['wchcube_init.c'], /WCHCube_PIOC_Code/);
 });
 
 test('generated code loads the PIOC tab\'s program and its host constants once the user picks one', () => {

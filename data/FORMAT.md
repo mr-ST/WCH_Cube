@@ -381,6 +381,19 @@ single signal because channel 1 and the external trigger are the same pin, and i
 complementary outputs as a setting that claims the existing `CH3`/`CH4` signals, because
 that is physically what the silicon does with those pins.
 
+### `PIOC.examples:` — the shipped PIOC programs the PIOC tab runs
+
+The PIOC tab appears only on a part whose `PIOC` block has `examples:`. The benches
+themselves are code (`app/engine/piocbench.js`); this block says how this part's copies
+differ.
+
+| Key | Required | What it is |
+|---|---|---|
+| `mhz` | yes | the HCLK the examples' host constants are timed for. piocbench.js needs a UART table for it (100 and 48 exist) |
+| `bins` | no | bench id → repository path of this part's `.BIN`; the `.ASM` beside it is the source. Omitted = the CH32H417 layout |
+| `params` | no | param key → fields that replace the bench's own (`value`, `label`), for constants the part's examples set differently |
+| `no_generate` | no | why generated code cannot load a PIOC program on this part; the tab shows it instead of the "In generated code" box |
+
 ## Peripheral parameters (`params:`)
 
 `settings:` answers "which pins does this peripheral take". `params:` answers "how is it
