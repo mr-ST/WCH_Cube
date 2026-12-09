@@ -553,6 +553,14 @@ def check_remaps(doc: dict, idx: Index, r: Report) -> None:
             if isinstance(entry, dict) and entry.get("macro"):
                 want(r, idx, f"peripherals.{pid}.remaps[{i}].macro", entry["macro"],
                      idx.macros_or_enums, "a defined macro or enum member")
+        # A setting choice's own call (the debug-off choice): `fn(macro, ENABLE)`.
+        for s in (P or {}).get("settings") or []:
+            for c in s.get("choices") or []:
+                if isinstance(c, dict) and (c.get("fn") or c.get("macro")):
+                    where = f"peripherals.{pid}.settings.{s.get('name')}.{c.get('name')}"
+                    want(r, idx, f"{where}.fn", c.get("fn"), idx.functions, "a declared function")
+                    want(r, idx, f"{where}.macro", c.get("macro"),
+                         idx.macros_or_enums, "a defined macro or enum member")
 
 
 def check_init_structs(doc: dict, idx: Index, r: Report) -> None:

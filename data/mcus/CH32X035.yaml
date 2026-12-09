@@ -408,7 +408,7 @@ peripherals:
       - name: Debug interface
         choices:
           - { name: Serial Wire (SDI), signals: [DIO, DCK] }
-          - { name: Disable }
+          - { name: Disable, fn: GPIO_PinRemapConfig, macro: GPIO_Remap_SWJ_Disable }
       # Option byte USER[4:3] = RST_MODE, RM v1.9 20.3.8 / the USER byte table:
       #   00: RST multiplexing enabled  -  the pin IS the external reset
       #   11: multiplexing off, PA21/PC3/PB7 for GPIO function

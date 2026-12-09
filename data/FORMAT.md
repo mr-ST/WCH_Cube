@@ -252,6 +252,14 @@ choice legitimately claims a pin, say why in a comment — the validator warns, 
 warning should not be silenced by reordering something that is physically true. See the
 external reset pin on CH32V006 for the worked example.
 
+**A choice may name one SDK call: `fn` + `macro`.** When the choice is selected, the GPIO
+init calls `fn(macro, ENABLE)` after the port and AFIO clocks and before `GPIO_Init`. This
+exists for the debug-off choice, which needs no signal but must still write AFIO to free the
+debug pins: `- { name: Disable, fn: GPIO_PinRemapConfig, macro: GPIO_Remap_SWJ_Disable }`.
+Give both keys or neither (`validate_mcu.py`); `verify_sdk_names.py` checks both names. The
+function is named per choice because register-style and AF-style parts have no matching
+`codegen.remap.fn`.
+
 **Remap index is the register value.** Entry 0 is the default mapping, entry 1 is what you
 get when the field reads 1, and so on. Keep them in order and do not add entries for
 values that select something other than a pin: model those as a setting instead. CH32V006

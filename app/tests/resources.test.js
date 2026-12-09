@@ -781,6 +781,32 @@ test('a remap with a macro is applied by the SDK call, not by a register word', 
     `the call the data names, with the macro the data names (${macro})`);
   assert.equal(/AFIO->PCFR1/.test(c), false,
     'and no hand-built mask: the macro packs the position and the value already');
+  assert.ok(c.includes(e.M.codegen.gpio_clock.afio),
+    'AFIO is clocked, or the SDK call writes a register that ignores it');
+});
+
+test('a setting choice with fn/macro (debug off) frees its pins before GPIO_Init', () => {
+  for (const [part, pkg] of [['CH32X035', 'LQFP64M'], ['CH32V006', 'TSSOP20']]) {
+    const e = fresh(part, pkg);
+    const s = e.M.peripherals.SYS.settings[0];
+    const off = s.choices.find(c => c.macro);
+    assert.ok(off && off.fn, `setup: ${part} names the debug-off call`);
+    const call = `${off.fn}(${off.macro}, ENABLE);`;
+    assert.equal(e.cSource().includes(call), false, `${part}: debug on, no call`);
+
+    e.setSetting('SYS', s.name, off.name);   // no pin configured at all
+    e.compute();
+    let c = e.cSource();
+    const gpio = c.slice(c.indexOf('void WCHCube_GPIO_Init(void)'));
+    assert.ok(gpio.includes(call), `${part}: the call, even with no pin configured`);
+    assert.ok(gpio.indexOf(e.M.codegen.gpio_clock.afio) < gpio.indexOf(call), `${part}: AFIO clocked first`);
+    assert.deepEqual(e.cComplaints(), []);
+
+    e.setSetting('USART1', 'Mode', 'Asynchronous');
+    e.compute();
+    c = e.cSource();
+    assert.ok(c.indexOf(call) < c.indexOf('GPIO_Init(GPIO'), `${part}: before GPIO_Init, as WCH's examples do`);
+  }
 });
 
 test('the default mapping emits nothing, because there is no macro for it', () => {
