@@ -269,7 +269,7 @@ peripherals:
     settings:
       - name: Debug (SDI)
         choices:
-          - { name: No Debug }
+          - { name: No Debug, fn: GPIO_PinRemapConfig, macro: GPIO_Remap_SWJ_Disable }
           - { name: 2-wire SDI (SWDIO/SWCLK), signals: [SWDIO, SWCLK], default: true }
       - name: External reset pin
         choices:

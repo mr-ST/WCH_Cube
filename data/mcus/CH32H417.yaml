@@ -501,7 +501,7 @@ peripherals:
     settings:
       - name: Debug
         choices:
-          - { name: No Debug }
+          - { name: No Debug, fn: GPIO_PinRemapConfig, macro: GPIO_Remap_SWJ_Disable }
           - { name: 1-wire SDI (SWIO), signals: [SWIO], default: true }
           - { name: 2-wire (SWIO + SWCLK), signals: [SWIO, SWCLK] }
     signal_pins:

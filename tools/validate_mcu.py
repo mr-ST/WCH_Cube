@@ -101,7 +101,8 @@ SETTING_TYPES = {"choice", "checkboxes"}
 # The file still parses and the app still loads, so nothing else catches it. Worse, the
 # app keys per-setting state by choice NAME, so two choices whose names both truncate to
 # the same string silently collapse into one. An unknown key is the only reliable tell.
-CHOICE_KEYS = {"name", "signals", "default"}
+# `fn` + `macro` (always together): the call `fn(macro, ENABLE)` the choice needs.
+CHOICE_KEYS = {"name", "signals", "default", "fn", "macro"}
 SETTING_KEYS = {"name", "type", "choices", "notes"}
 PIN_ENTRY_KEYS = {"type", "analog", "notes", "five_volt_tolerant", "drive"}
 # One entry of `signal_pins:` - a pin this signal may use, and the AF code that pin's
@@ -605,6 +606,9 @@ def check_peripherals(doc: dict, r: Report) -> None:
                             f"engine keys this setting's state by choice name, so the two "
                             f"collapse into one")
                 seen_choices[str(c["name"])] = k
+                if bool(c.get("fn")) != bool(c.get("macro")):
+                    r.error(f"{sw}.choices[{k}]",
+                            f"`{c['name']}` needs both `fn` and `macro`, or neither")
                 for sig in c.get("signals") or []:
                     wanted.add(str(sig))
             # the engine treats choices[0] as the off state (isEnabled/resetPin rely on it)

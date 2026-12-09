@@ -227,7 +227,7 @@ peripherals:
     settings:
       - name: Debug (SDI)
         choices:
-          - { name: No Debug }
+          - { name: No Debug, fn: GPIO_PinRemapConfig, macro: GPIO_Remap_SDI_Disable }
           - { name: 1-wire SDI (SWIO), signals: [SWIO], default: true }     # DS 1.4.18 — default after reset
           - { name: 2-wire SDI (SWIO + SWCLK), signals: [SWIO, SWCLK] }
       # Option byte USER[4:3] = RST_MODE, RM Table 18-4 (ch.18).
