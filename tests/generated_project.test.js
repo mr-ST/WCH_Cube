@@ -102,8 +102,27 @@ const scratch = name => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube
 const rmrf = p => { try { fs.rmSync(path.dirname(p), { recursive: true, force: true }); } catch { /* best effort */ } };
 
 /** `wchcube_cli.js --project <fixture> --new-project <root>`, without blocking. */
-const cliNewProject = (fixture, root) => run([process.execPath],
-  [CLI, '--project', path.join(HERE, 'fixtures', fixture.file), '--new-project', root, '--quiet'], ROOT);
+const cliNewProject = (fixture, root, proj = path.join(HERE, 'fixtures', fixture.file)) => run([process.execPath],
+  [CLI, '--project', proj, '--new-project', root, '--quiet'], ROOT);
+
+// A fixture holds one PIOC example, so it compiles one host driver. Every driver is built
+// on every part with a PIOC fixture: the first such fixture again with each example whose
+// driver no fixture of that part compiles. uart-rx/-tx and i2c-slave/-master share a driver.
+const PIOC_EXAMPLE = /^(pioc:\s*\n\s*example: )(\S+)/m;
+const PIOC_DRIVERS = { 'uart-tx': 'UART', rgb1w: 'RGB1W', nec: 'NEC', 'i2c-master': 'I2C', sdi: 'SDI' };
+const driverOf = bench => bench.replace(/-rx$/, '-tx').replace(/-slave$/, '-master');
+const PIOC_VARIANTS = (() => {
+  const byPart = new Map();
+  for (const f of FIXTURES) {
+    const m = PIOC_EXAMPLE.exec(fs.readFileSync(path.join(HERE, 'fixtures', f.file), 'utf8'));
+    if (!m) continue;
+    const p = byPart.get(f.mcu) || byPart.set(f.mcu, { fixture: f, have: new Set() }).get(f.mcu);
+    p.have.add(driverOf(m[2]));
+  }
+  return [...byPart.values()].flatMap(({ fixture, have }) =>
+    Object.keys(PIOC_DRIVERS).filter(b => !have.has(b)).map(pioc => ({ ...fixture, pioc })));
+})();
+const BUILDS = [...FIXTURES, ...PIOC_VARIANTS];
 
 /** Which variants of the loaded part can and cannot produce a project. */
 function variantBoards() {
@@ -161,15 +180,21 @@ async function pioRun(args, root) {
 async function buildProject(fixture) {
   const root = scratch(`${fixture.mcu}_Demo`);
   try {
-    const gen = await cliNewProject(fixture, root);
+    let proj;
+    if (fixture.pioc) {   // beside the project folder, not in it, and removed with it
+      proj = path.join(path.dirname(root), fixture.file);
+      fs.writeFileSync(proj, fs.readFileSync(path.join(HERE, 'fixtures', fixture.file), 'utf8').replace(PIOC_EXAMPLE, `$1${fixture.pioc}`));
+    }
+    const gen = await cliNewProject(fixture, root, proj);
     if (gen.status !== 0) return { build: { status: gen.status, out: `wchcube_cli.js --new-project failed:\n${gen.out}` } };
+    const c = fs.readFileSync(path.join(root, 'lib', 'wchcube_generated', 'src', 'wchcube_init.c'), 'utf8');
     const build = await pioRun(['run'], root);
     if (build.status !== 0) return { build };
     // On disk rather than in the log: a build that never compiled the generated
     // file would "succeed" while proving nothing.
     const obj = findFile(path.join(root, '.pio', 'build'), 'wchcube_init.o');
     const ide = await pioRun(['run', '-t', 'idedata'], root);
-    return { build, objSize: obj ? fs.statSync(obj).size : null, ide };
+    return { build, objSize: obj ? fs.statSync(obj).size : null, ide, c };
   } finally {
     rmrf(root);
   }
@@ -177,18 +202,20 @@ async function buildProject(fixture) {
 
 // ---------------------------------------------------------------- the gate
 let builds = null;
-for (const fixture of FIXTURES) {
-  slowTest(`${fixture.mcu} ${fixture.pkg}: a generated project builds standalone`, async () => {
+for (const fixture of BUILDS) {
+  const what = fixture.pioc ? ` with the PIOC ${fixture.pioc} example` : '';
+  slowTest(`${fixture.mcu} ${fixture.pkg}${what}: a generated project builds standalone`, async () => {
     if (!generator) skip(NO_GENERATOR);
     if (!pio().ok) skip(pio().why);
-    // shortcut: the first of these starts all eight builds at once, so a filter naming one
+    // shortcut: the first of these starts every build at once, so a filter naming one
     // fixture still builds every one; key the start per fixture if that ever hurts.
-    builds ||= new Map(FIXTURES.map(f => {
+    builds ||= new Map(BUILDS.map(f => {
       const p = buildProject(f);
       p.catch(() => {});   // a filtered-out fixture's failure must not crash the process
       return [f, p];
     }));
-    const { build, objSize, ide } = await builds.get(fixture);
+    const { build, objSize, ide, c } = await builds.get(fixture);
+    if (fixture.pioc && c) assert.includes(c, `WCHCube_PIOC_${PIOC_DRIVERS[fixture.pioc]}_`, `the ${fixture.pioc} driver is not in the generated C`);
     const out = build.out;
     const diag = out.split(/\r?\n/).filter(l => /\b(error|Error|ERROR|undeclared|undefined reference|No such file|FAILED)\b/.test(l));
     assert.equal(build.status, 0,
