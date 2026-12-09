@@ -362,6 +362,62 @@ test('timer overview: an ADC or DAC trigger names its timer, and says why it car
   assert.deepEqual(links(), ['TIM3>ADC1:TIM3 TRGO is Reset, so it sends nothing', 'TIM2>DAC ch1:']);
 });
 
+test('timer links: one call wires a chain, one undo takes it back, and unlink reverses it', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  const links = () => e.timerOverview().links.map(l => `${l.from}>${l.to}:${l.warn}`);
+  e.timerSetTrigger('TIM3', 'ITR1 (TIM2 TRGO)');            // both timers off before
+  assert.deepEqual([e.isEnabled('TIM2'), e.isEnabled('TIM3'), e.paramValue('TIM3', 'smode'), e.paramValue('TIM2', 'trgo')],
+    [true, true, 'Trigger', 'Update']);
+  assert.deepEqual(links(), ['TIM2>TIM3:']);
+  e.undo();
+  assert.deepEqual([e.isEnabled('TIM2'), e.isEnabled('TIM3')], [false, false], 'one undo step');
+
+  e.timerEnable('TIM3');
+  const adc = e.timerDriveTargets('TIM3').find(t => t.label === 'ADC1 ← TIM3 TRGO');
+  assert.ok(e.timerDriveTargets('TIM3').some(t => t.kind === 'itr' && t.to === 'TIM4'), 'TIM4 lists TIM3 on an ITR');
+  e.timerDrive('TIM3', adc);
+  assert.deepEqual(links(), ['TIM3>ADC1:']);
+  e.timerUnlink(e.timerOverview().links[0]);
+  assert.equal(e.paramValue('ADC1', 'trig'), 'Software trigger (SWSTART)');
+
+  e.setSetting('TIM4', 'Encoder Mode', 'Encoder CH1/CH2');
+  assert.throws(() => e.timerSetTrigger('TIM4', 'ITR2 (TIM3 TRGO)'), /encoder/);
+});
+
+test('timer links: a dead OCxREF or CCn, and a loop, each say why', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  const warns = () => e.timerOverview().links.map(l => l.warn);
+  e.timerSetTrigger('TIM3', 'ITR1 (TIM2 TRGO)');
+  e.setParam('TIM2', 'trgo', 'OC1REF');
+  assert.deepEqual(warns(), ['TIM2 TRGO is OC1REF but CH1 is not configured, so it never toggles']);
+  e.setSetting('TIM2', 'Channel1', 'PWM Generation CH1');
+  e.timerApplyDuty('TIM2', 1, 0);
+  assert.deepEqual(warns(), ['TIM2 TRGO is OC1REF at 0% duty, so it never toggles']);
+  e.timerApplyDuty('TIM2', 1, 50);
+  assert.deepEqual(warns(), ['']);
+
+  e.setParam('ADC1', 'trig', 'TIM1 CC1');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setParam('TIM1', 'period', 999);
+  e.setChannelParam('TIM1', 1, 'pulse', 1000);
+  assert.equal(warns()[1], 'TIM1 CH1 pulse 1000 is above ARR 999, so CC1 never matches');
+
+  e.timerSetTrigger('TIM2', 'ITR2 (TIM3 TRGO)');
+  assert.deepEqual(warns().slice(0, 2), ['TIM2 → TIM3 → TIM2 is a loop, check that it is intended', 'TIM3 → TIM2 → TIM3 is a loop, check that it is intended']);
+  e.compute();
+  assert.ok(e.E.resourceIssues.some(i => i.kind === 'timer' && /TIM1 → ADC1: TIM1 CH1 pulse/.test(i.text)), 'Pinout sees it too');
+});
+
+test('timer links: an L103 "TIM1_CC1" ADC trigger is a link as well', () => {
+  const e = fresh('CH32L103');
+  e.setSetting('ADC1', Object.keys(e.S.periph.ADC1.settings)[0], e.M.peripherals.ADC1.settings[0].choices[1].name);
+  const t = e.timerDriveTargets('TIM1').find(x => x.value === 'TIM1_CC1');
+  e.timerDrive('TIM1', t);
+  assert.deepEqual(e.timerOverview().links.map(l => `${l.from}>${l.to}:${l.event}`), ['TIM1>ADC1:CC1']);
+});
+
 // ---------------------------------------------------------------- the shipped data
 // These run against data/mcus/CH32V006.yaml itself, so a schema drift in the data
 // file fails here instead of quietly emptying the Parameter Settings tab.

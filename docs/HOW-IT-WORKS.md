@@ -227,8 +227,13 @@ with no HSE simply has no HSE box — no placeholder, no greyed control.
 
 ### Timers
 
-The graph puts each master timer left of its slaves and the ADC/DAC trigger inputs last. A red
-dashed link means the source timer is off or its TRGO is `Reset`. The waveforms come from
+The graph puts each master timer left of its slaves and the ADC/DAC trigger inputs last. Links
+are edited here: "Triggered by" picks a slave's master and mode, "Drives → + add" links the
+selected timer to another timer or an ADC/DAC trigger, a click on an arrow removes it, and
+"+ timer" switches a timer on and asks for its rate. Each is one undo step; the ITRn number and
+a master's TRGO = `Update` are filled in. A red dashed link carries nothing: the source is off,
+its TRGO is `Reset`, an OCxREF never toggles, a CCn channel is unset or its pulse is past ARR,
+or the links form a loop. Pinout lists the same warnings. The waveforms come from
 `app/engine/timeline.js`: update events, TRGO, and each PWM pin (CHxN after dead time and
 polarity) over a window of n periods of one timer. Slaves react to Reset, Gated and Trigger
 mode; every other timer starts at t = 0, so the phase between unlinked timers is not real.

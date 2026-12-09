@@ -316,7 +316,7 @@ function renderCentre() {
   const resText = new Set(mine.map(r => r.text));
   for (const m of E.issues[pid] || []) if (!resText.has(m)) h += `<div class="issue">${esc(m)}</div>`;
   for (const r of mine) {
-    const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : 'Shared resource';
+    const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : r.kind === 'timer' ? 'Timer link' : 'Shared resource';
     h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}</div>`;
   }
   if (!(P.settings || []).length) h += `<div class="hint">No modes for this peripheral.</div>`;

@@ -1,0 +1,46 @@
+// =============================================================================
+// The Timers tab edits the chain itself: "+ timer" switches one on and asks for a
+// rate, "Drives → + add" links it, a click on an arrow removes the link, and every
+// one of those is a single undo step.
+// =============================================================================
+import { suite, test, assert } from './lib/harness.js';
+import { withPage, browserAvailable } from './lib/browser.js';
+
+suite('timers tab (real browser)');
+
+const NO_BROWSER = 'no headless browser here, so the Timers tab was not driven';
+
+test('CH32H417: switch a timer on, set its rate, link it, then remove the link from the graph', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES['CH32H417']); return 1;`);
+    await page.click('[data-view="timers"]');
+    const pick = (sel, v) => page.eval(`
+      const s = document.querySelector('#timers ${sel}');
+      s.value = [...s.options].find(o => o.textContent.startsWith(${JSON.stringify(v)})).value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+      return 1;`);
+
+    await pick('select[data-tm-add]', 'TIM2');
+    const asked = await page.eval(`
+      const inp = document.querySelector('#timers .tmedit input.tgtin');
+      if (!inp) return null;
+      inp.value = '1000';
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      return { sel: U.tmSel, hz: timerFrequency('TIM2').hz };`);
+    assert.deep(asked, { sel: 'TIM2', hz: 1000 }, '"+ timer" switches TIM2 on and opens its frequency target');
+
+    await pick('select[data-tm-drive]', 'TIM3');
+    const linked = await page.eval(`return {
+      links: timerOverview().links.map(l => l.from + '>' + l.to + ':' + l.warn),
+      smode: paramValue('TIM3', 'smode'), trgo: paramValue('TIM2', 'trgo'), undo: undoLabel(),
+      arrows: document.querySelectorAll('#timers [data-tm-link]').length };`);
+    assert.deep(linked, { links: ['TIM2>TIM3:'], smode: 'Trigger', trgo: 'Update', undo: 'TIM3 ← TIM2', arrows: 1 });
+
+    await page.eval(`document.querySelector('#timers [data-tm-link="0"] .tm-edge').dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;`);
+    assert.equal(await page.eval(`return paramValue('TIM3', 'smode')`), 'Disable', 'a click on the arrow removes the link');
+    await page.eval(`runHistory(false); renderAll(); return 1;`);
+    assert.equal(await page.eval(`return document.querySelectorAll('#timers [data-tm-link]').length`), 1, 'undo puts it back');
+    assert.empty(page.problems(), 'the Timers tab wrote to the console');
+  });
+});
