@@ -624,6 +624,19 @@
   .tm-edge.warn{stroke:var(--bad);stroke-dasharray:5 3}
   .tm-head.warn{fill:var(--bad)}
   .tm-lbl{font-size:10px;fill:var(--muted)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+  .tm-link{cursor:pointer}
+  .tm-link:focus{outline:none}
+  .tm-hit{fill:none;stroke:transparent;stroke-width:12}
+  .tm-link:hover .tm-edge,.tm-link:focus-visible .tm-edge{stroke-width:3}
+  .tm-rate{cursor:text;text-decoration:underline dotted}
+  .tmbar{margin:0 0 6px}
+  .tmbar select,.empty select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link)}
+  .tmtab select+select{margin-top:3px}
+  .tm-chip{display:inline-flex;align-items:center;gap:2px;margin:0 4px 3px 0;padding:0 0 0 6px;border:1px solid var(--line);border-radius:10px;font-size:11.5px}
+  .tm-chip.warn{border-color:var(--bad);color:var(--bad)}
+  .tm-chip button{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 6px;font-size:13px;line-height:1}
+  .tm-chip button:hover{color:var(--bad)}
+  .tmedit .issue{margin:6px 8px 0;padding:4px 8px;color:var(--bad);background:var(--warn-bg);border-left:3px solid var(--pin-conflict);font-size:11.5px}
   .tmbody{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
   @media (max-width:900px){.tmbody{grid-template-columns:minmax(0,1fr)}}
   .tmedit{border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
@@ -33950,7 +33963,11 @@ function spiClock(pid, m = M, s = S) {
 
 
 
+
 const isTimer = pid => /^TIM\d+$/.test(pid);
+// "TIM3 TRGO" (H417) or "TIM1_CC1" (L103) in an ADC/DAC trigger option.
+const TRIG_RE = /\b(TIM\d+)[ _](TRGO|CC\d)\b/;
+const tsOptions = pid => (paramDefs(pid).find(d => d.key === 'ts') || {}).options || [];
 // A param's value, or undefined when the timer has no such param or its `when:` fails.
 function liveParam(pid, key) {
   const d = paramDefs(pid).find(x => x.key === key);
@@ -33974,48 +33991,174 @@ function timerDeadtimeNs(pid) {
  * "TIMx CCn". `warn` says why a link carries nothing.
  */
 function timerOverview() {
-  const timers = Object.keys(M.peripherals).filter(p => isTimer(p) && isEnabled(p)).map(pid => {
-    const st = (S.periph[pid] || {}).settings || {};
-    const smode = liveParam(pid, 'smode');
-    const slave = smode && smode !== 'Disable';
-    const ts = slave ? liveParam(pid, 'ts') : undefined;
-    const tsOpt = ts && ((paramDefs(pid).find(d => d.key === 'ts') || {}).options || []).find(o => String(o.name) === ts);
-    const channels = activeInstances(pid).instances.map(r => {
-      const choice = String(st[r.setting]);
-      const pwm = { 6: 'pwm1', 7: 'pwm2' }[channelParamRegisterValue(pid, r.n, 'ocmode')] || null;
-      return {
-        n: r.n, choice, pwm, duty: timerDuty(pid, r.n), pulse: Number(channelParamValue(pid, r.n, 'pulse')),
-        main: !/only/i.test(choice), comp: /CH\dN/.test(choice),
-        mainOn: channelParamValue(pid, r.n, 'outputstate') !== 'Disable',
-        compOn: channelParamValue(pid, r.n, 'outputnstate') === 'Enable',
-        polarity: channelParamValue(pid, r.n, 'ocpolarity') || 'High',
-        npolarity: channelParamValue(pid, r.n, 'ocnpolarity') || 'High',
-      };
-    });
+  const timers = Object.keys(M.peripherals).filter(p => isTimer(p) && isEnabled(p)).map(timerInfo);
+  return { timers, links: timerLinks(Object.fromEntries(timers.map(t => [t.pid, t]))) };
+}
+
+// A slave's mode, trigger input and the master that input names; nulls when it is not a slave.
+function slaveOf(pid) {
+  const smode = liveParam(pid, 'smode');
+  const ts = smode && smode !== 'Disable' ? liveParam(pid, 'ts') : undefined;
+  const o = ts && tsOptions(pid).find(x => String(x.name) === ts);
+  return { smode: ts ? smode : null, ts: ts || null, master: (o && o.master) || null };
+}
+
+function timerInfo(pid) {
+  const st = (S.periph[pid] || {}).settings || {};
+  const channels = activeInstances(pid).instances.map(r => {
+    const choice = String(st[r.setting]);
+    const pwm = { 6: 'pwm1', 7: 'pwm2' }[channelParamRegisterValue(pid, r.n, 'ocmode')] || null;
     return {
-      pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
-      smode: slave ? smode : null, ts: ts || null, master: (tsOpt && tsOpt.master) || null,
-      encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
+      n: r.n, choice, pwm, duty: timerDuty(pid, r.n), pulse: Number(channelParamValue(pid, r.n, 'pulse')),
+      main: !/only/i.test(choice), comp: /CH\dN/.test(choice),
+      mainOn: channelParamValue(pid, r.n, 'outputstate') !== 'Disable',
+      compOn: channelParamValue(pid, r.n, 'outputnstate') === 'Enable',
+      polarity: channelParamValue(pid, r.n, 'ocpolarity') || 'High',
+      npolarity: channelParamValue(pid, r.n, 'ocnpolarity') || 'High',
     };
   });
-  const byId = Object.fromEntries(timers.map(t => [t.pid, t]));
-  const why = (m, needTrgo) => !byId[m] ? `${m} is not enabled`
-    : needTrgo && (!byId[m].trgo || byId[m].trgo === 'Reset') ? `${m} TRGO is Reset, so it sends nothing` : '';
-  const links = timers.filter(t => t.master).map(t => ({
-    kind: 'itr', from: t.master, to: t.pid, event: 'TRGO', label: `${t.ts.split(' ')[0]} · ${t.smode}`, warn: why(t.master, true),
-  }));
-  const scan = (v, to) => {
-    const m = /\b(TIM\d+) (TRGO|CC\d)\b/.exec(String(v));
-    if (m) links.push({ kind: 'trigger', from: m[1], to, event: m[2], label: String(v).trim(), warn: why(m[1], m[2] === 'TRGO') });
+  return {
+    pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
+    ...slaveOf(pid),
+    encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
+  };
+}
+
+/**
+ * timerOverview().links on its own. A master's full timerInfo() is worked out only when
+ * a link names it (or taken from `byId`), so Pinout's compute() pays nothing without links.
+ */
+function timerLinks(byId = {}) {
+  const info = m => (m in byId ? byId[m] : (byId[m] = isTimer(m) && M.peripherals[m] && isEnabled(m) ? timerInfo(m) : null));
+  // Why a master's event never arrives: the master is off, its TRGO is Reset, TRGO is an
+  // OCxREF that never toggles, or a CCn whose channel is unset or whose pulse is past ARR.
+  const why = (m, ev) => {
+    const t = info(m);
+    if (!t) return `${m} is not enabled`;
+    const oc = ev === 'TRGO' ? /^OC(\d)REF$/.exec(t.trgo || '') : /^CC(\d)$/.exec(ev);
+    if (ev === 'TRGO' && (!t.trgo || t.trgo === 'Reset')) return `${m} TRGO is Reset, so it sends nothing`;
+    if (!oc) return '';
+    const n = Number(oc[1]), c = t.channels.find(x => x.n === n);
+    const what = ev === 'TRGO' ? `TRGO is OC${n}REF` : `CC${n}`;
+    if (!c) return `${m} ${what} but CH${n} is not configured, so it never ${ev === 'TRGO' ? 'toggles' : 'fires'}`;
+    if (/input/i.test(c.choice)) return ev === 'TRGO' ? `${m} TRGO is OC${n}REF but CH${n} is an input, so it never toggles` : '';
+    if (ev === 'TRGO' && c.duty !== null && (c.duty <= 0 || c.duty >= 100)) return `${m} TRGO is OC${n}REF at ${c.duty}% duty, so it never toggles`;
+    if (ev !== 'TRGO' && t.f.period !== undefined && c.pulse > t.f.period) return `${m} CH${n} pulse ${c.pulse} is above ARR ${t.f.period}, so CC${n} never matches`;
+    return '';
+  };
+  // "TIM3 → TIM2 → TIM3" when following masters back from `p` comes round to `p`.
+  const loop = p => {
+    const path = [p];
+    for (let m = info(p).master; m && info(m) && path.length <= 64; m = info(m).master) {
+      path.unshift(m);
+      if (m === p) return `${path.join(' → ')} is a loop, check that it is intended`;
+    }
+    return '';
+  };
+  const links = [];
+  for (const pid of Object.keys(M.peripherals)) {
+    const t = isTimer(pid) && isEnabled(pid) && (byId[pid] || slaveOf(pid));
+    if (t && t.master) links.push({ kind: 'itr', from: t.master, to: pid, event: 'TRGO', label: `${t.ts.split(' ')[0]} · ${t.smode}`, warn: why(t.master, 'TRGO') || loop(pid) });
+  }
+  const scan = (v, to, pid, key, n) => {
+    const m = TRIG_RE.exec(String(v));
+    if (m) links.push({ kind: 'trigger', from: m[1], to, pid, key, n, event: m[2], label: String(v).trim(), warn: why(m[1], m[2]) });
   };
   for (const pid of Object.keys(M.peripherals)) {
     if (isTimer(pid) || !isEnabled(pid)) continue;
-    for (const d of paramDefs(pid)) if (d.options && paramApplies(pid, d)) scan(paramValue(pid, d.key), pid);
+    for (const d of paramDefs(pid)) if (d.options && paramApplies(pid, d)) scan(paramValue(pid, d.key), pid, pid, d.key);
     for (const r of activeInstances(pid).instances) {
-      for (const d of channelParamDefs(pid)) if (d.options) scan(channelParamValue(pid, r.n, d.key), `${pid} ch${r.n}`);
+      for (const d of channelParamDefs(pid)) if (d.options) scan(channelParamValue(pid, r.n, d.key), `${pid} ch${r.n}`, pid, d.key, r.n);
     }
   }
-  return { timers, links };
+  return links;
+}
+
+// ---- writers for the Timers tab: each is one undo step ----
+
+// The pin-free choice that switches a timer on: "Time base: Enabled (no pins)", or
+// TIM6/7's "Mode: Enabled". null on parts whose timers only come on with a channel.
+function enableChoice(pid) {
+  for (const s of M.peripherals[pid].settings || []) {
+    const c = s.type !== 'checkboxes' && (s.choices || []).find(x => /^Enabled\b/.test(x.name));
+    if (c) return [s.name, c.name];
+  }
+  return null;
+}
+/** Timers that are off and can be switched on without pins. */
+const timerSwitchable = () => Object.keys(M.peripherals).filter(p => isTimer(p) && !isEnabled(p) && enableChoice(p));
+
+function timerEnable(pid) {
+  const c = enableChoice(pid);
+  if (!c) throw new Error(`${pid} has no pin-free mode; pick a channel mode for it in Pinout & Configuration`);
+  // setSetting() lives in engine.js, which imports this file; inside batch() its record() would be a no-op anyway.
+  batch(`${pid} ${c[0]}`, () => { S.periph[pid].settings[c[0]] = c[1]; });
+}
+
+/**
+ * Point a slave's trigger input at `ts` (a `ts` option name; '' unlinks it) in slave
+ * mode `mode` (default: keep the current one, else Trigger). Switches the slave and an
+ * ITR master on if they are off, and moves a master's TRGO off Reset to Update.
+ */
+function timerSetTrigger(slave, ts, mode) {
+  const opt = ts ? tsOptions(slave).find(o => String(o.name) === ts) : null;
+  if (ts && !opt) throw new Error(`${slave} has no trigger input "${ts}"`);
+  const sm = paramDefs(slave).find(d => d.key === 'smode');
+  if (!sm) throw new Error(`${slave} has no slave mode`);
+  if (!paramApplies(slave, sm)) throw new Error(`${slave} is an encoder, which has no slave mode; set its Encoder Mode to Disable first`);
+  if (ts && !isEnabled(slave) && !enableChoice(slave)) throw new Error(`${slave} is off and has no pin-free mode to switch it on`);
+  const m = opt && opt.master, cur = liveParam(slave, 'smode');
+  batch(ts ? `${slave} ← ${m || ts}` : `${slave} slave mode off`, () => {
+    if (!ts) { setParam(slave, 'smode', 'Disable'); return; }
+    if (!isEnabled(slave)) timerEnable(slave);
+    if (m && !isEnabled(m) && enableChoice(m)) timerEnable(m);
+    setParam(slave, 'smode', mode || (cur && cur !== 'Disable' ? cur : 'Trigger'));
+    setParam(slave, 'ts', ts);
+    if (m && liveParam(m, 'trgo') === 'Reset') setParam(m, 'trgo', 'Update');
+  });
+}
+
+/**
+ * Everything `master` could drive: each other timer whose trigger input lists it, and
+ * each trigger option of an enabled ADC/DAC (or one of its channels) that names it.
+ */
+function timerDriveTargets(master) {
+  const out = [];
+  for (const pid of Object.keys(M.peripherals)) {
+    if (isTimer(pid)) {
+      const o = pid !== master && tsOptions(pid).find(x => x.master === master);
+      if (o) out.push({ kind: 'itr', to: pid, ts: String(o.name), label: isEnabled(pid) ? pid : `${pid} (switches it on)` });
+      continue;
+    }
+    if (!isEnabled(pid)) continue;
+    const add = (to, d, n) => {
+      for (const o of d.options || []) {
+        const r = TRIG_RE.exec(String(o.name));
+        if (r && r[1] === master) out.push({ kind: 'trigger', to, pid, key: d.key, n, value: o.name, label: `${to} ← ${o.name}` });
+      }
+    };
+    for (const d of paramDefs(pid)) if (paramApplies(pid, d)) add(pid, d);
+    for (const r of activeInstances(pid).instances) for (const d of channelParamDefs(pid)) add(`${pid} ch${r.n}`, d, r.n);
+  }
+  return out;
+}
+
+/** Make one of timerDriveTargets(master) real. */
+function timerDrive(master, t) {
+  if (t.kind === 'itr') return timerSetTrigger(t.to, t.ts);
+  batch(`${master} → ${t.to}`, () => {
+    if (t.n) setChannelParam(t.pid, t.n, t.key, t.value); else setParam(t.pid, t.key, t.value);
+    if (TRIG_RE.exec(String(t.value))[2] === 'TRGO' && liveParam(master, 'trgo') === 'Reset') setParam(master, 'trgo', 'Update');
+  });
+}
+
+/** Undo one of timerOverview().links: the slave's mode off, or the ADC/DAC trigger back to its default. */
+function timerUnlink(l) {
+  if (l.kind === 'itr') return timerSetTrigger(l.to, '');
+  const d = (l.n ? channelParamDefs : paramDefs)(l.pid).find(x => x.key === l.key);
+  batch(`${l.from} ↛ ${l.to}`, () => {
+    if (l.n) setChannelParam(l.pid, l.n, l.key, d.default); else setParam(l.pid, l.key, d.default);
+  });
 }
 
 // ---- interval helpers: a signal is a sorted list of [start, end) high intervals ----
@@ -34174,6 +34317,7 @@ function timerTimeline(W) {
 //  model.js initState(), round-tripped by project.js and undone by history.js like
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
+
 
 
 
@@ -34858,6 +35002,12 @@ function extiVectorWarnings() {
   return out;
 }
 
+/** A timer trigger link that carries nothing - the Timers tab's arrow warning, here so Pinout shows it too. */
+const timerLinkWarnings = () => timerLinks().filter(l => l.warn).map(l => ({
+  kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
+  text: `${l.from} → ${l.to}: ${l.warn}`,
+}));
+
 /** A vector the user enabled on a peripheral that is now off. */
 function nvicIssues() {
   const out = [];
@@ -34905,6 +35055,7 @@ function resourceState() {
     ...hard,
     ...dmaCouplingWarnings(),
     ...paramReachWarnings(),
+    ...timerLinkWarnings(),
     ...((nvic && nvic.issues) || []),
   ];
   return { exti, dma, nvic, issues };
@@ -43379,7 +43530,7 @@ function renderCentre() {
   const resText = new Set(mine.map(r => r.text));
   for (const m of E.issues[pid] || []) if (!resText.has(m)) h += `<div class="issue">${esc(m)}</div>`;
   for (const r of mine) {
-    const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : 'Shared resource';
+    const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : r.kind === 'timer' ? 'Timer link' : 'Shared resource';
     h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}</div>`;
   }
   if (!(P.settings || []).length) h += `<div class="hint">No modes for this peripheral.</div>`;
@@ -45016,13 +45167,14 @@ function renderTimers() {
   const el = document.getElementById('timers');
   if (!el || !el.offsetParent) return;
   const ov = timerOverview();
+  const add = tmAddTimer();
   if (!ov.timers.length && !ov.links.length) {
-    el.innerHTML = '<div class="empty">No timer is enabled. Pick a channel mode, or "Time base: Enabled (no pins)", for a TIMx in Pinout &amp; Configuration.</div>';
+    el.innerHTML = `<div class="empty">No timer is enabled. ${add || 'Pick a channel mode for a TIMx in Pinout &amp; Configuration.'}</div>`;
     return;
   }
   if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
   const win = tmWindow(ov);
-  el.innerHTML = `<div class="tmgraph">${tmGraph(ov)}</div>`
+  el.innerHTML = `<div class="tmgraph">${add ? `<div class="tmbar">${add}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
     + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
@@ -45035,6 +45187,16 @@ const tmNum = v => String(Number(v.toPrecision(4)));
 const tmHz = v => !Number.isFinite(v) ? '—' : v >= 1e6 ? `${tmNum(v / 1e6)} MHz` : v >= 1e3 ? `${tmNum(v / 1e3)} kHz` : `${tmNum(v)} Hz`;
 const tmTime = s => s >= 1 ? `${tmNum(s)} s` : s >= 1e-3 ? `${tmNum(s * 1e3)} ms` : s >= 1e-6 ? `${tmNum(s * 1e6)} µs` : `${tmNum(s * 1e9)} ns`;
 const tmCut = (s, n = 32) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+
+// "+ timer…": every timer that can be switched on without pins; '' when none can.
+function tmAddTimer() {
+  const off = timerSwitchable();
+  return off.length ? `<select data-tm-add aria-label="Switch on a timer"><option value="">+ timer…</option>`
+    + `${off.map(p => `<option>${esc(p)}</option>`).join('')}</select>` : '';
+}
+// What the selected timer could still drive, in the same order for the render and the change handler.
+const tmDriveOpts = (ov, pid) => timerDriveTargets(pid).filter(t => !ov.links.some(l => l.from === pid && l.to === t.to
+  && (t.kind === 'itr' || l.label === String(t.value))));
 
 // The longest period of each rated timer (its update period with RCR or centre-aligned).
 const tmPeriod = t => 1 / Math.min(t.f.hz, t.f.updateHz || t.f.hz);
@@ -45054,7 +45216,8 @@ function tmGraph(ov) {
   const dep = (p, seen) => {
     if (depth[p] !== undefined) return depth[p];
     const m = byId[p] && byId[p].master;
-    return (depth[p] = m && byId[m] && !seen.includes(m) ? dep(m, [...seen, p]) + 1 : 0);
+    // a master that is off is drawn as a ghost in column 0, so its slave goes one right
+    return (depth[p] = !m ? 0 : !byId[m] ? 1 : seen.includes(m) ? 0 : dep(m, [...seen, p]) + 1);
   };
   const nodes = ov.timers.map(t => ({ id: t.pid, kind: 'tim', col: dep(t.pid, []), t }));
   for (const l of ov.links) {
@@ -45075,18 +45238,20 @@ function tmGraph(ov) {
   const W = Math.max(...nodes.map(n => n.x + TMG.W)) + TMG.PAD;
   const H = Math.max(...Object.values(colY)) - TMG.GY + TMG.PAD;
   let edges = '';
-  for (const l of ov.links) {
+  ov.links.forEach((l, i) => {
     const a = at[l.from], b = at[l.to];
-    if (!a || !b) continue;
+    if (!a || !b) return;
     const x1 = a.x + TMG.W, y1 = a.y + a.h / 2, x2 = b.x - 7, y2 = b.y + b.h / 2;
     const bend = Math.max(30, Math.abs(x2 - x1) / 2);
     const warn = l.warn ? ' warn' : '';
     const text = l.kind === 'itr' ? `TRGO → ${l.label}` : l.event;
-    edges += `<g><title>${esc(l.warn || `${l.from} ${l.event} → ${l.to} (${l.label})`)}</title>`
-      + `<path class="tm-edge${warn}" d="M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}"/>`
+    const d = `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+    edges += `<g class="tm-link" data-tm-link="${i}" tabindex="0" role="button" aria-label="${attr(`Remove ${l.from} → ${l.to}`)}">`
+      + `<title>${esc(`${l.warn || `${l.from} ${l.event} → ${l.to} (${l.label})`}\nClick to remove this link`)}</title>`
+      + `<path class="tm-hit" d="${d}"/><path class="tm-edge${warn}" d="${d}"/>`
       + `<path class="tm-head${warn}" d="M${x2 + 7} ${y2} l-8 -4.5 v9 z"/>`
       + `<text class="tm-lbl" x="${x2 - 4}" y="${y2 - 7}" text-anchor="end">${esc(text)}</text></g>`;
-  }
+  });
   const box = n => {
     const sel = n.id === U.tmSel ? ' sel' : '';
     const lines = n.kind === 'tim' ? tmNodeLines(n.t) : [[n.id, 'tm-t'], [n.kind === 'ghost' ? 'not enabled' : 'trigger input', 'tm-s']];
@@ -45106,7 +45271,7 @@ function tmNodeLines(t) {
   const ch = t.channels.map(c => `CH${c.n}${c.comp ? (c.main ? '+N' : 'N') : ''}${c.duty !== null ? ` ${tmNum(c.duty)}%` : ''}`).join(' ');
   return [
     [`${t.pid}${t.bits ? ` · ${t.bits.counter}-bit` : ''}`, 'tm-t'],
-    [rate, 'tm-s', rate],
+    [rate, f.hz ? 'tm-s tm-rate' : 'tm-s', f.hz ? `${rate}\nClick to set a target frequency` : rate],
     [clk, 'tm-s', clk],
     [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
   ];
@@ -45125,7 +45290,27 @@ function tmEditor(ov) {
     h += row('Frequency', tgt('hz', f.hz, 'Hz'), `PSC ${f.prescaler} · ARR ${f.period}`) + row('Period', tgt('us', f.periodUs, 'µs'));
     for (const c of t.channels) if (c.duty !== null) h += row(`CH${c.n} duty`, tgt('duty', c.duty, '%', c.n), `Pulse ${c.pulse}`);
   }
-  for (const key of ['trgo', 'smode', 'ts', 'msm', 'deadtime']) {
+  // who triggers this timer: one source list (ITR masters by name, then the pin inputs) and its slave mode
+  const sm = paramDefs(pid).find(x => x.key === 'smode');
+  if (sm && paramApplies(pid, sm)) {
+    const ts = (paramDefs(pid).find(x => x.key === 'ts') || {}).options || [];
+    const src = `<select data-tm-trig aria-label="Triggered by"><option value="">None</option>${ts.map(o => {
+      const n = String(o.name);
+      return `<option value="${attr(n)}"${n === t.ts ? ' selected' : ''}>${esc(o.master ? `${o.master} TRGO (${n.split(' ')[0]})` : n)}</option>`;
+    }).join('')}</select>`;
+    const mode = t.smode ? ` <select data-tm-param="smode" aria-label="${attr(sm.name)}">${sm.options.filter(o => o.name !== 'Disable')
+      .map(o => `<option${o.name === t.smode ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : '';
+    h += row('Triggered by', src + mode);
+  }
+  const out = ov.links.map((l, i) => [l, i]).filter(([l]) => l.from === pid);
+  const can = tmDriveOpts(ov, pid);
+  if (out.length || can.length) {
+    h += row('Drives', out.map(([l, i]) => `<span class="tm-chip${l.warn ? ' warn' : ''}" title="${attr(l.warn || l.label)}">${esc(l.to)}`
+      + `<button type="button" data-tm-unlink="${i}" aria-label="${attr(`Remove ${l.from} → ${l.to}`)}">×</button></span>`).join('')
+      + (can.length ? `<select data-tm-drive aria-label="Drive another peripheral"><option value="">+ add…</option>`
+        + `${can.map((c, i) => `<option value="${i}">${esc(c.label)}</option>`).join('')}</select>` : ''));
+  }
+  for (const key of ['trgo', 'msm', 'deadtime']) {
     const d = paramDefs(pid).find(x => x.key === key);
     if (!d || !paramApplies(pid, d)) continue;
     const v = String(paramValue(pid, key));
@@ -45134,7 +45319,8 @@ function tmEditor(ov) {
       : `<input type="number" data-tm-param="${key}" min="${d.min}" max="${d.max}" value="${attr(v)}" aria-label="${attr(d.name)}">`;
     h += row(d.name, ctl, key === 'deadtime' && t.deadtimeNs !== null ? `${tmNum(t.deadtimeNs)} ns` : '');
   }
-  return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>`
+  const warns = ov.links.filter(l => l.warn && (l.from === pid || l.to === pid)).map(l => `<div class="issue">⚑ ${esc(`${l.from} → ${l.to}: ${l.warn}`)}</div>`).join('');
+  return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>${warns}`
     + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button>`;
 }
 
@@ -45216,17 +45402,26 @@ function tmWaves(tl, width) {
 {
   const el = document.getElementById('timers');
   const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
+  const target = () => { const tb = el.querySelector('.tmedit button[data-tt="hz"]'); if (tb) openTarget(tb, renderTimers); };
+  const unlink = i => {
+    const l = timerOverview().links[Number(i)];
+    try { timerUnlink(l); toast(`Removed ${l.from} → ${l.to}. Ctrl+Z brings it back`); } catch (err) { toast(err.message); }
+    renderAll();
+  };
   el.addEventListener('click', e => {
+    const lk = e.target.closest('[data-tm-link]') || e.target.closest('[data-tm-unlink]');
+    if (lk) { unlink(lk.dataset.tmLink ?? lk.dataset.tmUnlink); return; }
     const g = e.target.closest('[data-tm-pid]');
-    if (g) { pick(g); return; }
+    if (g) { pick(g); if (e.target.closest('.tm-rate')) target(); return; }
     const tb = e.target.closest('button[data-tt]');
     if (tb) { openTarget(tb, renderTimers); return; }
     const op = e.target.closest('[data-tm-open]');
     if (op) { selectPeripheral(op.dataset.tmOpen); document.querySelector('.tab[data-view="pinout"]').click(); }
   });
   el.addEventListener('keydown', e => {
-    const g = e.target.closest('[data-tm-pid]');
-    if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g); }
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const lk = e.target.closest('[data-tm-link]'), g = e.target.closest('[data-tm-pid]');
+    if (lk) { e.preventDefault(); unlink(lk.dataset.tmLink); } else if (g) { e.preventDefault(); pick(g); }
   });
   el.addEventListener('change', e => {
     const p = e.target.closest('[data-tm-param]'), w = e.target.closest('[data-tm-win]');
@@ -45235,9 +45430,17 @@ function tmWaves(tl, width) {
       U.tmWin = { pid: cur.pid, n: cur.n, [w.dataset.tmWin]: w.dataset.tmWin === 'n' ? Number(w.value) : w.value };
       renderTimers(); return;
     }
-    if (!p) return;
-    const key = p.dataset.tmParam;
-    try { setParam(U.tmSel, key, p.type === 'number' ? Number(p.value) : p.value); } catch (err) { toast(err.message); }
+    const v = e.target.value;
+    try {
+      if (e.target.matches('[data-tm-add]')) {
+        // a fresh timer counts at PSC 0 / ARR max, a rate nobody wants: ask for one straight away
+        timerEnable(v); U.tmSel = v; renderAll(); target(); return;
+      }
+      if (e.target.matches('[data-tm-trig]')) timerSetTrigger(U.tmSel, v);
+      else if (e.target.matches('[data-tm-drive]')) timerDrive(U.tmSel, tmDriveOpts(timerOverview(), U.tmSel)[Number(v)]);
+      else if (p) setParam(U.tmSel, p.dataset.tmParam, p.type === 'number' ? Number(p.value) : p.value);
+      else return;
+    } catch (err) { toast(err.message); }
     renderAll();
   });
 }

@@ -612,6 +612,19 @@
   .tm-edge.warn{stroke:var(--bad);stroke-dasharray:5 3}
   .tm-head.warn{fill:var(--bad)}
   .tm-lbl{font-size:10px;fill:var(--muted)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+  .tm-link{cursor:pointer}
+  .tm-link:focus{outline:none}
+  .tm-hit{fill:none;stroke:transparent;stroke-width:12}
+  .tm-link:hover .tm-edge,.tm-link:focus-visible .tm-edge{stroke-width:3}
+  .tm-rate{cursor:text;text-decoration:underline dotted}
+  .tmbar{margin:0 0 6px}
+  .tmbar select,.empty select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link)}
+  .tmtab select+select{margin-top:3px}
+  .tm-chip{display:inline-flex;align-items:center;gap:2px;margin:0 4px 3px 0;padding:0 0 0 6px;border:1px solid var(--line);border-radius:10px;font-size:11.5px}
+  .tm-chip.warn{border-color:var(--bad);color:var(--bad)}
+  .tm-chip button{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 6px;font-size:13px;line-height:1}
+  .tm-chip button:hover{color:var(--bad)}
+  .tmedit .issue{margin:6px 8px 0;padding:4px 8px;color:var(--bad);background:var(--warn-bg);border-left:3px solid var(--pin-conflict);font-size:11.5px}
   .tmbody{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:16px;align-items:start}
   @media (max-width:900px){.tmbody{grid-template-columns:minmax(0,1fr)}}
   .tmedit{border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}

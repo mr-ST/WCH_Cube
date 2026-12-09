@@ -12,11 +12,15 @@
 import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, paramApplies, activeInstances, channelParamDefs,
-  channelParamValue, channelParamRegisterValue,
+  channelParamValue, channelParamRegisterValue, setParam, setChannelParam,
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz } from './clock.js';
+import { batch } from './history.js';
 
 const isTimer = pid => /^TIM\d+$/.test(pid);
+// "TIM3 TRGO" (H417) or "TIM1_CC1" (L103) in an ADC/DAC trigger option.
+const TRIG_RE = /\b(TIM\d+)[ _](TRGO|CC\d)\b/;
+const tsOptions = pid => (paramDefs(pid).find(d => d.key === 'ts') || {}).options || [];
 // A param's value, or undefined when the timer has no such param or its `when:` fails.
 function liveParam(pid, key) {
   const d = paramDefs(pid).find(x => x.key === key);
@@ -40,48 +44,174 @@ export function timerDeadtimeNs(pid) {
  * "TIMx CCn". `warn` says why a link carries nothing.
  */
 export function timerOverview() {
-  const timers = Object.keys(M.peripherals).filter(p => isTimer(p) && isEnabled(p)).map(pid => {
-    const st = (S.periph[pid] || {}).settings || {};
-    const smode = liveParam(pid, 'smode');
-    const slave = smode && smode !== 'Disable';
-    const ts = slave ? liveParam(pid, 'ts') : undefined;
-    const tsOpt = ts && ((paramDefs(pid).find(d => d.key === 'ts') || {}).options || []).find(o => String(o.name) === ts);
-    const channels = activeInstances(pid).instances.map(r => {
-      const choice = String(st[r.setting]);
-      const pwm = { 6: 'pwm1', 7: 'pwm2' }[channelParamRegisterValue(pid, r.n, 'ocmode')] || null;
-      return {
-        n: r.n, choice, pwm, duty: timerDuty(pid, r.n), pulse: Number(channelParamValue(pid, r.n, 'pulse')),
-        main: !/only/i.test(choice), comp: /CH\dN/.test(choice),
-        mainOn: channelParamValue(pid, r.n, 'outputstate') !== 'Disable',
-        compOn: channelParamValue(pid, r.n, 'outputnstate') === 'Enable',
-        polarity: channelParamValue(pid, r.n, 'ocpolarity') || 'High',
-        npolarity: channelParamValue(pid, r.n, 'ocnpolarity') || 'High',
-      };
-    });
+  const timers = Object.keys(M.peripherals).filter(p => isTimer(p) && isEnabled(p)).map(timerInfo);
+  return { timers, links: timerLinks(Object.fromEntries(timers.map(t => [t.pid, t]))) };
+}
+
+// A slave's mode, trigger input and the master that input names; nulls when it is not a slave.
+function slaveOf(pid) {
+  const smode = liveParam(pid, 'smode');
+  const ts = smode && smode !== 'Disable' ? liveParam(pid, 'ts') : undefined;
+  const o = ts && tsOptions(pid).find(x => String(x.name) === ts);
+  return { smode: ts ? smode : null, ts: ts || null, master: (o && o.master) || null };
+}
+
+function timerInfo(pid) {
+  const st = (S.periph[pid] || {}).settings || {};
+  const channels = activeInstances(pid).instances.map(r => {
+    const choice = String(st[r.setting]);
+    const pwm = { 6: 'pwm1', 7: 'pwm2' }[channelParamRegisterValue(pid, r.n, 'ocmode')] || null;
     return {
-      pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
-      smode: slave ? smode : null, ts: ts || null, master: (tsOpt && tsOpt.master) || null,
-      encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
+      n: r.n, choice, pwm, duty: timerDuty(pid, r.n), pulse: Number(channelParamValue(pid, r.n, 'pulse')),
+      main: !/only/i.test(choice), comp: /CH\dN/.test(choice),
+      mainOn: channelParamValue(pid, r.n, 'outputstate') !== 'Disable',
+      compOn: channelParamValue(pid, r.n, 'outputnstate') === 'Enable',
+      polarity: channelParamValue(pid, r.n, 'ocpolarity') || 'High',
+      npolarity: channelParamValue(pid, r.n, 'ocnpolarity') || 'High',
     };
   });
-  const byId = Object.fromEntries(timers.map(t => [t.pid, t]));
-  const why = (m, needTrgo) => !byId[m] ? `${m} is not enabled`
-    : needTrgo && (!byId[m].trgo || byId[m].trgo === 'Reset') ? `${m} TRGO is Reset, so it sends nothing` : '';
-  const links = timers.filter(t => t.master).map(t => ({
-    kind: 'itr', from: t.master, to: t.pid, event: 'TRGO', label: `${t.ts.split(' ')[0]} · ${t.smode}`, warn: why(t.master, true),
-  }));
-  const scan = (v, to) => {
-    const m = /\b(TIM\d+) (TRGO|CC\d)\b/.exec(String(v));
-    if (m) links.push({ kind: 'trigger', from: m[1], to, event: m[2], label: String(v).trim(), warn: why(m[1], m[2] === 'TRGO') });
+  return {
+    pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
+    ...slaveOf(pid),
+    encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
+  };
+}
+
+/**
+ * timerOverview().links on its own. A master's full timerInfo() is worked out only when
+ * a link names it (or taken from `byId`), so Pinout's compute() pays nothing without links.
+ */
+export function timerLinks(byId = {}) {
+  const info = m => (m in byId ? byId[m] : (byId[m] = isTimer(m) && M.peripherals[m] && isEnabled(m) ? timerInfo(m) : null));
+  // Why a master's event never arrives: the master is off, its TRGO is Reset, TRGO is an
+  // OCxREF that never toggles, or a CCn whose channel is unset or whose pulse is past ARR.
+  const why = (m, ev) => {
+    const t = info(m);
+    if (!t) return `${m} is not enabled`;
+    const oc = ev === 'TRGO' ? /^OC(\d)REF$/.exec(t.trgo || '') : /^CC(\d)$/.exec(ev);
+    if (ev === 'TRGO' && (!t.trgo || t.trgo === 'Reset')) return `${m} TRGO is Reset, so it sends nothing`;
+    if (!oc) return '';
+    const n = Number(oc[1]), c = t.channels.find(x => x.n === n);
+    const what = ev === 'TRGO' ? `TRGO is OC${n}REF` : `CC${n}`;
+    if (!c) return `${m} ${what} but CH${n} is not configured, so it never ${ev === 'TRGO' ? 'toggles' : 'fires'}`;
+    if (/input/i.test(c.choice)) return ev === 'TRGO' ? `${m} TRGO is OC${n}REF but CH${n} is an input, so it never toggles` : '';
+    if (ev === 'TRGO' && c.duty !== null && (c.duty <= 0 || c.duty >= 100)) return `${m} TRGO is OC${n}REF at ${c.duty}% duty, so it never toggles`;
+    if (ev !== 'TRGO' && t.f.period !== undefined && c.pulse > t.f.period) return `${m} CH${n} pulse ${c.pulse} is above ARR ${t.f.period}, so CC${n} never matches`;
+    return '';
+  };
+  // "TIM3 → TIM2 → TIM3" when following masters back from `p` comes round to `p`.
+  const loop = p => {
+    const path = [p];
+    for (let m = info(p).master; m && info(m) && path.length <= 64; m = info(m).master) {
+      path.unshift(m);
+      if (m === p) return `${path.join(' → ')} is a loop, check that it is intended`;
+    }
+    return '';
+  };
+  const links = [];
+  for (const pid of Object.keys(M.peripherals)) {
+    const t = isTimer(pid) && isEnabled(pid) && (byId[pid] || slaveOf(pid));
+    if (t && t.master) links.push({ kind: 'itr', from: t.master, to: pid, event: 'TRGO', label: `${t.ts.split(' ')[0]} · ${t.smode}`, warn: why(t.master, 'TRGO') || loop(pid) });
+  }
+  const scan = (v, to, pid, key, n) => {
+    const m = TRIG_RE.exec(String(v));
+    if (m) links.push({ kind: 'trigger', from: m[1], to, pid, key, n, event: m[2], label: String(v).trim(), warn: why(m[1], m[2]) });
   };
   for (const pid of Object.keys(M.peripherals)) {
     if (isTimer(pid) || !isEnabled(pid)) continue;
-    for (const d of paramDefs(pid)) if (d.options && paramApplies(pid, d)) scan(paramValue(pid, d.key), pid);
+    for (const d of paramDefs(pid)) if (d.options && paramApplies(pid, d)) scan(paramValue(pid, d.key), pid, pid, d.key);
     for (const r of activeInstances(pid).instances) {
-      for (const d of channelParamDefs(pid)) if (d.options) scan(channelParamValue(pid, r.n, d.key), `${pid} ch${r.n}`);
+      for (const d of channelParamDefs(pid)) if (d.options) scan(channelParamValue(pid, r.n, d.key), `${pid} ch${r.n}`, pid, d.key, r.n);
     }
   }
-  return { timers, links };
+  return links;
+}
+
+// ---- writers for the Timers tab: each is one undo step ----
+
+// The pin-free choice that switches a timer on: "Time base: Enabled (no pins)", or
+// TIM6/7's "Mode: Enabled". null on parts whose timers only come on with a channel.
+function enableChoice(pid) {
+  for (const s of M.peripherals[pid].settings || []) {
+    const c = s.type !== 'checkboxes' && (s.choices || []).find(x => /^Enabled\b/.test(x.name));
+    if (c) return [s.name, c.name];
+  }
+  return null;
+}
+/** Timers that are off and can be switched on without pins. */
+export const timerSwitchable = () => Object.keys(M.peripherals).filter(p => isTimer(p) && !isEnabled(p) && enableChoice(p));
+
+export function timerEnable(pid) {
+  const c = enableChoice(pid);
+  if (!c) throw new Error(`${pid} has no pin-free mode; pick a channel mode for it in Pinout & Configuration`);
+  // setSetting() lives in engine.js, which imports this file; inside batch() its record() would be a no-op anyway.
+  batch(`${pid} ${c[0]}`, () => { S.periph[pid].settings[c[0]] = c[1]; });
+}
+
+/**
+ * Point a slave's trigger input at `ts` (a `ts` option name; '' unlinks it) in slave
+ * mode `mode` (default: keep the current one, else Trigger). Switches the slave and an
+ * ITR master on if they are off, and moves a master's TRGO off Reset to Update.
+ */
+export function timerSetTrigger(slave, ts, mode) {
+  const opt = ts ? tsOptions(slave).find(o => String(o.name) === ts) : null;
+  if (ts && !opt) throw new Error(`${slave} has no trigger input "${ts}"`);
+  const sm = paramDefs(slave).find(d => d.key === 'smode');
+  if (!sm) throw new Error(`${slave} has no slave mode`);
+  if (!paramApplies(slave, sm)) throw new Error(`${slave} is an encoder, which has no slave mode; set its Encoder Mode to Disable first`);
+  if (ts && !isEnabled(slave) && !enableChoice(slave)) throw new Error(`${slave} is off and has no pin-free mode to switch it on`);
+  const m = opt && opt.master, cur = liveParam(slave, 'smode');
+  batch(ts ? `${slave} ← ${m || ts}` : `${slave} slave mode off`, () => {
+    if (!ts) { setParam(slave, 'smode', 'Disable'); return; }
+    if (!isEnabled(slave)) timerEnable(slave);
+    if (m && !isEnabled(m) && enableChoice(m)) timerEnable(m);
+    setParam(slave, 'smode', mode || (cur && cur !== 'Disable' ? cur : 'Trigger'));
+    setParam(slave, 'ts', ts);
+    if (m && liveParam(m, 'trgo') === 'Reset') setParam(m, 'trgo', 'Update');
+  });
+}
+
+/**
+ * Everything `master` could drive: each other timer whose trigger input lists it, and
+ * each trigger option of an enabled ADC/DAC (or one of its channels) that names it.
+ */
+export function timerDriveTargets(master) {
+  const out = [];
+  for (const pid of Object.keys(M.peripherals)) {
+    if (isTimer(pid)) {
+      const o = pid !== master && tsOptions(pid).find(x => x.master === master);
+      if (o) out.push({ kind: 'itr', to: pid, ts: String(o.name), label: isEnabled(pid) ? pid : `${pid} (switches it on)` });
+      continue;
+    }
+    if (!isEnabled(pid)) continue;
+    const add = (to, d, n) => {
+      for (const o of d.options || []) {
+        const r = TRIG_RE.exec(String(o.name));
+        if (r && r[1] === master) out.push({ kind: 'trigger', to, pid, key: d.key, n, value: o.name, label: `${to} ← ${o.name}` });
+      }
+    };
+    for (const d of paramDefs(pid)) if (paramApplies(pid, d)) add(pid, d);
+    for (const r of activeInstances(pid).instances) for (const d of channelParamDefs(pid)) add(`${pid} ch${r.n}`, d, r.n);
+  }
+  return out;
+}
+
+/** Make one of timerDriveTargets(master) real. */
+export function timerDrive(master, t) {
+  if (t.kind === 'itr') return timerSetTrigger(t.to, t.ts);
+  batch(`${master} → ${t.to}`, () => {
+    if (t.n) setChannelParam(t.pid, t.n, t.key, t.value); else setParam(t.pid, t.key, t.value);
+    if (TRIG_RE.exec(String(t.value))[2] === 'TRGO' && liveParam(master, 'trgo') === 'Reset') setParam(master, 'trgo', 'Update');
+  });
+}
+
+/** Undo one of timerOverview().links: the slave's mode off, or the ADC/DAC trigger back to its default. */
+export function timerUnlink(l) {
+  if (l.kind === 'itr') return timerSetTrigger(l.to, '');
+  const d = (l.n ? channelParamDefs : paramDefs)(l.pid).find(x => x.key === l.key);
+  batch(`${l.from} ↛ ${l.to}`, () => {
+    if (l.n) setChannelParam(l.pid, l.n, l.key, d.default); else setParam(l.pid, l.key, d.default);
+  });
 }
 
 // ---- interval helpers: a signal is a sorted list of [start, end) high intervals ----
