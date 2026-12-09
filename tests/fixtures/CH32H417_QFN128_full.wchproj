@@ -1081,5 +1081,5 @@ dma:
       buffer_mode: false
       double_buffer_start: Memory 0
 pioc:
-  example: uart-tx
+  example: nec
   generate: true
