@@ -682,7 +682,14 @@
   .pio-code .cur{background:var(--blue-pale);color:var(--ink-strong);font-weight:600}
 .pio-src{border-top:1px solid var(--line)}
 .pio-src summary{padding:5px 9px;background:var(--tab-off);font-size:11.5px;font-weight:600;color:var(--ink-strong);cursor:pointer}
-.pio-src textarea{display:block;box-sizing:border-box;width:100%;margin:0;border:0;border-bottom:1px solid var(--line);padding:6px 9px;font:11.5px/16px Consolas,monospace;tab-size:8;white-space:pre;overflow-wrap:normal;resize:vertical}
+.pio-ed{position:relative;padding-left:calc(4ch + 15px);border-bottom:1px solid var(--line);font:11.5px/16px Consolas,monospace}
+.pio-ed pre,.pio-src textarea{margin:0;padding:6px 9px;font:inherit;tab-size:8;white-space:pre}
+.pio-ed .pio-ln{position:absolute;left:0;top:0;bottom:0;box-sizing:border-box;width:calc(4ch + 15px);padding-right:6px;overflow:hidden;text-align:right;color:var(--muted);background:var(--tab-off);user-select:none}
+.pio-edw{position:relative}
+.pio-hl{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--text)}
+.pio-hl .k{color:var(--blue)}.pio-hl .d{color:var(--res)}.pio-hl .l{color:var(--link)}.pio-hl .n{color:var(--warn-ink)}.pio-hl .c{color:var(--ok-ink)}
+.pio-src textarea{position:relative;display:block;box-sizing:border-box;width:100%;border:0;overflow-wrap:normal;resize:vertical;background:transparent;color:transparent;caret-color:var(--text)}
+.pio-src textarea::selection{background:rgba(31,143,211,.3)}
 .pio-src-bar{display:flex;gap:8px;padding:6px 9px}
 .pio-src .pio-err{padding:0 9px 8px 27px;font-size:11.5px}
 .pio-src .pio-err button{font:inherit;color:inherit;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}
