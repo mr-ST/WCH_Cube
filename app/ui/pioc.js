@@ -5,7 +5,7 @@
 // shows the PIOC program and registers there. The tab exists while PIOC is enabled.
 // Fit recomputes the example's host constants for the PIOC clock from the targets.
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
-// edits it, and a failed assembly lists its errors while the last good program runs.
+// edits it, with line numbers and highlighting, and a failed assembly lists its errors while the last good program runs.
 // The example, its inputs and a clean source edit are kept in S (piocbench.js setters), so
 // they undo and are saved in the .wchproj. "In generated code" says whether
 // WCHCube_PIOC_Init loads the example's program; any of those choices ticks it.
@@ -29,11 +29,33 @@ function pioResult(b, hz) {
   return U.pio.res;
 }
 
+const PIO_DIR = /^(ORG|EQU|INCLUDE|END|DW)$/i;
+
+// The source as HTML for the layer under the transparent textarea: a label, then the
+// mnemonic or directive (in `NAME EQU x` the name is the label), numbers, the comment.
+function pioHl(text) {
+  return text.split('\n').map(line => {
+    const c = line.indexOf(';'), code = c < 0 ? line : line.slice(0, c), equ = /^\s*[a-z_]\w*\s+EQU\b/i.test(code);
+    let out = '', at = 0, op = false;
+    for (const m of code.matchAll(/([a-z_]\w*)(:?)|0x[\da-f]+|0b[01]+|\d+/gi)) {
+      const cls = !m[1] ? 'n' : m[2] && !op ? 'l' : op ? (PIO_DIR.test(m[1]) ? 'd' : '')
+        : (op = true, equ ? 'l' : PIO_DIR.test(m[1]) ? 'd' : 'k');
+      out += esc(code.slice(at, m.index)) + (cls ? `<span class="${cls}">${esc(m[0])}</span>` : esc(m[0]));
+      at = m.index + m[0].length;
+    }
+    return out + esc(code.slice(at)) + (c < 0 ? '' : `<span class="c">${esc(line.slice(c))}</span>`);
+  }).join('\n') + '\n\n';   // spare lines so the layer can scroll as far as the textarea
+}
+
+const pioLineNos = text => Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n') + '\n\n';
+
 function pioSource(b) {
   const path = piocSourcePath(b), name = path.split('/').pop();
   const errs = U.pio.asmErr?.path === path ? U.pio.asmErr.errors : [];
+  const text = (U.pio.draft?.[path] ?? S.pioc.src[path] ?? piocFile(path) ?? '').replace(/\r\n?/g, '\n');
   return `<details class="pio-src"${U.pio.srcOpen ? ' open' : ''}><summary>Source ${esc(name)}${S.pioc.src[path] != null ? ' (edited)' : ''}</summary>`
-    + `<textarea data-pio-src spellcheck="false" rows="18" aria-label="${attr(name)}">${esc(U.pio.draft?.[path] ?? S.pioc.src[path] ?? piocFile(path) ?? '')}</textarea>`
+    + `<div class="pio-ed"><pre class="pio-ln" aria-hidden="true">${pioLineNos(text)}</pre><div class="pio-edw"><pre class="pio-hl" aria-hidden="true">${pioHl(text)}</pre>`
+    + `<textarea data-pio-src spellcheck="false" rows="18" wrap="off" aria-label="${attr(name)}">${esc(text)}</textarea></div></div>`
     + '<div class="pio-src-bar"><button data-pio-build>Assemble and run</button><button data-pio-revert>Restore shipped source</button></div>'
     + (errs.length ? `<ul class="pio-err">${errs.map(e => `<li>${e.file ? esc(e.file) + ' line ' + e.line : `<button data-pio-line="${e.line}">line ${e.line}</button>`}: ${esc(e.msg)}</li>`).join('')}</ul>` : '')
     + '</details>';
@@ -199,9 +221,20 @@ function pioAsm() {
     el.querySelector('.pio-read').textContent = parts.join(' · ');
   };
   let drag = null;
+  // the highlight and line-number layers follow the textarea's text and scroll
+  const sync = ta => {
+    const hl = el.querySelector('.pio-hl'), ln = el.querySelector('.pio-ln');
+    hl.scrollTop = ln.scrollTop = ta.scrollTop;
+    hl.scrollLeft = ta.scrollLeft;
+  };
   el.addEventListener('input', e => {
-    if (e.target.matches('[data-pio-src]')) (U.pio.draft ??= {})[piocSourcePath(pioBench())] = e.target.value;
+    if (!e.target.matches('[data-pio-src]')) return;
+    (U.pio.draft ??= {})[piocSourcePath(pioBench())] = e.target.value;
+    el.querySelector('.pio-hl').innerHTML = pioHl(e.target.value);
+    el.querySelector('.pio-ln').textContent = pioLineNos(e.target.value);
+    sync(e.target);
   });
+  el.addEventListener('scroll', e => { if (e.target.matches?.('[data-pio-src]')) sync(e.target); }, true);
   el.addEventListener('toggle', e => { if (e.target.matches('.pio-src')) U.pio.srcOpen = e.target.open; }, true);
   el.addEventListener('change', e => {
     const b = pioBench();

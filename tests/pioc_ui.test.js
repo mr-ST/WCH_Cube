@@ -62,6 +62,11 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       out.source = [...document.querySelectorAll('#pioc .pio-code div')].some(d => d.textContent.includes(';'));
       go('  FOO 1\\n' + src);
       out.err = [...document.querySelectorAll('#pioc .pio-src .pio-err li')].map(li => li.textContent);
+      q('.pio-src').open = true;
+      const hgt = s => q(s).getBoundingClientRect().height;
+      out.layers = q('.pio-hl').textContent === q('[data-pio-src]').value + '\\n\\n'
+        && q('.pio-ln').textContent.trim().split('\\n').length === q('[data-pio-src]').value.split('\\n').length
+        && hgt('[data-pio-src]') > 100 && hgt('.pio-hl') === hgt('[data-pio-src]') && hgt('.pio-ln') === hgt('[data-pio-src]');
       out.badOnErr = bad();
       go(src.replace(/HIGH BYTE\\s+BP2F/, m => m.replace('BP2F', ';BP2F')));
       out.badEdited = bad() > 0;
@@ -71,10 +76,13 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       q('[data-pio-revert]').click();
       out.badBack = bad();
       out.same = q('[data-pio-src]').value === src;
+      out.hl = pioHl('L1: MOVA 0x1F ; c\\nN EQU N2+3\\n ORG 1');
       return out;`);
-    assert.deep(ed, { source: true, err: ['line 1: unknown mnemonic FOO'], badOnErr: 0, badEdited: true,
-      title: 'Source RGB1W.ASM (edited)', reopened: true, badBack: 0, same: true },
-      'the marker shows source lines; a bad edit lists its error and keeps the last good program; dropping the first bit of the high byte fails the checks and survives a save and reopen; Restore brings the shipped source back');
+    assert.deep(ed, { source: true, err: ['line 1: unknown mnemonic FOO'], layers: true, badOnErr: 0, badEdited: true,
+      title: 'Source RGB1W.ASM (edited)', reopened: true, badBack: 0, same: true,
+      hl: '<span class="l">L1:</span> <span class="k">MOVA</span> <span class="n">0x1F</span> <span class="c">; c</span>\n'
+        + '<span class="l">N</span> <span class="d">EQU</span> N2+<span class="n">3</span>\n <span class="d">ORG</span> <span class="n">1</span>\n\n' },
+      'the marker shows source lines; a bad edit lists its error and keeps the last good program; the highlight and line numbers follow the edit; dropping the first bit of the high byte fails the checks and survives a save and reopen; Restore brings the shipped source back');
   });
 });
 
