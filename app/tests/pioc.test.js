@@ -275,6 +275,54 @@ test('I2C slave: receive, transmit and ignore a foreign address, with the exampl
   assert.deepEqual(irq, [[1, 3], [0, null], [0, 3]], 'RX done; TX refill request; TX done');
 });
 
+test('the generated I2C driver\'s handler walks the SFR buffers right past 8 and 16 bytes, both roles', () => {
+  const R = PIOC_SFR, s = {}, seq = (n, k) => Array.from({ length: n }, (_, i) => k + i);
+  const log = (b, nack) => b.map((v, i) => v.toString(16).padStart(2, '0') + (nack && i === b.length - 1 ? 'n' : 'a')).join(' ');
+  const put = (e, at, b) => b.forEach((v, i) => e.hostWrite(at + i, v));
+  // piocI2cDriver()'s PIOC_IRQHandler and _Arm, line for line.
+  const arm = e => { put(e, R.DATA_REG24, s.slaveTx.slice(0, 8)); Object.assign(s, { tx: s.slaveTx.slice(8), rxLeft: s.slaveRxLen, buf: 1 }); };
+  const handler = isr(e => {
+    const stop = e.sfr[R.DATA_REG6] & 4, sfr = s.buf === 1 ? R.DATA_REG8 : R.DATA_REG16;
+    if (e.sfr[R.DATA_REG3] & 1) {
+      const n = Math.min(stop ? 8 - e.sfr[R.DATA_REG7] : 8, s.rxLeft);
+      s.rx.push(...seq(n, sfr).map(a => e.sfr[a]));
+      s.rxLeft -= n; s.buf = 3 - s.buf;
+    } else if (!stop && s.tx.length) { put(e, sfr, s.tx.splice(0, 8)); s.buf = 3 - s.buf; }
+    if (stop) { e.sfr[R.DATA_REG6] &= ~4; s.stops.push(s.rx.splice(0)); arm(e); }
+  });
+  // _Reset: PIOC_IIC_INIT(120-1, PIOC_TIM_PSC2, addr) and the role.
+  const start = (rw, master) => [...BOOT, { write: 'DATA_REG0', value: 7 }, { write: 'DATA_REG1', value: 0xFF - 119 },
+    { write: 'DATA_REG2', value: 0 }, { write: 'DATA_REG3', value: 0x50 << 1 | rw }, { write: 'DATA_REG6', value: master }];
+  const emu = () => { const e = new PiocEmu(bin(H417 + 'PIOC_IIC/Common/Asm/PIOC_IIC.BIN')); e.pull = [1, 1]; return e; };
+  const W = seq(30, 0x10), T = seq(20, 0x80);   // two refills each way
+
+  let e = emu();
+  Object.assign(s, { buf: 1, tx: W.slice(16), rx: [], rxLeft: 0 });
+  e.board = both(i2cTarget(0x50, []), handler);
+  piocRunScript(e, [...start(0, 1), ...W.slice(0, 16).map((v, i) => ({ write: R.DATA_REG8 + i, value: v })),
+    { write: 'DATA_REG4', value: 30, size: 2 }, { write: 'CTRL_WR', value: 0x33 }, { delay: 90000 }]);
+  assert.equal(i2cLog(e), `S a0a ${log(W)} P`, 'master write of 30');
+
+  e = emu();
+  Object.assign(s, { buf: 1, tx: [], rx: [], rxLeft: 20 });
+  e.board = both(i2cTarget(0x50, T), handler);
+  piocRunScript(e, [...start(1, 1), { write: 'DATA_REG4', value: 20, size: 2 }, { write: 'CTRL_WR', value: 0x33 }, { delay: 60000 }]);
+  assert.equal(i2cLog(e), `S a1a ${log(T, true)} P`);
+  assert.deepEqual([s.rx, s.rxLeft], [T, 0], 'master read of 20, Busy() 0 after');
+
+  e = emu();
+  Object.assign(s, { slaveTx: T, slaveRxLen: 16, rx: [], stops: [] });
+  piocRunScript(e, start(0, 0));
+  arm(e);
+  piocRunScript(e, [{ write: 'CTRL_WR', value: 0x33 }, { delay: 1000 }]);
+  const segs = piocI2cMaster(300, [[0xA0, W.slice(0, 11), 0], [0xA1, [], 20]]);
+  e.trace = [[], []];
+  e.board = both(play(e.t + 100, segs), handler);
+  e.run(span(segs) + 2000);
+  assert.equal(i2cLog(e), `S a0a ${log(W.slice(0, 11))} P S a1a ${log(T, true)} P`, 'slave sends 20');
+  assert.deepEqual(s.stops, [W.slice(0, 11), []], 'slave receives 11, then nothing at the read\'s STOP');
+});
+
 // --- The benches behind the PIOC tab ---
 const benchRun = (id, hz, raw = {}, stopAt) => {
   const b = PIOC_BENCH.find(x => x.id === id);
@@ -377,9 +425,9 @@ test('generated code loads the PIOC tab\'s program and its host constants once t
   assert.deepEqual(e.cComplaints().map(x => x.text), ['PIOC program: PIOC_IIC.ASM line 1: unknown mnemonic FOO']);
 });
 
-test('the UART, RGB1W and NEC examples bring their host drivers; the others do not', () => {
+test('the UART, RGB1W, NEC and I2C examples bring their host drivers; the others do not', () => {
   const e = fresh('CH32H417');
-  for (const ex of ['PIOC_UART', 'PIOC_1_Wire', 'PIOC_NEC', 'PIOC_Single_Wire']) {
+  for (const ex of ['PIOC_UART', 'PIOC_1_Wire', 'PIOC_NEC', 'PIOC_IIC', 'PIOC_Single_Wire']) {
     const dir = H417 + ex + '/Common/Asm/';
     for (const f of fs.readdirSync(path.join(ROOT, dir))) if (/\.ASM$/.test(f)) e.PIOC_FILES[dir + f] = fs.readFileSync(path.join(ROOT, dir, f), 'latin1');
   }
@@ -404,8 +452,16 @@ test('the UART, RGB1W and NEC examples bring their host drivers; the others do n
     'NEC pulse widths in PIOC clocks at 100 MHz HCLK']) assert.ok(c.includes(s), s);
   assert.match(h, /void WCHCube_PIOC_NEC_Start\(uint8_t io\);/);
   assert.doesNotMatch(c, /PIOC_IRQn is (on|off)/, 'the vector is on, as this driver wants');
+  for (const b of ['i2c-master', 'i2c-slave']) {
+    e.setPiocBench(b);
+    ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
+    for (const s of ['PIOC->D8_DATA_REG1 = 0xFF - WCHCUBE_PIOC_ARR;', 'WCHCube_PIOC_I2C_SlaveCallback(received);']) assert.ok(c.includes(s), `${b}: ${s}`);
+    assert.match(h, /#define WCHCUBE_PIOC_ARR \d+ [^\n]*\n(.*\n)*void WCHCube_PIOC_I2C_Write\((.*\n)*void WCHCube_PIOC_I2C_Listen\(/, b);
+  }
+  e.setNvicVector('PIOC', { enabled: false });
+  assert.match(e.cFiles()['wchcube_init.c'], /PIOC_IRQn is off in the NVIC settings: reads, the slave/);
   e.setPiocBench('sdi');
   ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
   assert.match(c, /WCHCube_PIOC_Code/);
-  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W|NEC)/);
+  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W|NEC|I2C)/);
 });
