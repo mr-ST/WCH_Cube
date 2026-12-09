@@ -163,7 +163,12 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   return {
     exe, port,
     async newPage(pageOpts = {}) { return makePage(send, listeners, pageOpts); },
-    kill() { try { ws.close(); } catch {} try { proc.kill(); } catch {} shared = shared === this ? null : shared; },
+    kill() {
+      try { ws.close(); } catch {} try { proc.kill(); } catch {}
+      // Chrome's helpers hold profile files a moment after the main process dies; rmSync retries on EBUSY/EPERM.
+      try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* left in TEMP */ }
+      shared = shared === this ? null : shared;
+    },
   };
 }
 

@@ -149,6 +149,9 @@ function assembleFromCommit(root, sha, tmpDir) {
     ...ls('app/ui'),
     'data/packages/packages.yaml',
     ...ls('data/mcus').filter(f => f.endsWith('.yaml')),
+    // build.py's two PIOC example globs; keep these in step with it.
+    ...ls('data/sources/H417/Evt/EXAM/PIOC').filter(f => /^data\/sources\/H417\/Evt\/EXAM\/PIOC\/[^/]+\/Common\/Asm\/[^/]+\.ASM$/.test(f)),
+    ...ls('data/sources/X035/Evt/EXAM/PIOC').filter(f => /^data\/sources\/X035\/Evt\/EXAM\/PIOC\/[^/]+\/[^/]+\/[^/]+\.ASM$/.test(f)),
   ];
   requireGitShow(root, sha, rels).forEach((buf, i) => write(rels[i], buf));
 
