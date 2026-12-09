@@ -231,6 +231,29 @@ export function remapPlan() {
 }
 
 /**
+ * Calls that a selected SETTING choice (not a remap) needs: `{ fn, macro }` on the
+ * choice, emitted as `fn(macro, ENABLE)`. The debug-off choice is the case - SDI off
+ * needs no signal, so nothing else in this file would write the AFIO bits that free
+ * its pins. The function is named per choice because the parts that need it do not
+ * share a `codegen.remap.fn` (register and AF styles have none, or another one).
+ */
+export function settingCalls() {
+  const calls = [];
+  for (const [pid, P] of Object.entries(M.peripherals)) {
+    const st = (S.periph[pid] || {}).settings || {};
+    for (const s of P.settings || []) {
+      const v = st[s.name];
+      for (const c of s.choices || []) {
+        if (c.macro && (v === c.name || (v instanceof Set && v.has(c.name)))) {
+          calls.push({ periph: pid, setting: s.name, name: c.name, fn: c.fn, macro: c.macro });
+        }
+      }
+    }
+  }
+  return calls;
+}
+
+/**
  * The `GPIO_PinAFConfig`-style calls this configuration needs - one per SIGNAL, not one
  * per peripheral, because that is the unit the silicon muxes.
  *
@@ -624,11 +647,12 @@ function gpioSection() {
   const plan = gpioPlan();
   const left = skippedPins();
   const unparsed = unparsedGpioPins();
+  const sc = settingCalls();
   const L = [];
   L.push(banner('GPIO'));
   L.push('void WCHCube_GPIO_Init(void)');
   L.push('{');
-  if (!plan.length && !unparsed.length) {
+  if (!plan.length && !unparsed.length && !sc.length) {
     if (left.length) L.push(...skipNote(left).slice(0, 2));
     else L.push('    /* No pins configured. */');
     // The same USER CODE tag as the configured path: the set of tags must not depend
@@ -644,22 +668,32 @@ function gpioSection() {
 
   const ports = [...new Set(plan.map(p => p.port))].sort();
   const gc = cfg().gpio_clock;
-  if (!ports.length) {
+  // AFIO registers ignore writes while the AFIO clock is off, so every PCFR writer
+  // needs it: the register word, the macro remap calls and the setting calls.
+  const afio = !!(remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
+  if (!ports.length && !afio) {
     // Every claimed io pin failed to parse - `unparsed.length` is why this function
     // was even called - so there is no port to enable a clock for and no
     // GPIO_InitStructure to fill. Fall through to the unparsed-pin TODO below.
   } else if (gc && gc.fn && gc.port) {
     const macros = ports.map(p => gc.port.replace('$PORT', p));
-    const remap = remapWord();
-    if (remap && gc.afio) macros.push(gc.afio);
+    if (afio && gc.afio) macros.push(gc.afio);
     L.push(`    ${gc.fn}(${macros.join(' | ')}, ENABLE);`);
   } else {
-    L.push('    /* TODO: enable the port clocks for ' + ports.map(p => 'GPIO' + p).join(', ') +
-      (remapWord() ? ' and AFIO' : '') + '.');
+    L.push('    /* TODO: enable the ' + (ports.length ? 'port clocks for ' + ports.map(p => 'GPIO' + p).join(', ') +
+      (afio ? ' and AFIO' : '') : 'AFIO clock') + '.');
     L.push('       The MCU file has no codegen.gpio_clock block, and this generator does');
     L.push('       not guess register names. */');
   }
-  if (ports.length) L.push('');
+  if (ports.length || afio) L.push('');
+
+  // Before GPIO_Init, the order WCH's own examples use: the pins are freed first.
+  for (const c of sc) {
+    L.push(`    /* ${c.periph}: ${c.setting} = ${c.name}. A debugger cannot attach to the running`);
+    L.push('       firmware after this; WCH-Link recovers the chip by a power cycle or an erase. */');
+    L.push(c.fn ? `    ${c.fn}(${c.macro}, ENABLE);` : `    /* TODO: no fn: on this choice to apply ${c.macro}. */`);
+    L.push('');
+  }
 
   for (const port of ports) {
     const mine = plan.filter(p => p.port === port);

@@ -187,7 +187,7 @@ peripherals:
     settings:
       - name: Debug (SDI)
         choices:
-          - { name: No Debug }
+          - { name: No Debug, fn: GPIO_PinRemapConfig, macro: GPIO_Remap_SDI_Disable }
           - { name: 1-wire SDI (SWIO), signals: [SWIO], default: true }   # DS Table 2-1: PD1 main function after reset
       # Option byte USER[4:3] = RST_MODE, RM 16.4 (user-option byte table), reset
       # value 10b. So the external reset is ACTIVE on a blank part and PD7 is not
