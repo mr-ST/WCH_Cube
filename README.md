@@ -298,7 +298,7 @@ PlatformIO builds are `slowTest()`s: only `--full` runs them. The ones worth kno
 | `tests/strict.test.js` | `--strict` exits 0 on every fixture, and exits 2 on a planted conflict |
 | `tests/completeness.test.js` | every peripheral of every part is reachable: a setting, a clock bit, a vector, and no routed signal that no choice can claim |
 | `tests/codegen_compile.test.js` | every header and GPIO enum the generated C names exists in that part's SDK |
-| `tests/generated_project.test.js` | a generated project is self-contained and, with `--full`, builds with `pio run` for the right part |
+| `tests/generated_project.test.js` | a generated project is self-contained, `--new-project` writes exactly those files, and, with `--full`, the CLI's project builds with `pio run` for the right part |
 | `tests/cross_loader.test.js` | the Python gates and the app's YAML parser agree about the same file |
 | `tests/data.test.js` | every MCU file is valid, drawable and loadable |
 | `tests/build.test.js` | `dist/index.html` is complete, current, offline, and has no duplicate declarations |

@@ -30,6 +30,7 @@ import * as eng from '../app/engine/index.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
+const CLI = path.join(ROOT, 'tools', 'wchcube_cli.js');
 
 suite('generated project');
 
@@ -93,23 +94,16 @@ function filesFor(fixture) {
   return generator();
 }
 
-/** Write a `[{ path, text }]` list into a fresh scratch directory. Returns its root. */
-function writeTo(files, name) {
-  // Deliberately in the SYSTEM temp directory, never in the repo: a generated
-  // project that builds because it happens to sit next to data/firmware would
-  // pass this gate while failing the only thing it claims.
-  const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-proj-')), name);
-  for (const f of files) {
-    const dest = path.join(root, f.path);
-    assert.ok(path.resolve(dest).startsWith(path.resolve(root)),
-      `${f.path} escapes the project root — the generator must emit relative paths only`);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, f.text);
-  }
-  return root;
-}
-
+/** A fresh scratch project folder, `<tmp>/wchcube-proj-XXXX/<name>`. Deliberately in the
+ *  SYSTEM temp directory, never in the repo: a generated project that builds because it
+ *  happens to sit next to data/firmware would pass this gate while failing the only thing
+ *  it claims. */
+const scratch = name => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-proj-')), name);
 const rmrf = p => { try { fs.rmSync(path.dirname(p), { recursive: true, force: true }); } catch { /* best effort */ } };
+
+/** `wchcube_cli.js --project <fixture> --new-project <root>`, without blocking. */
+const cliNewProject = (fixture, root) => run([process.execPath],
+  [CLI, '--project', path.join(HERE, 'fixtures', fixture.file), '--new-project', root, '--quiet'], ROOT);
 
 /** Which variants of the loaded part can and cannot produce a project. */
 function variantBoards() {
@@ -161,15 +155,14 @@ async function pioRun(args, root) {
 }
 
 /**
- * Generate one fixture's project and build it. The generation is synchronous (the
- * engine is one global state), so it happens before the first await; only the
- * builds overlap. The scratch folder is gone before this resolves.
+ * Generate one fixture's project through the CLI, exactly as a user's script or CI would,
+ * and build it. The scratch folder is gone before this resolves.
  */
 async function buildProject(fixture) {
-  const files = filesFor(fixture);
-  assert.ok(files && files.length, `projectFiles() produced nothing for ${fixture.file}`);
-  const root = writeTo(files, `${fixture.mcu}_Demo`);
+  const root = scratch(`${fixture.mcu}_Demo`);
   try {
+    const gen = await cliNewProject(fixture, root);
+    if (gen.status !== 0) return { build: { status: gen.status, out: `wchcube_cli.js --new-project failed:\n${gen.out}` } };
     const build = await pioRun(['run'], root);
     if (build.status !== 0) return { build };
     // On disk rather than in the log: a build that never compiled the generated
@@ -218,6 +211,32 @@ for (const fixture of FIXTURES) {
       + `branch. Defines seen: ${defines.filter(d => /CH32/.test(d)).join(', ') || '(none)'}`);
   });
 }
+
+// The builds above go through the CLI and run only in --full. This keeps the CLI path in the
+// fast tier: it must write exactly the project the engine (and so the app's button) produces.
+test('the CLI --new-project writes exactly the files projectFiles() returns', async () => {
+  if (!generator) skip(NO_GENERATOR);
+  const roots = FIXTURES.map(f => scratch(`${f.mcu}_Demo`));
+  try {
+    const runs = await Promise.all(FIXTURES.map((f, i) => cliNewProject(f, roots[i])));
+    const problems = [];
+    FIXTURES.forEach((fixture, i) => {
+      if (runs[i].status !== 0) { problems.push(`${fixture.file}: the CLI exited ${runs[i].status}: ${runs[i].out.trim()}`); return; }
+      const want = filesFor(fixture);
+      const got = fs.readdirSync(roots[i], { recursive: true })
+        .filter(p => fs.statSync(path.join(roots[i], p)).isFile()).map(p => p.replace(/\\/g, '/')).sort();
+      const paths = want.map(f => f.path).sort();
+      if (got.join() !== paths.join()) problems.push(`${fixture.file}: the CLI wrote [${got}], projectFiles() has [${paths}]`);
+      for (const f of want) {
+        const p = path.join(roots[i], f.path);
+        if (fs.existsSync(p) && fs.readFileSync(p, 'utf8') !== f.text) problems.push(`${fixture.file}: ${f.path} differs`);
+      }
+    });
+    assert.empty(problems, 'the CLI and the engine generate different projects');
+  } finally {
+    roots.forEach(rmrf);
+  }
+});
 
 test('a generated project is self-contained', () => {
   if (!generator) skip(NO_GENERATOR);

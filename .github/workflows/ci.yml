@@ -303,21 +303,9 @@ jobs:
         working-directory: data/firmware
         run: pio run
 
-      # Each fixture generates a whole standalone project through the CLI and builds it.
-      - name: Generate each fixture's project and build it
-        run: |
-          set -e
-          for f in tests/fixtures/*.wchproj; do
-            name="$(basename "$f" .wchproj)"
-            out="$RUNNER_TEMP/gen/$name"
-            rm -rf "$out"
-            echo "=== $name ==="
-            node tools/wchcube_cli.js --project "$f" --new-project "$out"
-            ( cd "$out" && pio run )
-          done
-
       # Build dist (the suite needs it) and run EVERYTHING with `--full`, now with
-      # PlatformIO present, so the compile-gate builds execute. This is the only run
+      # PlatformIO present, so the compile-gate builds execute: each fixture's project is
+      # generated through the CLI (`--new-project`) and built standalone. This is the only run
       # in CI where "the generated C compiles" is a measured claim, and a skip here
       # would be the silence that let that claim stand unproven once before.
       - name: Build dist/index.html

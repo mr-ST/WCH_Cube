@@ -312,8 +312,8 @@ into the repo so the page is opened once. `data/sources/README.md` has the full 
 
 > *"The other CH32 parts have it" is not a citation.*
 
-**2. The compile gate.** `tests/generated_project.test.js` generates a whole project from a
-fixture that **actually assigns pins** and runs `pio run` against the real WCH RISC-V toolchain
+**2. The compile gate.** `tests/generated_project.test.js` generates a whole project with
+`tools/wchcube_cli.js --new-project` from a fixture that **actually assigns pins** and runs `pio run` against the real WCH RISC-V toolchain
 (`npm run test:full`; `tests/codegen_compile.test.js` checks the names without a compiler). A default
 configuration generates an empty function and proves nothing, so the fixtures are required to
 configure something.

@@ -65,6 +65,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //  Launching Chrome costs ~700 ms; a suite of 30 checks should pay it once.
 // ---------------------------------------------------------------------------
 let shared = null;
+// Longer than any single command a test sends (the longest evaluate is ~10 s), and shorter
+// than the runner's per-file limit, so a stalled browser fails a test instead of the file.
+const CDP_TIMEOUT_S = 90;
 
 export async function sharedBrowser(opts = {}) {
   if (shared) return shared;
@@ -72,6 +75,7 @@ export async function sharedBrowser(opts = {}) {
   const bye = () => { try { shared && shared.kill(); } catch { /* exiting anyway */ } };
   process.once('exit', bye);
   process.once('SIGINT', () => { bye(); process.exit(130); });
+  process.once('SIGTERM', () => { bye(); process.exit(143); });
   return shared;
 }
 
@@ -133,16 +137,26 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.id !== undefined && pending.has(m.id)) {
-      const { res, rej } = pending.get(m.id); pending.delete(m.id);
+      const { res, rej, timer } = pending.get(m.id); pending.delete(m.id); clearTimeout(timer);
       m.error ? rej(new Error(`${m.error.message} (${m.error.code})`)) : res(m.result);
     } else if (m.method) {
       for (const f of listeners) f(m);
     }
   };
+  // Without these a browser that dies or stops answering leaves the test awaiting forever:
+  // Node then exits 13 ("unsettled top-level await") or the runner kills it at its limit.
+  ws.onclose = () => {
+    for (const { rej, timer } of pending.values()) { clearTimeout(timer); rej(new Error('the browser closed its DevTools connection (it crashed or was killed)')); }
+    pending.clear();
+  };
   const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
+    if (ws.readyState !== WebSocket.OPEN) { rej(new Error(`${method}: the browser's DevTools connection is closed`)); return; }
     const msg = { id: ++nextId, method, params };
     if (sessionId) msg.sessionId = sessionId;
-    pending.set(msg.id, { res, rej });
+    const timer = setTimeout(() => {
+      if (pending.delete(msg.id)) rej(new Error(`${method}: the browser did not answer in ${CDP_TIMEOUT_S} s`));
+    }, CDP_TIMEOUT_S * 1000);
+    pending.set(msg.id, { res, rej, timer });
     ws.send(JSON.stringify(msg));
   });
 

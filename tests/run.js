@@ -82,7 +82,9 @@ if (!ONE) {
     p.stdout.on('data', d => { out += d; });
     p.stderr.on('data', d => { out += d; });
     // A hung file must not hang the run: kill it and report it as a crash below.
-    const killer = setTimeout(() => { out += `\n  (killed after ${CHILD_LIMIT_S} s)\n`; p.kill(); }, CHILD_LIMIT_S * 1000);
+    // On Windows kill() is TerminateProcess: the file's exit hooks never run and its Chrome is orphaned.
+    const kill = () => process.platform === 'win32' ? spawn('taskkill', ['/T', '/F', '/PID', String(p.pid)], { stdio: 'ignore' }) : p.kill();
+    const killer = setTimeout(() => { out += `\n  (killed after ${CHILD_LIMIT_S} s)\n`; kill(); }, CHILD_LIMIT_S * 1000);
     p.on('close', code => {
       clearTimeout(killer);
       const at = out.lastIndexOf(RESULT);
