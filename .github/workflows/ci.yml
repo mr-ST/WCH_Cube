@@ -17,8 +17,9 @@ name: CI
 # the guard, and this filesystem is what makes it a guard rather than a formality.
 
 on:
+  # Branches are checked by `pull_request`; a `push` on every branch too ran each PR commit twice.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
