@@ -316,7 +316,8 @@ into the repo so the page is opened once. `data/sources/README.md` has the full 
 `tools/wchcube_cli.js --new-project` from a fixture that **actually assigns pins** and runs `pio run` against the real WCH RISC-V toolchain
 (`npm run test:full`; `tests/codegen_compile.test.js` checks the names without a compiler). A default
 configuration generates an empty function and proves nothing, so the fixtures are required to
-configure something.
+configure something. A fixture holds one PIOC example, so on each part with a PIOC fixture the
+gate also builds the project again with each PIOC example whose host driver no fixture compiles.
 
 **3. Planted-break tests.** The validators are tested by deliberately breaking the data and
 confirming the check catches it — 14 planted breaks caught in `validate_mcu.py`, three in the
