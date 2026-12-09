@@ -228,6 +228,31 @@ test('Single-Wire (SDI) write and read on IO0: address, R/W, 32 data bits, even 
   }
 });
 
+test('the generated SDI driver: a write right after Start waits out the reset pulse, a parity error does not stick', () => {
+  const R = PIOC_SFR, e = new PiocEmu(bin(H417 + 'PIOC_Single_Wire/Common/Asm/PIOC_Single_Wire.BIN'));
+  e.pull = [1, 1];
+  const hw = (f, v, size) => e.hostWrite(R[f], v, size);
+  const done = e => e.sfr[R.DATA_REG0] & 0x20;
+  // WCHCube_PIOC_SDI_Start / _Write / _Read, line for line.
+  hw('SYS_CFG', e.sfr[R.SYS_CFG] | 0x02); hw('SYS_CFG', 0x04); hw('SYS_CFG', 0x05); hw('DATA_REG0', 1);
+  hw('DATA_REG3', 0x7E); hw('DATA_REG4', 0x5AA50400, 4);
+  hw('DATA_REG0', (e.sfr[R.DATA_REG0] & ~0x3C) | 0x0C); hw('CTRL_WR', 0x33);
+  e.runUntil(done, 1e6);
+  assert.ok(e.t > 200000, 'the frame went out after the ~2 ms RES pulse, not into it');
+  const pop = v => v.toString(2).replace(/0/g, '').length;
+  const word = r => (e.sfr[r] | e.sfr[r + 1] << 8 | e.sfr[r + 2] << 16 | e.sfr[r + 3] << 24) >>> 0;
+  const read = (addr, data, flip) => {
+    e.board = piocSdiTarget([...Array.from({ length: 32 }, (_, i) => (data >>> (31 - i)) & 1), (1 + pop(addr) + pop(data) + flip) & 1], 80);
+    hw('DATA_REG3', addr);
+    hw('DATA_REG0', (e.sfr[R.DATA_REG0] & ~0x3C) | 0x04); hw('CTRL_WR', 0x33);
+    e.runUntil(done, 1e6);
+    e.board = null;
+    return [word(R.DATA_REG4), e.sfr[R.DATA_REG0] & 0x10 ? 1 : 0];
+  };
+  assert.deepEqual(read(0x11, 0x12345678, 1), [0x12345678, 1], 'a bad parity bit is reported');
+  assert.deepEqual(read(0x11, 0xCAFEF00D, 0), [0xCAFEF00D, 0], 'and the next good frame reads clean');
+});
+
 test('I2C master at 417 kHz: write and read against a target, ACK checked on IO1', () => {
   const e = new PiocEmu(bin(H417 + 'PIOC_IIC/Common/Asm/PIOC_IIC.BIN'));
   e.pull = [1, 1];
@@ -425,7 +450,7 @@ test('generated code loads the PIOC tab\'s program and its host constants once t
   assert.deepEqual(e.cComplaints().map(x => x.text), ['PIOC program: PIOC_IIC.ASM line 1: unknown mnemonic FOO']);
 });
 
-test('the UART, RGB1W, NEC and I2C examples bring their host drivers; the others do not', () => {
+test('every PIOC example brings its host driver: UART, RGB1W, NEC, I2C and Single-Wire', () => {
   const e = fresh('CH32H417');
   for (const ex of ['PIOC_UART', 'PIOC_1_Wire', 'PIOC_NEC', 'PIOC_IIC', 'PIOC_Single_Wire']) {
     const dir = H417 + ex + '/Common/Asm/';
@@ -462,6 +487,7 @@ test('the UART, RGB1W, NEC and I2C examples bring their host drivers; the others
   assert.match(e.cFiles()['wchcube_init.c'], /PIOC_IRQn is off in the NVIC settings: reads, the slave/);
   e.setPiocBench('sdi');
   ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());
-  assert.match(c, /WCHCube_PIOC_Code/);
-  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W|NEC|I2C)/);
+  for (const s of ['PIOC->D8_DATA_REG0 = (PIOC->D8_DATA_REG0 & ~0x3C) | 0x04;', 'bits in PIOC clocks at 100 MHz HCLK']) assert.ok(c.includes(s), s);
+  assert.match(h, /uint8_t WCHCube_PIOC_SDI_Read\(uint8_t addr, uint32_t \*data\);/);
+  assert.doesNotMatch(c + h, /void PIOC_IRQHandler|WCHCube_PIOC_(UART|RGB1W|NEC|I2C)/, 'it polls, and brings nothing of the others');
 });

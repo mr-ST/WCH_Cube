@@ -38528,7 +38528,7 @@ function periphFunction(pid) {
 
 // The host driver each example brings: { c: lines after the program, h: prototypes }.
 const piocDriver = g => ({ 'uart-tx': piocUartDriver, 'uart-rx': piocUartDriver, rgb1w: piocRgb1wDriver, nec: piocNecDriver,
-  'i2c-master': piocI2cDriver, 'i2c-slave': piocI2cDriver })[g.bench.id]?.(g) ?? null;
+  'i2c-master': piocI2cDriver, 'i2c-slave': piocI2cDriver, sdi: piocSdiDriver })[g.bench.id]?.(g) ?? null;
 const piocVector = () => ((nvicState() || {}).vectors || []).find(x => x.irqn === 'PIOC_IRQn');
 
 function piocCode() {
@@ -38849,6 +38849,51 @@ function piocI2cDriver() {
     '        WCHCube_PIOC_I2C_SlaveCallback(received);',
     '    }',
     '    PIOC->D8_CTRL_RD = 11;   /* any write clears RB_INT_REQ */',
+    '}',
+    '',
+  ] };
+}
+
+// PIOC_Single_Wire/Common/hardware.c's PIOC_INIT, _SingleWrite and _SingleRead. DATA_REG0 is
+// the program's FLAG (PIOC_Single_Wire.ASM): bits 1:0 timebase, 2 start + address, 3 write,
+// 4 parity error, 5 done, 6 interrupt at the end - which this driver leaves off and polls 5.
+function piocSdiDriver(g) {
+  return { h: [
+    'void WCHCube_PIOC_SDI_Start(void);                          /* restart PIOC: a ~2 ms reset pulse on IO0, then it waits */',
+    'void WCHCube_PIOC_SDI_Write(uint8_t addr, uint32_t data);   /* one frame to a 7-bit address; waits until it is out */',
+    'uint8_t WCHCube_PIOC_SDI_Read(uint8_t addr, uint32_t *data);   /* one frame; waits; returns 1 on a parity error */'],
+  c: [
+    '/* PIOC_Single_Wire host driver, from the example\'s Common/hardware.c.',
+    `   shortcut: the program times its bits in PIOC clocks at ${g.bench.mhz} MHz HCLK; at another clock the`,
+    '   target misreads them - the PIOC tab shows it. Scale its delays when that is needed.',
+    '   shortcut: one word per call at the example\'s timebase 2X; its interrupt-driven Continuity',
+    '   transfers and the timebase switch on the target are not generated - add them when asked. */',
+    'void WCHCube_PIOC_SDI_Start(void)',
+    '{',
+    '    PIOC->D8_SYS_CFG |= RB_MST_RESET;',
+    '    PIOC->D8_SYS_CFG = RB_MST_IO_EN0;',
+    '    PIOC->D8_SYS_CFG |= RB_MST_CLK_GATE;',
+    '    PIOC->D8_DATA_REG0 = 1;                /* timebase 2X */',
+    '}',
+    '',
+    'void WCHCube_PIOC_SDI_Write(uint8_t addr, uint32_t data)',
+    '{',
+    '    PIOC->D8_DATA_REG3 = addr;',
+    '    PIOC->D32_DATA_REG4_7 = data;',
+    '    PIOC->D8_DATA_REG0 = (PIOC->D8_DATA_REG0 & ~0x3C) | 0x0C;   /* start + address, write */',
+    '    PIOC->D8_CTRL_WR = 0x33;               /* any write starts the frame */',
+    '    while (!(PIOC->D8_DATA_REG0 & 0x20));',
+    '}',
+    '',
+    'uint8_t WCHCube_PIOC_SDI_Read(uint8_t addr, uint32_t *data)',
+    '{',
+    '    PIOC->D8_DATA_REG3 = addr;',
+    '    /* bit 4 too: the program never clears it, and the example\'s ~0x2C keeps one parity error forever */',
+    '    PIOC->D8_DATA_REG0 = (PIOC->D8_DATA_REG0 & ~0x3C) | 0x04;   /* start + address, read */',
+    '    PIOC->D8_CTRL_WR = 0x33;',
+    '    while (!(PIOC->D8_DATA_REG0 & 0x20));',
+    '    *data = PIOC->D32_DATA_REG4_7;',
+    '    return PIOC->D8_DATA_REG0 & 0x10 ? 1 : 0;',
     '}',
     '',
   ] };
