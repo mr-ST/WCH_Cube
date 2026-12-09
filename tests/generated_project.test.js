@@ -22,9 +22,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { suite, test, assert, skip } from './lib/harness.js';
+import { suite, test, slowTest, assert, skip } from './lib/harness.js';
 import { FIXTURES } from './fixtures/make_fixtures.js';
 import * as eng from '../app/engine/index.js';
 
@@ -44,6 +44,15 @@ function boot() {
   for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.yaml')).sort()) {
     eng.registerMcuFile(fs.readFileSync(path.join(dir, f), 'utf8'));
   }
+  // The PIOC example sources, as tools/wchcube_cli.js registers them. Without them a
+  // fixture that selects a PIOC program generates an #error instead of the program.
+  for (const part of fs.readdirSync(path.join(ROOT, 'data', 'sources'))) {
+    const pioc = `data/sources/${part}/Evt/EXAM/PIOC`;
+    if (!fs.existsSync(path.join(ROOT, pioc))) continue;
+    for (const f of fs.readdirSync(path.join(ROOT, pioc), { recursive: true }).filter(n => /\.ASM$/i.test(n))) {
+      eng.PIOC_FILES[`${pioc}/${f.replace(/\\/g, '/')}`] = fs.readFileSync(path.join(ROOT, pioc, f), 'latin1');
+    }
+  }
 }
 boot();
 
@@ -61,7 +70,9 @@ const generator = typeof eng.projectFiles === 'function' ? eng.projectFiles : nu
 const NO_GENERATOR = 'app/engine/ exports no projectFiles() yet (AGENT-2, round-4 deliverable B). '
   + 'This gate is written against the contract and runs the moment it lands.';
 
-const pio = (() => {
+/** PlatformIO, or the reason there isn't one. Resolved on first use: only --full builds. */
+let pioFound = null;
+const pio = () => pioFound ||= (() => {
   const tried = [];
   const candidates = process.platform === 'win32'
     ? [['pio.exe'], ['platformio.exe'], ['pio'], ['platformio']]
@@ -109,29 +120,102 @@ function variantBoards() {
   return out;
 }
 
-// ---------------------------------------------------------------- the gate
-for (const fixture of FIXTURES) {
-  test(`${fixture.mcu} ${fixture.pkg}: a generated project builds standalone`, () => {
-    if (!generator) skip(NO_GENERATOR);
-    if (!pio.ok) skip(pio.why);
+/** Run a command without blocking, so several builds overlap. Resolves { status, out }. */
+function run(cmd, args, cwd) {
+  return new Promise(resolve => {
+    const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd });
+    let out = '';
+    p.stdout.on('data', d => { out += d; });
+    p.stderr.on('data', d => { out += d; });
+    p.on('error', e => resolve({ status: -1, out: out + e.message }));
+    p.on('close', status => resolve({ status, out }));
+  });
+}
 
-    const files = filesFor(fixture);
-    assert.ok(files && files.length, `projectFiles() produced nothing for ${fixture.file}`);
-    const root = writeTo(files, `${fixture.mcu}_Demo`);
-    try {
-      const r = spawnSync(pio.cmd[0], [...pio.cmd.slice(1), 'run'],
-        { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-      const out = (r.stdout || '') + (r.stderr || '');
-      const diag = out.split(/\r?\n/).filter(l => /\b(error|Error|ERROR|undeclared|No such file|FAILED)\b/.test(l));
-      assert.equal(r.status, 0,
-        `pio run failed in a generated project for ${fixture.mcu}.\n`
-        + 'A user who pressed Generate and opened this folder would see exactly this.\n'
-        + (diag.length ? `--- the errors ---\n${diag.slice(0, 25).join('\n')}\n\n` : '')
-        + `--- last lines ---\n${out.split(/\r?\n/).slice(-25).join('\n')}`);
-      assert.match(out, /SUCCESS/, `pio reported no SUCCESS:\n${out.split(/\r?\n/).slice(-20).join('\n')}`);
-    } finally {
-      rmrf(root);
+/** First file called `name` under `dir`, or null. */
+function findFile(dir, name) {
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop();
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) stack.push(p);
+      else if (e.name === name) return p;
     }
+  }
+  return null;
+}
+
+/** `pio <args>` in `root`, retried when it lost the race for PlatformIO's global lock. */
+async function pioRun(args, root) {
+  let r;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    r = await run(pio().cmd, args, root);
+    // Every pio run opens ~/.platformio/packages.lock; on Windows a parallel run that holds it
+    // makes this one die with PermissionError instead of waiting.
+    if (!/PermissionError.*packages\.lock/.test(r.out)) break;
+  }
+  return r;
+}
+
+/**
+ * Generate one fixture's project and build it. The generation is synchronous (the
+ * engine is one global state), so it happens before the first await; only the
+ * builds overlap. The scratch folder is gone before this resolves.
+ */
+async function buildProject(fixture) {
+  const files = filesFor(fixture);
+  assert.ok(files && files.length, `projectFiles() produced nothing for ${fixture.file}`);
+  const root = writeTo(files, `${fixture.mcu}_Demo`);
+  try {
+    const build = await pioRun(['run'], root);
+    if (build.status !== 0) return { build };
+    // On disk rather than in the log: a build that never compiled the generated
+    // file would "succeed" while proving nothing.
+    const obj = findFile(path.join(root, '.pio', 'build'), 'wchcube_init.o');
+    const ide = await pioRun(['run', '-t', 'idedata'], root);
+    return { build, objSize: obj ? fs.statSync(obj).size : null, ide };
+  } finally {
+    rmrf(root);
+  }
+}
+
+// ---------------------------------------------------------------- the gate
+let builds = null;
+for (const fixture of FIXTURES) {
+  slowTest(`${fixture.mcu} ${fixture.pkg}: a generated project builds standalone`, async () => {
+    if (!generator) skip(NO_GENERATOR);
+    if (!pio().ok) skip(pio().why);
+    // shortcut: the first of these starts all eight builds at once, so a filter naming one
+    // fixture still builds every one; key the start per fixture if that ever hurts.
+    builds ||= new Map(FIXTURES.map(f => {
+      const p = buildProject(f);
+      p.catch(() => {});   // a filtered-out fixture's failure must not crash the process
+      return [f, p];
+    }));
+    const { build, objSize, ide } = await builds.get(fixture);
+    const out = build.out;
+    const diag = out.split(/\r?\n/).filter(l => /\b(error|Error|ERROR|undeclared|undefined reference|No such file|FAILED)\b/.test(l));
+    assert.equal(build.status, 0,
+      `pio run failed in a generated project for ${fixture.mcu}.\n`
+      + 'A user who pressed Generate and opened this folder would see exactly this.\n'
+      + (diag.length ? `--- the errors ---\n${diag.slice(0, 25).join('\n')}\n\n` : '')
+      + `--- last lines ---\n${out.split(/\r?\n/).slice(-25).join('\n')}`);
+    assert.match(out, /SUCCESS/, `pio reported no SUCCESS:\n${out.split(/\r?\n/).slice(-20).join('\n')}`);
+    assert.ok(objSize, `pio succeeded but produced no (or an empty) wchcube_init.o for ${fixture.mcu} — `
+      + 'the generated source was not part of the build');
+    // `ch32v00X.h` picks the part from a `#if !defined(...)` chain whose FIRST branch is
+    // CH32V002. Without -D<part> everything still compiles — as a different chip. "It
+    // compiles" has to mean "it compiles for this part".
+    assert.equal(ide.status, 0, `pio run -t idedata failed for ${fixture.mcu}:\n${ide.out.split(/\r?\n/).slice(-10).join('\n')}`);
+    let defines = [];
+    try { defines = JSON.parse(ide.out.slice(ide.out.indexOf('{'), ide.out.lastIndexOf('}') + 1)).defines || []; }
+    catch { assert.ok(false, `could not read the build's defines from idedata for ${fixture.mcu}`); }
+    assert.ok(defines.includes(fixture.mcu),
+      `the generated project compiles without -D${fixture.mcu}; the SPL header would fall back to its first `
+      + `branch. Defines seen: ${defines.filter(d => /CH32/.test(d)).join(', ') || '(none)'}`);
   });
 }
 

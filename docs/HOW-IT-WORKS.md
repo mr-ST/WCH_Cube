@@ -292,9 +292,9 @@ flowchart TB
     C --> L["tools/coverage.py<br/>have the SOURCES all been said?<br/>every pin function, chapter and instance"]
     L --> D["tools/verify_sdk_names.py<br/>does that macro exist in THIS part's headers?"]
     D --> E{"does it reach<br/>generated C?"}
-    E -->|yes| F["tests/codegen_compile.test.js<br/>pio run — the COMPILE gate"]
+    E -->|yes| F["tests/codegen_compile.test.js<br/>every name it uses is in the SDK"]
     E -->|no| G["tests/data.test.js"]
-    F --> H["tests/generated_project.test.js<br/>build the whole folder, standalone"]
+    F --> H["tests/generated_project.test.js<br/>pio run on the whole folder — the COMPILE gate"]
 ```
 
 **1. Every name must be traceable to a source.** Precedence for *which document wins* is
@@ -312,8 +312,9 @@ into the repo so the page is opened once. `data/sources/README.md` has the full 
 
 > *"The other CH32 parts have it" is not a citation.*
 
-**2. The compile gate.** `tests/codegen_compile.test.js` generates C from a fixture that
-**actually assigns pins** and runs `pio run` against the real WCH RISC-V toolchain. A default
+**2. The compile gate.** `tests/generated_project.test.js` generates a whole project from a
+fixture that **actually assigns pins** and runs `pio run` against the real WCH RISC-V toolchain
+(`npm run test:full`; `tests/codegen_compile.test.js` checks the names without a compiler). A default
 configuration generates an empty function and proves nothing, so the fixtures are required to
 configure something.
 

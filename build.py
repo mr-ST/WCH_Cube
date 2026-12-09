@@ -179,8 +179,11 @@ def main() -> None:
     # `.gitattributes` deliberately sets no `* text=auto` and renormalises nothing (see its
     # own comment), so the fix has to be here: pick the line ending in the generator rather
     # than inherit it from whichever OS happens to run it.
-    (ROOT / "dist" / "index.html").write_text(tpl, encoding="utf-8", newline="\n")
-    print("wrote dist/index.html", len(tpl) // 1024, "KB")
+    # An optional argument writes elsewhere: tests/build.test.js compares a fresh build with
+    # dist/index.html without rewriting the file the parallel browser suites are reading.
+    out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist" / "index.html"
+    out.write_text(tpl, encoding="utf-8", newline="\n")
+    print("wrote", out.name if len(sys.argv) > 1 else "dist/index.html", len(tpl) // 1024, "KB")
 
 
 if __name__ == "__main__":

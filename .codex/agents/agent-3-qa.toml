@@ -41,7 +41,7 @@ concurrently on the same tree.
 
 ## Compiling — the manager enforces this
 
-**Do not run the full suite on a loop.** `node tests/run.js` is ~6.5 minutes and is the gate for a
+**Do not run the full suite on a loop.** `node tests/run.js` is ~1 minute and is the gate for a
 **commit**, not a step after every edit.
 
 - **You are the only agent cleared to run the full `node tests/run.js` — and only when `main` asks.**

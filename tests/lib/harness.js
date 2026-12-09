@@ -8,6 +8,9 @@ export function suite(name) { current = name; }
 
 export function test(name, fn) { REG.push({ suite: current, name, fn }); }
 
+/** A test that runs only under `npm run test:full` (`--full`): a real toolchain build. */
+export function slowTest(name, fn) { REG.push({ suite: current, name, fn, slow: true }); }
+
 export class AssertionError extends Error {}
 
 /**

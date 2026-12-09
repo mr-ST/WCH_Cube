@@ -282,11 +282,14 @@ count matches the pin table. Use `--strict` to treat warnings as errors.
 
 ```bash
 npm install     # jsdom + js-yaml, test-only
-npm test        # builds, then runs every suite
+npm test        # builds, then runs every suite (about a minute)
+npm run test:full  # also builds every fixture's project with PlatformIO
 ```
 
 `npm test` runs `node tests/run.js`, which executes the engine unit tests in `app/tests/` and
-the QA suites in `tests/` — around seventy suites in all. The ones worth knowing about:
+the QA suites in `tests/` — around seventy suites in all. Each file runs in its own process,
+several at once (`WCHCUBE_JOBS` sets how many); the timing checks run alone at the end. The
+PlatformIO builds are `slowTest()`s: only `--full` runs them. The ones worth knowing about:
 
 | Suite | What it protects |
 |---|---|
@@ -294,8 +297,8 @@ the QA suites in `tests/` — around seventy suites in all. The ones worth knowi
 | `tests/coverage.test.js` | the coverage ledger — every part meets the status it declares, and the ledger's own tool is proven to catch every planted break |
 | `tests/strict.test.js` | `--strict` exits 0 on every fixture, and exits 2 on a planted conflict |
 | `tests/completeness.test.js` | every peripheral of every part is reachable: a setting, a clock bit, a vector, and no routed signal that no choice can claim |
-| `tests/codegen_compile.test.js` | the generated C for each part actually compiles against the vendor SDK |
-| `tests/generated_project.test.js` | a generated project is self-contained and builds with `pio run` |
+| `tests/codegen_compile.test.js` | every header and GPIO enum the generated C names exists in that part's SDK |
+| `tests/generated_project.test.js` | a generated project is self-contained and, with `--full`, builds with `pio run` for the right part |
 | `tests/cross_loader.test.js` | the Python gates and the app's YAML parser agree about the same file |
 | `tests/data.test.js` | every MCU file is valid, drawable and loadable |
 | `tests/build.test.js` | `dist/index.html` is complete, current, offline, and has no duplicate declarations |

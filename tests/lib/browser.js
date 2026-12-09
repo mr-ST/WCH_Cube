@@ -79,15 +79,20 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   const exe = browserPath();
   if (!exe) throw new Error('no Chrome or Edge on this machine (set WCHCUBE_BROWSER to one)');
 
-  const port = 9222 + Math.floor(Math.random() * 900);
+  // Port 0: Chrome picks a free port and writes it to DevToolsActivePort in the profile.
+  // A random port can collide when several runner processes each start a browser.
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-cdp-'));
   const args = [
-    `--remote-debugging-port=${port}`,
+    '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--disable-background-networking', '--disable-sync', '--mute-audio',
     '--allow-file-access-from-files',   // dist is one file, but keep file:// honest
     '--hide-scrollbars',
+    // Several browsers run at once under the parallel runner; without these Chrome may
+    // throttle or freeze a background tab, and its load event then never arrives.
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
     'about:blank',
   ];
   if (headless) args.unshift('--headless=new', '--disable-gpu');
@@ -104,13 +109,17 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   // exiting. unref() the child; the WebSocket is closed by closeBrowser()/kill().
   proc.unref();
 
-  let version = null;
+  let version = null, port = null;
   const deadline = Date.now() + timeoutMs;
   while (!version && Date.now() < deadline) {
-    try { version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); }
+    try {
+      port = port || Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null;
+      if (port) version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      else await sleep(100);
+    }
     catch { await sleep(100); }
   }
-  if (!version) { try { proc.kill(); } catch {} throw new Error(`${path.basename(exe)} never opened a debugging port on ${port}`); }
+  if (!version) { try { proc.kill(); } catch {} throw new Error(`${path.basename(exe)} never opened a debugging port (port ${port || 'not written'})`); }
 
   const ws = new WebSocket(version.webSocketDebuggerUrl);
   await new Promise((res, rej) => {
@@ -194,7 +203,11 @@ async function makePage(send, listeners, { width = 1280, height = 720, zoom = 1 
         listeners.add(f);
       });
       await cmd('Page.navigate', { url });
-      await loaded;
+      // A failure, not a hang: a load that never fires would stall the whole run.
+      let timer;
+      await Promise.race([loaded, new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error(`the page never finished loading in 60 s: ${url}`)), 60000);
+      })]).finally(() => clearTimeout(timer));
       await sleep(settleMs);          // the app parses its YAML and paints after load
       return page;
     },

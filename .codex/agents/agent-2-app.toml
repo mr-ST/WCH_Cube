@@ -46,7 +46,7 @@ not an edit by you.
 **Do not run the full suite as you go.** Three agents share this tree; two suites at once corrupt
 each other.
 
-- **Forbidden unless `main` tells you to:** the full `node tests/run.js` (~6.5 min).
+- **Forbidden unless `main` tells you to:** the full `node tests/run.js` (~1 min).
 - **`python build.py`** — you own it and legitimately need it to see `dist/index.html`. Run it
   **only when you actually need to look at the built app**, never after every edit, and **tell
   `main` each time you did**. A needless rebuild makes another agent's run report failures that are

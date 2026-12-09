@@ -8,6 +8,8 @@
     "build": "python build.py",
     "test": "node tests/run.js",
     "pretest": "python build.py",
+    "test:full": "node tests/run.js --full",
+    "pretest:full": "python build.py",
     "smoke": "node tests/run.js smoke",
     "validate": "python tools/validate_mcu.py"
   },

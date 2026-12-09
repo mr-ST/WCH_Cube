@@ -116,7 +116,7 @@ test('CI really compiles the generated C, in a job that has PlatformIO', () => {
 
   if (!installsPio.length) {
     problems.push('no job actually installs PlatformIO (an executed pip line, or a platformio action), so '
-      + 'tests/codegen_compile.test.js, tests/generated_project.test.js and tests/firmware_native.test.js '
+      + 'tests/generated_project.test.js and tests/firmware_native.test.js '
       + 'all SKIP — "the generated C compiles in CI" would be asserted by a green run that never compiled');
   }
   if (!runsGate.length) {

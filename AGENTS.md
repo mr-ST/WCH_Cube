@@ -19,9 +19,9 @@ python tools/coverage.py --gate
 python build.py && node tests/run.js
 ```
 
-`python`, never `python3`, on this box. Run the suite serially.
-**Do not run the full suite on a loop.** `node tests/run.js` is ~6.5 minutes and is the gate for
-a **commit**, not a step after every edit. While working, run the narrow thing —
+`python`, never `python3`, on this box.
+**Do not run the full suite on a loop.** `node tests/run.js` is ~1 minute (`--full`, with the
+PlatformIO builds, ~1.5) and is the gate for a **commit**, not a step after every edit. While working, run the narrow thing —
 `node tests/run.js "<pattern>"`, `validate_mcu.py`, a `*_selftest.py`. Run `python build.py`
 only when `app/**` or `data/**` changed; a markdown, `tools/`, `tests/` or `agents/` edit does
 not reach `dist/index.html`. On a shared tree a needless rebuild also makes **another** agent's
