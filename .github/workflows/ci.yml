@@ -2,10 +2,10 @@ name: CI
 
 # Three jobs, in increasing cost, because the cheapest one catches most things:
 #
-#   test      ubuntu, no PlatformIO — data gates, build, the whole suite.
+#   test      ubuntu, no PlatformIO — data gates, build, the whole fast suite.
 #   firmware  ubuntu + PlatformIO — really compiles the generated C. The `test`
-#             job SKIPS the compile gate (there is no `pio` there), and a skip is
-#             not a pass, so this job exists to make those checks run for real.
+#             job runs `node tests/run.js`, which leaves out the PlatformIO builds
+#             (slowTest), so this job runs `--full` to make those checks run for real.
 #   desktop   ubuntu + Rust — the Tauri shell builds and its unit tests pass.
 #
 # The `test` job runs on LINUX, and that is load-bearing rather than incidental.
@@ -171,11 +171,11 @@ jobs:
           done
           echo "::warning::no Chrome or Chromium on this runner - the real-browser suites will SKIP. They are not a pass."
 
-      # PlatformIO is deliberately absent here, so `tests/codegen_compile.test.js`,
-      # `tests/generated_project.test.js` and `tests/firmware_native.test.js` SKIP
-      # with a printed reason and the runner counts them. The `firmware` job below
-      # runs the same suite with PlatformIO installed, which is where they run for
-      # real. Every other suite is green here or the build fails.
+      # PlatformIO is deliberately absent here. `node tests/run.js` does not run the
+      # PlatformIO builds (they are slowTest()s), and `tests/firmware_native.test.js`
+      # SKIPS with a printed reason the runner counts. The `firmware` job below runs
+      # `--full` with PlatformIO installed, which is where they run for real. Every
+      # other suite is green here or the build fails.
       # The run's log needs a token to read; its ANNOTATIONS do not - they are public on a
       # public repo (GET /repos/{r}/check-runs/{id}/annotations). So on failure every
       # `  x <file>  <test>` line and every LOAD FAIL becomes a `::error` annotation, and the
@@ -303,32 +303,11 @@ jobs:
         working-directory: data/firmware
         run: pio run
 
-      # `pio run` builds every environment against the ONE configuration sitting in
-      # the drop zone, so a file left there by a previous step fails each other
-      # environment — correctly, and confusingly. Clear it before the gate below.
-      - name: Empty the generated-code drop zone
-        run: |
-          rm -f data/firmware/lib/wchcube_generated/include/wchcube_init.h \
-                data/firmware/lib/wchcube_generated/src/wchcube_init.c
-
-      # Each fixture generates a whole standalone project and builds it with its own
-      # environment. This is the half the `test` job cannot do.
-      - name: Generate each fixture's project and build it
-        run: |
-          set -e
-          for f in tests/fixtures/*.wchproj; do
-            name="$(basename "$f" .wchproj)"
-            out="$RUNNER_TEMP/gen/$name"
-            rm -rf "$out"
-            echo "=== $name ==="
-            node tools/wchcube_cli.js --project "$f" --new-project "$out"
-            ( cd "$out" && pio run )
-          done
-
-      # Build dist (the suite needs it) and run EVERYTHING, now with PlatformIO
-      # present, so the compile-gate suites execute instead of skipping. This is the
-      # only run in CI where "the generated C compiles" is a measured claim, and a
-      # skip here would be the silence that let that claim stand unproven once before.
+      # Build dist (the suite needs it) and run EVERYTHING with `--full`, now with
+      # PlatformIO present, so the compile-gate builds execute: each fixture's project is
+      # generated through the CLI (`--new-project`) and built standalone. This is the only run
+      # in CI where "the generated C compiles" is a measured claim, and a skip here
+      # would be the silence that let that claim stand unproven once before.
       - name: Build dist/index.html
         run: python build.py
 
@@ -343,7 +322,7 @@ jobs:
           # code 1" - the eyes were written and had been switched off by the shell's own
           # defaults. Disable it for the one command whose failure we intend to handle.
           set +e
-          node tests/run.js 2>&1 | tee run.log
+          node tests/run.js --full 2>&1 | tee run.log
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" -ne 0 ]; then
@@ -365,7 +344,7 @@ jobs:
           # so its verdict and skip list are the proof and they are published as notices.
           grep -E 'ALL GREEN|test\(s\) SKIPPED' run.log | sed 's/^/::notice title=verdict::/' || true
           grep -E '^  - tests/' run.log | sed 's/^/::notice title=skipped::/' || true
-          grep -E 'compiles for|builds standalone' run.log | grep -E '^  ok' | wc -l | sed 's/^/::notice title=compile gates that ran::/'
+          grep -E 'builds standalone' run.log | grep -E '^  ok' | wc -l | sed 's/^/::notice title=compile gates that ran::/'
           exit "$rc"
 
   # ---------------------------------------------------------------------------

@@ -279,7 +279,7 @@ def main() -> int:
     if not SUBJECT.exists():
         print(f"verify_sdk_names_selftest: {SUBJECT} is missing")
         return 1
-    clean = yaml.safe_load(SUBJECT.read_text(encoding="utf-8"))
+    clean = V.load_yaml(SUBJECT.read_text(encoding="utf-8"))
 
     with tempfile.TemporaryDirectory() as td:
         tmp = pathlib.Path(td) / "CH32V006.yaml"
@@ -390,7 +390,7 @@ def driver_header_cases(tmp: pathlib.Path, verbose: bool = False) -> tuple[int, 
             missed += 1
 
     # End to end: a macro that only the library driver's header could vouch for.
-    doc = yaml.safe_load(part.read_text(encoding="utf-8"))
+    doc = V.load_yaml(part.read_text(encoding="utf-8"))
     try:
         opts = doc["peripherals"]["UHSIF"]["params"][0]["options"]
         opts[-1]["sdk"] = str(opts[-1]["sdk"]) + "_NOPE"
@@ -437,7 +437,7 @@ def driver_c_cases(tmp: pathlib.Path, verbose: bool = False) -> tuple[int, int]:
         return (0, 0)
 
     missed = 0
-    doc = yaml.safe_load(part.read_text(encoding="utf-8"))
+    doc = V.load_yaml(part.read_text(encoding="utf-8"))
 
     # 1a. POSITIVE - resolves with driver_c: present (the real, shipped shape).
     rep = run(copy.deepcopy(doc), tmp.parent / "CH32H417.yaml")
@@ -552,7 +552,7 @@ def bitfield_cases(tmp: pathlib.Path, verbose: bool = False) -> tuple[int, int]:
     if not part.is_file():
         print("  SKIP      bitfield end-to-end: CH32H417.yaml is missing")
         return (4, missed)
-    doc = yaml.safe_load(part.read_text(encoding="utf-8"))
+    doc = V.load_yaml(part.read_text(encoding="utf-8"))
     try:
         cp = doc["peripherals"]["SERDES"]["channel_params"]["params"]
         row = next(p for p in cp if p.get("key") == "clear_all")

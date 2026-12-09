@@ -46,34 +46,47 @@ function sh(cmd, cwd = ROOT) {
   return execSync(cmd, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
-function gitShow(root, sha, relPath) {
-  // Buffer, not text: dist/index.html and the YAML sources must compare byte for byte,
-  // and decoding+re-encoding could silently normalise a difference away.
-  return execFileSync('git', ['show', `${sha}:${relPath}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
-}
-
-function pathExistsAt(root, sha, relPath) {
-  const r = spawnSync('git', ['cat-file', '-e', `${sha}:${relPath}`], { cwd: root });
-  return r.status === 0;
+/**
+ * `git show sha:path` for many paths through ONE `git cat-file --batch`: a process per file
+ * cost ~0.1 s on Windows, ~100 of them per commit. A path absent at `sha` comes back null.
+ * Buffers, not text: dist/index.html and the YAML sources must compare byte for byte,
+ * and decoding+re-encoding could silently normalise a difference away.
+ */
+function gitShowMany(root, sha, relPaths) {
+  const out = execFileSync('git', ['cat-file', '--batch'], {
+    cwd: root, input: relPaths.map(p => `${sha}:${p}\n`).join(''), maxBuffer: 256 * 1024 * 1024,
+  });
+  let at = 0;
+  return relPaths.map(() => {
+    const nl = out.indexOf(0x0a, at);
+    const head = out.toString('utf8', at, nl);   // "<oid> <type> <size>" or "<input> missing"
+    at = nl + 1;
+    if (/ (missing|ambiguous)$/.test(head)) return null;
+    const [, type, size] = head.split(' ');
+    const body = out.subarray(at, at + Number(size));
+    at += Number(size) + 1;
+    return type === 'blob' ? body : null;
+  });
 }
 
 /**
- * `gitShow`, but for a path `assembleFromCommit` requires unconditionally (it is not itself
+ * `gitShowMany`, but for paths `assembleFromCommit` requires unconditionally (they are not
  * discovered from the commit, the way ENGINE_MODULES and the data/mcus/*.yaml list are).
  * An old commit can predate such a file entirely — before this repo had a `app/vendor/`
- * directory, say — and without this check that shows up as `git show`'s raw
- * `fatal: path '...' exists on disk, but not in '<sha>'`, thrown straight out of
- * `execFileSync` with no context about WHICH assembly step failed or why. That is not "this
+ * directory, say — and without this check that shows up as a missing blob with no context
+ * about WHICH assembly step failed or why. That is not "this
  * commit is stale," it is "this commit's shape predates what today's assembler expects," a
  * different, honestly-reported problem — so name it here instead of letting git's own wording
- * stand in for ours.
+ * stand in for ours. The first missing path in `relPaths` order is the one reported.
  */
-function requireGitShow(root, sha, relPath) {
-  if (!pathExistsAt(root, sha, relPath)) {
-    throw new Error(`${sha} has no ${relPath} — this commit predates that build input (or it later `
+function requireGitShow(root, sha, relPaths) {
+  const bufs = gitShowMany(root, sha, relPaths);
+  const gap = bufs.indexOf(null);
+  if (gap >= 0) {
+    throw new Error(`${sha} has no ${relPaths[gap]} — this commit predates that build input (or it later `
       + `moved/was renamed), so a fresh build of it cannot be assembled; this is not a staleness verdict.`);
   }
-  return gitShow(root, sha, relPath);
+  return bufs;
 }
 
 /** Every ref about to be pushed, from the pre-push hook's stdin protocol
@@ -124,22 +137,23 @@ function assembleFromCommit(root, sha, tmpDir) {
     fs.writeFileSync(dest, buf);
   };
 
-  const buildPy = requireGitShow(root, sha, 'build.py');
-  write('build.py', buildPy);
+  const head = ['build.py', 'app/template.html', 'app/vendor/js-yaml.js'];
+  const headBufs = requireGitShow(root, sha, head);
+  headBufs.forEach((buf, i) => write(head[i], buf));
+  const buildPy = headBufs[0];
 
-  write('app/template.html', requireGitShow(root, sha, 'app/template.html'));
-  write('app/vendor/js-yaml.js', requireGitShow(root, sha, 'app/vendor/js-yaml.js'));
-  for (const mod of engineModulesFrom(buildPy)) {
-    write(`app/engine/${mod}`, requireGitShow(root, sha, `app/engine/${mod}`));
-  }
   // Older commits have no app/ui/ (the UI was all in template.html); the list is then empty.
-  const uiFiles = sh(`git ls-tree -r --name-only ${sha} -- app/ui`, root).trim().split('\n').filter(Boolean);
-  for (const rel of uiFiles) write(rel, requireGitShow(root, sha, rel));
-
-  write('data/packages/packages.yaml', requireGitShow(root, sha, 'data/packages/packages.yaml'));
-  const mcuFiles = sh(`git ls-tree -r --name-only ${sha} -- data/mcus`, root)
-    .trim().split('\n').filter(f => f.endsWith('.yaml'));
-  for (const rel of mcuFiles) write(rel, requireGitShow(root, sha, rel));
+  const ls = (dir) => sh(`git ls-tree -r --name-only ${sha} -- ${dir}`, root).trim().split('\n').filter(Boolean);
+  const rels = [
+    ...engineModulesFrom(buildPy).map(mod => `app/engine/${mod}`),
+    ...ls('app/ui'),
+    'data/packages/packages.yaml',
+    ...ls('data/mcus').filter(f => f.endsWith('.yaml')),
+    // build.py's two PIOC example globs; keep these in step with it.
+    ...ls('data/sources/H417/Evt/EXAM/PIOC').filter(f => /^data\/sources\/H417\/Evt\/EXAM\/PIOC\/[^/]+\/Common\/Asm\/[^/]+\.ASM$/.test(f)),
+    ...ls('data/sources/X035/Evt/EXAM/PIOC').filter(f => /^data\/sources\/X035\/Evt\/EXAM\/PIOC\/[^/]+\/[^/]+\/[^/]+\.ASM$/.test(f)),
+  ];
+  requireGitShow(root, sha, rels).forEach((buf, i) => write(rels[i], buf));
 
   return path.join(tmpDir, 'build.py');
 }
@@ -156,7 +170,8 @@ function assembleFromCommit(root, sha, tmpDir) {
  * either for "fresh."
  */
 export function checkCommitFresh(root, sha) {
-  if (!pathExistsAt(root, sha, 'dist/index.html')) {
+  const [committedBytes] = gitShowMany(root, sha, ['dist/index.html']);
+  if (!committedBytes) {
     return { fresh: false, reason: `${sha} has no dist/index.html at all` };
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-distcheck-'));
@@ -168,7 +183,6 @@ export function checkCommitFresh(root, sha) {
         + (built.stdout || '') + (built.stderr || ''));
     }
     const freshBytes = fs.readFileSync(path.join(tmpDir, 'dist', 'index.html'));
-    const committedBytes = gitShow(root, sha, 'dist/index.html');
     if (Buffer.compare(freshBytes, committedBytes) !== 0) {
       return {
         fresh: false,

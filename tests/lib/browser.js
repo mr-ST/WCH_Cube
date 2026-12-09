@@ -65,6 +65,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //  Launching Chrome costs ~700 ms; a suite of 30 checks should pay it once.
 // ---------------------------------------------------------------------------
 let shared = null;
+// Longer than any single command a test sends (the longest evaluate is ~10 s), and shorter
+// than the runner's per-file limit, so a stalled browser fails a test instead of the file.
+const CDP_TIMEOUT_S = 90;
 
 export async function sharedBrowser(opts = {}) {
   if (shared) return shared;
@@ -72,6 +75,7 @@ export async function sharedBrowser(opts = {}) {
   const bye = () => { try { shared && shared.kill(); } catch { /* exiting anyway */ } };
   process.once('exit', bye);
   process.once('SIGINT', () => { bye(); process.exit(130); });
+  process.once('SIGTERM', () => { bye(); process.exit(143); });
   return shared;
 }
 
@@ -79,15 +83,20 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   const exe = browserPath();
   if (!exe) throw new Error('no Chrome or Edge on this machine (set WCHCUBE_BROWSER to one)');
 
-  const port = 9222 + Math.floor(Math.random() * 900);
+  // Port 0: Chrome picks a free port and writes it to DevToolsActivePort in the profile.
+  // A random port can collide when several runner processes each start a browser.
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-cdp-'));
   const args = [
-    `--remote-debugging-port=${port}`,
+    '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--disable-background-networking', '--disable-sync', '--mute-audio',
     '--allow-file-access-from-files',   // dist is one file, but keep file:// honest
     '--hide-scrollbars',
+    // Several browsers run at once under the parallel runner; without these Chrome may
+    // throttle or freeze a background tab, and its load event then never arrives.
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
     'about:blank',
   ];
   if (headless) args.unshift('--headless=new', '--disable-gpu');
@@ -104,13 +113,17 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   // exiting. unref() the child; the WebSocket is closed by closeBrowser()/kill().
   proc.unref();
 
-  let version = null;
+  let version = null, port = null;
   const deadline = Date.now() + timeoutMs;
   while (!version && Date.now() < deadline) {
-    try { version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); }
+    try {
+      port = port || Number(fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]) || null;
+      if (port) version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+      else await sleep(100);
+    }
     catch { await sleep(100); }
   }
-  if (!version) { try { proc.kill(); } catch {} throw new Error(`${path.basename(exe)} never opened a debugging port on ${port}`); }
+  if (!version) { try { proc.kill(); } catch {} throw new Error(`${path.basename(exe)} never opened a debugging port (port ${port || 'not written'})`); }
 
   const ws = new WebSocket(version.webSocketDebuggerUrl);
   await new Promise((res, rej) => {
@@ -124,23 +137,38 @@ export async function launch({ headless = true, timeoutMs = 20000 } = {}) {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.id !== undefined && pending.has(m.id)) {
-      const { res, rej } = pending.get(m.id); pending.delete(m.id);
+      const { res, rej, timer } = pending.get(m.id); pending.delete(m.id); clearTimeout(timer);
       m.error ? rej(new Error(`${m.error.message} (${m.error.code})`)) : res(m.result);
     } else if (m.method) {
       for (const f of listeners) f(m);
     }
   };
+  // Without these a browser that dies or stops answering leaves the test awaiting forever:
+  // Node then exits 13 ("unsettled top-level await") or the runner kills it at its limit.
+  ws.onclose = () => {
+    for (const { rej, timer } of pending.values()) { clearTimeout(timer); rej(new Error('the browser closed its DevTools connection (it crashed or was killed)')); }
+    pending.clear();
+  };
   const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
+    if (ws.readyState !== WebSocket.OPEN) { rej(new Error(`${method}: the browser's DevTools connection is closed`)); return; }
     const msg = { id: ++nextId, method, params };
     if (sessionId) msg.sessionId = sessionId;
-    pending.set(msg.id, { res, rej });
+    const timer = setTimeout(() => {
+      if (pending.delete(msg.id)) rej(new Error(`${method}: the browser did not answer in ${CDP_TIMEOUT_S} s`));
+    }, CDP_TIMEOUT_S * 1000);
+    pending.set(msg.id, { res, rej, timer });
     ws.send(JSON.stringify(msg));
   });
 
   return {
     exe, port,
     async newPage(pageOpts = {}) { return makePage(send, listeners, pageOpts); },
-    kill() { try { ws.close(); } catch {} try { proc.kill(); } catch {} shared = shared === this ? null : shared; },
+    kill() {
+      try { ws.close(); } catch {} try { proc.kill(); } catch {}
+      // Chrome's helpers hold profile files a moment after the main process dies; rmSync retries on EBUSY/EPERM.
+      try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch { /* left in TEMP */ }
+      shared = shared === this ? null : shared;
+    },
   };
 }
 
@@ -194,7 +222,11 @@ async function makePage(send, listeners, { width = 1280, height = 720, zoom = 1 
         listeners.add(f);
       });
       await cmd('Page.navigate', { url });
-      await loaded;
+      // A failure, not a hang: a load that never fires would stall the whole run.
+      let timer;
+      await Promise.race([loaded, new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error(`the page never finished loading in 60 s: ${url}`)), 60000);
+      })]).finally(() => clearTimeout(timer));
       await sleep(settleMs);          // the app parses its YAML and paints after load
       return page;
     },

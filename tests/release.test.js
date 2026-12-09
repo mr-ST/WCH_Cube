@@ -108,15 +108,16 @@ test('CI really compiles the generated C, in a job that has PlatformIO', () => {
 
   // A real install: an executed pip/pip3 line, or a PlatformIO action.
   const INSTALLS = /(^|\n)\s*(python -m )?pip3?\s+install\s[^\n]*\bplatformio\b|uses:\s*platformio\//;
-  // A real build of generated code: the CLI writing a project, or `pio run`.
-  const RUNS_GATE = /wchcube_cli\.js[^\n]*--new-project|(^|\n)\s*pio\s+run\b/;
+  // A real build of generated code: the CLI writing a project, `pio run`, or the suite's
+  // --full tier, whose slow tests generate each fixture's project through the CLI and build it.
+  const RUNS_GATE = /wchcube_cli\.js[^\n]*--new-project|(^|\n)\s*pio\s+run\b|tests\/run\.js[^\n]*--full/;
 
   const installsPio = Object.keys(jobs).filter(j => INSTALLS.test(shell(j)));
   const runsGate = Object.keys(jobs).filter(j => RUNS_GATE.test(shell(j)));
 
   if (!installsPio.length) {
     problems.push('no job actually installs PlatformIO (an executed pip line, or a platformio action), so '
-      + 'tests/codegen_compile.test.js, tests/generated_project.test.js and tests/firmware_native.test.js '
+      + 'tests/generated_project.test.js and tests/firmware_native.test.js '
       + 'all SKIP — "the generated C compiles in CI" would be asserted by a green run that never compiled');
   }
   if (!runsGate.length) {

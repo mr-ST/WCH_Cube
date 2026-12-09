@@ -1,6 +1,7 @@
 // Release QA: what build.py produces must be one self-contained file that opens
 // from the filesystem with no server and no network, and it must match the sources.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { suite, test, assert } from './lib/harness.js';
@@ -114,36 +115,40 @@ test('dist/index.html carries no CRLF, so it builds the same bytes on every OS',
 });
 
 test('dist/index.html is not stale', () => {
-  // Rebuild and compare: a difference means someone changed app/ or data/ and shipped
-  // the old build - or hand-edited dist itself.
+  // Build into a scratch file and compare: a difference means someone changed app/ or
+  // data/ and shipped the old build - or hand-edited dist itself. dist itself is never
+  // rewritten here; the browser suites in the other runner processes are reading it.
   //
   // Four agents write this tree at once, so a source file changing WHILE the test runs
   // looks exactly like a stale dist. Detect that and say so instead of failing the
   // build on somebody else's half-finished edit.
+  const fresh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-build-')), 'index.html');
   const runBuild = () => {
     for (const exe of ['python', 'python3']) {
-      const res = spawnSync(exe, [path.join(ROOT, 'build.py')], { cwd: ROOT, encoding: 'utf8' });
+      const res = spawnSync(exe, [path.join(ROOT, 'build.py'), fresh], { cwd: ROOT, encoding: 'utf8' });
       if (!res.error) return res;
     }
     return null;
   };
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const stamp = sourceStamp();
-    const before = dist();
-    const ran = runBuild();
-    if (!ran) { console.log('        (skipped: no python interpreter on PATH)'); return; }
-    assert.equal(ran.status, 0, 'build.py failed:\n' + (ran.stdout || '') + (ran.stderr || ''));
-    const after = dist();
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const stamp = sourceStamp();
+      const ran = runBuild();
+      if (!ran) { console.log('        (skipped: no python interpreter on PATH)'); return; }
+      assert.equal(ran.status, 0, 'build.py failed:\n' + (ran.stdout || '') + (ran.stderr || ''));
 
-    if (after === before) return;                 // dist was up to date
-    if (sourceStamp() !== stamp) continue;        // another agent edited mid-run: retry
+      if (fs.readFileSync(fresh, 'utf8') === dist()) return;   // dist is up to date
+      if (sourceStamp() !== stamp) continue;                   // another agent edited mid-run: retry
 
-    assert.ok(false,
-      'dist/index.html was out of date with app/ and data/ (it has now been rebuilt).\n' +
-      '    Run "python build.py" before committing; never hand-edit dist/index.html.');
+      assert.ok(false,
+        'dist/index.html is out of date with app/ and data/.\n' +
+        '    Run "python build.py" before committing; never hand-edit dist/index.html.');
+    }
+    console.log('        (inconclusive: app/ or data/ kept changing while the build ran)');
+  } finally {
+    fs.rmSync(path.dirname(fresh), { recursive: true, force: true });
   }
-  console.log('        (inconclusive: app/ or data/ kept changing while the build ran)');
 });
 
 /**

@@ -164,7 +164,13 @@ class Index:
         self.header_files: set[str] = set()    # exact spelling, as the filesystem has it
         self.files_read = 0
 
-    @property
+    # Cached: the checks ask for these unions once per parameter, thousands of times per part.
+    # Safe because an Index is complete before any check reads it.
+    @functools.cached_property
+    def macros_or_enums(self) -> set[str]:
+        return self.macros | self.enum_members
+
+    @functools.cached_property
     def everything(self) -> set[str]:
         return (self.macros | self.enum_members | self.functions
                 | self.types | self.asm_symbols)
@@ -541,12 +547,12 @@ def check_remaps(doc: dict, idx: Index, r: Report) -> None:
     if rm.get("style") == "macro":
         want(r, idx, "codegen.remap.fn", rm.get("fn"), idx.functions, "a declared function")
         want(r, idx, "codegen.remap.enable", rm.get("enable"),
-             idx.macros | idx.enum_members, "a defined macro or enum member")
+             idx.macros_or_enums, "a defined macro or enum member")
     for pid, P in (doc.get("peripherals") or {}).items():
         for i, entry in enumerate((P or {}).get("remaps") or []):
             if isinstance(entry, dict) and entry.get("macro"):
                 want(r, idx, f"peripherals.{pid}.remaps[{i}].macro", entry["macro"],
-                     idx.macros | idx.enum_members, "a defined macro or enum member")
+                     idx.macros_or_enums, "a defined macro or enum member")
         # A setting choice's own call (the debug-off choice): `fn(macro, ENABLE)`.
         for s in (P or {}).get("settings") or []:
             for c in s.get("choices") or []:
@@ -554,7 +560,7 @@ def check_remaps(doc: dict, idx: Index, r: Report) -> None:
                     where = f"peripherals.{pid}.settings.{s.get('name')}.{c.get('name')}"
                     want(r, idx, f"{where}.fn", c.get("fn"), idx.functions, "a declared function")
                     want(r, idx, f"{where}.macro", c.get("macro"),
-                         idx.macros | idx.enum_members, "a defined macro or enum member")
+                         idx.macros_or_enums, "a defined macro or enum member")
 
 
 def check_init_structs(doc: dict, idx: Index, r: Report) -> None:
@@ -570,7 +576,7 @@ def check_init_structs(doc: dict, idx: Index, r: Report) -> None:
     for pid, chans in (cg.get("channel_macros") or {}).items():
         for sig, macro in (chans or {}).items():
             want(r, idx, f"codegen.channel_macros.{pid}.{sig}", macro,
-                 idx.macros | idx.enum_members, "a defined macro or enum member")
+                 idx.macros_or_enums, "a defined macro or enum member")
     for pid, handle in (cg.get("periph_handle") or {}).items():
         # A register-block handle is a macro in the main header (`#define ADC1 ((...)*)`).
         want(r, idx, f"codegen.periph_handle.{pid}", handle, idx.macros, "a defined macro")
@@ -641,7 +647,7 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
         # A bool parameter that reaches a FunctionalState member names its two macros.
         for k in ("sdk_enabled", "sdk_disabled"):
             want(r, idx, f"{where}.{k}", p.get(k),
-                 idx.macros | idx.enum_members, "a defined macro or enum member")
+                 idx.macros_or_enums, "a defined macro or enum member")
         if p.get("sdk_none") and not p.get("sdk_note"):
             r.warn(f"{where}.sdk_none",
                    "says the SDK exposes nothing for this parameter but gives no `sdk_note:` "
@@ -649,7 +655,7 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
         for j, o in enumerate(p.get("options") or []):
             if isinstance(o, dict) and o.get("sdk"):
                 want(r, idx, f"{where}.options[{j}].sdk", o["sdk"],
-                     idx.macros | idx.enum_members, "a defined macro or enum member")
+                     idx.macros_or_enums, "a defined macro or enum member")
 
     # `dma:` is one controller mapping on every part shipped before CH32H417, or a LIST
     # of controllers - CH32H417 has two real ones (DMA1, DMA2, RM ch.10). `(doc.get
@@ -667,7 +673,7 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
         for i, rm in enumerate(dma.get("remaps") or []):
             if isinstance(rm, dict):
                 want(r, idx, f"{dwhere}.remaps[{i}].macro", rm.get("macro"),
-                     idx.macros | idx.enum_members, "a defined macro or enum member")
+                     idx.macros_or_enums, "a defined macro or enum member")
 
         for i, p in enumerate(dma.get("channel_params") or []):
             if isinstance(p, dict):
@@ -687,7 +693,7 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
                 for ch in (base + 1, base + count):
                     want(r, idx, f"{dwhere}.mux.channel_macro ($CH={ch})",
                          str(tmpl).replace("$CH", str(ch)),
-                         idx.macros | idx.enum_members, "a defined macro or enum member")
+                         idx.macros_or_enums, "a defined macro or enum member")
         reg_tmpl = ((dma.get("register") or {}).get("channel_macro"))
         if reg_tmpl and "$CH" in str(reg_tmpl):
             # Local channel numbers (1..count for a mux controller, else 1..channels)
@@ -698,7 +704,7 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
                 for ch in (1, local_count):
                     want(r, idx, f"{dwhere}.register.channel_macro (local $CH={ch})",
                          str(reg_tmpl).replace("$CH", str(ch)),
-                         idx.macros | idx.enum_members, "a defined macro or enum member")
+                         idx.macros_or_enums, "a defined macro or enum member")
 
     for pid, P in (doc.get("peripherals") or {}).items():
         for i, p in enumerate((P or {}).get("params") or []):

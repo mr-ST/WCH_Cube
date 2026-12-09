@@ -37,6 +37,8 @@ const CASES = [
   { sha: '3df6ebf', ci: 'failure', why: 'run 72 - inherited the staleness two commits later, touched none of the build inputs itself' },
   { sha: '90d6ab1', ci: 'failure', why: 'run 73 - inherited the same staleness one commit further' },
   { sha: '50cafdb', ci: 'success', why: 'run 76 - the data finally landed committed; the window closed' },
+  // Fork history, checked by rebuilding it in a clean worktree: its dist also embeds the PIOC .ASM examples.
+  { sha: '06dda32', ci: 'success', why: 'a clean-worktree build matches; the dist embeds the H417 and X035 PIOC .ASM sources' },
 ];
 
 for (const { sha, ci, why } of CASES) {
