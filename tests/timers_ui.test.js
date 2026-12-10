@@ -85,6 +85,20 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     await tog('moe');
     assert.deep(await page.eval(`return [paramValue('TIM1', 'start'), paramValue('TIM1', 'moe'), undoLabel()]`), ['Yes', 'Yes', 'TIM1 Main output enable (MOE)']);
     assert.equal(await run('TIM1'), '▶ starts · MOE on');
+
+    // S / M on the focused card do the same, and the card keeps the focus
+    const key = k => page.eval(`const g = document.querySelector('#timers .tm-node[data-tm-pid="TIM1"]'); g.focus();
+      g.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }));
+      return document.activeElement && document.activeElement.dataset.tmPid;`);
+    assert.equal(await key('s'), 'TIM1', 'focus stays on the card');
+    await key('m');
+    assert.equal(await run('TIM1'), '■ stopped · MOE off');
+
+    // "Start all" starts every timer in one step and then goes away
+    await page.eval(`document.querySelector('#timers [data-tm-startall]').click(); return 1;`);
+    assert.deep(await page.eval(`return { run: timerOverview().timers.map(t => t.pid + ' ' + t.start + ' ' + t.moe),
+      button: !!document.querySelector('#timers [data-tm-startall]'), undo: undoLabel() }`),
+    { run: ['TIM1 Yes Yes', 'TIM2 Yes undefined', 'TIM3 undefined undefined'], button: false, undo: 'Start all timers' });
     assert.empty(page.problems(), 'the Timers tab wrote to the console');
   });
 });

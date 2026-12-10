@@ -439,6 +439,21 @@ test('timer start: one end of a link started, or outputs started with MOE off, e
   assert.deepEqual(timerIssues(), [], 'an input needs no MOE');
 });
 
+test('timer start all: starts every timer, opens MOE only where there are outputs, one undo step', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.timerEnable('TIM8');
+  e.timerSetTrigger('TIM3', 'ITR1 (TIM2 TRGO)');
+  const state = () => ['TIM1', 'TIM8', 'TIM2', 'TIM3'].map(p => e.timerOverview().timers.find(t => t.pid === p)).map(t => [t.pid, t.start ?? '-', t.moe ?? '-'].join(' '));
+  assert.ok(e.timerOverview().timers.some(e.timerStartPending));
+  e.timerStartAll();
+  assert.deepEqual(state(), ['TIM1 Yes Yes', 'TIM8 Yes No', 'TIM2 Yes -', 'TIM3 - -'], 'TIM8 has no outputs; TIM3 is a Trigger slave');
+  assert.equal(e.timerOverview().timers.some(e.timerStartPending), false, 'nothing left: the button goes away');
+  assert.equal(e.undoLabel(), 'Start all timers');
+  e.undo();
+  assert.deepEqual(state(), ['TIM1 No No', 'TIM8 No No', 'TIM2 No -', 'TIM3 - -']);
+});
+
 test('timer links: an L103 "TIM1_CC1" ADC trigger is a link as well', () => {
   const e = fresh('CH32L103');
   e.setSetting('ADC1', Object.keys(e.S.periph.ADC1.settings)[0], e.M.peripherals.ADC1.settings[0].choices[1].name);

@@ -77,12 +77,12 @@ function timerInfo(pid) {
     pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
     // "Start after init" / MOE (undefined when the part lacks them or start does not apply)
     start: liveParam(pid, 'start'), moe: liveParam(pid, 'moe'),
+    // an enabled OCx/OCxN pin: the thing MOE gates
+    outputs: channels.some(c => !/input/i.test(c.choice) && ((c.main && c.mainOn) || (c.comp && c.compOn))),
     ...slaveOf(pid),
     encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
   };
-  // MOE gates every OCx/OCxN pin, so a timer the generated code starts with MOE off drives nothing
-  t.moeWarn = t.start === 'Yes' && t.moe === 'No'
-    && channels.some(c => !/input/i.test(c.choice) && ((c.main && c.mainOn) || (c.comp && c.compOn)))
+  t.moeWarn = t.start === 'Yes' && t.moe === 'No' && t.outputs
     ? `${pid} starts after init with MOE off, so its output pins stay idle until your code calls TIM_CtrlPWMOutputs` : '';
   return t;
 }
@@ -241,6 +241,20 @@ export function timerUnlink(l) {
   const d = (l.n ? channelParamDefs : paramDefs)(l.pid).find(x => x.key === l.key);
   batch(`${l.from} ↛ ${l.to}`, () => {
     if (l.n) setChannelParam(l.pid, l.n, l.key, d.default); else setParam(l.pid, l.key, d.default);
+  });
+}
+
+/** What "Start all" would switch on: a timer not started, or outputs MOE holds off. */
+export const timerStartPending = t => t.start === 'No' || (t.moe === 'No' && t.outputs);
+
+/** "Start all": each enabled timer starts after init and MOE opens its outputs. One undo step. */
+export function timerStartAll() {
+  const ts = Object.keys(M.peripherals).filter(p => isTimer(p) && isEnabled(p)).map(timerInfo);
+  batch('Start all timers', () => {
+    for (const t of ts) {
+      if (t.start === 'No') setParam(t.pid, 'start', 'Yes');
+      if (t.moe === 'No' && t.outputs) setParam(t.pid, 'moe', 'Yes');
+    }
   });
 }
 

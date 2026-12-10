@@ -236,8 +236,8 @@ target frequency), the clock or slave mode, TRGO and the PWM channels, the run l
 pins as Pinout routes them now: `CH1=PE9/PA7` is CH1 with its CH1N, and a long list wraps. The
 pin lines turn red when a pin conflicts, and a click on them opens the timer in Pinout. The run
 line says what `WCHCube_Init()` does with the timer: `▶ starts` or `■ stopped`, and `MOE on` or
-`MOE off` on a timer with a BDTR. A click on a word switches it (one undo step). A Trigger-mode
-slave shows `▶ on trigger`.
+`MOE off` on a timer with a BDTR. A click on a word, or S / M on the focused card, switches it
+(one undo step). A Trigger-mode slave shows `▶ on trigger`.
 
 **Editing links.** "Triggered by" picks a slave's master and mode. "Drives → + add" links the
 selected timer to another timer or to an ADC/DAC trigger. A click on an arrow removes the link.
@@ -264,7 +264,9 @@ timer starts at t = 0, so the phase between unlinked timers is not real.
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)
 run at the end of `WCHCube_Init()`, after DMA and NVIC. The deepest slave of a chain starts
 first (TIM3, then TIM2, then TIM1 in TIM1 → TIM2 → TIM3), so each master's first TRGO finds its
-slave armed. A Trigger-mode slave has no "Start after init": its trigger sets CEN.
+slave armed. A Trigger-mode slave has no "Start after init": its trigger sets CEN. "▶ Start
+all" above the graph sets "Start after init" on every timer and MOE on each timer with an
+output channel, in one undo step. The button shows only while some timer is left to start.
 
 **Parts.** Timer-to-timer links exist where the MCU file gives a timer `trgo`/`ts`/`smode`
 params: CH32H417, CH32L103 (TIM1–4), CH32V003, CH32V005, CH32V006 and CH32X035 (TIM1–2). The

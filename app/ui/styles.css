@@ -625,7 +625,9 @@
 .tm-tog{cursor:pointer;text-decoration:underline dotted}
 .tm-pins.warn,.tm-tog.warn{fill:var(--bad)!important}
   .tmbar{margin:0 0 6px}
-  .tmbar select,.empty select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link)}
+  .tmbar select,.tmbar button,.empty select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link)}
+  .tmbar button{cursor:pointer}
+  .tmbar select+button{margin-left:6px}
   .tmtab select+select{margin-top:3px}
   .tm-chip{display:inline-flex;align-items:center;gap:2px;margin:0 4px 3px 0;padding:0 0 0 6px;border:1px solid var(--line);border-radius:10px;font-size:11.5px}
   .tm-chip.warn{border-color:var(--bad);color:var(--bad)}
