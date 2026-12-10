@@ -1753,6 +1753,59 @@ peripherals:
         help: "Buffers writes to the auto-reload register until the next update event. Not a member of TIM_TimeBaseInitTypeDef - it is a call after TIM_TimeBaseInit (ch32v00X_tim.h:468)."
 
   # ---------------- Connectivity ----------------
+    channel_params:
+      struct: TIM_OCInitTypeDef
+      applies_per: channel
+      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init }
+      # RM 13.1: two compare/capture channels, no complementary output.
+      # Input capture is left out: TIM_OCxInit sets up an output, TIM_ICInit an input.
+      channels:
+        1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
+        2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
+      params:
+        - key: ocmode
+          name: Output compare mode
+          sdk_field: TIM_OCMode
+          type: enum
+          group: Basic
+          default: PWM mode 1
+          options:
+            - { name: Frozen,          value: 0, sdk: TIM_OCMode_Timing }
+            - { name: Active on match, value: 1, sdk: TIM_OCMode_Active }
+            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+            - { name: Toggle,          value: 3, sdk: TIM_OCMode_Toggle }
+            - { name: PWM mode 1,      value: 6, sdk: TIM_OCMode_PWM1 }
+            - { name: PWM mode 2,      value: 7, sdk: TIM_OCMode_PWM2 }
+          help: "TIMx_CHCTLRn OCxM[2:0] (RM 13.4.6). The values are the register codes, so PWM mode 1 is 6; codes 4 and 5 are the forced levels that TIM_ForcedOCxConfig sets."
+        - key: pulse
+          name: Pulse (compare value)
+          sdk_field: TIM_Pulse
+          type: int
+          group: Basic
+          default: 0
+          min: 0
+          max: 65535
+          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+        - key: ocpolarity
+          name: Output polarity
+          sdk_field: TIM_OCPolarity
+          type: enum
+          group: Basic
+          default: High
+          options:
+            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+          help: "TIMx_CCER CCxP."
+        - key: outputstate
+          name: Output state
+          sdk_field: TIM_OutputState
+          type: enum
+          group: Basic
+          default: Enable
+          options:
+            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+          help: "TIMx_CCER CCxE - whether the compare unit reaches the pin at all."
     remaps:
       - name: No remap
         pins: { CH1: PA6, CH2: PA7 }
