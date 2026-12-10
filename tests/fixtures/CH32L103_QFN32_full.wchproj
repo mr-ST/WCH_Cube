@@ -97,6 +97,7 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Break Input: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 47
@@ -104,42 +105,61 @@ peripherals:
       counter_mode: Up
       clock_division: tDTS = tCK_INT
       repetition: 0
+      trgo: Reset
+      ts: ITR1 (TIM2 TRGO)
+      smode: Disable
+      msm: Disable
   TIM2:
     settings:
       Channel1: PWM Generation CH1
       Channel2: Disable
       Channel3: Disable
       Channel4: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 47
       period: 999
       counter_mode: Up
       clock_division: tDTS = tCK_INT
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
   TIM3:
     settings:
       Channel1: Disable
       Channel2: Disable
       Channel3: Disable
       Channel4: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 47
       period: 999
       counter_mode: Up
       clock_division: tDTS = tCK_INT
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
   TIM4:
     settings:
       Channel1: Disable
       Channel2: Disable
       Channel3: Disable
       Channel4: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 47
       period: 999
       counter_mode: Up
       clock_division: tDTS = tCK_INT
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
   LPTIM:
     settings:
       Channel1: Disable
