@@ -245,7 +245,14 @@ function computedRows(pid) {
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 1) {
-          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`);
+          const dma = engineDmaRequests().some(r => r.owner === pid);
+          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`
+            + (dma ? '' : ' · no DMA: read each result before the next lands'));
+        }
+        const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
+        if (tr) {
+          const [v, u = ''] = tr.hz ? tmHz(tr.hz).split(' ') : ['—'];
+          add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why);
         }
         for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
       }
@@ -447,6 +454,11 @@ function paramTable(pid) {
   const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
   const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
   const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
+  const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
+  const chPin = sig => {
+    const sg = ((box && box.choices.find(c => c.name === sig)) || {}).signals || [];
+    return sg.map(x => pins[x]).filter(Boolean).join(', ') || (sg.length ? 'no pin' : 'internal');
+  };
   for (const r of perCh) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
@@ -454,7 +466,7 @@ function paramTable(pid) {
     sigs.forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
-      const note = [String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
+      const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
       // rows are in sequence rank order; ↑/↓ swap with the neighbour
       const mv = (d, ch, what) => `<button type="button" class="rankbtn" data-co="${attr(pid)}" data-cs="${attr(sig)}" data-cd="${d}"`
         + `${live && sigs[i + d] ? '' : ' disabled'} title="${attr(`${what} ${sig}`)}" aria-label="${attr(`${what} ${sig}`)}">${ch}</button>`;

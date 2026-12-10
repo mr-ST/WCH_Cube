@@ -681,15 +681,6 @@
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
   /* ---- ADC: one card per ADC, its settings above its conversion sequence ---- */
-  #view-adc{grid-template-columns:minmax(0,1fr);overflow:auto}
-  .adcview{padding:16px 22px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:16px;align-items:start}
-  .adccard{border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
-  .adccard.off{opacity:.75}
-  .adccard .issue{margin:6px 8px 0;padding:4px 8px;color:var(--bad);background:var(--warn-bg);border-left:3px solid var(--pin-conflict);font-size:11.5px}
-  .adcseq{border-top:1px solid var(--line)}
-  .adcseq select,.adccard .tmtab select{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
-  .adcseq td.num{text-align:right;white-space:nowrap}
-  .adcseq td.act{white-space:nowrap;width:1%}
   /* ---- PIOC: an example run on the emulator, its pins, checks and program ---- */
   #view-pioc{grid-template-columns:minmax(0,1fr);overflow:auto}
   .pioc{padding:16px 22px 24px;display:flex;flex-direction:column;gap:14px;max-width:100%}
@@ -44018,7 +44009,6 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
     <button class="tab" data-view="clock" role="tab" aria-selected="false">Clock Configuration</button>
         <button class="tab" data-view="timers" role="tab" aria-selected="false">Timers</button>
-        <button class="tab" data-view="adc" role="tab" aria-selected="false">ADC</button>
         <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
     <button class="tab" data-view="pm" role="tab" aria-selected="false">Project Manager</button>
     <button class="tab" data-view="tools" role="tab" aria-selected="false">Tools</button>
@@ -44085,11 +44075,6 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
   <!-- ================= TIMERS VIEW ================= -->
   <div class="view" id="view-timers">
     <div class="timers" id="timers"></div>
-  </div>
-
-  <!-- ================= ADC VIEW ================= -->
-  <div class="view" id="view-adc">
-    <div class="adcview" id="adc"></div>
   </div>
 
   <!-- ================= PIOC VIEW ================= -->
@@ -46316,7 +46301,14 @@ function computedRows(pid) {
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 1) {
-          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`);
+          const dma = engineDmaRequests().some(r => r.owner === pid);
+          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`
+            + (dma ? '' : ' · no DMA: read each result before the next lands'));
+        }
+        const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
+        if (tr) {
+          const [v, u = ''] = tr.hz ? tmHz(tr.hz).split(' ') : ['—'];
+          add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why);
         }
         for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
       }
@@ -46518,6 +46510,11 @@ function paramTable(pid) {
   const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
   const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
   const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
+  const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
+  const chPin = sig => {
+    const sg = ((box && box.choices.find(c => c.name === sig)) || {}).signals || [];
+    return sg.map(x => pins[x]).filter(Boolean).join(', ') || (sg.length ? 'no pin' : 'internal');
+  };
   for (const r of perCh) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
@@ -46525,7 +46522,7 @@ function paramTable(pid) {
     sigs.forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
-      const note = [String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
+      const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
       // rows are in sequence rank order; ↑/↓ swap with the neighbour
       const mv = (d, ch, what) => `<button type="button" class="rankbtn" data-co="${attr(pid)}" data-cs="${attr(sig)}" data-cd="${d}"`
         + `${live && sigs[i + d] ? '' : ' disabled'} title="${attr(`${what} ${sig}`)}" aria-label="${attr(`${what} ${sig}`)}">${ch}</button>`;
@@ -47805,112 +47802,6 @@ function tmWaves(tl, width) {
       else return;
     } catch (err) { toast(err.message); }
     renderAll();
-  });
-}
-// ---------- ADC tab: every ADC's sequence, timing, trigger and DMA in one place ----
-// Drawing only: each value comes from the engine (adcTiming, adcTrigger, selectedChannels)
-// and each write goes through the same setters as Parameter Settings, so both stay in step.
-const adcPids = () => Object.keys(M.peripherals).filter(p => M.peripherals[p].adc);
-const adcField = (pid, f) => paramRows(pid).find(r => r.sdk_field === f && r.applicable !== false);
-
-function renderAdc() {
-  const tab = document.querySelector('.tab[data-view="adc"]');
-  const pids = adcPids();
-  tab.hidden = !pids.length;
-  if (!pids.length && tab.classList.contains('active')) document.querySelector('.tab[data-view="pinout"]').click();
-  const el = document.getElementById('adc');
-  if (!pids.length || !el.offsetParent) return;
-  el.innerHTML = pids.map(adcCard).join('');
-}
-
-function adcCard(pid) {
-  const P = M.peripherals[pid], on = isEnabled(pid);
-  const box = (P.settings || []).find(s => s.type === 'checkboxes');
-  const sigs = selectedChannels(pid), pins = signalPins(pid).pins || {};
-  const sample = paramRows(pid).find(r => paramKey(r) === 'sample');
-  const t = on ? adcTiming(pid) : null, tr = on ? adcTrigger(pid) : null;
-  const row = (name, val, note = '') => `<tr><td>${esc(name)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td><td>${val}</td></tr>`;
-  const ed = r => paramEditor(pid, r, true, { o: 'ap', k: 'an' });
-
-  // the ADC's own selects (Mode, an external-trigger pin), then the rows that shape the sequence
-  let h = '';
-  for (const s of P.settings || []) {
-    if (s.type === 'checkboxes') continue;
-    const v = S.periph[pid].settings[s.name];
-    h += row(s.name, `<div class="ed"><select data-as="${attr(pid)}" data-an="${attr(s.name)}">`
-      + s.choices.map(c => `<option${c.name === v ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select></div>');
-  }
-  if (sample) h += row('Sampling time', ed(sample), 'every channel that has no value of its own');
-  const trig = adcField(pid, 'ADC_ExternalTrigConv');
-  if (trig) {
-    const note = !tr ? '' : tr.hz ? `${tmHz(tr.hz)} · ${tmTime(1 / tr.hz)} apart` : tr.why;
-    h += row('Trigger', ed(trig), note);
-  }
-  const cont = adcField(pid, 'ADC_ContinuousConvMode');
-  if (cont) h += row(paramLabel(cont), ed(cont));
-  if (t) {
-    h += row('ADC clock', `<span class="val">${t.clockMhz} MHz</span>`, t.clockSrc);
-    h += row('Sequence', `<span class="val">${t.sequenceUs} µs</span>`, `${sigs.length || 1} conversion${sigs.length > 1 ? 's' : ''} · ${t.sequenceKhz} kHz back to back`);
-  }
-  const dma = engineDmaRequests().filter(r => r.owner === pid).map(r => {
-    const c = dmaControllerFor(r.channel) || {};
-    return `${c.controller || 'DMA'} CH${Number(r.channel) - ((c.mux && c.mux.base) || 0)}`;
-  });
-  h += row('DMA', dma.length ? esc(dma.join(', '))
-    : '<span class="ro">off</span>', dma.length ? '' : sigs.length > 1 ? 'the data register holds one result; read each before the next lands' : '');
-
-  // the sequence: rank, channel, pin, its own sampling time and conversion time
-  const pc = sig => (t ? t.perChannel.find(c => c.sig === sig) : null);
-  const choice = n => box && box.choices.find(c => c.name === n);
-  const mv = (sig, i, d, ch, what) => `<button type="button" class="rankbtn" data-ao="${attr(pid)}" data-cs="${attr(sig)}" data-cd="${d}"`
-    + `${sigs[i + d] ? '' : ' disabled'} title="${attr(`${what} ${sig}`)}" aria-label="${attr(`${what} ${sig}`)}">${ch}</button>`;
-  let seq = sigs.map((sig, i) => {
-    const c = choice(sig), sg = (c && c.signals) || [], pin = sg.map(x => pins[x]).filter(Boolean).join(', ');
-    const v = sample ? channelValue(pid, paramKey(sample), sig) : null, p = pc(sig);
-    return `<tr><td class="num">${i + 1}</td><td>${esc(sig)}</td><td>${esc(pin || (sg.length ? '—' : 'internal'))}</td>`
-      + `<td>${sample ? paramEditor(pid, { ...sample, value: v }, true, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` }) : ''}</td>`
-      + `<td class="num">${p ? `${p.us} µs` : '—'}</td>`
-      + `<td class="act">${mv(sig, i, -1, '↑', 'Convert earlier:')}${mv(sig, i, 1, '↓', 'Convert later:')}`
-      + `<button type="button" class="rankbtn" data-ax="${attr(pid)}" data-cs="${attr(sig)}" title="${attr(`Remove ${sig}`)}" aria-label="${attr(`Remove ${sig}`)}">✕</button></td></tr>`;
-  }).join('');
-  const free = box ? box.choices.filter(c => !sigs.includes(c.name)) : [];
-  if (free.length) {
-    seq += `<tr><td></td><td colspan="5"><select data-aa="${attr(pid)}" aria-label="${attr(`Add a channel to ${pid}`)}">`
-      + `<option value="">+ channel…</option>${free.map(c => `<option>${esc(c.name)}</option>`).join('')}</select></td></tr>`;
-  }
-
-  const issues = (E.resourceIssues || []).filter(r => (r.owners || []).includes(pid))
-    .map(r => `<div class="issue">⚑ ${esc(r.text)}</div>`).join('');
-  return `<section class="adccard${on ? '' : ' off'}"><table class="params tmtab"><thead><tr><th>${esc(pid)}${on ? '' : ' · off'}</th><th>Value</th></tr></thead>`
-    + `<tbody>${h}</tbody></table>`
-    + (box ? `<table class="params adcseq"><thead><tr><th>Rank</th><th>Channel</th><th>Pin</th><th>Sampling time</th><th>Conversion</th><th></th></tr></thead><tbody>${seq}</tbody></table>` : '')
-    + issues
-    + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button></section>`;
-}
-
-// ---- interaction, bound once by delegation ----
-{
-  const el = document.getElementById('adc');
-  const run = f => { try { f(); } catch (err) { toast(err.message); } renderAll(); };
-  const box = pid => (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes');
-  el.addEventListener('click', e => {
-    const mv = e.target.closest('button[data-ao]');
-    if (mv) {
-      const pid = mv.dataset.ao, sigs = selectedChannels(pid), i = sigs.indexOf(mv.dataset.cs), j = i + Number(mv.dataset.cd);
-      if (i >= 0 && sigs[j]) { [sigs[i], sigs[j]] = [sigs[j], sigs[i]]; run(() => setChannelOrder(pid, sigs)); }
-      return;
-    }
-    const x = e.target.closest('button[data-ax]');
-    if (x) { run(() => toggleSetting(x.dataset.ax, box(x.dataset.ax).name, x.dataset.cs, false)); return; }
-    const op = e.target.closest('[data-tm-open]');
-    if (op) { selectPeripheral(op.dataset.tmOpen); document.querySelector('.tab[data-view="pinout"]').click(); }
-  });
-  el.addEventListener('change', e => {
-    const t = e.target, v = t.type === 'checkbox' ? t.checked : t.value;
-    if (t.dataset.ap) run(() => setParam(t.dataset.ap, t.dataset.an, v));
-    else if (t.dataset.cv) run(() => setChannelValue(t.dataset.cv, t.dataset.ck, t.dataset.cs, v));
-    else if (t.dataset.as) run(() => setSetting(t.dataset.as, t.dataset.an, v));
-    else if (t.dataset.aa && v) run(() => toggleSetting(t.dataset.aa, box(t.dataset.aa).name, v, true));
   });
 }
 // ---------- PIOC tab (drawing only; the benches are app/engine/piocbench.js) ----
@@ -49420,7 +49311,7 @@ function renderAll(fit) {
   firstRender = false; updateCrumb();
   compute();
   syncShellSelectors();
-  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderAdc(); renderPioc(); renderProjectManager(); renderTools();
+  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
@@ -49453,7 +49344,6 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   if (b.dataset.view === 'pm') renderProjectManager();
   if (b.dataset.view === 'tools') renderTools();
   if (b.dataset.view === 'timers') renderTimers();
-  if (b.dataset.view === 'adc') renderAdc();
   if (b.dataset.view === 'pioc') renderPioc();
 });
 document.getElementById('pkgsel').onchange = e => {
