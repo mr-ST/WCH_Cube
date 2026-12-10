@@ -188,9 +188,7 @@ peripherals:
     params:
       sample: 13.5 cycles
       mode_dual: Regular simultaneous
-      scan: false
       cont: false
-      nbr: 1
       trig: Software trigger (SWSTART)
       align: Right
       buffer: Disabled
@@ -203,9 +201,7 @@ peripherals:
     params:
       sample: 13.5 cycles
       mode_dual: Regular simultaneous
-      scan: false
       cont: false
-      nbr: 1
       trig: Software trigger (SWSTART)
       align: Right
       buffer: Disabled

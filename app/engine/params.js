@@ -55,6 +55,12 @@ function normDeps(d) {
     if (typeof dep === 'string') {
       const [name, ...rest] = dep.split('=');
       out.push({ kind: 'any', name: name.trim(), op: 'equals', value: rest.join('=').trim() });
+    } else if (dep.dma !== undefined) {
+      // A DMA request named after this peripheral is booked on the DMA tab (ADC_DMACmd).
+      out.push({ kind: 'dma', name: 'DMA request', op: 'equals', value: !!dep.dma });
+    } else if (dep.channels_any !== undefined) {
+      // At least one of these `checkboxes` choices is ticked (TSVREFE for IN16/IN17).
+      out.push({ kind: 'channels', name: 'Channels', op: 'in', value: [].concat(dep.channels_any).map(String) });
     } else if (dep.param !== undefined) {
       out.push({ kind: 'param', name: String(dep.param), ...comparison(dep) });
     } else if (dep.setting !== undefined) {
@@ -104,7 +110,7 @@ export function normaliseParamDefs(list) {
     // data/FORMAT.md's "not every parameter is an init-struct member" section forbids.
     struct: d.struct, field: d.field, sdk_field: d.sdk_field,
     sdk_enabled: d.sdk_enabled, sdk_disabled: d.sdk_disabled,
-    sdk_call: d.sdk_call, sdk_args: d.sdk_args, sdk_repeat: d.sdk_repeat,
+    sdk_call: d.sdk_call, sdk_args: d.sdk_args, sdk_repeat: d.sdk_repeat, sdk_wait: d.sdk_wait,
     // Default emission order is "every struct block, then every sdk_call:" - correct for
     // an ordinary, order-independent call. `before_structs` says this ONE call is a
     // PRECONDITION a struct write in this same peripheral depends on (CH32H417 LPTIM:
@@ -142,6 +148,9 @@ export function normaliseParamDefs(list) {
     // codegen filters those out of the init plan ENTIRELY: the member would be dropped
     // rather than filled. So it is its own kind, emitted as a literal and never drawn.
     'const': d.const,
+    // Like `const:` - never a user choice, never stored - but the value follows from the
+    // ticked channels (ADC sequence length and scan). See `derivedValue()`.
+    derive: d.derive,
   }));
 }
 
@@ -160,7 +169,7 @@ export function paramDefaults(P) {
     // `undefined` would put a null into every .wchproj that carries this peripheral.
     // `isConstParam` is the same predicate `initState()` uses, from the one module both
     // can import - see util.js for why it is not defined in either of these two.
-    if (isConstParam(d)) continue;
+    if (isConstParam(d) || d.derive !== undefined) continue;
     out[paramKey(d)] = d.default;
   }
   return out;
@@ -258,6 +267,10 @@ export function paramApplies(pid, def, instanceN) {
       // dependency already follows two lines below.
       if (instanceN === undefined) return true;
       have = st[dep.name.replace('{n}', instanceN)];
+    } else if (dep.kind === 'dma') {
+      return ((S.dma && S.dma.requests) || []).some(r => r.request === pid) === dep.value;
+    } else if (dep.kind === 'channels') {
+      return selectedChannels(pid).some(c => dep.value.includes(c));
     } else if (dep.kind === 'setting') have = st[dep.name];
     else if (dep.kind === 'param') have = ps[dep.name];
     else have = dep.name in ps ? ps[dep.name] : st[dep.name];
@@ -299,6 +312,14 @@ export function depProblems(pid, def) {
   const defs = paramDefs(pid);
   const out = [];
   for (const dep of def.deps || []) {
+    if (dep.kind === 'dma') continue;
+    if (dep.kind === 'channels') {
+      const known = settings.filter(s => s.type === 'checkboxes').flatMap(s => s.choices.map(c => String(c.name)));
+      for (const v of dep.value) {
+        if (!known.includes(v)) out.push(`${def.name}: depends_on channels_any names "${v}", which is not a channel of ${pid}`);
+      }
+      continue;
+    }
     const bySetting = settings.find(x => x.name === dep.name);
     const byParam = defs.find(x => x.key === dep.name || x.name === dep.name);
     const target = dep.kind === 'setting' ? bySetting : dep.kind === 'param' ? byParam : (bySetting || byParam);
@@ -315,10 +336,11 @@ export function depProblems(pid, def) {
           + `parameter of ${pid}`);
       continue;
     }
-    // Only an equality against an enumerated target is checkable. gt/lt/in are
-    // arithmetic or set comparisons against a numeric parameter, and a plain bool or
-    // number target has no list to be a member of.
-    if ((dep.op || 'equals') !== 'equals') continue;
+    // Only an equality (or inequality) against an enumerated target is checkable. gt/lt/in
+    // are arithmetic or set comparisons against a numeric parameter, and a plain bool or
+    // number target has no list to be a member of. `ne` is checked because a typo there
+    // makes the row apply ALWAYS, which is the silent direction.
+    if (!['equals', 'ne'].includes(dep.op || 'equals')) continue;
     const isSetting = target === bySetting;
     const names = (isSetting ? (target.choices || []).map(c => c.name)
       : (target.options || []).map(o => o.name)).map(String);
@@ -370,15 +392,46 @@ export function getParams(pid) {
     // A const row that DOES reach here has exactly one value, same as any other const
     // - `d.readonly` already folds in `d.computed` (normaliseParamDefs), so this only
     // ADDS the const case, never removes an existing readonly/computed reason.
-    readonly: d.readonly || isConstParam(d),
+    readonly: d.readonly || isConstParam(d) || d.derive !== undefined,
     applicable: paramApplies(pid, d),
   }));
 }
 
+/**
+ * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in the
+ * order the MCU file lists them, which is also the regular-sequence rank. Read from
+ * the settings rather than from a name, so a part that spells it differently still
+ * works and the engine special-cases no peripheral.
+ */
+export function selectedChannels(pid) {
+  const P = M.peripherals[pid] || {};
+  const st = (S.periph[pid] || {}).settings || {};
+  const out = [];
+  for (const s of P.settings || []) {
+    if (s.type !== 'checkboxes') continue;
+    const v = st[s.name];
+    if (!(v instanceof Set)) continue;
+    for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
+  }
+  return out;
+}
+
+// `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is
+// never below 1; an unknown name gives undefined, which codegen turns into a TODO.
+const DERIVE = {
+  channel_count: n => Math.max(1, n),
+  multi_channel: n => n > 1,
+};
+export function derivedValue(pid, how) {
+  const f = DERIVE[how];
+  return f ? f(selectedChannels(pid).length) : undefined;
+}
+
 export function paramValue(pid, key) {
   const store = (S.periph[pid] && S.periph[pid].params) || {};
-  if (store[key] !== undefined) return store[key];
   const d = defOf(pid, key);
+  if (d && d.derive !== undefined) return derivedValue(pid, d.derive);
+  if (store[key] !== undefined) return store[key];
   if (!d) return undefined;
   // A `const:` member's value is the literal the MCU file gives, not a default the user
   // could have changed - so it is returned here and the store is never consulted for it.
@@ -397,6 +450,7 @@ export function setParam(pid, key, value) {
   if (isConstParam(d)) {
     throw new Error(`${pid}.${d.name} is fixed at ${d.const} by the MCU file and cannot be set`);
   }
+  if (d.derive !== undefined) throw new Error(`${pid}.${d.name} follows from the ticked channels and cannot be set`);
   const v = validateParam(d, value, `${pid}.${d.name}`);
   record(`${pid} ${d.name}`);
   (S.periph[pid].params ||= {})[key] = v;
@@ -426,6 +480,10 @@ export function applyParams(pid, obj) {
     if (!d) { dropped.push(`${pid}.${key}: no such parameter any more`); continue; }
     if (isConstParam(d)) {
       dropped.push(`${pid}.${key}: fixed at ${d.const} by the MCU file, not settable`);
+      continue;
+    }
+    if (d.derive !== undefined) {
+      dropped.push(`${pid}.${key}: now follows from the ticked channels, not settable`);
       continue;
     }
     try { store[key] = validateParam(d, value, `${pid}.${d.name}`); }

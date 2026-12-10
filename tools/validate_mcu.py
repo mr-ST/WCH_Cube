@@ -1096,11 +1096,19 @@ def check_param_list(defs, where, r: Report) -> dict:
         # report an error the moment this function was first called for peripherals - the
         # check being newly wired up does not make the data it accuses wrong.
         has_const = "const" in d
+        # A `derive:` row is computed by the engine (DERIVE in app/engine/params.js) from
+        # other choices, so a default would never be read.
+        derive = d.get("derive")
+        if derive is not None and derive not in ("channel_count", "multi_channel"):
+            r.error(at, f"derive `{derive}` is not one the engine computes "
+                        "(channel_count, multi_channel)")
+        if derive is not None and (has_const or default is not None):
+            r.error(at, "`derive` with `const` or `default` - a computed value has no other source")
         if has_const and default is not None:
             r.error(at, "has both `const` and `default` - a value fixed by the instance and "
                         "a value the user starts from are two different answers to one question")
         if default is None:
-            if not has_const:
+            if not has_const and derive is None:
                 r.error(at, "no `default`")
         elif opts and default not in names:
             r.error(at, f"default `{default}` is not one of its options ({', '.join(map(str, names))})")

@@ -191,16 +191,16 @@ peripherals:
       Mode: Independent
       Channels:
         - IN4
+        - IN16 (temperature sensor, internal)
     remap: 0
     params:
       mode: Independent
-      trigger: None
+      trigger: TIM1_CC1
       data_align: Right
-      nbr_of_channel: 1
-      output_buffer: Disable
+      cont: false
+      output_buffer: Enable
       pga: x1
       sample: 7.5 cycles
-      temp_vref_enable: false
   IWDG:
     settings:
       Mode: Independent watchdog
@@ -365,3 +365,15 @@ clock:
     PB2: 1
     PB1: 1
     ADC: 2
+dma:
+  - request: ADC1
+    channel: 1
+    params:
+      dir: Peripheral to memory
+      priority: Low
+      mode: Circular
+      pinc: Disable
+      minc: Enable
+      psize: Half Word
+      msize: Half Word
+      m2m: Disable

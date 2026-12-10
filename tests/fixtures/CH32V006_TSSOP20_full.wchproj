@@ -84,7 +84,7 @@ peripherals:
       sample: 55.5 cycles
       lowpower: false
       cont: true
-      scan: false
+      trig: Software trigger (SWSTART)
       align: Left
   TKEY:
     settings:

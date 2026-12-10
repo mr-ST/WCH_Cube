@@ -3379,8 +3379,8 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - turn it on whenever more than one channel is ticked."
+        derive: multi_channel
+        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - on whenever more than one channel is ticked."
       - key: cont
         name: Continuous conversion
         struct: ADC_InitTypeDef
@@ -3395,14 +3395,11 @@ peripherals:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
         help: >
-          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence. Set it to the number of
-          channels you ticked on the Channels row: ADC_Init() writes
-          (ADC_NbrOfChannel - 1) into the field (ch32h417_adc.c), so this is a count and not
-          an index, and leaving it at 0 would write 0xFF - 1 rather than "no channels".
+          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence: the number of channels
+          ticked on the Channels row. ADC_Init() writes (ADC_NbrOfChannel - 1) into the
+          field (ch32h417_adc.c), so 0 would wrap to 0xFF rather than mean "no channels".
       - key: trig
         name: External trigger
         struct: ADC_InitTypeDef
@@ -3467,6 +3464,66 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
+      # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
+      # input buffer off (it is switched back on afterwards when the row above enables it),
+      # and before TSVREFE, which forces the buffer on. `const:` rows are fixed calls, not
+      # choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: tsvref
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
+        sdk_call: ADC_TempSensorVrefintCmd
+        sdk_args: [$VALUE]
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
   ADC2:
     category: Analog
     settings:
@@ -3585,8 +3642,8 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - turn it on whenever more than one channel is ticked."
+        derive: multi_channel
+        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - on whenever more than one channel is ticked."
       - key: cont
         name: Continuous conversion
         struct: ADC_InitTypeDef
@@ -3601,14 +3658,11 @@ peripherals:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
         help: >
-          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence. Set it to the number of
-          channels you ticked on the Channels row: ADC_Init() writes
-          (ADC_NbrOfChannel - 1) into the field (ch32h417_adc.c), so this is a count and not
-          an index, and leaving it at 0 would write 0xFF - 1 rather than "no channels".
+          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence: the number of channels
+          ticked on the Channels row. ADC_Init() writes (ADC_NbrOfChannel - 1) into the
+          field (ch32h417_adc.c), so 0 would wrap to 0xFF rather than mean "no channels".
       - key: trig
         name: External trigger
         struct: ADC_InitTypeDef
@@ -3673,6 +3727,66 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
+      # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
+      # input buffer off (it is switched back on afterwards when the row above enables it),
+      # and before TSVREFE, which forces the buffer on. `const:` rows are fixed calls, not
+      # choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: tsvref
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
+        sdk_call: ADC_TempSensorVrefintCmd
+        sdk_args: [$VALUE]
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
   CAN1:
     category: Connectivity
     settings:
@@ -16242,9 +16356,29 @@ peripherals:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
+        help: "ADC_RSQR1 L[3:0], the length of the regular sequence: the number of ticked channels. ADC_Init() writes NbrOfChannel - 1."
+      # ScanConvMode and ContinuousConvMode are members of this part's ADC_InitTypeDef
+      # (ch32l103_adc.h) and ADC_Init() reads both; left zeroed, a two-channel sequence
+      # converts only rank 1.
+      - key: scan
+        name: Scan conversion
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ScanConvMode
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        derive: multi_channel
+        help: "ADC_CTLR1 SCAN, bit 8. On whenever more than one channel is ticked - without it only rank 1 converts."
+      - key: cont
+        name: Continuous conversion
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ContinuousConvMode
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        help: "ADC_CTLR2 CONT, bit 1. The sequence restarts as soon as it ends instead of waiting for the next trigger."
       - key: output_buffer
         name: Output buffer
         struct: ADC_InitTypeDef
@@ -16304,27 +16438,71 @@ peripherals:
           - { name: 71.5 cycles,  value: 6, sdk: ADC_SampleTime_CyclesMode6 }
           - { name: 239.5 cycles, value: 7, sdk: ADC_SampleTime_CyclesMode7 }
         help: "ADC_SAMPTR1/2 SMPx[2:0] (RM 12.2.2 item 5, CH32L103RM.md:7864-7887). Cycle counts shown are the ADC_LP=0 (low-power, reset default) column - ADC_LP=1 changes the first five codes' meaning, and nothing in this file's data ever writes ADC_LP (no struct field, no function - it stays at its reset value)."
-      # RM 12.2 (CH32L103RM.md:7825-7852): "TSVREFE position 1 of the ADC_CTLR2 register,
-      # awakening the ADC internal sampling channel" - without it, IN16 (temperature
-      # sensor) and IN17 (Vrefint) do not give a valid reading, confirmed against
-      # ch32l103_adc.c:964-973 (`ADC1->CTLR2 |= CTLR2_TSVREFE_Set`) and the bit's own RM
-      # entry (CH32L103RM.md:8493, reset 0). IN18 (VDDA/2) needs no such enable - the RM
-      # names only the temperature sensor / Vrefint pair for this bit
-      # (CH32L103RM.md:7842-7852 lists all three channels, only the first two under the
-      # TSVREFE note). Not conditional on which channels are ticked - `when:` gates on
-      # another PARAM's value, not a checkboxes setting's choice, so this stays a plain,
-      # always-offered switch the user turns on when IN16 or IN17 is ticked above, off by
-      # default since most configurations use neither.
+      # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
+      # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
+      # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:
+      # the H417 RM (BUFEN note) says TSVREFE forces the input buffer on and calibration
+      # must come first - the same order is applied here.
+      #
+      # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-65), at the end of
+      # WCHCube_Init. The example turns the input buffer off before calibrating; with the
+      # buffer enabled it is switched back on afterwards. `const:` rows are fixed calls,
+      # not choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: output_buffer, equals: Enable }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: output_buffer, equals: Enable }
       - key: temp_vref_enable
-        name: Temperature sensor / Vrefint enable
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
         sdk_call: ADC_TempSensorVrefintCmd
         sdk_args: [$VALUE]
-        sdk_note: "ADC_CTLR2 TSVREFE, bit 23 (ch32l103_adc.h has no struct field for it - a bare Cmd function, ch32l103_adc.h:192)."
-        type: bool
-        default: false
-        sdk_enabled: ENABLE
-        sdk_disabled: DISABLE
-        help: "Required before IN16 (temperature sensor) or IN17 (Vrefint) give a valid conversion (RM 12.2.2, CH32L103RM.md:7825-7830). Leave off if neither channel is ticked in Channels above; IN18 (VDDA/2) needs no such enable."
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (Vrefint, internal)"] }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trigger, ne: None }
     notes: >
       12-bit SAR, 10 external channels plus 3 internal ones - DS0.md 1.4.13
       (CH32L103DS0.md:1072-1079): "up to 10 external channels and 3 internal channel
@@ -18433,8 +18611,35 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: ADC_CTLR1 SCAN, bit 8.
+        derive: multi_channel
+        help: "ADC_CTLR1 SCAN, bit 8. On whenever more than one channel is ticked - without it only rank 1 converts."
+      # ADC_Init() writes (ADC_NbrOfChannel - 1) into RSQR1 L (ch32v00x_adc.c:157), so a
+      # zero-initialised member wraps to 0xFF and spills into reserved bits.
+      - key: nbr
+        name: Number of regular channels
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_NbrOfChannel
+        type: int
+        derive: channel_count
+        help: "ADC_RSQR1 L[3:0], the length of the regular sequence: the number of ticked channels."
+      # ADC_ExternalTrigConv_T1_TRGO is 0 (ch32v00x_adc.h:53): a zeroed member waits for
+      # TIM1 TRGO, so software start never converts. SWSTART is code 111.
+      - key: trig
+        name: External trigger
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ExternalTrigConv
+        type: enum
+        default: Software trigger (SWSTART)
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigConv_T1_TRGO }
+          - { name: TIM1 CC1,  value: 1, sdk: ADC_ExternalTrigConv_T1_CC1 }
+          - { name: TIM1 CC2,  value: 2, sdk: ADC_ExternalTrigConv_T1_CC2 }
+          - { name: TIM2 TRGO, value: 3, sdk: ADC_ExternalTrigConv_T2_TRGO }
+          - { name: TIM2 CC1,  value: 4, sdk: ADC_ExternalTrigConv_T2_CC1 }
+          - { name: TIM2 CC2,  value: 5, sdk: ADC_ExternalTrigConv_T2_CC2 }
+          - { name: "External pin (Regular group external trigger row)", value: 6, sdk: ADC_ExternalTrigConv_Ext_PD3_PC2 }
+          - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
+        help: "ADC_CTLR2 EXTSEL[19:17], codes 000..111 (ch32v00x_adc.h:53-60). Any choice but SWSTART also sets EXTTRIG after init. The external pin needs the Regular group external trigger row."
       - key: align
         name: Data alignment
         struct: ADC_InitTypeDef
@@ -18445,6 +18650,42 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: "ADC_CTLR2 ALIGN, bit 11. With 10-bit data in a 16-bit register, left alignment puts the MSB at bit 15."
+      # Bring-up, in the order of the EVT ADC_DMA example (main.c:56-62), at the end of
+      # WCHCube_Init. `const:` rows: fixed calls, not choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
       # There is no `lowpower` parameter here and that is a finding, not an omission.
       # CH32V006 carries one with `sdk_none: true` for ADC_CTLR3 ADC_LP. CH32V003 has
       # no ADC_CTLR3 at all — grep the RM's ADC register list — so there is no bit to
@@ -20927,8 +21168,35 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: ADC_CTLR1 SCAN, bit 8.
+        derive: multi_channel
+        help: "ADC_CTLR1 SCAN, bit 8. On whenever more than one channel is ticked - without it only rank 1 converts."
+      # ADC_Init() writes (ADC_NbrOfChannel - 1) into RSQR1 L, so a zero-initialised
+      # member wraps to 0xFF and spills into reserved bits.
+      - key: nbr
+        name: Number of regular channels
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_NbrOfChannel
+        type: int
+        derive: channel_count
+        help: "ADC_RSQR1 L[3:0], the length of the regular sequence: the number of ticked channels."
+      # ADC_ExternalTrigConv_T1_TRGO is 0 (ch32v00X_adc.h:53): a zeroed member waits for
+      # TIM1 TRGO, so software start never converts. SWSTART is code 111.
+      - key: trig
+        name: External trigger
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ExternalTrigConv
+        type: enum
+        default: Software trigger (SWSTART)
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigConv_T1_TRGO }
+          - { name: TIM1 CC1,  value: 1, sdk: ADC_ExternalTrigConv_T1_CC1 }
+          - { name: TIM1 CC2,  value: 2, sdk: ADC_ExternalTrigConv_T1_CC2 }
+          - { name: TIM2 TRGO, value: 3, sdk: ADC_ExternalTrigConv_T2_TRGO }
+          - { name: TIM2 CC1,  value: 4, sdk: ADC_ExternalTrigConv_T2_CC1 }
+          - { name: TIM2 CC2,  value: 5, sdk: ADC_ExternalTrigConv_T2_CC2 }
+          - { name: "External pin or OPA (Regular group external trigger row)", value: 6, sdk: ADC_ExternalTrigConv_Ext_PD3_PC2_OPA }
+          - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
+        help: "ADC_CTLR2 EXTSEL[19:17], codes 000..111 (ch32v00X_adc.h:53-60). Any choice but SWSTART also sets EXTTRIG after init. The external pin needs the Regular group external trigger row."
       - key: align
         name: Data alignment
         struct: ADC_InitTypeDef
@@ -20939,6 +21207,28 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
+      # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
 
 
   TKEY:
@@ -24772,8 +25062,35 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: ADC_CTLR1 SCAN, bit 8.
+        derive: multi_channel
+        help: "ADC_CTLR1 SCAN, bit 8. On whenever more than one channel is ticked - without it only rank 1 converts."
+      # ADC_Init() writes (ADC_NbrOfChannel - 1) into RSQR1 L, so a zero-initialised
+      # member wraps to 0xFF and spills into reserved bits.
+      - key: nbr
+        name: Number of regular channels
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_NbrOfChannel
+        type: int
+        derive: channel_count
+        help: "ADC_RSQR1 L[3:0], the length of the regular sequence: the number of ticked channels."
+      # ADC_ExternalTrigConv_T1_TRGO is 0 (ch32x035_adc.h:59): a zeroed member waits for
+      # TIM1 TRGO, so software start never converts. SWSTART is code 111.
+      - key: trig
+        name: External trigger
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ExternalTrigConv
+        type: enum
+        default: Software trigger (SWSTART)
+        options:
+          - { name: TIM1 TRGO,    value: 0, sdk: ADC_ExternalTrigConv_T1_TRGO }
+          - { name: TIM1 CC1,     value: 1, sdk: ADC_ExternalTrigConv_T1_CC1 }
+          - { name: TIM1 CC2,     value: 2, sdk: ADC_ExternalTrigConv_T1_CC2 }
+          - { name: TIM2 TRGO,    value: 3, sdk: ADC_ExternalTrigConv_T2_TRGO }
+          - { name: TIM2 CC1,     value: 4, sdk: ADC_ExternalTrigConv_T2_CC1 }
+          - { name: TIM3 CC1,     value: 5, sdk: ADC_ExternalTrigConv_T3_CC1 }
+          - { name: EXTI line 11, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11 }
+          - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
+        help: "ADC_CTLR2 EXTSEL[19:17], codes 000..111 (ch32x035_adc.h:59-66). Any choice but SWSTART also sets EXTTRIG after init."
       - key: align
         name: Data alignment
         struct: ADC_InitTypeDef
@@ -24784,6 +25101,28 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-58), at the end of
+      # WCHCube_Init. ch32x035_adc.h has no calibration functions, so there is none here.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
     remaps:
       - name: No remap
         pins: { IN0: PA0, IN1: PA1, IN10: PC0, IN11: PC1, IN12: PC2, IN13: PC3, IN2: PA2, IN3: PA3, IN4: PA4, IN5: PA5, IN6: PA6, IN7: PA7, IN8: PB0, IN9: PB1 }
@@ -33003,7 +33342,7 @@ function initState(m) {
       // it can take and codegen writes that. Seeding it with `undefined` would serialize
       // a null into every .wchproj that carries this peripheral. The predicate is shared
       // with params.js because THAT module cannot be imported here - it imports this one.
-      if (!d || d.key === undefined || isConstParam(d)) continue;
+      if (!d || d.key === undefined || isConstParam(d) || d.derive !== undefined) continue;
       params[String(d.key)] = d.default;
     }
     // channelParams: TIM_OCInitTypeDef is filled once per CHANNEL, so its values are
@@ -33449,6 +33788,12 @@ function normDeps(d) {
     if (typeof dep === 'string') {
       const [name, ...rest] = dep.split('=');
       out.push({ kind: 'any', name: name.trim(), op: 'equals', value: rest.join('=').trim() });
+    } else if (dep.dma !== undefined) {
+      // A DMA request named after this peripheral is booked on the DMA tab (ADC_DMACmd).
+      out.push({ kind: 'dma', name: 'DMA request', op: 'equals', value: !!dep.dma });
+    } else if (dep.channels_any !== undefined) {
+      // At least one of these `checkboxes` choices is ticked (TSVREFE for IN16/IN17).
+      out.push({ kind: 'channels', name: 'Channels', op: 'in', value: [].concat(dep.channels_any).map(String) });
     } else if (dep.param !== undefined) {
       out.push({ kind: 'param', name: String(dep.param), ...comparison(dep) });
     } else if (dep.setting !== undefined) {
@@ -33498,7 +33843,7 @@ function normaliseParamDefs(list) {
     // data/FORMAT.md's "not every parameter is an init-struct member" section forbids.
     struct: d.struct, field: d.field, sdk_field: d.sdk_field,
     sdk_enabled: d.sdk_enabled, sdk_disabled: d.sdk_disabled,
-    sdk_call: d.sdk_call, sdk_args: d.sdk_args, sdk_repeat: d.sdk_repeat,
+    sdk_call: d.sdk_call, sdk_args: d.sdk_args, sdk_repeat: d.sdk_repeat, sdk_wait: d.sdk_wait,
     // Default emission order is "every struct block, then every sdk_call:" - correct for
     // an ordinary, order-independent call. `before_structs` says this ONE call is a
     // PRECONDITION a struct write in this same peripheral depends on (CH32H417 LPTIM:
@@ -33536,6 +33881,9 @@ function normaliseParamDefs(list) {
     // codegen filters those out of the init plan ENTIRELY: the member would be dropped
     // rather than filled. So it is its own kind, emitted as a literal and never drawn.
     'const': d.const,
+    // Like `const:` - never a user choice, never stored - but the value follows from the
+    // ticked channels (ADC sequence length and scan). See `derivedValue()`.
+    derive: d.derive,
   }));
 }
 
@@ -33554,7 +33902,7 @@ function paramDefaults(P) {
     // `undefined` would put a null into every .wchproj that carries this peripheral.
     // `isConstParam` is the same predicate `initState()` uses, from the one module both
     // can import - see util.js for why it is not defined in either of these two.
-    if (isConstParam(d)) continue;
+    if (isConstParam(d) || d.derive !== undefined) continue;
     out[paramKey(d)] = d.default;
   }
   return out;
@@ -33652,6 +34000,10 @@ function paramApplies(pid, def, instanceN) {
       // dependency already follows two lines below.
       if (instanceN === undefined) return true;
       have = st[dep.name.replace('{n}', instanceN)];
+    } else if (dep.kind === 'dma') {
+      return ((S.dma && S.dma.requests) || []).some(r => r.request === pid) === dep.value;
+    } else if (dep.kind === 'channels') {
+      return selectedChannels(pid).some(c => dep.value.includes(c));
     } else if (dep.kind === 'setting') have = st[dep.name];
     else if (dep.kind === 'param') have = ps[dep.name];
     else have = dep.name in ps ? ps[dep.name] : st[dep.name];
@@ -33693,6 +34045,14 @@ function depProblems(pid, def) {
   const defs = paramDefs(pid);
   const out = [];
   for (const dep of def.deps || []) {
+    if (dep.kind === 'dma') continue;
+    if (dep.kind === 'channels') {
+      const known = settings.filter(s => s.type === 'checkboxes').flatMap(s => s.choices.map(c => String(c.name)));
+      for (const v of dep.value) {
+        if (!known.includes(v)) out.push(`${def.name}: depends_on channels_any names "${v}", which is not a channel of ${pid}`);
+      }
+      continue;
+    }
     const bySetting = settings.find(x => x.name === dep.name);
     const byParam = defs.find(x => x.key === dep.name || x.name === dep.name);
     const target = dep.kind === 'setting' ? bySetting : dep.kind === 'param' ? byParam : (bySetting || byParam);
@@ -33709,10 +34069,11 @@ function depProblems(pid, def) {
           + `parameter of ${pid}`);
       continue;
     }
-    // Only an equality against an enumerated target is checkable. gt/lt/in are
-    // arithmetic or set comparisons against a numeric parameter, and a plain bool or
-    // number target has no list to be a member of.
-    if ((dep.op || 'equals') !== 'equals') continue;
+    // Only an equality (or inequality) against an enumerated target is checkable. gt/lt/in
+    // are arithmetic or set comparisons against a numeric parameter, and a plain bool or
+    // number target has no list to be a member of. `ne` is checked because a typo there
+    // makes the row apply ALWAYS, which is the silent direction.
+    if (!['equals', 'ne'].includes(dep.op || 'equals')) continue;
     const isSetting = target === bySetting;
     const names = (isSetting ? (target.choices || []).map(c => c.name)
       : (target.options || []).map(o => o.name)).map(String);
@@ -33764,15 +34125,46 @@ function getParams(pid) {
     // A const row that DOES reach here has exactly one value, same as any other const
     // - `d.readonly` already folds in `d.computed` (normaliseParamDefs), so this only
     // ADDS the const case, never removes an existing readonly/computed reason.
-    readonly: d.readonly || isConstParam(d),
+    readonly: d.readonly || isConstParam(d) || d.derive !== undefined,
     applicable: paramApplies(pid, d),
   }));
 }
 
+/**
+ * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in the
+ * order the MCU file lists them, which is also the regular-sequence rank. Read from
+ * the settings rather than from a name, so a part that spells it differently still
+ * works and the engine special-cases no peripheral.
+ */
+function selectedChannels(pid) {
+  const P = M.peripherals[pid] || {};
+  const st = (S.periph[pid] || {}).settings || {};
+  const out = [];
+  for (const s of P.settings || []) {
+    if (s.type !== 'checkboxes') continue;
+    const v = st[s.name];
+    if (!(v instanceof Set)) continue;
+    for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
+  }
+  return out;
+}
+
+// `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is
+// never below 1; an unknown name gives undefined, which codegen turns into a TODO.
+const DERIVE = {
+  channel_count: n => Math.max(1, n),
+  multi_channel: n => n > 1,
+};
+function derivedValue(pid, how) {
+  const f = DERIVE[how];
+  return f ? f(selectedChannels(pid).length) : undefined;
+}
+
 function paramValue(pid, key) {
   const store = (S.periph[pid] && S.periph[pid].params) || {};
-  if (store[key] !== undefined) return store[key];
   const d = defOf(pid, key);
+  if (d && d.derive !== undefined) return derivedValue(pid, d.derive);
+  if (store[key] !== undefined) return store[key];
   if (!d) return undefined;
   // A `const:` member's value is the literal the MCU file gives, not a default the user
   // could have changed - so it is returned here and the store is never consulted for it.
@@ -33791,6 +34183,7 @@ function setParam(pid, key, value) {
   if (isConstParam(d)) {
     throw new Error(`${pid}.${d.name} is fixed at ${d.const} by the MCU file and cannot be set`);
   }
+  if (d.derive !== undefined) throw new Error(`${pid}.${d.name} follows from the ticked channels and cannot be set`);
   const v = validateParam(d, value, `${pid}.${d.name}`);
   record(`${pid} ${d.name}`);
   (S.periph[pid].params ||= {})[key] = v;
@@ -33820,6 +34213,10 @@ function applyParams(pid, obj) {
     if (!d) { dropped.push(`${pid}.${key}: no such parameter any more`); continue; }
     if (isConstParam(d)) {
       dropped.push(`${pid}.${key}: fixed at ${d.const} by the MCU file, not settable`);
+      continue;
+    }
+    if (d.derive !== undefined) {
+      dropped.push(`${pid}.${key}: now follows from the ticked channels, not settable`);
       continue;
     }
     try { store[key] = validateParam(d, value, `${pid}.${d.name}`); }
@@ -36394,7 +36791,7 @@ function paramReachWarnings() {
     if (isEnabled(pid)) continue;
     const changed = [];
     for (const d of paramDefs(pid)) {
-      if (d.readonly || isConstParam(d) || !paramApplies(pid, d)) continue;
+      if (d.readonly || isConstParam(d) || d.derive !== undefined || !paramApplies(pid, d)) continue;
       const v = paramValue(pid, d.key);
       if (v === undefined || String(v) === String(d.default)) continue;
       changed.push(d.name);
@@ -36444,6 +36841,36 @@ const timerLinkWarnings = () => [
   ...timerMoeWarnings().map(t => ({ kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn })),
 ];
 
+/**
+ * ADC set-ups that build but do not do what they look like: no channel ticked (rank 1
+ * stays at its reset value, IN0), or a trigger pin routed on the "Regular group
+ * external trigger" row while the trigger source is something else, and the reverse.
+ * Only ADCs whose sequence length follows the ticked channels are checked.
+ */
+function adcWarnings() {
+  const out = [];
+  const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  for (const pid of Object.keys(M.peripherals)) {
+    // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
+    const raw = M.peripherals[pid].params || [];
+    if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
+    if (!selectedChannels(pid).length) {
+      warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
+    if (!row || !raw.some(d => d && d.key === 'trig')) continue;
+    const trig = String(paramValue(pid, 'trig'));
+    const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
+    const pinTrig = trig.startsWith('External pin');
+    if (pinOn && !pinTrig) {
+      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`);
+    } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
+      warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
+    }
+  }
+  return out;
+}
+
 /** A vector the user enabled on a peripheral that is now off. */
 function nvicIssues() {
   const out = [];
@@ -36492,6 +36919,7 @@ function resourceState() {
     ...dmaCouplingWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
+    ...adcWarnings(),
     ...((nvic && nvic.issues) || []),
   ];
   return { exti, dma, nvic, issues };
@@ -39878,25 +40306,9 @@ function sdkCalls(pid, d, handle) {
       if (missing) break;
     }
     if (missing) { out.push({ ...base, missing }); break; }
-    out.push({ ...base, text: `${d.sdk_call}(${filled.join(', ')});`, channel: r ? r.sig : null });
-  }
-  return out;
-}
-
-/**
- * The signals of a `checkboxes` setting the user ticked — ADC1's Channels. Read from
- * the settings rather than from a name, so a part that spells it differently still
- * works and the engine special-cases no peripheral.
- */
-function selectedChannels(pid) {
-  const P = M.peripherals[pid] || {};
-  const st = (S.periph[pid] || {}).settings || {};
-  const out = [];
-  for (const s of P.settings || []) {
-    if (s.type !== 'checkboxes') continue;
-    const v = st[s.name];
-    if (!(v instanceof Set)) continue;
-    for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
+    // `sdk_wait:` - a status getter to spin on after the call (ADC calibration), same handle.
+    const wait = d.sdk_wait ? ` while (${d.sdk_wait}(${handle}));` : '';
+    out.push({ ...base, text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
   }
   return out;
 }
@@ -40522,10 +40934,12 @@ function periphDispatch() {
   return L.join('\n');
 }
 
-/** `sdk_call_order: after_init` calls. Deepest slaves start first (TIM3 before TIM2 before
- *  TIM1 in TIM1 → TIM2 → TIM3), so every master's first TRGO finds its slave already armed. */
+/** `sdk_call_order: after_init` calls. ADCs are armed first, then the deepest slave timers
+ *  (TIM3 before TIM2 before TIM1 in TIM1 → TIM2 → TIM3), so every master's first TRGO or
+ *  compare event finds its consumer already armed. */
 function startCalls() {
   const depth = (pid, seen) => {
+    if (!/^TIM\d+$/.test(pid)) return 1e9;
     const sm = paramDefs(pid).some(d => d.key === 'smode') ? paramValue(pid, 'smode') : 'Disable';
     if (sm === 'Disable' || seen.includes(pid)) return 0;
     const ts = (paramDefs(pid).find(d => d.key === 'ts') || {}).options || [];
@@ -40535,7 +40949,7 @@ function startCalls() {
   const pids = initPeripherals().sort((a, b) => depth(b, []) - depth(a, []));
   const L = [];
   for (const pid of pids) for (const c of initPlan(pid).calls) if (c.order === 'start') emitCall(c, L);
-  return L.length ? ['    /* Start: after DMA and NVIC, slave timers before masters */', ...L] : [];
+  return L.length ? ['    /* Start: after DMA and NVIC; ADCs, then slave timers before masters */', ...L] : [];
 }
 
 function periphSection() {

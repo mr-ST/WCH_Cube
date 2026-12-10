@@ -1051,3 +1051,57 @@ test('every TIMx PWM Generation choice on a real part is an output_choice of its
   }
   assert.deepEqual(missing, []);
 });
+
+test('ADC: scan and channel count follow the ticked channels and cannot be set', () => {
+  const e = fresh('CH32V003');
+  const row = k => e.getParams('ADC1').find(r => r.key === k);
+  e.toggleSetting('ADC1', 'Channels', e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').choices[0].name);
+  assert.deepEqual([row('nbr').value, row('scan').value, row('scan').readonly], [1, false, true]);
+  e.toggleSetting('ADC1', 'Channels', e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').choices[1].name);
+  assert.deepEqual([row('nbr').value, row('scan').value], [2, true]);
+  assert.throws(() => e.setParam('ADC1', 'nbr', 5), /follows from the ticked channels/);
+  assert.match(e.applyParams('ADC1', { scan: false })[0], /follows from the ticked channels/);
+  const c = e.cSource();
+  assert.match(c, /ADC_NbrOfChannel = 2;/);
+  assert.match(c, /ADC_ScanConvMode = ENABLE;/);
+});
+
+test('ADC bring-up: DMA, power, buffer-off calibration, TSVREFE, EXTTRIG, before timers start', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  e.toggleSetting('ADC1', 'Channels', 'IN3');
+  e.toggleSetting('ADC1', 'Channels', 'IN16 (temperature sensor, internal)');
+  e.setParam('ADC1', 'trig', 'TIM1 CC1');
+  e.setParam('ADC1', 'buffer', 'Enabled');
+  e.addDmaRequest('ADC1');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setParam('TIM1', 'start', 'Yes');
+  const c = e.cSource();
+  const at = s => { const i = c.indexOf(s); assert.ok(i >= 0, `missing ${s}`); return i; };
+  const seq = ['ADC_DMACmd(ADC1, ENABLE)', 'ADC_Cmd(ADC1, ENABLE)', 'ADC_BufferCmd(ADC1, DISABLE)',
+    'ADC_ResetCalibration(ADC1); while (ADC_GetResetCalibrationStatus(ADC1));',
+    'ADC_StartCalibration(ADC1); while (ADC_GetCalibrationStatus(ADC1));',
+    'ADC_BufferCmd(ADC1, ENABLE)', 'ADC_TempSensorVrefintCmd(ENABLE)', 'ADC_ExternalTrigConvCmd(ADC1, ENABLE)',
+    'TIM_Cmd(TIM1, ENABLE)'].map(at);
+  assert.deepEqual(seq, [...seq].sort((a, b) => a - b), 'in bring-up order');
+
+  e.toggleSetting('ADC1', 'Channels', 'IN16 (temperature sensor, internal)');
+  e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
+  e.setParam('ADC1', 'buffer', 'Disabled');
+  const d = e.cSource();
+  for (const s of ['ADC_BufferCmd', 'ADC_TempSensorVrefintCmd', 'ADC_ExternalTrigConvCmd']) assert.ok(!d.includes(s), `${s} only when needed`);
+});
+
+test('ADC warnings: no channel ticked, trigger pin vs trigger source', () => {
+  const e = fresh('CH32V003');
+  const adc = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'adc').map(i => i.text); };
+  const pinRow = e.M.peripherals.ADC1.settings.find(s => s.name === 'Regular group external trigger');
+  e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
+  assert.deepEqual(adc(), ['ADC1 is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose',
+    'ADC1 routes an external trigger pin but its trigger is Software trigger (SWSTART) — the pin starts nothing']);
+  e.toggleSetting('ADC1', 'Channels', e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').choices[0].name);
+  e.setParam('ADC1', 'trig', 'External pin (Regular group external trigger row)');
+  assert.deepEqual(adc(), []);
+  e.setSetting('ADC1', pinRow.name, 'Disable');
+  assert.match(adc()[0], /waits for the external trigger pin/);
+});

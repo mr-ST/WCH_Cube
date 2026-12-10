@@ -84,7 +84,7 @@ peripherals:
       sample: 11.5 cycles
       lowpower: false
       cont: false
-      scan: false
+      trig: Software trigger (SWSTART)
       align: Right
   OPA1:
     settings:

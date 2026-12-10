@@ -321,6 +321,14 @@ flowchart LR
 A variant with no PlatformIO board is **refused by name**, not silently substituted — the
 nearest board would lie about the flash size.
 
+**ADC bring-up.** The ADC sequence length (`ADC_NbrOfChannel`) and scan mode follow the
+ticked channels; they are read-only in Parameter Settings. Rank is the order of the channels
+in the MCU file. At the end of `WCHCube_Init()`, before any timer starts, each ADC gets its
+DMA request (when a DMA request names it), `ADC_Cmd`, calibration where the SDK has it
+(CH32H417, CH32L103, CH32V003, with the input buffer off), TSVREFE when IN16/IN17 is ticked,
+and EXTTRIG when the trigger is not SWSTART. Your code only starts conversions. Pinout warns
+about an ADC with no channel, and a routed trigger pin that the trigger source ignores.
+
 ## Verification: how we know any of it is right
 
 This is the part of the project worth copying. The rules exist because each one was earned.

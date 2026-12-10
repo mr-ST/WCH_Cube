@@ -443,7 +443,8 @@ the module is right.
 | `key` | **yes** | stable identifier. An entry without one is silently dropped by `paramDefs()`, so a whole block can look fine in the file and not exist to the app |
 | `name` | no | label; defaults to the key |
 | `type` | no | `int`, `number`, `enum`, `bool`; inferred from `options`/`default` when omitted |
-| `default` | yes | what a fresh project starts with; for `enum` it is an option **name** |
+| `default` | yes | what a fresh project starts with; for `enum` it is an option **name**. Not with `derive` |
+| `derive` | no | the value is computed, not chosen: `channel_count` (ticked `checkboxes` choices, at least 1) or `multi_channel` (more than one ticked). Shown read-only, not saved, `setParam` refuses it |
 | `min` / `max` / `step` | numeric only | bounds are enforced on the way in, so nothing downstream re-checks |
 | `unit` | no | shown after the value: `Bd`, `Hz`, `cycles` |
 | `options` | enum | plain names, or `{ name, value, sdk, sdk_skip, legacy, div, hs_div, master }` mappings (`sdk_skip: true` omits `sdk_call` when that option is selected; `legacy` migrates a renamed option in `.wchproj`; `div`/`hs_div` state SPI normal/HSCR dividers; `master` names the timer whose TRGO a timer trigger input `ITRx` receives) |
@@ -452,6 +453,7 @@ the module is right.
 | `struct` / `sdk_field` | no | the `*_InitTypeDef` and the exact member this parameter sets |
 | `sdk_call` | no | the SDK function that sets it, when no struct member exists |
 | `sdk_args` | with `sdk_call` | its argument list, as placeholders |
+| `sdk_wait` | no | a status function polled after the call until it returns 0, on the same line: `ADC_ResetCalibration(ADC1); while (ADC_GetResetCalibrationStatus(ADC1));`. Checked by `verify_sdk_names.py` like `sdk_call` |
 | `sdk_repeat` | no | `channels` — one call per enabled channel rather than one per peripheral |
 | `sdk_enabled` / `sdk_disabled` | `bool` only | the macros for true and false, e.g. `ENABLE` / `DISABLE` |
 | `sdk_none` | no | the SDK exposes neither; codegen must write the register |
@@ -529,7 +531,10 @@ at the end of `WCHCube_Init()`, after DMA and NVIC. Timers use it for `TIM_CtrlP
 and `TIM_Cmd` ("Main output enable", "Start after init"), so nothing counts into a
 half-configured system. The order follows the `smode`/`ts` chain: the peripheral with the
 most masters above it (through each `ts` option's `master`) goes first, so every slave is
-armed before its master starts.
+armed before its master starts. ADCs use it for the bring-up sequence (`ADC_DMACmd`,
+`ADC_Cmd`, calibration, `ADC_TempSensorVrefintCmd`, `ADC_ExternalTrigConvCmd`) as
+`const:` rows, in file order; they run before every timer, so a timer that triggers an
+ADC never fires into one that is still calibrating.
 
 `sdk_none` without an `sdk_note` is a warning: an unexplained gap reads as an oversight
 rather than a finding. And note ADC `sample`: it is `sdk_call: ADC_RegularChannelConfig`
@@ -800,7 +805,13 @@ happens to line up.
 ```yaml
 when: { Mode: Asynchronous }
 depends_on: { param: crc, equals: true }
+depends_on: { param: trig, ne: Software trigger (SWSTART) }
+depends_on: { dma: true }                       # a DMA request names this peripheral
+depends_on: { channels_any: [IN16 (temperature sensor, internal)] }   # one of these is ticked
 ```
+
+`channels_any` names choices of the peripheral's `checkboxes` setting; the validator
+rejects a name that is not one.
 
 A parameter that does not apply is reported as `applicable: false` rather than hidden, so
 the user can still see it exists. Neither form can test a numeric parameter's *value*, so

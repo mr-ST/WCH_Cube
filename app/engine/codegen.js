@@ -37,6 +37,7 @@ import {
 import {
   paramDefs, paramValue, paramApplies, depProblems, manualNoteText,
   channelParamBlock, channelParamBlocks, channelParamDefs, channelParamValue, activeInstances,
+  selectedChannels,
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState,
@@ -1548,25 +1549,9 @@ function sdkCalls(pid, d, handle) {
       if (missing) break;
     }
     if (missing) { out.push({ ...base, missing }); break; }
-    out.push({ ...base, text: `${d.sdk_call}(${filled.join(', ')});`, channel: r ? r.sig : null });
-  }
-  return out;
-}
-
-/**
- * The signals of a `checkboxes` setting the user ticked — ADC1's Channels. Read from
- * the settings rather than from a name, so a part that spells it differently still
- * works and the engine special-cases no peripheral.
- */
-function selectedChannels(pid) {
-  const P = M.peripherals[pid] || {};
-  const st = (S.periph[pid] || {}).settings || {};
-  const out = [];
-  for (const s of P.settings || []) {
-    if (s.type !== 'checkboxes') continue;
-    const v = st[s.name];
-    if (!(v instanceof Set)) continue;
-    for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
+    // `sdk_wait:` - a status getter to spin on after the call (ADC calibration), same handle.
+    const wait = d.sdk_wait ? ` while (${d.sdk_wait}(${handle}));` : '';
+    out.push({ ...base, text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
   }
   return out;
 }
@@ -2192,10 +2177,12 @@ function periphDispatch() {
   return L.join('\n');
 }
 
-/** `sdk_call_order: after_init` calls. Deepest slaves start first (TIM3 before TIM2 before
- *  TIM1 in TIM1 → TIM2 → TIM3), so every master's first TRGO finds its slave already armed. */
+/** `sdk_call_order: after_init` calls. ADCs are armed first, then the deepest slave timers
+ *  (TIM3 before TIM2 before TIM1 in TIM1 → TIM2 → TIM3), so every master's first TRGO or
+ *  compare event finds its consumer already armed. */
 function startCalls() {
   const depth = (pid, seen) => {
+    if (!/^TIM\d+$/.test(pid)) return 1e9;
     const sm = paramDefs(pid).some(d => d.key === 'smode') ? paramValue(pid, 'smode') : 'Disable';
     if (sm === 'Disable' || seen.includes(pid)) return 0;
     const ts = (paramDefs(pid).find(d => d.key === 'ts') || {}).options || [];
@@ -2205,7 +2192,7 @@ function startCalls() {
   const pids = initPeripherals().sort((a, b) => depth(b, []) - depth(a, []));
   const L = [];
   for (const pid of pids) for (const c of initPlan(pid).calls) if (c.order === 'start') emitCall(c, L);
-  return L.length ? ['    /* Start: after DMA and NVIC, slave timers before masters */', ...L] : [];
+  return L.length ? ['    /* Start: after DMA and NVIC; ADCs, then slave timers before masters */', ...L] : [];
 }
 
 function periphSection() {
