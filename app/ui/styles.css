@@ -306,6 +306,9 @@
   table.dmatab select{width:100%;padding:1px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .dmadel{border:0;background:none;color:var(--muted);font-size:13px;line-height:1;padding:2px 5px;border-radius:3px}
   .dmadel:hover{background:var(--bad);color:var(--on-accent)}
+  .rankbtn{border:0;background:none;color:var(--muted);font-size:12px;line-height:1;padding:1px 4px;margin-left:2px;border-radius:3px}
+  .rankbtn:hover:not(:disabled){background:var(--blue-pale);color:var(--text)}
+  .rankbtn:disabled{opacity:.3}
   .dmaadd{display:flex;gap:6px;align-items:center;padding:7px 8px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
   .dmaadd select{flex:1;min-width:140px;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .dmaadd button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:3px 12px}

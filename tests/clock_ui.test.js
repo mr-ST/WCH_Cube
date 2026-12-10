@@ -485,6 +485,16 @@ test('CH32X035: ADC1 Parameter Settings shows its clock, conversion time and a r
     assert.ok(p.after.includes('1.5 µs') && !p.after.includes('follows'), p.after);
     assert.equal(p.seq, '3.5 µs', '2 µs for IN0 + 1.5 µs for IN1');
     assert.ok(p.c, 'the generated call carries IN1 its own sample time');
+    // ↑ on IN1 makes it rank 1, and the generated sequence follows
+    const m = await page.eval(`
+      document.querySelector('#cbody button[data-co="ADC1"][data-cs="IN1"][data-cd="-1"]').click();
+      const first = document.querySelector('#cbody select[data-cv="ADC1"]').closest('tr').cells[0].textContent;
+      return { first, up: document.querySelector('#cbody button[data-co="ADC1"][data-cs="IN1"][data-cd="-1"]').disabled,
+        c: cSource().includes('ADC_RegularChannelConfig(ADC1, ADC_Channel_1, 1, ADC_SampleTime_5Cycles);') };
+    `);
+    assert.ok(m.first.startsWith('Rank 1: IN1'), m.first);
+    assert.ok(m.up, 'the first rank cannot move earlier');
+    assert.ok(m.c, 'IN1 is rank 1 in the generated C');
     assert.empty(page.problems(), 'the ADC rows wrote to the console');
   });
 });

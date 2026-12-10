@@ -530,7 +530,9 @@ sample time is the only one today: `ADC_RegularChannelConfig($HANDLE, $CHANNEL, 
 $VALUE)` runs once for each enabled channel. When the arguments take `$VALUE`, each
 channel may have its own value: the param's value is the default, and a channel's override
 is stored in `.wchproj` as `channel_values: { <key>: { <signal>: <value> } }` (ticked
-channels only). `verify_sdk_names.py` rejects a placeholder it
+channels only). `$RANK` is the channel's place in the sequence: the MCU file's order of the
+choices until the user moves a channel, and then `channel_order: [<signal>, ...]` in
+`.wchproj`. `verify_sdk_names.py` rejects a placeholder it
 does not define, so `$HANDEL` fails the gate instead of reaching generated C as literal text.
 
 **`sdk_call_order: before_structs`** — every `sdk_call:` row is emitted *after* every
