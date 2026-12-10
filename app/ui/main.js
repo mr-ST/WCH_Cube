@@ -66,7 +66,7 @@ function renderAll(fit) {
   firstRender = false; updateCrumb();
   compute();
   syncShellSelectors();
-  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
+  renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderAdc(); renderPioc(); renderProjectManager(); renderTools();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
@@ -99,6 +99,7 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   if (b.dataset.view === 'pm') renderProjectManager();
   if (b.dataset.view === 'tools') renderTools();
   if (b.dataset.view === 'timers') renderTimers();
+  if (b.dataset.view === 'adc') renderAdc();
   if (b.dataset.view === 'pioc') renderPioc();
 });
 document.getElementById('pkgsel').onchange = e => {
