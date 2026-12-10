@@ -1170,6 +1170,12 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Activate-Break-Input, signals: [BKIN] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     params:
       - key: prescaler
         name: Prescaler (PSC)
@@ -1242,6 +1248,66 @@ peripherals:
         min: 0
         max: 255
         help: "TIM1_BDTR DTG[7:0], inserted between a channel and its complementary output."
+      # MASTER/SLAVE - TIMx_CTLR2 MMS and TIMx_SMCFGR, RM Table 12-2 for the ITRx sources.
+      # Every reset-state option is sdk_skip, so an untouched project generates what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR1 (TIM2 TRGO)"
+        options:
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 12-2). Emitted before the slave mode because TS may change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start together."
     channel_params:
       struct: TIM_OCInitTypeDef
       applies_per: channel
@@ -1398,6 +1464,12 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Activate-Break-Input, signals: [BKIN] }
+      # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
+      # so without this nothing would mark it enabled and it would not be generated.
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
     params:
       - key: prescaler
         name: Prescaler (PSC)
@@ -1451,6 +1523,66 @@ peripherals:
         type: bool
         default: false
         help: "TIM2_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - TIMx_CTLR2 MMS and TIMx_SMCFGR, RM Table 12-2 for the ITRx sources.
+      # Every reset-state option is sdk_skip, so an untouched project generates what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 12-2). Emitted before the slave mode because TS may change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start together."
     channel_params:
       struct: TIM_OCInitTypeDef
       applies_per: channel

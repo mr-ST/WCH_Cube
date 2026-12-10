@@ -115,6 +115,7 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Break Input: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -124,6 +125,10 @@ peripherals:
       arpe: false
       rcr: 0
       deadtime: 0
+      trgo: Reset
+      ts: ITR1 (TIM2 TRGO)
+      smode: Disable
+      msm: Disable
   TIM2:
     settings:
       Channel1: Disable
@@ -132,6 +137,7 @@ peripherals:
       Channel4: Disable
       Clock Source: Internal Clock
       Break Input: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -139,6 +145,10 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
   TIM3:
     settings:
       Channel1: Disable

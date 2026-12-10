@@ -418,6 +418,17 @@ test('timer links: an L103 "TIM1_CC1" ADC trigger is a link as well', () => {
   assert.deepEqual(e.timerOverview().links.map(l => `${l.from}>${l.to}:${l.event}`), ['TIM1>ADC1:CC1']);
 });
 
+test('timer links: the smaller parts chain timers too, each from its own ITR table', () => {
+  for (const [part, slave, ts, master] of [['CH32L103', 'TIM3', 'ITR3 (TIM4 TRGO)', 'TIM4'], ['CH32V003', 'TIM1', 'ITR1 (TIM2 TRGO)', 'TIM2'],
+    ['CH32V006', 'TIM2', 'ITR0 (TIM1 TRGO)', 'TIM1'], ['CH32X035', 'TIM2', 'ITR0 (TIM1 TRGO)', 'TIM1']]) {
+    const e = fresh(part);
+    assert.ok(e.timerSwitchable().includes(slave), `${part}: ${slave} can be switched on without pins`);
+    e.timerSetTrigger(slave, ts);
+    assert.deepEqual([e.isEnabled(master), e.paramValue(master, 'trgo'), e.timerOverview().links.map(l => `${l.from}>${l.to}:${l.warn}`)],
+      [true, 'Update', [`${master}>${slave}:`]], part);
+  }
+});
+
 // ---------------------------------------------------------------- the shipped data
 // These run against data/mcus/CH32V006.yaml itself, so a schema drift in the data
 // file fails here instead of quietly emptying the Parameter Settings tab.

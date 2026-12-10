@@ -69,6 +69,11 @@ export const FIXTURES = [
       eng.setParam('TIM1', 'period', 999);
       eng.setParam('TIM1', 'counter', 'Center aligned 1');
       eng.setParam('TIM1', 'arpe', true);
+      // --- TIM1 TRGO starts TIM2, which holds no pin: the master/slave calls and "Time base"
+      eng.setParam('TIM1', 'trgo', 'Update');
+      eng.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+      eng.setParam('TIM2', 'smode', 'Trigger');
+      eng.setParam('TIM2', 'ts', 'ITR0 (TIM1 TRGO)');
       eng.toggleSetting('ADC1', 'Channels', 'IN2', true);         // IN2 = PC4 -> AIN
       eng.setParam('ADC1', 'sample', '55.5 cycles');
       eng.setParam('ADC1', 'cont', true);

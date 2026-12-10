@@ -106,6 +106,7 @@ peripherals:
       Clock Source: Internal Clock
       Break Input: Disable
       Channel 1 input source: CH1 pin (TIM1_RM = 0000..1001)
+      Time base: Disable
     remap: 0
     params:
       prescaler: 0
@@ -115,6 +116,10 @@ peripherals:
       arpe: false
       rcr: 0
       deadtime: 0
+      trgo: Reset
+      ts: ITR1 (TIM2 TRGO)
+      smode: Disable
+      msm: Disable
   TIM2:
     settings:
       Channel1: PWM Generation CH1
@@ -124,6 +129,7 @@ peripherals:
       Clock Source: Internal Clock
       Encoder Mode: Disable
       Complementary Outputs: Disable
+      Time base: Disable
     remap: 0
     params:
       prescaler: 7
@@ -131,6 +137,10 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      trgo: Reset
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
   USART1:
     settings:
       Mode: Asynchronous
