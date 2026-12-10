@@ -231,6 +231,23 @@ function computedRows(pid) {
         }
       }
     }
+    if (typeof adcTiming === 'function') {
+      const t = adcTiming(pid);
+      if (t) {
+        const range = t.minMhz || t.maxMhz ? ` · datasheet ${t.minMhz || 0}–${t.maxMhz || '?'} MHz` : '';
+        const clkBad = t.warnings.filter(w => w.startsWith('ADC clock'));
+        add('ADC clock', t.clockMhz, 'MHz', clkBad.length ? clkBad.join(' · ') : `${t.clockSrc}${range}`, clkBad.length > 0);
+        add('Conversion time', t.us, 'µs',
+          `${t.samplingCycles} sampling + ${t.sarCycles} conversion = ${t.totalCycles} ADC clocks`);
+        const rateBad = t.warnings.filter(w => w.includes('kSPS'));
+        add('Conversion rate', t.ksps, 'kSPS',
+          rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : ''), rateBad.length > 0);
+        if (t.channels > 1) {
+          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`);
+        }
+        for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
+      }
+    }
   } catch (e) { console.error('computed parameters', pid, e); }
   return out;
 }

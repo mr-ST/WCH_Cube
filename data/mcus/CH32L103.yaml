@@ -1960,6 +1960,10 @@ peripherals:
 
   ADC1:
     category: Analog
+    # RM 12.2.2 (CH32L103RM.md:7871): TCONV = sampling + 12.5 ADC clocks. DS 5647-5650: ADC clock
+    # 14..48 MHz, 2.4 MSPS. The 14 MHz floor is here, not on the ADC tap, so the default 4 MHz
+    # (HSI 8 / 2) is flagged only once ADC1 is on rather than reddening every Clock Config.
+    adc: { sar_cycles: 12.5, max_msps: 2.4, min_mhz: 14 }
     settings:
       - name: Mode
         choices:

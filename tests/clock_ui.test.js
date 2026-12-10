@@ -446,6 +446,32 @@ test('CH32H417: typing a timer frequency and a duty cycle sets PSC, ARR and the 
   });
 });
 
+test('CH32X035: ADC1 Parameter Settings shows its clock, conversion time and a red rate over the datasheet', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32X035');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      toggleSetting('ADC1', 'Channels', 'IN0');
+      toggleSetting('ADC1', 'Channels', 'IN1');
+      setParam('ADC1', 'prescaler', 'HCLK/4');
+      selectPeripheral('ADC1');
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+      const rows = {};
+      for (const tr of document.querySelectorAll('#cbody tr.calc')) {
+        rows[tr.cells[0].firstChild.textContent] = { v: tr.cells[1].textContent, warn: tr.classList.contains('warn') };
+      }
+      return rows;
+    `);
+    assert.equal(r['ADC clock'].v, '12 MHz');
+    assert.ok(r['ADC clock'].warn, '12 MHz is over the 8 MHz datasheet maximum');
+    assert.equal(r['Conversion time'].v, '2 µs', '(11 + 13) cycles at 12 MHz');
+    assert.ok(r['Conversion rate'].warn, '500 kSPS is over 470');
+    assert.equal(r['Sequence time'].v, '4 µs');
+    assert.empty(page.problems(), 'the ADC rows wrote to the console');
+  });
+});
+
 test('CH32H417: a focused peripheral clock card shows an arrow from its source; the ADC column does not cross', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

@@ -601,6 +601,8 @@ peripherals:
   # ---------------- Analog ----------------
   ADC1:
     category: Analog
+    # RM 9.3.4 (CH32V003RM.md:5157): TCONV = sampling + 11 ADC clocks. No `max_msps`: 3 + 11 cycles at the 24 MHz ceiling is the DS 1710 kSPS already.
+    adc: { sar_cycles: 11 }
     # TEN bits, not twelve. RM 9.1: "a 10-bit successive approximation type
     # analog-to-digital converter", and RM 9.2.7 "The data register ADC_RDATAR of the
     # rule group channel holds the actual converted 10-bit digital value". CH32V006 is

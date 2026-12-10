@@ -650,6 +650,9 @@ peripherals:
   # ---------------- Analog ----------------
   ADC1:
     category: Analog
+    # RM 9.2 (CH32V00XRM.md:6697): TCONV = sampling + 12.5 ADC clocks; DS 4530-4533: 3 MSPS max.
+    # ADC_LP=1 reads SMP codes 010/011/100 as 13.5/28.5/41.5 cycles (RM 9.3.4, :7380).
+    adc: { sar_cycles: 12.5, max_msps: 3, lp_cycles: { "11.5 cycles": 13.5, "19.5 cycles": 28.5, "35.5 cycles": 41.5 } }
     # 12-bit, fixed in silicon: RM 9.2 says "12-bit data" and "the actual converted 12-bit
     # digital value", and ADC_RDATAR is DATA[11:0]. The CH32V006 datasheet heading 3.3.14
     # still reads "10-bit ADC Characteristics" — that is a stale heading left from another

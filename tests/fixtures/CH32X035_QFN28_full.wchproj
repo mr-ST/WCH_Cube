@@ -171,6 +171,7 @@ peripherals:
     remap: 0
     params:
       sample: 11 cycles
+      prescaler: HCLK/6
       lowpower: false
       cont: false
       trig: Software trigger (SWSTART)
