@@ -255,6 +255,11 @@ requests share one channel.
 window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode. Every other
 timer starts at t = 0, so the phase between unlinked timers is not real.
 
+**Start.** By default the generated code configures a timer but does not start it. "Start
+after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)
+run at the end of `WCHCube_Init()`, after DMA and NVIC, slaves before masters. A Trigger-mode
+slave has no "Start after init": its trigger sets CEN.
+
 **Parts.** Timer-to-timer links exist where the MCU file gives a timer `trgo`/`ts`/`smode`
 params: CH32H417, CH32L103 (TIM1–4), CH32V003, CH32V005, CH32V006 and CH32X035 (TIM1–2). The
 ITR map of each part comes from its RM table, cited in `data/mcus/<PART>.notes.md`. Channels,

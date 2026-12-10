@@ -20,7 +20,7 @@ function renderTimers() {
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
     + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
-    + 'The generated code does not start a counter (TIM_Cmd) or enable advanced-timer outputs (TIM_CtrlPWMOutputs, MOE); do that in your code.</p></div></div>';
+    + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.</p></div></div>';
   const plot = el.querySelector('.tmplot');
   plot.innerHTML = tmWaves(timerTimeline(win.W), Math.max(520, plot.clientWidth));
 }

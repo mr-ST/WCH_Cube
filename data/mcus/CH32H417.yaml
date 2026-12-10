@@ -1295,6 +1295,31 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: moe
+        name: Main output enable (MOE)
+        group: Start
+        sdk_call: TIM_CtrlPWMOutputs
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_BDTR MOE. Without it this advanced timer drives no output pin, whatever the channel settings say. Runs at the end of WCHCube_Init, before the counter starts."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
     # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
@@ -1571,6 +1596,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -1804,6 +1842,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -2048,6 +2099,19 @@ peripherals:
 # CH32V006 in round 3 and deleted in round 4 for not existing - and here they are
 # real, on a different part. That is the whole argument for `gpio.speeds` being read
 # from the data rather than assumed.
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -8689,6 +8753,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -8939,6 +9016,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -9189,6 +9279,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -9431,6 +9534,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -9550,6 +9666,18 @@ peripherals:
           - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
           - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
   TIM7:
     category: Timers
     settings:
@@ -9612,6 +9740,18 @@ peripherals:
           - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
           - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
   TIM8:
     category: Timers
     settings:
@@ -9828,6 +9968,31 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: moe
+        name: Main output enable (MOE)
+        group: Start
+        sdk_call: TIM_CtrlPWMOutputs
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_BDTR MOE. Without it this advanced timer drives no output pin, whatever the channel settings say. Runs at the end of WCHCube_Init, before the counter starts."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
     # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
@@ -10117,6 +10282,19 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
