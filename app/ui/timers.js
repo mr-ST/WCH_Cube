@@ -16,7 +16,9 @@ function renderTimers() {
   }
   if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
   const win = tmWindow(ov);
-  el.innerHTML = `<div class="tmgraph">${add ? `<div class="tmbar">${add}</div>` : ''}${tmGraph(ov)}</div>`
+  const bar = add + (ov.timers.some(timerStartPending)
+    ? '<button type="button" data-tm-startall title="Every timer starts at the end of WCHCube_Init, and MOE opens the outputs of each that has some. One undo step">▶ Start all</button>' : '');
+  el.innerHTML = `<div class="tmgraph">${bar ? `<div class="tmbar">${bar}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
     + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
@@ -175,8 +177,10 @@ function tmRunLine(t) {
   else if (t.smode === 'Trigger') parts.push(['▶ on trigger', null]);
   if (t.moe !== undefined) parts.push([`MOE ${t.moe === 'Yes' ? 'on' : 'off'}`, 'moe', t.moeWarn ? 'warn' : '']);
   if (!parts.length) return [];
+  const keys = parts.filter(p => p[1]).map(p => p[1][0].toUpperCase()).join(' / ');
   const tip = 'At the end of WCHCube_Init: "starts" runs TIM_Cmd, "MOE on" runs TIM_CtrlPWMOutputs.'
-    + `${t.smode === 'Trigger' ? ' A Trigger-mode slave starts on its trigger.' : ''}${t.moeWarn ? `\n${t.moeWarn}` : ''}\nClick a word to switch it`;
+    + `${t.smode === 'Trigger' ? ' A Trigger-mode slave starts on its trigger.' : ''}${t.moeWarn ? `\n${t.moeWarn}` : ''}`
+    + `${keys ? `\nClick a word, or press ${keys} on the card, to switch it` : ''}`;
   return [[parts.map(p => p[0]).join(' · '), 'tm-s tm-run', tip, parts]];
 }
 
@@ -313,18 +317,23 @@ function tmWaves(tl, width) {
     try { timerUnlink(l); toast(`Removed ${l.from} → ${l.to}. Ctrl+Z brings it back`); } catch (err) { toast(err.message); }
     renderAll();
   };
+  const toggle = (pid, k) => {
+    try { setParam(pid, k, paramValue(pid, k) === 'Yes' ? 'No' : 'Yes'); } catch (err) { toast(err.message); }
+    renderAll();
+  };
   el.addEventListener('click', e => {
     const lk = e.target.closest('[data-tm-link]') || e.target.closest('[data-tm-unlink]');
     if (lk) { unlink(lk.dataset.tmLink ?? lk.dataset.tmUnlink); return; }
+    if (e.target.closest('[data-tm-startall]')) {
+      try { timerStartAll(); toast('Every timer starts after init. Ctrl+Z undoes it'); } catch (err) { toast(err.message); }
+      renderAll(); return;
+    }
     const g = e.target.closest('[data-tm-pid]');
     if (g) {
       pick(g);
       const tg = e.target.closest('[data-tm-tog]');
-      if (tg) {
-        const k = tg.dataset.tmTog;
-        try { setParam(g.dataset.tmPid, k, paramValue(g.dataset.tmPid, k) === 'Yes' ? 'No' : 'Yes'); } catch (err) { toast(err.message); }
-        renderAll();
-      } else if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid);
+      if (tg) toggle(g.dataset.tmPid, tg.dataset.tmTog);
+      else if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid);
       return;
     }
     const tb = e.target.closest('button[data-tt]');
@@ -333,8 +342,19 @@ function tmWaves(tl, width) {
     if (op) open(op.dataset.tmOpen);
   });
   el.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
     const lk = e.target.closest('[data-tm-link]'), g = e.target.closest('[data-tm-pid]'), op = e.target.closest('g[data-tm-open]');
+    // S / M on a focused card switch its "Start after init" / MOE, the run line's words
+    const k = g && !e.ctrlKey && !e.metaKey && !e.altKey && { s: 'start', m: 'moe' }[e.key.toLowerCase()];
+    if (k && g.querySelector(`[data-tm-tog="${k}"]`)) {
+      e.preventDefault();
+      const pid = g.dataset.tmPid;
+      U.tmSel = pid;
+      toggle(pid, k);
+      const back = el.querySelector(`[data-tm-pid="${CSS.escape(pid)}"]`);
+      if (back) back.focus();
+      return;
+    }
+    if (e.key !== 'Enter' && e.key !== ' ') return;
     if (lk) { e.preventDefault(); unlink(lk.dataset.tmLink); } else if (g) { e.preventDefault(); pick(g); } else if (op) { e.preventDefault(); open(op.dataset.tmOpen); }
   });
   el.addEventListener('change', e => {
