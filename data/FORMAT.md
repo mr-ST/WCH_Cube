@@ -527,7 +527,10 @@ placeholders, and anything that is not a placeholder is passed through literally
 
 `sdk_repeat: channels` is for a call that is **per channel, not per peripheral**. ADC
 sample time is the only one today: `ADC_RegularChannelConfig($HANDLE, $CHANNEL, $RANK,
-$VALUE)` runs once for each enabled channel. `verify_sdk_names.py` rejects a placeholder it
+$VALUE)` runs once for each enabled channel. When the arguments take `$VALUE`, each
+channel may have its own value: the param's value is the default, and a channel's override
+is stored in `.wchproj` as `channel_values: { <key>: { <signal>: <value> } }` (ticked
+channels only). `verify_sdk_names.py` rejects a placeholder it
 does not define, so `$HANDEL` fails the gate instead of reaching generated C as literal text.
 
 **`sdk_call_order: before_structs`** — every `sdk_call:` row is emitted *after* every

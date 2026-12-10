@@ -15,6 +15,7 @@ import { generatorOptions, setGeneratorOption, pinRows } from './export.js';
 import { normaliseGpioConstraints } from './constraints.js';
 import {
   applyParams, paramsObject, applyChannelParams, channelParamsObject, paramDefs, paramValue,
+  channelValuesObject, applyChannelValues, isPerChannel, channelValue, selectedChannels,
 } from './params.js';
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
@@ -77,6 +78,8 @@ export function projectObject() {
     if (Object.keys(params).length) periph[pid].params = params;
     const chan = channelParamsObject(pid);
     if (Object.keys(chan).length) periph[pid].channel_params = chan;
+    const cv = channelValuesObject(pid);
+    if (Object.keys(cv).length) periph[pid].channel_values = cv;
   }
   return {
     wchproj: PROJECT_FORMAT,
@@ -368,6 +371,7 @@ export function projectApply(src) {
     }
     dropped.push(...applyParams(pid, st.params));
     dropped.push(...applyChannelParams(pid, st.channel_params));
+    dropped.push(...applyChannelValues(pid, st.channel_values));
   }
   S.manual = obj.gpio_manual || {};
   S.gpio = obj.gpio_settings || {};
@@ -437,6 +441,9 @@ function snapshotProject(src, label) {
     for (const d of paramDefs(pid)) {
       if (d.readonly) continue;               // derived, never a decision - would never differ meaningfully
       params[`${pid}.${d.name}`] = String(paramValue(pid, d.key));
+      if (isPerChannel(d)) {
+        for (const sig of selectedChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
+      }
     }
   }
 

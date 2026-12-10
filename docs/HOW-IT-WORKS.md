@@ -337,6 +337,13 @@ clock or conversion rate outside the datasheet, and about a CH32H417 gain other 
 calibration. CH32X035 divides the ADC clock inside the ADC (`ADC_CLKConfig`), so it has an
 "ADC clock divider" row instead of a Clock Configuration box.
 
+**Sampling time per channel.** The SDK sets the sampling time per channel
+(`ADC_RegularChannelConfig`), so Parameter Settings has a "Sampling time per channel" group
+with one row per ticked channel. A channel follows the ADC's "Sampling time" until you give it
+another value; setting it back to that value removes the override. The sequence time is the
+sum of the channels, and the rate warning uses the fastest channel. Projects saved before
+this have no overrides, so every channel keeps the ADC's value.
+
 ## Verification: how we know any of it is right
 
 This is the part of the project worth copying. The rules exist because each one was earned.

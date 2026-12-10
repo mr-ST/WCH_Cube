@@ -616,6 +616,41 @@ test('sdk_repeat emits one call per ticked channel, in rank order', () => {
   assert.match(after[1], /ADC_Channel_5, 2,/, 'and the ranks close up');
 });
 
+test('a channel may have its own sample time; the rest follow the peripheral value', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  for (const ch of ['IN0', 'IN3']) e.toggleSetting('ADC1', 'Channels', ch, true);
+  e.setChannelValue('ADC1', 'sample', 'IN3', '239.5 cycles');
+  e.setParam('ADC1', 'sample', '55.5 cycles');
+  e.compute();
+  const calls = () => [...e.cSource().matchAll(/ADC_RegularChannelConfig\((.*?)\);/g)].map(m => m[1]);
+  assert.deepEqual(calls(), [
+    'ADC1, ADC_Channel_0, 1, ADC_SampleTime_CyclesMode5',
+    'ADC1, ADC_Channel_3, 2, ADC_SampleTime_CyclesMode7',
+  ]);
+  const t = e.adcTiming('ADC1');
+  assert.equal(t.sequenceUs, Number(((55.5 + 12.5 + 239.5 + 12.5) / 24).toFixed(3)), 'the sequence is the sum of its channels');
+  assert.equal(t.fastKsps, Math.round(1000 / (68 / 24) * 100) / 100, 'the rate limit reads the fastest channel');
+
+  // saved, reopened, and undone like any other parameter
+  const saved = e.projectSerialize();
+  assert.deepEqual(e.projectObject().peripherals.ADC1.channel_values, { sample: { IN3: '239.5 cycles' } });
+  e.undo(); e.undo();
+  assert.equal(e.channelValue('ADC1', 'sample', 'IN3'), e.paramValue('ADC1', 'sample'), 'undo removes the override');
+  e.projectApply(saved);
+  assert.equal(e.channelValue('ADC1', 'sample', 'IN3'), '239.5 cycles');
+
+  // back to the peripheral value clears the override; an unticked channel is not saved
+  e.setChannelValue('ADC1', 'sample', 'IN3', '55.5 cycles');
+  assert.equal(e.projectObject().peripherals.ADC1.channel_values, undefined);
+  e.setChannelValue('ADC1', 'sample', 'IN0', '3.5 cycles');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', false);
+  assert.equal(e.projectObject().peripherals.ADC1.channel_values, undefined);
+
+  assert.throws(() => e.setChannelValue('ADC1', 'sample', 'IN99', '3.5 cycles'), /has no channel IN99/);
+  assert.throws(() => e.setChannelValue('ADC1', 'cont', 'IN0', true), /not set per channel/);
+  assert.equal(e.applyChannelValues('ADC1', { sample: { IN3: '9 cycles' } }).length, 1, 'a value that no longer validates is dropped and named');
+});
+
 test('a single-instance peripheral gets the call shape the data states', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   const spec = (e.M.codegen.init_structs || {}).OPA_InitTypeDef;

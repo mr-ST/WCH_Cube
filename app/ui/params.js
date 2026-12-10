@@ -240,8 +240,10 @@ function computedRows(pid) {
         add('Conversion time', t.us, 'µs',
           `${t.samplingCycles} sampling + ${t.sarCycles} conversion = ${t.totalCycles} ADC clocks`);
         const rateBad = t.warnings.filter(w => w.includes('kSPS'));
-        add('Conversion rate', t.ksps, 'kSPS',
-          rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : ''), rateBad.length > 0);
+        const mixed = t.perChannel.some(c => c.own);
+        add('Conversion rate', t.fastKsps, 'kSPS',
+          [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
+            .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 1) {
           add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`);
         }
@@ -440,6 +442,23 @@ function paramTable(pid) {
         + `<td>${paramEditor(pid, r, liveInst && on, { o: 'cp', k: 'cn', extra: ` data-ci="${attr(g.n)}"` })}</td></tr>`;
     }
   }
+  // A value the SDK applies once per ticked channel (ADC sample time): one editor per
+  // channel, which follows the peripheral-level row until it is set to something else.
+  const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
+  const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
+  const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
+  for (const r of perCh) {
+    const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
+    h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
+    if (shut) continue;
+    for (const sig of sigs) {
+      const v = channelValue(pid, paramKey(r), sig);
+      const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
+      const note = [String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
+      h += `<tr><td>${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+        + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
+    }
+  }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
     for (const c of calc) {
@@ -536,6 +555,12 @@ document.getElementById('cbody').addEventListener('change', e => {
   if (el.dataset.cp) {                      // a per-instance struct member
     try { setChannelParam(el.dataset.cp, Number(el.dataset.ci), el.dataset.cn,
       el.type === 'checkbox' ? el.checked : el.value); }
+    catch (err) { toast(err.message); }
+    renderAll();
+    return;
+  }
+  if (el.dataset.cv) {                      // one channel's own value of a per-channel param
+    try { setChannelValue(el.dataset.cv, el.dataset.ck, el.dataset.cs, el.type === 'checkbox' ? el.checked : el.value); }
     catch (err) { toast(err.message); }
     renderAll();
     return;

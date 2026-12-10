@@ -468,6 +468,23 @@ test('CH32X035: ADC1 Parameter Settings shows its clock, conversion time and a r
     assert.equal(r['Conversion time'].v, '2 µs', '(11 + 13) cycles at 12 MHz');
     assert.ok(r['Conversion rate'].warn, '500 kSPS is over 470');
     assert.equal(r['Sequence time'].v, '4 µs');
+    // IN1 gets its own sampling time from its row in the per-channel group
+    const p = await page.eval(`
+      const sel = document.querySelector('#cbody select[data-cv="ADC1"][data-cs="IN1"]');
+      if (!sel) return { missing: true };
+      const before = sel.closest('tr').cells[0].textContent;
+      sel.value = '5 cycles';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      const seq = [...document.querySelectorAll('#cbody tr.calc')].find(tr => tr.cells[0].firstChild.textContent === 'Sequence time');
+      const row = document.querySelector('#cbody select[data-cv="ADC1"][data-cs="IN1"]').closest('tr');
+      return { before, after: row.cells[0].textContent, seq: seq.cells[1].textContent,
+        c: cSource().includes('ADC_RegularChannelConfig(ADC1, ADC_Channel_1, 2, ADC_SampleTime_5Cycles);') };
+    `);
+    assert.notOk(p.missing, 'no per-channel sampling-time editor for IN1');
+    assert.ok(p.before.includes('follows Sampling time'), p.before);
+    assert.ok(p.after.includes('1.5 µs') && !p.after.includes('follows'), p.after);
+    assert.equal(p.seq, '3.5 µs', '2 µs for IN0 + 1.5 µs for IN1');
+    assert.ok(p.c, 'the generated call carries IN1 its own sample time');
     assert.empty(page.problems(), 'the ADC rows wrote to the console');
   });
 });
