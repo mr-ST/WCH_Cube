@@ -527,8 +527,9 @@ own documentation says a struct write depends on it.
 **`sdk_call_order: after_init`** — the call leaves the peripheral's Init function and runs
 at the end of `WCHCube_Init()`, after DMA and NVIC. Timers use it for `TIM_CtrlPWMOutputs`
 and `TIM_Cmd` ("Main output enable", "Start after init"), so nothing counts into a
-half-configured system. Peripherals with `smode` other than `Disable` go first, so a slave
-is armed before its master starts.
+half-configured system. The order follows the `smode`/`ts` chain: the peripheral with the
+most masters above it (through each `ts` option's `master`) goes first, so every slave is
+armed before its master starts.
 
 `sdk_none` without an `sdk_note` is a warning: an unexplained gap reads as an oversight
 rather than a finding. And note ADC `sample`: it is `sdk_call: ADC_RegularChannelConfig`

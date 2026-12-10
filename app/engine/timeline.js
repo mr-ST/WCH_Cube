@@ -75,6 +75,8 @@ function timerInfo(pid) {
   });
   return {
     pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
+    // "Start after init" / MOE (undefined when the part lacks them or start does not apply)
+    start: liveParam(pid, 'start'), moe: liveParam(pid, 'moe'),
     ...slaveOf(pid),
     encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
   };

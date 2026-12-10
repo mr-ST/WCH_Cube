@@ -128,7 +128,9 @@ function tmGraph(ov) {
     return `<g class="tm-node ${n.kind}${sel}" transform="translate(${n.x} ${n.y})"${pick}>`
       + `<title>${esc(lines.map(l => l[2] ?? l[0]).filter(Boolean).join('\n'))}</title>`
       + `<rect width="${TMG.W}" height="${n.h}" rx="4"/>`
-      + lines.map(([s, c], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${esc(tmCut(s))}</text>`).join('') + '</g>';
+      + lines.map(([s, c, , parts], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${parts
+        ? parts.map(([w, k], j) => (j ? ' · ' : '') + (k ? `<tspan class="tm-tog" data-tm-tog="${k}">${esc(w)}</tspan>` : esc(w))).join('')
+        : esc(tmCut(s))}</text>`).join('') + '</g>';
   };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" role="group" aria-label="Timer links">${edges}${nodes.map(box).join('')}</svg>`;
 }
@@ -161,8 +163,21 @@ function tmNodeLines(t) {
     [rate, f.hz ? 'tm-s tm-rate' : 'tm-s', f.hz ? `${rate}\nClick to set a target frequency` : rate],
     [clk, 'tm-s', clk],
     [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
+    ...tmRunLine(t),
     ...(pinLines.length ? pinLines : ['no pins']).map((s, i) => [s, pinCls, i ? '' : pinTip]),
   ];
+}
+
+// "▶ starts · MOE on": what WCHCube_Init does with the timer; each word with a key toggles it
+function tmRunLine(t) {
+  const parts = [];
+  if (t.start !== undefined) parts.push([t.start === 'Yes' ? '▶ starts' : '■ stopped', 'start']);
+  else if (t.smode === 'Trigger') parts.push(['▶ on trigger', null]);
+  if (t.moe !== undefined) parts.push([`MOE ${t.moe === 'Yes' ? 'on' : 'off'}`, 'moe']);
+  if (!parts.length) return [];
+  const tip = 'At the end of WCHCube_Init: "starts" runs TIM_Cmd, "MOE on" runs TIM_CtrlPWMOutputs.'
+    + `${t.smode === 'Trigger' ? ' A Trigger-mode slave starts on its trigger.' : ''}\nClick a word to switch it`;
+  return [[parts.map(p => p[0]).join(' · '), 'tm-s tm-run', tip, parts]];
 }
 
 // ---- 2. editor for the selected timer: the same engine setters as the Configuration tab ----
@@ -198,7 +213,7 @@ function tmEditor(ov) {
       + (can.length ? `<select data-tm-drive aria-label="Drive another peripheral"><option value="">+ add…</option>`
         + `${can.map((c, i) => `<option value="${i}">${esc(c.label)}</option>`).join('')}</select>` : ''));
   }
-  for (const key of ['trgo', 'msm', 'deadtime']) {
+  for (const key of ['trgo', 'msm', 'deadtime', 'moe', 'start']) {
     const d = paramDefs(pid).find(x => x.key === key);
     if (!d || !paramApplies(pid, d)) continue;
     const v = String(paramValue(pid, key));
@@ -301,7 +316,16 @@ function tmWaves(tl, width) {
     const lk = e.target.closest('[data-tm-link]') || e.target.closest('[data-tm-unlink]');
     if (lk) { unlink(lk.dataset.tmLink ?? lk.dataset.tmUnlink); return; }
     const g = e.target.closest('[data-tm-pid]');
-    if (g) { pick(g); if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid); return; }
+    if (g) {
+      pick(g);
+      const tg = e.target.closest('[data-tm-tog]');
+      if (tg) {
+        const k = tg.dataset.tmTog;
+        try { setParam(g.dataset.tmPid, k, paramValue(g.dataset.tmPid, k) === 'Yes' ? 'No' : 'Yes'); } catch (err) { toast(err.message); }
+        renderAll();
+      } else if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid);
+      return;
+    }
     const tb = e.target.closest('button[data-tt]');
     if (tb) { openTarget(tb, renderTimers); return; }
     const op = e.target.closest('[data-tm-open]');
