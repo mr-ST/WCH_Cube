@@ -500,6 +500,9 @@ export const FIXTURES = [
       eng.setParam('ADC1', 'output_buffer', 'Enable');
       eng.setParam('ADC1', 'trigger', 'TIM1_CC1');
       eng.addDmaRequest('ADC1');
+      // The DS floor for ADCCLK is 14 MHz, and HSI 8 MHz / 2 is 4: run the PLL (48 MHz,
+      // ADC 24 MHz) so --strict stays clean with the ADC on.
+      eng.setClock({ sys: 'PLLCLK' });
       eng.setSetting('IWDG', 'Mode', 'Independent watchdog');
       eng.setSetting('WWDG', 'Mode', 'Window watchdog');;
 

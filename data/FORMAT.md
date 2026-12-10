@@ -277,6 +277,27 @@ the user can never assign — it renders on the chip as a function and the picke
 nothing. Ten ADC channels on CH32L103 and 207 signals on CH32H417 shipped that way
 before this check existed (2026-09-12); it is an ERROR, not a warning.
 
+### `adc:` — the numbers an ADC's conversion time needs
+
+```yaml
+  ADC1:
+    adc: { sar_cycles: 12.5, max_msps: 2.4, min_mhz: 14 }
+```
+
+`sar_cycles` (required) is the fixed part of TCONV = sampling time + N ADC clocks, from the
+RM: 11 on CH32V003, 12.5 on CH32V006/L103/H417, 13 on CH32X035. The sampling part is parsed
+from the `sample` param's option name ("7.5 cycles"), so the block needs that param.
+Optional keys: `max_msps` (datasheet sampling-rate ceiling); `min_mhz`/`max_mhz` (ADC clock
+range — they override the clock tap's limits, and a floor belongs HERE, not on the tap, so
+an ADC that is off does not turn Clock Configuration red); `lp_cycles` (a `sample` option
+name → cycles when the `lowpower` param is on, for codes that mean something else with
+ADC_LP set); `cal_pga` (the `pga` option the RM requires during calibration).
+
+The ADC clock is the clock tap named after the family (ADC1 → `ADC`). A part without one
+(CH32X035) divides inside the ADC: give it a `prescaler` param whose option names end in
+`/N`, and the bus clock over N is used. The validator checks every key against `sample`
+and `pga`.
+
 ### `title:` and `desc:` — the peripheral's name and what it does
 
 The tree shows `SDIO`, `GPHA`, `UHSIF`, and three to five letters of abbreviation are not

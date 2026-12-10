@@ -103,35 +103,68 @@ test('every bundled MCU has a clock tree that computes without NaN', () => {
   }
 });
 
-test('adcConversionUs turns the sampling parameter into a real conversion time', () => {
+test('adcTiming turns the sampling parameter into a real conversion time', () => {
   const e = fresh('CH32V006', 'TSSOP20');
-  // 11.5 sampling + 11 SAR cycles at 24 MHz = 0.938 us
-  const fast = e.adcConversionUs('ADC1');
+  // 11.5 sampling + 12.5 conversion cycles (RM 9.2) at 24 MHz = 1 us
+  const fast = e.adcTiming('ADC1');
   assert.ok(fast, 'CH32V006 ADC1 has a sampling-time parameter');
   assert.equal(fast.clockMhz, 24, 'the ADC prescaler output feeds it, not SYSCLK');
   assert.equal(fast.samplingCycles, 11.5);
-  assert.equal(fast.totalCycles, 22.5);
-  assert.equal(fast.us, 0.938);
+  assert.equal(fast.totalCycles, 24);
+  assert.equal(fast.us, 1);
 
   e.setParam('ADC1', 'sample', '239.5 cycles');
-  const slow = e.adcConversionUs('ADC1');
-  assert.equal(slow.totalCycles, 250.5);
-  assert.equal(slow.us, 10.438);
+  const slow = e.adcTiming('ADC1');
+  assert.equal(slow.totalCycles, 252);
+  assert.equal(slow.us, 10.5);
   assert.ok(slow.ksps < fast.ksps, 'a longer sample means fewer samples per second');
+
+  e.setParam('ADC1', 'sample', '11.5 cycles');
+  e.setParam('ADC1', 'lowpower', true);
+  assert.equal(e.adcTiming('ADC1').samplingCycles, 13.5, 'ADC_LP=1 reads code 010 as 13.5 cycles');
 });
 
 test('the ADC conversion time follows the ADC prescaler, not the core clock', () => {
   const e = fresh('CH32V006', 'TSSOP20');
-  const before = e.adcConversionUs('ADC1');
+  const before = e.adcTiming('ADC1');
   e.setClock({ pre: { ADC: 2 } });
-  const after = e.adcConversionUs('ADC1');
+  const after = e.adcTiming('ADC1');
   assert.equal(after.clockMhz, before.clockMhz / 2);
   assert.ok(after.us > before.us, 'half the clock, twice the time');
 });
 
 test('a peripheral without a sampling parameter has no conversion time', () => {
   const e = fresh('CH32V006', 'TSSOP20');
-  assert.equal(e.adcConversionUs('USART1'), null);
+  assert.equal(e.adcTiming('USART1'), null);
+});
+
+test('adcTiming: in-ADC divider, sequence time and datasheet limits reach the Pinout issues', () => {
+  const x = fresh('CH32X035');
+  x.toggleSetting('ADC1', 'Channels', 'IN0');
+  const t = x.adcTiming('ADC1');
+  assert.equal(t.clockMhz, 8, 'CH32X035 ADCCLK is HCLK 48 MHz / the ADC_CTLR3 divider (6)');
+  assert.deepEqual(t.warnings, []);
+  x.setParam('ADC1', 'prescaler', 'HCLK/4');
+  assert.match(x.adcTiming('ADC1').warnings.join(), /12 MHz is above the 8 MHz/);
+  assert.match(x.adcTiming('ADC1').warnings.join(), /500 kSPS is above the 470 kSPS/, '(11 + 13) cycles at 12 MHz');
+  assert.match(x.cSource(), /ADC_CLKConfig\(ADC1, ADC_CLK_Div4\)/);
+
+  const l = fresh('CH32L103');
+  for (const ch of ['IN0', 'IN1', 'IN2']) l.toggleSetting('ADC1', 'Channels', ch);
+  l.compute();
+  const issues = l.E.resourceIssues.filter(i => i.kind === 'adc').map(i => i.text).join('\n');
+  assert.match(issues, /ADC clock 4 MHz is below the 14 MHz/, 'the default HSI 8 MHz / 2 is under the DS floor');
+  assert.ok(!l.clockCalc().over.includes('ADC'), 'the floor is the ADC\'s, not a red Clock Config box');
+  const s = l.adcTiming('ADC1');
+  assert.equal(s.channels, 3);
+  assert.equal(s.sequenceUs, Math.round(s.us * 3 * 1000) / 1000);
+
+  const h = fresh('CH32H417');
+  h.toggleSetting('ADC1', 'Channels', h.M.peripherals.ADC1.settings.find(g => g.name === 'Channels').choices[0].name);
+  h.setParam('ADC1', 'pga', 'x4');
+  assert.ok(!h.adcTiming('ADC1').warnings.some(w => w.startsWith('calibration')), 'PGA is inert with the buffer off');
+  h.setParam('ADC1', 'buffer', 'Enabled');
+  assert.match(h.adcTiming('ADC1').warnings.join(), /calibration runs at gain x4/);
 });
 
 // ---------------------------------------------------------------------------

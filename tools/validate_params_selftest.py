@@ -77,6 +77,10 @@ CASES = [
     ("a channel_params.params row (not the peripheral's own params:) with a bad default",
      lambda d: channel_row(d, "OPA", "fb").__setitem__("default", "NotAnOption"),
      "is not one of its options"),
+
+    ("an ADC timing block that names a gain the `pga` row does not offer",
+     lambda d: d["peripherals"]["ADC1"]["adc"].__setitem__("cal_pga", "x2"),
+     "must name an option of the `pga` param"),
 ]
 
 

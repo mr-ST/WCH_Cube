@@ -89,8 +89,15 @@ function normDeps(d) {
  * definition rather than a second, drifting copy. `sdk_field` / `sdk` / `field` are
  * carried through untouched - codegen needs them and nothing here interprets them.
  */
+const normCache = new WeakMap();   // compute() asks for the same defs thousands of times
 export function normaliseParamDefs(list) {
-  const raw = Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) return [];
+  let hit = normCache.get(list);
+  if (!hit) normCache.set(list, hit = normaliseUncached(list));
+  return hit;
+}
+
+function normaliseUncached(raw) {
   return raw.filter(d => d && (d.key !== undefined || d.name !== undefined)).map(d => ({
     key: paramKey(d),
     name: d.name !== undefined ? String(d.name) : paramKey(d),

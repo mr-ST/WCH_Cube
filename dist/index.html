@@ -3263,6 +3263,9 @@ peripherals:
   # =========================================================================
   ADC1:
     category: Analog
+    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
+    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
     settings:
       - name: Mode
         choices:
@@ -3526,6 +3529,8 @@ peripherals:
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
   ADC2:
     category: Analog
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
+
     settings:
       - name: Mode
         choices:
@@ -16292,6 +16297,10 @@ peripherals:
 
   ADC1:
     category: Analog
+    # RM 12.2.2 (CH32L103RM.md:7871): TCONV = sampling + 12.5 ADC clocks. DS 5647-5650: ADC clock
+    # 14..48 MHz, 2.4 MSPS. The 14 MHz floor is here, not on the ADC tap, so the default 4 MHz
+    # (HSI 8 / 2) is flagged only once ADC1 is on rather than reddening every Clock Config.
+    adc: { sar_cycles: 12.5, max_msps: 2.4, min_mhz: 14 }
     settings:
       - name: Mode
         choices:
@@ -18523,6 +18532,8 @@ peripherals:
   # ---------------- Analog ----------------
   ADC1:
     category: Analog
+    # RM 9.3.4 (CH32V003RM.md:5157): TCONV = sampling + 11 ADC clocks. No `max_msps`: 3 + 11 cycles at the 24 MHz ceiling is the DS 1710 kSPS already.
+    adc: { sar_cycles: 11 }
     # TEN bits, not twelve. RM 9.1: "a 10-bit successive approximation type
     # analog-to-digital converter", and RM 9.2.7 "The data register ADC_RDATAR of the
     # rule group channel holds the actual converted 10-bit digital value". CH32V006 is
@@ -21089,6 +21100,9 @@ peripherals:
   # ---------------- Analog ----------------
   ADC1:
     category: Analog
+    # RM 9.2 (CH32V00XRM.md:6697): TCONV = sampling + 12.5 ADC clocks; DS 4530-4533: 3 MSPS max.
+    # ADC_LP=1 reads SMP codes 010/011/100 as 13.5/28.5/41.5 cycles (RM 9.3.4, :7380).
+    adc: { sar_cycles: 12.5, max_msps: 3, lp_cycles: { "11.5 cycles": 13.5, "19.5 cycles": 28.5, "35.5 cycles": 41.5 } }
     # 12-bit, fixed in silicon: RM 9.2 says "12-bit data" and "the actual converted 12-bit
     # digital value", and ADC_RDATAR is DATA[11:0]. The CH32V006 datasheet heading 3.3.14
     # still reads "10-bit ADC Characteristics" — that is a stale heading left from another
@@ -24975,6 +24989,10 @@ peripherals:
 
   ADC1:
     category: Analog
+    # RM 10.2 (CH32X035RM.md:6040): TCONV = sampling + 13 ADC clocks. ADCCLK is HCLK over
+    # the `prescaler` row below (ADC_CTLR3 CLK_DIV), not a clock-tree tap, so its limits live
+    # here: DS 3753-3762, 3..8 MHz and 470 kSPS at VDD >= 3.2 V (6 MHz / 353 kSPS below).
+    adc: { sar_cycles: 13, max_msps: 0.47, min_mhz: 3, max_mhz: 8 }
     notes: >
       Fourteen EXTERNAL channels plus ONE internal channel, DS0.md 1.4.12
       (CH32X035DS0.md:578-585): "providing up to 14 external channels and 1 internal
@@ -25039,6 +25057,30 @@ peripherals:
           - { name: 10 cycles, value: 6, sdk: ADC_SampleTime_10Cycles }
           - { name: 11 cycles, value: 7, sdk: ADC_SampleTime_11Cycles }
         help: "Eight codes, 4 to 11 ADC clocks - a much shorter range than the CH32V00x family's 3.5 to 239.5. The names say the count, so there is nothing to convert."
+      # ADC_CTLR3 CLK_DIV. Its reset value (0x3) is not one of the documented codes, so
+      # the divider is always written; every EVT ADC example uses Div6 (8 MHz at 48 MHz).
+      # Values are the SDK macros' (ch32x035_adc.h:152-164) - the RM table disagrees on /6.
+      - key: prescaler
+        name: ADC clock divider
+        sdk_call: ADC_CLKConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: HCLK/6
+        options:
+          - { name: HCLK/4,  value: 0x13, sdk: ADC_CLK_Div4 }
+          - { name: HCLK/5,  value: 0x14, sdk: ADC_CLK_Div5 }
+          - { name: HCLK/6,  value: 0x25, sdk: ADC_CLK_Div6 }
+          - { name: HCLK/7,  value: 0x26, sdk: ADC_CLK_Div7 }
+          - { name: HCLK/8,  value: 0x37, sdk: ADC_CLK_Div8 }
+          - { name: HCLK/9,  value: 0x38, sdk: ADC_CLK_Div9 }
+          - { name: HCLK/10, value: 0x49, sdk: ADC_CLK_Div10 }
+          - { name: HCLK/11, value: 0x4A, sdk: ADC_CLK_Div11 }
+          - { name: HCLK/12, value: 0x5B, sdk: ADC_CLK_Div12 }
+          - { name: HCLK/13, value: 0x5C, sdk: ADC_CLK_Div13 }
+          - { name: HCLK/14, value: 0x6D, sdk: ADC_CLK_Div14 }
+          - { name: HCLK/15, value: 0x6E, sdk: ADC_CLK_Div15 }
+          - { name: HCLK/16, value: 0x7F, sdk: ADC_CLK_Div16 }
+        help: "ADC_CTLR3 CLK_DIV[8:0]. ADCCLK = HCLK / N; the datasheet allows 3..8 MHz (6 MHz below VDD 3.2 V), and the RM recommends N > 5."
       - key: lowpower
         name: Low power mode
         sdk_none: true
@@ -33822,8 +33864,15 @@ function normDeps(d) {
  * definition rather than a second, drifting copy. `sdk_field` / `sdk` / `field` are
  * carried through untouched - codegen needs them and nothing here interprets them.
  */
+const normCache = new WeakMap();   // compute() asks for the same defs thousands of times
 function normaliseParamDefs(list) {
-  const raw = Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) return [];
+  let hit = normCache.get(list);
+  if (!hit) normCache.set(list, hit = normaliseUncached(list));
+  return hit;
+}
+
+function normaliseUncached(raw) {
   return raw.filter(d => d && (d.key !== undefined || d.name !== undefined)).map(d => ({
     key: paramKey(d),
     name: d.name !== undefined ? String(d.name) : paramKey(d),
@@ -35238,9 +35287,9 @@ function solveClock(targets, m = M, s = S) {
 // ---------------------------------------------------------------------------
 
 /** MHz on the bus that feeds `pid`, from the MCU file's clock.buses. */
-function periphClockMhz(pid, m = M, s = S) {
+function periphClockMhz(pid, m = M, s = S, r) {
   if (!m.clock) return null;
-  const r = clockCalc(m, s);
+  r = r || clockCalc(m, s);
   const buses = m.clock.buses || {};
   for (const [bus, list] of Object.entries(buses)) {
     if (!Array.isArray(list) || !list.includes(pid)) continue;
@@ -35569,32 +35618,76 @@ function timerApplyDuty(pid, ch, pct) {
 }
 
 /**
- * How long one ADC conversion takes, from the sampling-time parameter and the ADC
- * clock. Total = sampling cycles + the SAR cycles the resolution costs (11 for a
- * 12-bit successive-approximation ADC, which is what this family has).
+ * ADC conversion timing: TCONV = sampling cycles + the peripheral's `adc.sar_cycles`
+ * (FORMAT.md), at the ADC clock. That clock is the prescaler named after the family
+ * (ADC1 -> ADC), or - on a part that divides inside the ADC, CH32X035's ADC_CTLR3 -
+ * the bus clock over the `prescaler` row, whose option names end in the divisor.
+ * Datasheet limits become `warnings`. Null when any input is missing: no guessed number.
  *
- * The sampling parameter is an enum whose names read like "11.5 cycles", so the
- * number is parsed out of the name rather than guessed from the index.
+ * The sampling enum's names read like "11.5 cycles", so the count is parsed from the
+ * name; `adc.lp_cycles` overrides the codes that mean something else with ADC_LP set.
  */
-function adcConversionUs(pid, sarCycles = 11, m = M, s = S) {
-  const raw = paramValue(pid, 'sample');
-  if (raw === undefined || raw === null) return null;
-  const cycles = parseFloat(String(raw));
+function adcTiming(pid, m = M, s = S, r) {
+  const P = m.peripherals && m.peripherals[pid];
+  const a = P && P.adc;
+  if (!a) return null;
+  r = r || clockCalc(m, s);
+  const raw = String(paramValue(pid, 'sample'));
+  const lp = a.lp_cycles && paramValue(pid, 'lowpower') === true ? a.lp_cycles[raw] : undefined;
+  const cycles = lp !== undefined ? lp : parseFloat(raw);
   if (!Number.isFinite(cycles)) return null;
-  // a prescaler named after the peripheral family (ADC1 -> ADC) is its clock
   const family = String(pid).replace(/\d+$/, '');
-  const r = clockCalc(m, s);
-  const mhz = r[family] !== undefined ? r[family] : periphClockMhz(pid, m, s);
+  const pre = m.clock && m.clock.prescalers && m.clock.prescalers[family];
+  let mhz, src, lim;
+  if (pre && r[family] !== undefined) {
+    mhz = r[family];
+    src = pre.label || `${family} prescaler`;
+    // a floor the tap does not carry lives in `adc:`, so an unused ADC reddens no clock box
+    lim = { min_mhz: a.min_mhz ?? pre.min_mhz, max_mhz: a.max_mhz ?? pre.max_mhz };
+  } else {
+    const div = Number((String(paramValue(pid, 'prescaler')).match(/\/\s*(\d+)\s*$/) || [])[1]);
+    const bus = periphClockMhz(pid, m, s, r);
+    if (!div || !bus) return null;
+    mhz = bus / div;
+    src = `${Number(bus.toFixed(4))} MHz / ${div}`;
+    lim = a;
+  }
   if (!mhz) return null;
-  const total = cycles + sarCycles;
+  const total = cycles + a.sar_cycles;
   const us = total / mhz;                       // cycles / MHz = microseconds
+  const ksps = 1000 / us;
+  const channels = Math.max(1, selectedChannels(pid).length);
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const warnings = [];
+  if (lim.max_mhz && mhz > lim.max_mhz * (1 + 1e-9)) {
+    warnings.push(`ADC clock ${r3(mhz)} MHz is above the ${lim.max_mhz} MHz datasheet maximum`);
+  }
+  if (lim.min_mhz && mhz < lim.min_mhz * (1 - 1e-9)) {
+    warnings.push(`ADC clock ${r3(mhz)} MHz is below the ${lim.min_mhz} MHz datasheet minimum`);
+  }
+  if (a.max_msps && ksps > a.max_msps * 1000 * (1 + 1e-9)) {
+    warnings.push(`${Math.round(ksps)} kSPS is above the ${a.max_msps * 1000} kSPS datasheet maximum — use a longer sampling time or a slower ADC clock`);
+  }
+  const pgaDef = a.cal_pga ? paramDefs(pid).find(d => d.key === 'pga') : undefined;
+  const pga = pgaDef && paramApplies(pid, pgaDef) ? paramValue(pid, 'pga') : undefined;
+  if (pga !== undefined && String(pga) !== String(a.cal_pga)) {
+    warnings.push(`calibration runs at gain ${pga}, the reference manual requires ${a.cal_pga} — calibrate at ${a.cal_pga} and set the gain afterwards in USER CODE`);
+  }
   return {
-    clockMhz: mhz,
+    clockMhz: r3(mhz),
+    clockSrc: src,
+    minMhz: lim.min_mhz,
+    maxMhz: lim.max_mhz,
     samplingCycles: cycles,
-    sarCycles,
+    sarCycles: a.sar_cycles,
     totalCycles: total,
-    us: Math.round(us * 1000) / 1000,
-    ksps: Math.round((1000 / us) * 100) / 100,
+    us: r3(us),
+    ksps: Math.round(ksps * 100) / 100,
+    maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
+    channels,
+    sequenceUs: r3(us * channels),
+    sequenceKhz: Math.round((ksps / channels) * 100) / 100,
+    warnings,
   };
 }
 
@@ -36147,6 +36240,7 @@ function timerTimeline(W) {
 //  model.js initState(), round-tripped by project.js and undone by history.js like
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
+
 
 
 
@@ -36850,12 +36944,16 @@ const timerLinkWarnings = () => [
 function adcWarnings() {
   const out = [];
   const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  let clk;   // one clockCalc() for every ADC: compute() has a 5 ms budget
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
     if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
     if (!selectedChannels(pid).length) {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    if (M.peripherals[pid].adc) {
+      for (const w of (adcTiming(pid, M, S, clk = clk || clockCalc()) || {}).warnings || []) warn(pid, `${pid}: ${w}`);
     }
     const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
     if (!row || !raw.some(d => d && d.key === 'trig')) continue;
@@ -45980,6 +46078,23 @@ function computedRows(pid) {
           add('SCK period', pVal, pUnit,
             `${sc.bits}-bit frame \u2265 ${sc.frameLabel} \u00b7 SPI Mode ${sc.spiMode} (CPOL=${sc.cpol}, CPHA=${sc.cpha})`);
         }
+      }
+    }
+    if (typeof adcTiming === 'function') {
+      const t = adcTiming(pid);
+      if (t) {
+        const range = t.minMhz || t.maxMhz ? ` · datasheet ${t.minMhz || 0}–${t.maxMhz || '?'} MHz` : '';
+        const clkBad = t.warnings.filter(w => w.startsWith('ADC clock'));
+        add('ADC clock', t.clockMhz, 'MHz', clkBad.length ? clkBad.join(' · ') : `${t.clockSrc}${range}`, clkBad.length > 0);
+        add('Conversion time', t.us, 'µs',
+          `${t.samplingCycles} sampling + ${t.sarCycles} conversion = ${t.totalCycles} ADC clocks`);
+        const rateBad = t.warnings.filter(w => w.includes('kSPS'));
+        add('Conversion rate', t.ksps, 'kSPS',
+          rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : ''), rateBad.length > 0);
+        if (t.channels > 1) {
+          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`);
+        }
+        for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
       }
     }
   } catch (e) { console.error('computed parameters', pid, e); }

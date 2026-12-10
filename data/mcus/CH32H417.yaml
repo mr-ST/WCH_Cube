@@ -2190,6 +2190,9 @@ peripherals:
   # =========================================================================
   ADC1:
     category: Analog
+    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
+    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
     settings:
       - name: Mode
         choices:
@@ -2453,6 +2456,8 @@ peripherals:
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
   ADC2:
     category: Analog
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
+
     settings:
       - name: Mode
         choices:

@@ -1883,6 +1883,10 @@ peripherals:
 
   ADC1:
     category: Analog
+    # RM 10.2 (CH32X035RM.md:6040): TCONV = sampling + 13 ADC clocks. ADCCLK is HCLK over
+    # the `prescaler` row below (ADC_CTLR3 CLK_DIV), not a clock-tree tap, so its limits live
+    # here: DS 3753-3762, 3..8 MHz and 470 kSPS at VDD >= 3.2 V (6 MHz / 353 kSPS below).
+    adc: { sar_cycles: 13, max_msps: 0.47, min_mhz: 3, max_mhz: 8 }
     notes: >
       Fourteen EXTERNAL channels plus ONE internal channel, DS0.md 1.4.12
       (CH32X035DS0.md:578-585): "providing up to 14 external channels and 1 internal
@@ -1947,6 +1951,30 @@ peripherals:
           - { name: 10 cycles, value: 6, sdk: ADC_SampleTime_10Cycles }
           - { name: 11 cycles, value: 7, sdk: ADC_SampleTime_11Cycles }
         help: "Eight codes, 4 to 11 ADC clocks - a much shorter range than the CH32V00x family's 3.5 to 239.5. The names say the count, so there is nothing to convert."
+      # ADC_CTLR3 CLK_DIV. Its reset value (0x3) is not one of the documented codes, so
+      # the divider is always written; every EVT ADC example uses Div6 (8 MHz at 48 MHz).
+      # Values are the SDK macros' (ch32x035_adc.h:152-164) - the RM table disagrees on /6.
+      - key: prescaler
+        name: ADC clock divider
+        sdk_call: ADC_CLKConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: HCLK/6
+        options:
+          - { name: HCLK/4,  value: 0x13, sdk: ADC_CLK_Div4 }
+          - { name: HCLK/5,  value: 0x14, sdk: ADC_CLK_Div5 }
+          - { name: HCLK/6,  value: 0x25, sdk: ADC_CLK_Div6 }
+          - { name: HCLK/7,  value: 0x26, sdk: ADC_CLK_Div7 }
+          - { name: HCLK/8,  value: 0x37, sdk: ADC_CLK_Div8 }
+          - { name: HCLK/9,  value: 0x38, sdk: ADC_CLK_Div9 }
+          - { name: HCLK/10, value: 0x49, sdk: ADC_CLK_Div10 }
+          - { name: HCLK/11, value: 0x4A, sdk: ADC_CLK_Div11 }
+          - { name: HCLK/12, value: 0x5B, sdk: ADC_CLK_Div12 }
+          - { name: HCLK/13, value: 0x5C, sdk: ADC_CLK_Div13 }
+          - { name: HCLK/14, value: 0x6D, sdk: ADC_CLK_Div14 }
+          - { name: HCLK/15, value: 0x6E, sdk: ADC_CLK_Div15 }
+          - { name: HCLK/16, value: 0x7F, sdk: ADC_CLK_Div16 }
+        help: "ADC_CTLR3 CLK_DIV[8:0]. ADCCLK = HCLK / N; the datasheet allows 3..8 MHz (6 MHz below VDD 3.2 V), and the RM recommends N > 5."
       - key: lowpower
         name: Low power mode
         sdk_none: true

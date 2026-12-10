@@ -409,6 +409,31 @@ def check_peripherals(doc: dict, r: Report) -> None:
         max_sck = P.get("max_sck_mhz")
         if max_sck is not None and (isinstance(max_sck, bool) or not isinstance(max_sck, (int, float)) or max_sck <= 0):
             r.error(f"{where}.max_sck_mhz", "must be a positive number (MHz)")
+        adc = P.get("adc")
+        if adc is not None:
+            pos = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+            if not isinstance(adc, dict):
+                r.error(f"{where}.adc", "must be a mapping")
+            else:
+                stray = unknown_keys(adc, {"sar_cycles", "max_msps", "min_mhz", "max_mhz", "lp_cycles", "cal_pga"})
+                if stray:
+                    r.error(f"{where}.adc", f"unknown key(s) {stray}")
+                if not pos(adc.get("sar_cycles")):
+                    r.error(f"{where}.adc.sar_cycles", "is required, a positive number of ADC clocks")
+                for k in ("max_msps", "min_mhz", "max_mhz"):
+                    if k in adc and not pos(adc[k]):
+                        r.error(f"{where}.adc.{k}", "must be a positive number")
+                opts = {}
+                for d in P.get("params") or []:
+                    if isinstance(d, dict) and d.get("key"):
+                        opts[d["key"]] = {str(o.get("name") if isinstance(o, dict) else o) for o in d.get("options") or []}
+                if "sample" not in opts:
+                    r.error(f"{where}.adc", "needs a `sample` param - the conversion time is read from it")
+                for name, cyc in (adc.get("lp_cycles") or {}).items():
+                    if str(name) not in opts.get("sample", set()) or not pos(cyc):
+                        r.error(f"{where}.adc.lp_cycles", f"`{name}` must be a `sample` option mapped to a positive cycle count")
+                if "cal_pga" in adc and str(adc["cal_pga"]) not in opts.get("pga", set()):
+                    r.error(f"{where}.adc.cal_pga", "must name an option of the `pga` param")
 
         # `check_param_list` has said "Shared by `peripherals.*.params` and
         # `dma.channel_params`" since it was written, and it was called for the DMA half

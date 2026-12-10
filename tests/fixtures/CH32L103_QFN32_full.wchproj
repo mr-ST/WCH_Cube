@@ -359,7 +359,7 @@ clock:
   hse: 8
   pllIn: 0
   pllMul: 6
-  sys: HSI
+  sys: PLLCLK
   pre:
     HB: 1
     PB2: 1

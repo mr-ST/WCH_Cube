@@ -28,6 +28,7 @@ import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies,
 import { isConstParam } from './util.js';
 import { record } from './history.js';
 import { timerLinks, timerMoeWarnings } from './timeline.js';
+import { adcTiming, clockCalc } from './clock.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 export function extiLineOf(pin) {
@@ -726,12 +727,16 @@ const timerLinkWarnings = () => [
 function adcWarnings() {
   const out = [];
   const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  let clk;   // one clockCalc() for every ADC: compute() has a 5 ms budget
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
     if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
     if (!selectedChannels(pid).length) {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    if (M.peripherals[pid].adc) {
+      for (const w of (adcTiming(pid, M, S, clk = clk || clockCalc()) || {}).warnings || []) warn(pid, `${pid}: ${w}`);
     }
     const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
     if (!row || !raw.some(d => d && d.key === 'trig')) continue;

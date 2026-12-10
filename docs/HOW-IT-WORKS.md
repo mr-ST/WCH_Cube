@@ -329,6 +329,14 @@ DMA request (when a DMA request names it), `ADC_Cmd`, calibration where the SDK 
 and EXTTRIG when the trigger is not SWSTART. Your code only starts conversions. Pinout warns
 about an ADC with no channel, and a routed trigger pin that the trigger source ignores.
 
+**ADC timing.** Under the ADC parameters, Parameter Settings shows the ADC clock, the time and
+rate of one conversion (sampling cycles + the part's fixed conversion cycles), and the time of
+the whole regular sequence. `adcTiming()` in `clock.js` reads the cycles and datasheet limits
+from the peripheral's `adc:` block (FORMAT.md). When the ADC is on, Pinout warns about an ADC
+clock or conversion rate outside the datasheet, and about a CH32H417 gain other than x1 at
+calibration. CH32X035 divides the ADC clock inside the ADC (`ADC_CLKConfig`), so it has an
+"ADC clock divider" row instead of a Clock Configuration box.
+
 ## Verification: how we know any of it is right
 
 This is the part of the project worth copying. The rules exist because each one was earned.

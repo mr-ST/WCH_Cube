@@ -16,6 +16,7 @@ import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
   channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
+  selectedChannels, paramApplies,
 } from './params.js';
 import { batch } from './history.js';
 
@@ -675,9 +676,9 @@ export function solveClock(targets, m = M, s = S) {
 // ---------------------------------------------------------------------------
 
 /** MHz on the bus that feeds `pid`, from the MCU file's clock.buses. */
-export function periphClockMhz(pid, m = M, s = S) {
+export function periphClockMhz(pid, m = M, s = S, r) {
   if (!m.clock) return null;
-  const r = clockCalc(m, s);
+  r = r || clockCalc(m, s);
   const buses = m.clock.buses || {};
   for (const [bus, list] of Object.entries(buses)) {
     if (!Array.isArray(list) || !list.includes(pid)) continue;
@@ -1006,32 +1007,76 @@ export function timerApplyDuty(pid, ch, pct) {
 }
 
 /**
- * How long one ADC conversion takes, from the sampling-time parameter and the ADC
- * clock. Total = sampling cycles + the SAR cycles the resolution costs (11 for a
- * 12-bit successive-approximation ADC, which is what this family has).
+ * ADC conversion timing: TCONV = sampling cycles + the peripheral's `adc.sar_cycles`
+ * (FORMAT.md), at the ADC clock. That clock is the prescaler named after the family
+ * (ADC1 -> ADC), or - on a part that divides inside the ADC, CH32X035's ADC_CTLR3 -
+ * the bus clock over the `prescaler` row, whose option names end in the divisor.
+ * Datasheet limits become `warnings`. Null when any input is missing: no guessed number.
  *
- * The sampling parameter is an enum whose names read like "11.5 cycles", so the
- * number is parsed out of the name rather than guessed from the index.
+ * The sampling enum's names read like "11.5 cycles", so the count is parsed from the
+ * name; `adc.lp_cycles` overrides the codes that mean something else with ADC_LP set.
  */
-export function adcConversionUs(pid, sarCycles = 11, m = M, s = S) {
-  const raw = paramValue(pid, 'sample');
-  if (raw === undefined || raw === null) return null;
-  const cycles = parseFloat(String(raw));
+export function adcTiming(pid, m = M, s = S, r) {
+  const P = m.peripherals && m.peripherals[pid];
+  const a = P && P.adc;
+  if (!a) return null;
+  r = r || clockCalc(m, s);
+  const raw = String(paramValue(pid, 'sample'));
+  const lp = a.lp_cycles && paramValue(pid, 'lowpower') === true ? a.lp_cycles[raw] : undefined;
+  const cycles = lp !== undefined ? lp : parseFloat(raw);
   if (!Number.isFinite(cycles)) return null;
-  // a prescaler named after the peripheral family (ADC1 -> ADC) is its clock
   const family = String(pid).replace(/\d+$/, '');
-  const r = clockCalc(m, s);
-  const mhz = r[family] !== undefined ? r[family] : periphClockMhz(pid, m, s);
+  const pre = m.clock && m.clock.prescalers && m.clock.prescalers[family];
+  let mhz, src, lim;
+  if (pre && r[family] !== undefined) {
+    mhz = r[family];
+    src = pre.label || `${family} prescaler`;
+    // a floor the tap does not carry lives in `adc:`, so an unused ADC reddens no clock box
+    lim = { min_mhz: a.min_mhz ?? pre.min_mhz, max_mhz: a.max_mhz ?? pre.max_mhz };
+  } else {
+    const div = Number((String(paramValue(pid, 'prescaler')).match(/\/\s*(\d+)\s*$/) || [])[1]);
+    const bus = periphClockMhz(pid, m, s, r);
+    if (!div || !bus) return null;
+    mhz = bus / div;
+    src = `${Number(bus.toFixed(4))} MHz / ${div}`;
+    lim = a;
+  }
   if (!mhz) return null;
-  const total = cycles + sarCycles;
+  const total = cycles + a.sar_cycles;
   const us = total / mhz;                       // cycles / MHz = microseconds
+  const ksps = 1000 / us;
+  const channels = Math.max(1, selectedChannels(pid).length);
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const warnings = [];
+  if (lim.max_mhz && mhz > lim.max_mhz * (1 + 1e-9)) {
+    warnings.push(`ADC clock ${r3(mhz)} MHz is above the ${lim.max_mhz} MHz datasheet maximum`);
+  }
+  if (lim.min_mhz && mhz < lim.min_mhz * (1 - 1e-9)) {
+    warnings.push(`ADC clock ${r3(mhz)} MHz is below the ${lim.min_mhz} MHz datasheet minimum`);
+  }
+  if (a.max_msps && ksps > a.max_msps * 1000 * (1 + 1e-9)) {
+    warnings.push(`${Math.round(ksps)} kSPS is above the ${a.max_msps * 1000} kSPS datasheet maximum — use a longer sampling time or a slower ADC clock`);
+  }
+  const pgaDef = a.cal_pga ? paramDefs(pid).find(d => d.key === 'pga') : undefined;
+  const pga = pgaDef && paramApplies(pid, pgaDef) ? paramValue(pid, 'pga') : undefined;
+  if (pga !== undefined && String(pga) !== String(a.cal_pga)) {
+    warnings.push(`calibration runs at gain ${pga}, the reference manual requires ${a.cal_pga} — calibrate at ${a.cal_pga} and set the gain afterwards in USER CODE`);
+  }
   return {
-    clockMhz: mhz,
+    clockMhz: r3(mhz),
+    clockSrc: src,
+    minMhz: lim.min_mhz,
+    maxMhz: lim.max_mhz,
     samplingCycles: cycles,
-    sarCycles,
+    sarCycles: a.sar_cycles,
     totalCycles: total,
-    us: Math.round(us * 1000) / 1000,
-    ksps: Math.round((1000 / us) * 100) / 100,
+    us: r3(us),
+    ksps: Math.round(ksps * 100) / 100,
+    maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
+    channels,
+    sequenceUs: r3(us * channels),
+    sequenceKhz: Math.round((ksps / channels) * 100) / 100,
+    warnings,
   };
 }
 
