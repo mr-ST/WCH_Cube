@@ -27,7 +27,7 @@ import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
 import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels } from './params.js';
 import { isConstParam } from './util.js';
 import { record } from './history.js';
-import { timerLinks, timerMoeWarnings } from './timeline.js';
+import { timerLinks, timerMoeWarnings, adcTrigger } from './timeline.js';
 import { adcTiming, clockCalc } from './clock.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
@@ -736,7 +736,13 @@ function adcWarnings() {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
     }
     if (M.peripherals[pid].adc) {
-      for (const w of (adcTiming(pid, M, S, clk = clk || clockCalc()) || {}).warnings || []) warn(pid, `${pid}: ${w}`);
+      const t = adcTiming(pid, M, S, clk = clk || clockCalc());
+      for (const w of (t || {}).warnings || []) warn(pid, `${pid}: ${w}`);
+      const tr = t && adcTrigger(pid);
+      if (tr && tr.hz && t.sequenceUs * tr.hz > 1e6 * (1 + 1e-9)) {
+        warn(pid, `${pid}: the ${t.sequenceUs} µs sequence is longer than the ${Math.round(1e9 / tr.hz) / 1000} µs between`
+          + ` ${tr.timer} ${tr.event} triggers — the ADC is still converting when the next one arrives`);
+      }
     }
     const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
     if (!row || !raw.some(d => d && d.key === 'trig')) continue;

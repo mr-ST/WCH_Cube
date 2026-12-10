@@ -349,6 +349,14 @@ rank. Until you move one, the rank is the order the MCU file lists the channels;
 newly ticked channel is converted last. The order is saved as `channel_order` only when it
 differs from the file's order.
 
+**ADC tab.** The top-level ADC tab shows one card per ADC: its mode, default sampling time,
+trigger, continuous mode, ADC clock, sequence time and DMA channel, and then the sequence as a
+table of rank, channel, pin, own sampling time and conversion time. Every control writes
+through the same setters as Parameter Settings. When a timer starts the conversion, the card
+shows the trigger rate from that timer. If the sequence takes longer than the time between two
+triggers, the ADC gets a warning, because it is still converting when the next trigger arrives.
+The tab is hidden on a part without an ADC.
+
 ## Verification: how we know any of it is right
 
 This is the part of the project worth copying. The rules exist because each one was earned.

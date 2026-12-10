@@ -149,6 +149,30 @@ export function timerLinks(byId = {}) {
   return links;
 }
 
+/**
+ * The timer event that starts an ADC's regular sequence and how often it fires, or null
+ * when no applicable trigger option names a timer (software, EXTI pin). `hz` is null,
+ * with `why`, when the timer is off or its TRGO is not a periodic event. A CCx match
+ * fires twice per period in a centre-aligned mode (once counting up, once down).
+ */
+export function adcTrigger(pid) {
+  for (const d of paramDefs(pid)) {
+    if (!d.options || !paramApplies(pid, d)) continue;
+    const label = String(paramValue(pid, d.key)), m = TRIG_RE.exec(label);
+    if (!m) continue;
+    const [, timer, event] = m, out = { key: d.key, label, timer, event, hz: null, why: '' };
+    const f = M.peripherals[timer] && isEnabled(timer) ? timerFrequency(timer) : null;
+    if (!f || !f.hzExact) { out.why = f ? `${timer} has no known rate` : `${timer} is not enabled`; return out; }
+    const cc = f.hzExact * (f.mode === 'center' ? 2 : 1);
+    const trgo = event === 'TRGO' ? liveParam(timer, 'trgo') : null;
+    out.hz = event !== 'TRGO' ? cc : trgo === 'Update' ? f.updateHzExact
+      : /REF$/.test(trgo || '') ? f.hzExact : /^Compare/.test(trgo || '') ? cc : null;
+    if (!out.hz) out.why = `${timer} TRGO is ${trgo || 'not set'}, which is not a periodic event`;
+    return out;
+  }
+  return null;
+}
+
 // ---- writers for the Timers tab: each is one undo step ----
 
 // The pin-free choice that switches a timer on: "Time base: Enabled (no pins)", or

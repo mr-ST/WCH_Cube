@@ -415,6 +415,29 @@ test('timer links: a dead OCxREF or CCn, and a loop, each say why', () => {
   assert.ok(e.E.resourceIssues.some(i => i.kind === 'timer' && /TIM1 → ADC1: TIM1 CH1 pulse/.test(i.text)), 'Pinout sees it too');
 });
 
+test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {
+  const e = fresh('CH32H417');
+  const box = e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').name;
+  e.toggleSetting('ADC1', box, 'IN0', true);
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  assert.equal(e.adcTrigger('ADC1').why, 'TIM3 is not enabled');
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  assert.equal(e.adcTrigger('ADC1').hz, 1000);
+  e.setParam('TIM3', 'trgo', 'Enable');
+  assert.deepEqual([e.adcTrigger('ADC1').hz, e.adcTrigger('ADC1').why], [null, 'TIM3 TRGO is Enable, which is not a periodic event']);
+
+  const overrun = () => { e.compute(); return e.E.resourceIssues.filter(i => /between TIM3 TRGO triggers/.test(i.text)).length; };
+  e.setParam('TIM3', 'trgo', 'Update');
+  assert.equal(overrun(), 0, 'one conversion in 1 ms');
+  e.setParam('TIM3', 'prescaler', 0);
+  e.setParam('TIM3', 'period', 9);
+  assert.equal(overrun(), 1, 'triggers far faster than one conversion');
+  e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
+  assert.equal(e.adcTrigger('ADC1'), null);
+  assert.equal(overrun(), 0);
+});
+
 test('timer start: one end of a link started, or outputs started with MOE off, each warn', () => {
   const e = fresh('CH32H417');
   const timerIssues = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'timer').map(i => i.text); };

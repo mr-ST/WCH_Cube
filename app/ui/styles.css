@@ -665,6 +665,16 @@
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
+  /* ---- ADC: one card per ADC, its settings above its conversion sequence ---- */
+  #view-adc{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .adcview{padding:16px 22px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:16px;align-items:start}
+  .adccard{border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+  .adccard.off{opacity:.75}
+  .adccard .issue{margin:6px 8px 0;padding:4px 8px;color:var(--bad);background:var(--warn-bg);border-left:3px solid var(--pin-conflict);font-size:11.5px}
+  .adcseq{border-top:1px solid var(--line)}
+  .adcseq select,.adccard .tmtab select{width:100%;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  .adcseq td.num{text-align:right;white-space:nowrap}
+  .adcseq td.act{white-space:nowrap;width:1%}
   /* ---- PIOC: an example run on the emulator, its pins, checks and program ---- */
   #view-pioc{grid-template-columns:minmax(0,1fr);overflow:auto}
   .pioc{padding:16px 22px 24px;display:flex;flex-direction:column;gap:14px;max-width:100%}
