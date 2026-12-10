@@ -438,6 +438,43 @@ test('ADC trigger: its rate comes from the timer, and a sequence longer than the
   assert.equal(overrun(), 0);
 });
 
+test('H417 ADC trigger: EXTI11 and TIM8 share EXTSEL but route independently', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  e.setSetting('ADC2', 'Mode', 'Independent');
+  const obj = e.projectObject();
+  obj.peripherals.ADC1.params.trig = 'EXTI line 11 / TIM8 TRGO';
+  e.projectApply(e.yamlDump(obj));
+  assert.deepEqual(e.PROJECT.warnings, []);
+  assert.equal(e.paramValue('ADC1', 'trig'), 'EXTI line 11', 'keep the old firmware routing');
+  assert.equal(e.adcTrigger('ADC1'), null);
+  assert.ok(!e.timerLinks().some(l => l.from === 'TIM8' && l.to === 'ADC1'));
+  assert.doesNotMatch(e.cSource(), /GPIO_Remap_ADC[12]_ETRGREG/);
+
+  e.timerEnable('TIM8');
+  e.setParam('TIM8', 'start', 'Yes');
+  for (const [adc, exti] of [['ADC2', 'ADC1'], ['ADC1', 'ADC2']]) {
+    e.setParam(exti, 'trig', 'EXTI line 11');
+    const t = e.timerDriveTargets('TIM8').find(t => t.to === adc && t.value === 'TIM8 TRGO');
+    assert.ok(t, 'timer wiring offers the explicit TIM8 option');
+    e.timerDrive('TIM8', t);
+    assert.equal(e.adcTrigger(adc).timer, 'TIM8');
+    assert.ok(e.adcTrigger(adc).hz > 0);
+    assert.equal(e.adcTrigger(exti), null);
+    assert.deepEqual(e.timerLinks().filter(l => l.from === 'TIM8' && /^ADC/.test(l.to)).map(l => l.to), [adc]);
+    assert.deepEqual([e.paramRegisterValue(adc, 'trig'), e.paramRegisterValue(exti, 'trig')], [6, 6]);
+
+    const c = e.cSource();
+    assert.equal((c.match(/ADC_ExternalTrigConv = ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO;/g) || []).length, 2);
+    const remap = c.indexOf(`GPIO_PinRemapConfig(GPIO_Remap_${adc}_ETRGREG, ENABLE);`);
+    const afio = c.indexOf('RCC_HB2PeriphClockCmd(RCC_HB2Periph_AFIO, ENABLE);');
+    const arm = c.indexOf(`ADC_ExternalTrigConvCmd(${adc}, ENABLE);`);
+    assert.ok(afio >= 0 && afio < remap && remap < arm && arm < c.indexOf('TIM_Cmd(TIM8, ENABLE);'),
+      'clock AFIO, route the intended ADC, then arm it before starting TIM8');
+    assert.ok(!c.includes(`GPIO_Remap_${exti}_ETRGREG`), 'EXTI11 keeps the reset routing');
+  }
+});
+
 test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is drawn as lost, continuous runs on', () => {
   const e = fresh('CH32H417');
   for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
