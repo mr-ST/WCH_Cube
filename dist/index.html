@@ -318,6 +318,9 @@
   table.dmatab select{width:100%;padding:1px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .dmadel{border:0;background:none;color:var(--muted);font-size:13px;line-height:1;padding:2px 5px;border-radius:3px}
   .dmadel:hover{background:var(--bad);color:var(--on-accent)}
+  .rankbtn{border:0;background:none;color:var(--muted);font-size:12px;line-height:1;padding:1px 4px;margin-left:2px;border-radius:3px}
+  .rankbtn:hover:not(:disabled){background:var(--blue-pale);color:var(--text)}
+  .rankbtn:disabled{opacity:.3}
   .dmaadd{display:flex;gap:6px;align-items:center;padding:7px 8px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
   .dmaadd select{flex:1;min-width:140px;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .dmaadd button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:3px 12px}
@@ -34180,12 +34183,21 @@ function getParams(pid) {
 }
 
 /**
- * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in the
- * order the MCU file lists them, which is also the regular-sequence rank. Read from
- * the settings rather than from a name, so a part that spells it differently still
- * works and the engine special-cases no peripheral.
+ * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in
+ * regular-sequence rank order: the user's order (`S.periph[pid].chanOrder`, see
+ * setChannelOrder) first, then any channel it does not name in the order the MCU file
+ * lists them. Read from the settings rather than from a name, so a part that spells it
+ * differently still works and the engine special-cases no peripheral.
  */
 function selectedChannels(pid) {
+  const out = fileOrderChannels(pid);
+  const ord = (S.periph[pid] || {}).chanOrder;
+  if (!ord || !ord.length) return out;
+  const at = s => { const i = ord.indexOf(s); return i < 0 ? Infinity : i; };
+  return out.map((s, i) => [s, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
+
+function fileOrderChannels(pid) {
   const P = M.peripherals[pid] || {};
   const st = (S.periph[pid] || {}).settings || {};
   const out = [];
@@ -34196,6 +34208,32 @@ function selectedChannels(pid) {
     for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
   }
   return out;
+}
+
+/**
+ * Set the regular-sequence order of the ticked channels, as one undo step. `sigs`
+ * names channels of the peripheral, each once; ticked channels it leaves out keep
+ * their place after it. The MCU file's own order clears the stored one.
+ */
+function setChannelOrder(pid, sigs) {
+  if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
+  if (!Array.isArray(sigs)) throw new Error(`${pid} channel order must be a list`);
+  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes')
+    .flatMap(s => s.choices.map(c => c.name));
+  for (const s of sigs) if (!known.includes(s)) throw new Error(`${pid} has no channel ${s}`);
+  if (new Set(sigs).size !== sigs.length) throw new Error(`${pid} channel order names a channel twice`);
+  record(`${pid} channel order`);
+  S.periph[pid].chanOrder = [...sigs];
+  // stored in full, so a channel ticked later is converted after all of these
+  const now = S.periph[pid].chanOrder = selectedChannels(pid);
+  if (now.join('\n') === fileOrderChannels(pid).join('\n')) delete S.periph[pid].chanOrder;
+  return now;
+}
+
+/** The order for .wchproj, or null while it is the MCU file's own. */
+function channelOrderObject(pid) {
+  const now = selectedChannels(pid);
+  return now.join('\n') === fileOrderChannels(pid).join('\n') ? null : now;
 }
 
 // `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is
@@ -38464,6 +38502,8 @@ function projectObject() {
     if (Object.keys(chan).length) periph[pid].channel_params = chan;
     const cv = channelValuesObject(pid);
     if (Object.keys(cv).length) periph[pid].channel_values = cv;
+    const co = channelOrderObject(pid);
+    if (co) periph[pid].channel_order = co;
   }
   return {
     wchproj: PROJECT_FORMAT,
@@ -38756,6 +38796,9 @@ function projectApply(src) {
     dropped.push(...applyParams(pid, st.params));
     dropped.push(...applyChannelParams(pid, st.channel_params));
     dropped.push(...applyChannelValues(pid, st.channel_values));
+    if (st.channel_order !== undefined) {
+      try { setChannelOrder(pid, st.channel_order); } catch (e) { dropped.push(e.message); }
+    }
   }
   S.manual = obj.gpio_manual || {};
   S.gpio = obj.gpio_settings || {};
@@ -38818,6 +38861,7 @@ function snapshotProject(src, label) {
     for (const [name, v] of Object.entries(st.settings || {})) {
       settings[`${pid}.${name}`] = v instanceof Set ? [...v].sort().join(', ') || '(none)' : String(v);
     }
+    if (channelOrderObject(pid)) settings[`${pid}.Channel order`] = selectedChannels(pid).join(', ');
   }
 
   const params = {};
@@ -46382,13 +46426,17 @@ function paramTable(pid) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
     if (shut) continue;
-    for (const sig of sigs) {
+    sigs.forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
       const note = [String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
-      h += `<tr><td>${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+      // rows are in sequence rank order; ↑/↓ swap with the neighbour
+      const mv = (d, ch, what) => `<button type="button" class="rankbtn" data-co="${attr(pid)}" data-cs="${attr(sig)}" data-cd="${d}"`
+        + `${live && sigs[i + d] ? '' : ' disabled'} title="${attr(`${what} ${sig}`)}" aria-label="${attr(`${what} ${sig}`)}">${ch}</button>`;
+      const order = sigs.length > 1 && typeof setChannelOrder === 'function' ? mv(-1, '↑', 'Convert earlier:') + mv(1, '↓', 'Convert later:') : '';
+      h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
-    }
+    });
   }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
@@ -46462,6 +46510,16 @@ document.getElementById('cbody').addEventListener('click', e => {
   }
   const pick = e.target.closest('tr[data-dpick]');
   if (pick && !e.target.closest('select,button')) { dmaPick = pick.dataset.dpick; renderCentre(); return; }
+  const mv = e.target.closest('button[data-co]');
+  if (mv) {                                 // move one channel a rank up or down the sequence
+    const pid = mv.dataset.co, sigs = selectedChannels(pid), i = sigs.indexOf(mv.dataset.cs), j = i + Number(mv.dataset.cd);
+    if (i >= 0 && sigs[j]) {
+      [sigs[i], sigs[j]] = [sigs[j], sigs[i]];
+      try { setChannelOrder(pid, sigs); } catch (err) { toast(err.message); }
+      renderAll();
+    }
+    return;
+  }
 
   const g = e.target.closest('tr.grp'); if (!g) return;
   const key = g.dataset.grp;

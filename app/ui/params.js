@@ -451,13 +451,17 @@ function paramTable(pid) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
     if (shut) continue;
-    for (const sig of sigs) {
+    sigs.forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
       const note = [String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
-      h += `<tr><td>${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+      // rows are in sequence rank order; ↑/↓ swap with the neighbour
+      const mv = (d, ch, what) => `<button type="button" class="rankbtn" data-co="${attr(pid)}" data-cs="${attr(sig)}" data-cd="${d}"`
+        + `${live && sigs[i + d] ? '' : ' disabled'} title="${attr(`${what} ${sig}`)}" aria-label="${attr(`${what} ${sig}`)}">${ch}</button>`;
+      const order = sigs.length > 1 && typeof setChannelOrder === 'function' ? mv(-1, '↑', 'Convert earlier:') + mv(1, '↓', 'Convert later:') : '';
+      h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
-    }
+    });
   }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
@@ -531,6 +535,16 @@ document.getElementById('cbody').addEventListener('click', e => {
   }
   const pick = e.target.closest('tr[data-dpick]');
   if (pick && !e.target.closest('select,button')) { dmaPick = pick.dataset.dpick; renderCentre(); return; }
+  const mv = e.target.closest('button[data-co]');
+  if (mv) {                                 // move one channel a rank up or down the sequence
+    const pid = mv.dataset.co, sigs = selectedChannels(pid), i = sigs.indexOf(mv.dataset.cs), j = i + Number(mv.dataset.cd);
+    if (i >= 0 && sigs[j]) {
+      [sigs[i], sigs[j]] = [sigs[j], sigs[i]];
+      try { setChannelOrder(pid, sigs); } catch (err) { toast(err.message); }
+      renderAll();
+    }
+    return;
+  }
 
   const g = e.target.closest('tr.grp'); if (!g) return;
   const key = g.dataset.grp;

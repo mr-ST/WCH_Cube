@@ -651,6 +651,30 @@ test('a channel may have its own sample time; the rest follow the peripheral val
   assert.equal(e.applyChannelValues('ADC1', { sample: { IN3: '9 cycles' } }).length, 1, 'a value that no longer validates is dropped and named');
 });
 
+test('the regular-sequence order is the user\'s; new channels join at the end', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  for (const ch of ['IN0', 'IN3', 'IN5']) e.toggleSetting('ADC1', 'Channels', ch, true);
+  const calls = () => { e.compute(); return [...e.cSource().matchAll(/ADC_RegularChannelConfig\(ADC1, (\w+), (\d)/g)].map(m => `${m[2]}:${m[1]}`); };
+  e.setChannelOrder('ADC1', ['IN5', 'IN0']);
+  assert.deepEqual(e.selectedChannels('ADC1'), ['IN5', 'IN0', 'IN3'], 'a ticked channel the order leaves out keeps its place after it');
+  assert.deepEqual(calls(), ['1:ADC_Channel_5', '2:ADC_Channel_0', '3:ADC_Channel_3']);
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  assert.deepEqual(e.selectedChannels('ADC1'), ['IN5', 'IN0', 'IN3', 'IN1'], 'a newly ticked channel is converted last');
+
+  const saved = e.projectSerialize();
+  assert.deepEqual(e.projectObject().peripherals.ADC1.channel_order, ['IN5', 'IN0', 'IN3', 'IN1']);
+  e.undo(); e.undo();
+  assert.deepEqual(e.selectedChannels('ADC1'), ['IN0', 'IN3', 'IN5'], 'undo restores the file order');
+  assert.equal(e.projectObject().peripherals.ADC1.channel_order, undefined, 'the file order is not saved');
+  e.projectApply(saved);
+  assert.deepEqual(e.selectedChannels('ADC1'), ['IN5', 'IN0', 'IN3', 'IN1']);
+
+  e.setChannelOrder('ADC1', ['IN0', 'IN1', 'IN3', 'IN5']);
+  assert.equal(e.projectObject().peripherals.ADC1.channel_order, undefined, 'back to the file order clears it');
+  assert.throws(() => e.setChannelOrder('ADC1', ['IN99']), /has no channel IN99/);
+  assert.throws(() => e.setChannelOrder('ADC1', ['IN0', 'IN0']), /twice/);
+});
+
 test('a single-instance peripheral gets the call shape the data states', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   const spec = (e.M.codegen.init_structs || {}).OPA_InitTypeDef;

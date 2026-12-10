@@ -405,12 +405,21 @@ export function getParams(pid) {
 }
 
 /**
- * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in the
- * order the MCU file lists them, which is also the regular-sequence rank. Read from
- * the settings rather than from a name, so a part that spells it differently still
- * works and the engine special-cases no peripheral.
+ * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in
+ * regular-sequence rank order: the user's order (`S.periph[pid].chanOrder`, see
+ * setChannelOrder) first, then any channel it does not name in the order the MCU file
+ * lists them. Read from the settings rather than from a name, so a part that spells it
+ * differently still works and the engine special-cases no peripheral.
  */
 export function selectedChannels(pid) {
+  const out = fileOrderChannels(pid);
+  const ord = (S.periph[pid] || {}).chanOrder;
+  if (!ord || !ord.length) return out;
+  const at = s => { const i = ord.indexOf(s); return i < 0 ? Infinity : i; };
+  return out.map((s, i) => [s, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
+
+function fileOrderChannels(pid) {
   const P = M.peripherals[pid] || {};
   const st = (S.periph[pid] || {}).settings || {};
   const out = [];
@@ -421,6 +430,32 @@ export function selectedChannels(pid) {
     for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
   }
   return out;
+}
+
+/**
+ * Set the regular-sequence order of the ticked channels, as one undo step. `sigs`
+ * names channels of the peripheral, each once; ticked channels it leaves out keep
+ * their place after it. The MCU file's own order clears the stored one.
+ */
+export function setChannelOrder(pid, sigs) {
+  if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
+  if (!Array.isArray(sigs)) throw new Error(`${pid} channel order must be a list`);
+  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes')
+    .flatMap(s => s.choices.map(c => c.name));
+  for (const s of sigs) if (!known.includes(s)) throw new Error(`${pid} has no channel ${s}`);
+  if (new Set(sigs).size !== sigs.length) throw new Error(`${pid} channel order names a channel twice`);
+  record(`${pid} channel order`);
+  S.periph[pid].chanOrder = [...sigs];
+  // stored in full, so a channel ticked later is converted after all of these
+  const now = S.periph[pid].chanOrder = selectedChannels(pid);
+  if (now.join('\n') === fileOrderChannels(pid).join('\n')) delete S.periph[pid].chanOrder;
+  return now;
+}
+
+/** The order for .wchproj, or null while it is the MCU file's own. */
+export function channelOrderObject(pid) {
+  const now = selectedChannels(pid);
+  return now.join('\n') === fileOrderChannels(pid).join('\n') ? null : now;
 }
 
 // `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is

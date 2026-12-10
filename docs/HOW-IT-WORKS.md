@@ -344,6 +344,11 @@ another value; setting it back to that value removes the override. The sequence 
 sum of the channels, and the rate warning uses the fastest channel. Projects saved before
 this have no overrides, so every channel keeps the ADC's value.
 
+**Conversion order.** The rows of that group are in rank order, and ↑/↓ move a channel one
+rank. Until you move one, the rank is the order the MCU file lists the channels; after that a
+newly ticked channel is converted last. The order is saved as `channel_order` only when it
+differs from the file's order.
+
 ## Verification: how we know any of it is right
 
 This is the part of the project worth copying. The rules exist because each one was earned.

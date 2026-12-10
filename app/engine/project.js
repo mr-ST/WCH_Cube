@@ -16,6 +16,7 @@ import { normaliseGpioConstraints } from './constraints.js';
 import {
   applyParams, paramsObject, applyChannelParams, channelParamsObject, paramDefs, paramValue,
   channelValuesObject, applyChannelValues, isPerChannel, channelValue, selectedChannels,
+  setChannelOrder, channelOrderObject,
 } from './params.js';
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
@@ -80,6 +81,8 @@ export function projectObject() {
     if (Object.keys(chan).length) periph[pid].channel_params = chan;
     const cv = channelValuesObject(pid);
     if (Object.keys(cv).length) periph[pid].channel_values = cv;
+    const co = channelOrderObject(pid);
+    if (co) periph[pid].channel_order = co;
   }
   return {
     wchproj: PROJECT_FORMAT,
@@ -372,6 +375,9 @@ export function projectApply(src) {
     dropped.push(...applyParams(pid, st.params));
     dropped.push(...applyChannelParams(pid, st.channel_params));
     dropped.push(...applyChannelValues(pid, st.channel_values));
+    if (st.channel_order !== undefined) {
+      try { setChannelOrder(pid, st.channel_order); } catch (e) { dropped.push(e.message); }
+    }
   }
   S.manual = obj.gpio_manual || {};
   S.gpio = obj.gpio_settings || {};
@@ -434,6 +440,7 @@ function snapshotProject(src, label) {
     for (const [name, v] of Object.entries(st.settings || {})) {
       settings[`${pid}.${name}`] = v instanceof Set ? [...v].sort().join(', ') || '(none)' : String(v);
     }
+    if (channelOrderObject(pid)) settings[`${pid}.Channel order`] = selectedChannels(pid).join(', ');
   }
 
   const params = {};
