@@ -215,7 +215,6 @@ knowing:
 | **Pinout & Configuration** | The peripheral tree, the mode/configuration panel, and the chip |
 | **Clock Configuration** | The clock tree, drawn from the part's `clock:` block |
 | **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC lanes |
-| **ADC** | One card per ADC: its settings, timing, trigger rate, DMA and the conversion sequence |
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
@@ -357,13 +356,12 @@ rank. Until you move one, the rank is the order the MCU file lists the channels;
 newly ticked channel is converted last. The order is saved as `channel_order` only when it
 differs from the file's order.
 
-**ADC tab.** The top-level ADC tab shows one card per ADC: its mode, default sampling time,
-trigger, continuous mode, ADC clock, sequence time and DMA channel, and then the sequence as a
-table of rank, channel, pin, own sampling time and conversion time. Every control writes
-through the same setters as Parameter Settings. When a timer starts the conversion, the card
-shows the trigger rate from that timer. If the sequence takes longer than the time between two
-triggers, the ADC gets a warning, because it is still converting when the next trigger arrives.
-The tab is hidden on a part without an ADC.
+**Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
+trigger rate from that timer and the time between two triggers. If the sequence takes longer
+than that time, the ADC gets a warning, because it is still converting when the next trigger
+arrives. Each rank row shows the pin of its channel, or "internal" for a channel with no pin.
+When a sequence has more than one channel and no DMA request, the Sequence time row says that
+the code must read each result before the next one replaces it.
 
 ## Verification: how we know any of it is right
 

@@ -32,7 +32,7 @@ ENGINE_MODULES = ["util.js", "zip.js", "inherit.js", "history.js", "model.js", "
 # The UI is one classic script cut into files by section. They share one global scope and
 # their top-level statements run in this order, exactly as when they were one file.
 UI_MODULES = ["core.js", "chip.js", "system.js", "toolbar.js", "tree.js", "centre.js",
-              "dma-nvic.js", "params.js", "clock.js", "timers.js", "adc.js", "pioc.js", "project.js", "tools.js", "pm.js",
+              "dma-nvic.js", "params.js", "clock.js", "timers.js", "pioc.js", "project.js", "tools.js", "pm.js",
               "newproject.js", "main.js"]
 
 IMPORT_RE = re.compile(r"^import\s[\s\S]*?from\s+['\"][^'\"]+['\"];[ \t]*$", re.M)

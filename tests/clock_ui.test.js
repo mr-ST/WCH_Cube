@@ -499,42 +499,32 @@ test('CH32X035: ADC1 Parameter Settings shows its clock, conversion time and a r
   });
 });
 
-test('ADC tab: one card per ADC; its sequence, sampling time, rank, trigger and channel list all write through', async () => {
+test('CH32X035: ADC1 Parameter Settings shows the pin of each rank, the timer trigger rate and a no-DMA hint', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
     await onClockTab(page, 'CH32X035');
     const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
       toggleSetting('ADC1', 'Channels', 'IN0');
       toggleSetting('ADC1', 'Channels', 'IN1');
-      setParam('ADC1', 'prescaler', 'HCLK/4');
-      document.querySelector('.tab[data-view="adc"]').click();
-      const el = document.getElementById('adc');
-      const fire = (q, v) => { const s = el.querySelector(q); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); };
-      const ranks = () => [...el.querySelectorAll('.adcseq tbody tr')].filter(tr => tr.cells.length > 2).map(tr => tr.cells[0].textContent + ':' + tr.cells[1].textContent + ':' + tr.cells[2].textContent);
-      const cell = name => [...el.querySelectorAll('.tmtab tr')].find(tr => tr.cells[0].firstChild.textContent === name).cells[1].textContent;
-      const out = { tab: !document.querySelector('.tab[data-view="adc"]').hidden, cards: el.querySelectorAll('.adccard').length, ranks: ranks(), seq: cell('Sequence') };
-      fire('select[data-cv="ADC1"][data-cs="IN1"]', '5 cycles');
-      out.seq2 = cell('Sequence');
-      el.querySelector('button[data-ao="ADC1"][data-cs="IN1"][data-cd="-1"]').click();
-      out.ranks2 = ranks();
-      out.c = cSource().includes('ADC_RegularChannelConfig(ADC1, ADC_Channel_1, 1, ADC_SampleTime_5Cycles);');
-      fire('select[data-aa="ADC1"]', 'IN2');
-      el.querySelector('button[data-ax="ADC1"][data-cs="IN0"]').click();
-      out.ranks3 = ranks();
-      fire('select[data-ap="ADC1"][data-an="trig"]', [...el.querySelector('select[data-ap="ADC1"][data-an="trig"]').options].find(o => /TIM\\d/.test(o.value)).value);
-      out.trig = paramValue('ADC1', 'trig');
+      setParam('ADC1', 'trig', 'TIM1 TRGO');
+      selectPeripheral('ADC1');
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+      const calc = name => [...document.querySelectorAll('#cbody tr.calc')].find(tr => tr.cells[0].firstChild.textContent === name);
+      const out = {
+        ranks: [...document.querySelectorAll('#cbody select[data-cv="ADC1"]')].map(s => s.closest('tr').cells[0].textContent),
+        trig: calc('Trigger rate') && calc('Trigger rate').cells[0].textContent,
+        seq: calc('Sequence time').cells[0].textContent,
+      };
+      addDmaRequest('ADC1'); renderAll();
+      out.seqDma = calc('Sequence time').cells[0].textContent;
       return out;
     `);
-    assert.ok(r.tab, 'the tab shows on a part with an ADC');
-    assert.equal(r.cards, 1);
-    assert.deep(r.ranks, ['1:IN0:PA0', '2:IN1:PA1']);
-    assert.equal(r.seq, '4 µs');
-    assert.equal(r.seq2, '3.5 µs', 'IN1 has its own sampling time');
-    assert.deep(r.ranks2, ['1:IN1:PA1', '2:IN0:PA0']);
-    assert.ok(r.c, 'IN1 is rank 1 in the generated C');
-    assert.deep(r.ranks3, ['1:IN1:PA1', '2:IN2:PA2'], 'IN2 joins at the end, IN0 leaves');
-    assert.match(r.trig, /TIM\d/, 'the trigger select writes the parameter');
-    assert.empty(page.problems(), 'the ADC tab wrote to the console');
+    assert.ok(r.ranks[0].includes('PA0') && r.ranks[1].includes('PA1'), r.ranks.join(' | '));
+    assert.ok(r.trig && r.trig.includes('TIM1'), r.trig || 'a timer trigger adds a Trigger rate row');
+    assert.match(r.seq, /no DMA/);
+    assert.notOk(/no DMA/.test(r.seqDma), 'the hint goes once ADC1 has a DMA request');
+    assert.empty(page.problems(), 'the ADC rows wrote to the console');
   });
 });
 
