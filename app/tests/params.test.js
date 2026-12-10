@@ -415,6 +415,30 @@ test('timer links: a dead OCxREF or CCn, and a loop, each say why', () => {
   assert.ok(e.E.resourceIssues.some(i => i.kind === 'timer' && /TIM1 → ADC1: TIM1 CH1 pulse/.test(i.text)), 'Pinout sees it too');
 });
 
+test('timer start: one end of a link started, or outputs started with MOE off, each warn', () => {
+  const e = fresh('CH32H417');
+  const timerIssues = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'timer').map(i => i.text); };
+  e.timerSetTrigger('TIM3', 'ITR1 (TIM2 TRGO)');
+  e.setParam('TIM3', 'smode', 'Reset');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  assert.deepEqual(timerIssues(), [], 'nothing started by the generated code: no warning');
+  e.setParam('TIM2', 'start', 'Yes');
+  assert.deepEqual(timerIssues(), ['TIM2 → TIM3: TIM2 starts after init but TIM3 does not, so TIM3 does not count until your code starts it']);
+  e.setParam('TIM2', 'start', 'No');
+  e.setParam('TIM3', 'start', 'Yes');
+  assert.match(timerIssues()[0], /TIM3 starts after init but TIM2 does not, so no TRGO arrives/);
+  e.setParam('TIM3', 'smode', 'Trigger');
+  assert.deepEqual(timerIssues(), [], 'a Trigger slave waits for its master by design');
+
+  e.setParam('TIM1', 'start', 'Yes');
+  assert.deepEqual(timerIssues(), ['TIM1 starts after init with MOE off, so its output pins stay idle until your code calls TIM_CtrlPWMOutputs']);
+  e.setParam('TIM1', 'moe', 'Yes');
+  assert.deepEqual(timerIssues(), []);
+  e.setParam('TIM1', 'moe', 'No');
+  e.setSetting('TIM1', 'Channel1', 'Input Capture');
+  assert.deepEqual(timerIssues(), [], 'an input needs no MOE');
+});
+
 test('timer links: an L103 "TIM1_CC1" ADC trigger is a link as well', () => {
   const e = fresh('CH32L103');
   e.setSetting('ADC1', Object.keys(e.S.periph.ADC1.settings)[0], e.M.peripherals.ADC1.settings[0].choices[1].name);

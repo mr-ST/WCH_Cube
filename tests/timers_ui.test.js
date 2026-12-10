@@ -80,6 +80,8 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     assert.equal(await run('TIM1'), '■ stopped · MOE off');
     assert.equal(await run('TIM3'), '▶ on trigger', 'a Trigger slave has no Start switch');
     await tog('start');
+    assert.equal(await page.eval(`return document.querySelector('#timers .tm-node[data-tm-pid="TIM1"] [data-tm-tog="moe"]').classList.contains('warn')`), true,
+      'PWM started with MOE off turns "MOE off" red');
     await tog('moe');
     assert.deep(await page.eval(`return [paramValue('TIM1', 'start'), paramValue('TIM1', 'moe'), undoLabel()]`), ['Yes', 'Yes', 'TIM1 Main output enable (MOE)']);
     assert.equal(await run('TIM1'), '▶ starts · MOE on');

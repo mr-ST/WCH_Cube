@@ -248,7 +248,9 @@ at 1 kHz.
 
 **Warnings.** A red dashed link carries nothing: the source is off, its TRGO is `Reset`, an
 OCxREF never toggles, a CCn channel is unset or its pulse is past ARR, or the links form a
-loop. Pinout lists the same warnings.
+loop. A link also turns red when the generated code starts only one end of it ("Start after
+init" differs between master and a non-Trigger slave). "MOE off" turns red when the generated
+code starts a timer whose output channels MOE holds idle. Pinout lists the same warnings.
 
 **DMA.** A grey arrow is a DMA request that the timer raises. Edit it on the timer's DMA
 Settings tab. A click on the channel opens its controller. The arrow turns red when two
