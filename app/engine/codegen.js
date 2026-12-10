@@ -2192,11 +2192,17 @@ function periphDispatch() {
   return L.join('\n');
 }
 
-/** `sdk_call_order: after_init` calls. Slaves (smode set) start before their masters, so
- *  a master's first TRGO finds the slave already armed. */
+/** `sdk_call_order: after_init` calls. Deepest slaves start first (TIM3 before TIM2 before
+ *  TIM1 in TIM1 → TIM2 → TIM3), so every master's first TRGO finds its slave already armed. */
 function startCalls() {
-  const isSlave = pid => paramDefs(pid).some(d => d.key === 'smode') && paramValue(pid, 'smode') !== 'Disable';
-  const pids = initPeripherals().sort((a, b) => isSlave(b) - isSlave(a));
+  const depth = (pid, seen) => {
+    const sm = paramDefs(pid).some(d => d.key === 'smode') ? paramValue(pid, 'smode') : 'Disable';
+    if (sm === 'Disable' || seen.includes(pid)) return 0;
+    const ts = (paramDefs(pid).find(d => d.key === 'ts') || {}).options || [];
+    const m = (ts.find(o => String(o.name) === String(paramValue(pid, 'ts'))) || {}).master;
+    return 1 + (m && M.peripherals[m] ? depth(m, [...seen, pid]) : 0);
+  };
+  const pids = initPeripherals().sort((a, b) => depth(b, []) - depth(a, []));
   const L = [];
   for (const pid of pids) for (const c of initPlan(pid).calls) if (c.order === 'start') emitCall(c, L);
   return L.length ? ['    /* Start: after DMA and NVIC, slave timers before masters */', ...L] : [];

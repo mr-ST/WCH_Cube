@@ -634,6 +634,7 @@
   .tm-link:hover .tm-edge,.tm-link:focus-visible .tm-edge{stroke-width:3}
   .tm-rate{cursor:text;text-decoration:underline dotted}
 .tm-pins{text-decoration:underline dotted}
+.tm-tog{cursor:pointer;text-decoration:underline dotted}
 .tm-pins.warn{fill:var(--bad)!important}
   .tmbar{margin:0 0 6px}
   .tmbar select,.empty select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link)}
@@ -35408,6 +35409,8 @@ function timerInfo(pid) {
   });
   return {
     pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
+    // "Start after init" / MOE (undefined when the part lacks them or start does not apply)
+    start: liveParam(pid, 'start'), moe: liveParam(pid, 'moe'),
     ...slaveOf(pid),
     encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
   };
@@ -40483,11 +40486,17 @@ function periphDispatch() {
   return L.join('\n');
 }
 
-/** `sdk_call_order: after_init` calls. Slaves (smode set) start before their masters, so
- *  a master's first TRGO finds the slave already armed. */
+/** `sdk_call_order: after_init` calls. Deepest slaves start first (TIM3 before TIM2 before
+ *  TIM1 in TIM1 → TIM2 → TIM3), so every master's first TRGO finds its slave already armed. */
 function startCalls() {
-  const isSlave = pid => paramDefs(pid).some(d => d.key === 'smode') && paramValue(pid, 'smode') !== 'Disable';
-  const pids = initPeripherals().sort((a, b) => isSlave(b) - isSlave(a));
+  const depth = (pid, seen) => {
+    const sm = paramDefs(pid).some(d => d.key === 'smode') ? paramValue(pid, 'smode') : 'Disable';
+    if (sm === 'Disable' || seen.includes(pid)) return 0;
+    const ts = (paramDefs(pid).find(d => d.key === 'ts') || {}).options || [];
+    const m = (ts.find(o => String(o.name) === String(paramValue(pid, 'ts'))) || {}).master;
+    return 1 + (m && M.peripherals[m] ? depth(m, [...seen, pid]) : 0);
+  };
+  const pids = initPeripherals().sort((a, b) => depth(b, []) - depth(a, []));
   const L = [];
   for (const pid of pids) for (const c of initPlan(pid).calls) if (c.order === 'start') emitCall(c, L);
   return L.length ? ['    /* Start: after DMA and NVIC, slave timers before masters */', ...L] : [];
@@ -46697,7 +46706,9 @@ function tmGraph(ov) {
     return `<g class="tm-node ${n.kind}${sel}" transform="translate(${n.x} ${n.y})"${pick}>`
       + `<title>${esc(lines.map(l => l[2] ?? l[0]).filter(Boolean).join('\n'))}</title>`
       + `<rect width="${TMG.W}" height="${n.h}" rx="4"/>`
-      + lines.map(([s, c], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${esc(tmCut(s))}</text>`).join('') + '</g>';
+      + lines.map(([s, c, , parts], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${parts
+        ? parts.map(([w, k], j) => (j ? ' · ' : '') + (k ? `<tspan class="tm-tog" data-tm-tog="${k}">${esc(w)}</tspan>` : esc(w))).join('')
+        : esc(tmCut(s))}</text>`).join('') + '</g>';
   };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" role="group" aria-label="Timer links">${edges}${nodes.map(box).join('')}</svg>`;
 }
@@ -46730,8 +46741,21 @@ function tmNodeLines(t) {
     [rate, f.hz ? 'tm-s tm-rate' : 'tm-s', f.hz ? `${rate}\nClick to set a target frequency` : rate],
     [clk, 'tm-s', clk],
     [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
+    ...tmRunLine(t),
     ...(pinLines.length ? pinLines : ['no pins']).map((s, i) => [s, pinCls, i ? '' : pinTip]),
   ];
+}
+
+// "▶ starts · MOE on": what WCHCube_Init does with the timer; each word with a key toggles it
+function tmRunLine(t) {
+  const parts = [];
+  if (t.start !== undefined) parts.push([t.start === 'Yes' ? '▶ starts' : '■ stopped', 'start']);
+  else if (t.smode === 'Trigger') parts.push(['▶ on trigger', null]);
+  if (t.moe !== undefined) parts.push([`MOE ${t.moe === 'Yes' ? 'on' : 'off'}`, 'moe']);
+  if (!parts.length) return [];
+  const tip = 'At the end of WCHCube_Init: "starts" runs TIM_Cmd, "MOE on" runs TIM_CtrlPWMOutputs.'
+    + `${t.smode === 'Trigger' ? ' A Trigger-mode slave starts on its trigger.' : ''}\nClick a word to switch it`;
+  return [[parts.map(p => p[0]).join(' · '), 'tm-s tm-run', tip, parts]];
 }
 
 // ---- 2. editor for the selected timer: the same engine setters as the Configuration tab ----
@@ -46767,7 +46791,7 @@ function tmEditor(ov) {
       + (can.length ? `<select data-tm-drive aria-label="Drive another peripheral"><option value="">+ add…</option>`
         + `${can.map((c, i) => `<option value="${i}">${esc(c.label)}</option>`).join('')}</select>` : ''));
   }
-  for (const key of ['trgo', 'msm', 'deadtime']) {
+  for (const key of ['trgo', 'msm', 'deadtime', 'moe', 'start']) {
     const d = paramDefs(pid).find(x => x.key === key);
     if (!d || !paramApplies(pid, d)) continue;
     const v = String(paramValue(pid, key));
@@ -46870,7 +46894,16 @@ function tmWaves(tl, width) {
     const lk = e.target.closest('[data-tm-link]') || e.target.closest('[data-tm-unlink]');
     if (lk) { unlink(lk.dataset.tmLink ?? lk.dataset.tmUnlink); return; }
     const g = e.target.closest('[data-tm-pid]');
-    if (g) { pick(g); if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid); return; }
+    if (g) {
+      pick(g);
+      const tg = e.target.closest('[data-tm-tog]');
+      if (tg) {
+        const k = tg.dataset.tmTog;
+        try { setParam(g.dataset.tmPid, k, paramValue(g.dataset.tmPid, k) === 'Yes' ? 'No' : 'Yes'); } catch (err) { toast(err.message); }
+        renderAll();
+      } else if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid);
+      return;
+    }
     const tb = e.target.closest('button[data-tt]');
     if (tb) { openTarget(tb, renderTimers); return; }
     const op = e.target.closest('[data-tm-open]');

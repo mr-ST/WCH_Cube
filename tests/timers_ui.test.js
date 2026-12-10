@@ -73,6 +73,16 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
                want: ['CH1=' + sig('CH1') + '/' + sig('CH1N'), 'CH2=' + sig('CH2') + '/' + sig('CH2N'), 'CH3=' + sig('CH3') + '/' + sig('CH3N'), 'CH4=' + sig('CH4')] };`);
     assert.deep(tim1.lines.join(' ').split(' '), tim1.want, 'every pin is on the card');
     assert.ok(tim1.lines.length > 1 && !tim1.lines.some(l => l.includes('…')), `wrapped, not cut: ${tim1.lines.join(' | ')}`);
+
+    // the run line says what WCHCube_Init does with the timer; a click on a word switches it
+    const run = pid => page.eval(`const t = document.querySelector('#timers .tm-node[data-tm-pid="${pid}"] .tm-run'); return t && t.textContent;`);
+    const tog = k => page.eval(`document.querySelector('#timers .tm-node[data-tm-pid="TIM1"] [data-tm-tog="${k}"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;`);
+    assert.equal(await run('TIM1'), '■ stopped · MOE off');
+    assert.equal(await run('TIM3'), '▶ on trigger', 'a Trigger slave has no Start switch');
+    await tog('start');
+    await tog('moe');
+    assert.deep(await page.eval(`return [paramValue('TIM1', 'start'), paramValue('TIM1', 'moe'), undoLabel()]`), ['Yes', 'Yes', 'TIM1 Main output enable (MOE)']);
+    assert.equal(await run('TIM1'), '▶ starts · MOE on');
     assert.empty(page.problems(), 'the Timers tab wrote to the console');
   });
 });

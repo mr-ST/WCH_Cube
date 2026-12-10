@@ -666,6 +666,23 @@ test('after_init calls (MOE, TIM_Cmd) run after NVIC, slaves before masters', ()
   assert.equal(e.cSource().includes('TIM_Cmd(TIM2'), false, 'in Trigger mode the trigger sets CEN');
 });
 
+test('after_init: the deepest slave of a chain starts first, and a cycle does not hang', () => {
+  const e = fresh('CH32L103');
+  for (const t of ['TIM1', 'TIM2', 'TIM3']) {
+    e.setSetting(t, 'Time base', 'Enabled (no pins)');
+    if (t !== 'TIM1') e.setParam(t, 'smode', 'Reset');
+    e.setParam(t, 'start', 'Yes');
+  }
+  e.setParam('TIM2', 'ts', 'ITR0 (TIM1 TRGO)');
+  e.setParam('TIM3', 'ts', 'ITR1 (TIM2 TRGO)');
+  e.compute();
+  const order = () => [...e.cSource().matchAll(/TIM_Cmd\((TIM\d), ENABLE\);/g)].map(m => m[1]).join(' ');
+  assert.equal(order(), 'TIM3 TIM2 TIM1');
+  e.setParam('TIM2', 'ts', 'ITR2 (TIM3 TRGO)');
+  e.compute();
+  assert.equal(order().split(' ').length, 3, 'TIM2 ⇄ TIM3 still emits each start once');
+});
+
 test('two structs on one peripheral are two blocks, because they are two SDK calls', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');

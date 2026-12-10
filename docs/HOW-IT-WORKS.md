@@ -232,9 +232,12 @@ selected timer, and the waveforms. The maths is in `app/engine/timeline.js`; the
 
 **Graph.** A master timer sits left of its slaves. An ADC/DAC trigger input or a DMA channel
 sits one column right of its rightmost source. A timer card shows the rate (click it to type a
-target frequency), the clock or slave mode, TRGO and the PWM channels, then the pins as Pinout
-routes them now: `CH1=PE9/PA7` is CH1 with its CH1N, and a long list wraps. The pin lines turn
-red when a pin conflicts, and a click on them opens the timer in Pinout.
+target frequency), the clock or slave mode, TRGO and the PWM channels, the run line, then the
+pins as Pinout routes them now: `CH1=PE9/PA7` is CH1 with its CH1N, and a long list wraps. The
+pin lines turn red when a pin conflicts, and a click on them opens the timer in Pinout. The run
+line says what `WCHCube_Init()` does with the timer: `▶ starts` or `■ stopped`, and `MOE on` or
+`MOE off` on a timer with a BDTR. A click on a word switches it (one undo step). A Trigger-mode
+slave shows `▶ on trigger`.
 
 **Editing links.** "Triggered by" picks a slave's master and mode. "Drives → + add" links the
 selected timer to another timer or to an ADC/DAC trigger. A click on an arrow removes the link.
@@ -257,8 +260,9 @@ timer starts at t = 0, so the phase between unlinked timers is not real.
 
 **Start.** By default the generated code configures a timer but does not start it. "Start
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)
-run at the end of `WCHCube_Init()`, after DMA and NVIC, slaves before masters. A Trigger-mode
-slave has no "Start after init": its trigger sets CEN.
+run at the end of `WCHCube_Init()`, after DMA and NVIC. The deepest slave of a chain starts
+first (TIM3, then TIM2, then TIM1 in TIM1 → TIM2 → TIM3), so each master's first TRGO finds its
+slave armed. A Trigger-mode slave has no "Start after init": its trigger sets CEN.
 
 **Parts.** Timer-to-timer links exist where the MCU file gives a timer `trgo`/`ts`/`smode`
 params: CH32H417, CH32L103 (TIM1–4), CH32V003, CH32V005, CH32V006 and CH32X035 (TIM1–2). The
