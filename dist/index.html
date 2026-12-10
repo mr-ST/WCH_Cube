@@ -675,6 +675,9 @@
   .tw-dense{fill:var(--blue);opacity:.18}
   .tw-stop{fill:var(--muted);opacity:.12}
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
+  .tw-as{fill:var(--blue);opacity:.25}
+  .tw-ac{fill:var(--blue);opacity:.7}
+  .tw-miss{stroke:var(--bad);stroke-width:1.8;fill:none}
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
   /* ---- ADC: one card per ADC, its settings above its conversion sequence ---- */
@@ -36341,20 +36344,67 @@ function timerTimeline(W) {
     // TRGO: what a slave, ADC or DAC sees. Update and Compare pulse are one-tick pulses.
     const tick = 1 / (f.clockMhz * 1e6);
     const pulses = ts => ({ edges: ts, high: ts.map(x => [x, x + tick]) });
+    // CCn events: when the counter meets CCRn (twice a period centre-aligned); none past ARR
+    r.ccAt = n => {
+      const A = f.period, c = Number(channelParamValue(pid, n, 'pulse') || 0);
+      if (c > A) return [];
+      const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
+      return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
+    };
     const trgo = t.trgo || 'Reset';
     if (trgo === 'Update') r.trgo = pulses(r.updates);
     else if (trgo === 'Enable') r.trgo = r.start === null ? r.trgo : { edges: [r.start], high: [[r.start, W]] };
-    else if (trgo === 'Compare pulse') {
-      const A = f.period, c = Math.min(Number(channelParamValue(pid, 1, 'pulse') || 0), A);
-      const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
-      r.trgo = pulses(offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b));
-    } else if (/^OC(\d)REF$/.test(trgo)) {
+    else if (trgo === 'Compare pulse') r.trgo = pulses(r.ccAt(1));
+    else if (/^OC(\d)REF$/.test(trgo)) {
       const ref = refs[trgo[2]] || [];
       r.trgo = { edges: ref.map(i => i[0]), high: ref };
     }
     return (sim[pid] = r);
   };
-  return { W, links: ov.links, timers: ov.timers.map(t => ({ ...t, sim: run(t.pid) })) };
+  const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
+  const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
+  return { W, links: ov.links, timers, adcs };
+}
+
+/**
+ * What a timer-triggered ADC does over [0, W]: each conversion as [start, end of sampling,
+ * end of conversion, channel], `ends` where a sequence finishes (EOC with scan), and `missed`
+ * triggers that arrive while it is still converting. null for a software-started ADC.
+ * shortcut: the trigger-to-sample latency (a few ADC clocks) is drawn as 0, and a trigger
+ * during a conversion as lost, which the RM does not state; upgrade with a scope capture.
+ */
+function adcLane(pid, sim, W) {
+  const tr = adcTrigger(pid);
+  if (!tr) return null;
+  const lane = { pid, trigger: tr.label, hz: tr.hz, triggers: [], missed: [], convs: [], ends: [], note: '' };
+  const s = sim[tr.timer], t = adcTiming(pid);
+  if (!s) { lane.note = tr.why; return lane; }
+  if (s.note) { lane.note = `${tr.timer}: ${s.note}`; return lane; }
+  if (!t || !t.perChannel.length) { lane.note = t ? 'no channel is ticked' : 'ADC clock unknown'; return lane; }
+  const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
+  const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
+  const cont = !!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true;
+  const edges = tr.event === 'TRGO' ? s.trgo.edges : s.ccAt(Number(tr.event.slice(2)));
+  let busy = -Infinity;
+  for (const e of edges) {
+    if (e >= W) break;
+    if (e < busy) { lane.missed.push(e); continue; }
+    lane.triggers.push(e);
+    let x = e;
+    do {
+      for (const c of t.perChannel) {
+        const b = x + c.samplingCycles / hz, d = b + sar / hz;
+        lane.convs.push([x, b, d, c.sig]);
+        x = d;
+      }
+      lane.ends.push(x);
+      if (lane.convs.length > MAX_PERIODS) { lane.note = `${lane.convs.length}+ conversions in this window`; lane.dense = true; return lane; }
+    } while (cont && x < W);
+    if (cont) break;                  // it never stops, so later triggers change nothing
+    busy = x;
+  }
+  lane.cont = cont;
+  return lane;
 }
 
 // ===== app/engine/resources.js ================================================
@@ -47370,15 +47420,18 @@ function renderTimers() {
   }
   if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
   const win = tmWindow(ov);
+  const tl = timerTimeline(win.W);
   const bar = add + (ov.timers.some(timerStartPending)
     ? '<button type="button" data-tm-startall title="Every timer starts at the end of WCHCube_Init, and MOE opens the outputs of each that has some. One undo step">▶ Start all</button>' : '');
   el.innerHTML = `<div class="tmgraph">${bar ? `<div class="tmbar">${bar}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
     + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
-    + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.</p></div></div>';
+    + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
+    + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
+    + '</p></div></div>';
   const plot = el.querySelector('.tmplot');
-  plot.innerHTML = tmWaves(timerTimeline(win.W), Math.max(520, plot.clientWidth));
+  plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
 }
 
 const tmNum = v => String(Number(v.toPrecision(4)));
@@ -47647,6 +47700,28 @@ function tmWaves(tl, width) {
         + (tooDense(trig.length) ? '' : trig.map(a => `<line class="tw-trig" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${y - 4}"/>`).join(''));
     }
     y = Math.max(y, top + 34);                   // room for the name and rate labels
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // ADC lanes: light = sampling, dark = conversion, ▼ trigger, red ✕ a trigger it is too busy for
+  for (const a of tl.adcs || []) {
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else if (tooDense(a.convs.length)) body += band(y + 8, `${a.convs.length} conversions, narrow the window`);
+    else {
+      const yy = y + 8;
+      let labels = '';
+      for (const [s, b, d, sig] of a.convs) {
+        const w = X(d) - X(s);
+        body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
+          + `<rect class="tw-ac" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${sig}: conversion ${tmTime(d - b)}`)}</title></rect>`;
+        if (w > sig.length * 6 + 4) labels += `<text class="tw-s" x="${X(s) + 2}" y="${yy + 10}">${esc(sig)}</text>`;
+      }
+      body += labels + a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+        + a.missed.map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
+      if (a.cont) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">continuous</text>`;
+    }
+    y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
   // time axis

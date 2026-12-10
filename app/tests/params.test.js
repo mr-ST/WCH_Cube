@@ -438,6 +438,36 @@ test('ADC trigger: its rate comes from the timer, and a sequence longer than the
   assert.equal(overrun(), 0);
 });
 
+test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is drawn as lost, continuous runs on', () => {
+  const e = fresh('CH32H417');
+  for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  e.setParam('TIM3', 'prescaler', 0);
+  const lane = W => e.timerTimeline(W).adcs.find(a => a.pid === 'ADC1');
+  const clk = e.timerFrequency('TIM3').clockMhz * 1e6, seq = e.adcTiming('ADC1').sequenceUs * 1e-6;
+
+  e.setParam('TIM3', 'period', Math.ceil(seq * 2 * clk));        // two sequences fit in a period
+  let a = lane(3.5 / e.timerFrequency('TIM3').hzExact);
+  assert.deepEqual([a.triggers.length, a.missed.length, a.convs.length, a.ends.length], [3, 0, 6, 3]);
+  assert.deepEqual(a.convs.slice(0, 2).map(c => c[3]), ['IN0', 'IN1'], 'rank order');
+  assert.equal(a.convs[0][0], a.triggers[0], 'sampling starts on the trigger');
+  assert.ok(Math.abs(a.ends[0] - a.triggers[0] - seq) < 1e-9, 'one sequence takes sequenceUs');
+
+  e.setParam('TIM3', 'period', Math.floor(seq * 0.6 * clk));     // a trigger every 0.6 sequence
+  a = lane(10 * seq);
+  assert.ok(a.missed.length > 0 && a.missed.every(m => a.triggers.some(t => m > t && m < t + seq)), 'missed triggers fall inside a sequence');
+
+  e.setParam('ADC1', 'cont', true);
+  a = lane(10 * seq);
+  assert.deepEqual([a.triggers.length, a.missed.length, a.cont], [1, 0, true], 'continuous: started once, then back to back');
+  assert.ok(a.ends.length >= 8);
+
+  e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
+  assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a software start has no place on this time axis');
+});
+
 test('timer start: one end of a link started, or outputs started with MOE off, each warn', () => {
   const e = fresh('CH32H417');
   const timerIssues = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'timer').map(i => i.text); };

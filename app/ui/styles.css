@@ -663,6 +663,9 @@
   .tw-dense{fill:var(--blue);opacity:.18}
   .tw-stop{fill:var(--muted);opacity:.12}
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
+  .tw-as{fill:var(--blue);opacity:.25}
+  .tw-ac{fill:var(--blue);opacity:.7}
+  .tw-miss{stroke:var(--bad);stroke-width:1.8;fill:none}
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
   /* ---- ADC: one card per ADC, its settings above its conversion sequence ---- */
