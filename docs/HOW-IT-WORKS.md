@@ -232,7 +232,8 @@ channel one column right of its rightmost source. Links
 are edited here: "Triggered by" picks a slave's master and mode, "Drives → + add" links the
 selected timer to another timer or an ADC/DAC trigger, a click on an arrow removes it, and
 "+ timer" switches a timer on and asks for its rate. Each is one undo step; the ITRn number and
-a master's TRGO = `Update` are filled in. A red dashed link carries nothing: the source is off,
+a master's TRGO = `Update` are filled in, and a timer switched on here with PSC and ARR still
+at their defaults starts at 1 kHz. A red dashed link carries nothing: the source is off,
 its TRGO is `Reset`, an OCxREF never toggles, a CCn channel is unset or its pulse is past ARR,
 or the links form a loop. Pinout lists the same warnings. A grey arrow is a DMA request the
 timer raises; it is edited on the timer's DMA Settings tab, a click on the channel opens its

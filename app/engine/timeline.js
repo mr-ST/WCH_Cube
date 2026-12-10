@@ -14,8 +14,11 @@ import {
   paramValue, paramDefs, paramApplies, activeInstances, channelParamDefs,
   channelParamValue, channelParamRegisterValue, setParam, setChannelParam,
 } from './params.js';
-import { timerFrequency, timerDuty, timerBits, periphClockMhz } from './clock.js';
+import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency } from './clock.js';
 import { batch } from './history.js';
+
+// The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
+const TIMER_START_HZ = 1000;
 
 const isTimer = pid => /^TIM\d+$/.test(pid);
 // "TIM3 TRGO" (H417) or "TIM1_CC1" (L103) in an ADC/DAC trigger option.
@@ -145,7 +148,15 @@ export function timerEnable(pid) {
   const c = enableChoice(pid);
   if (!c) throw new Error(`${pid} has no pin-free mode; pick a channel mode for it in Pinout & Configuration`);
   // setSetting() lives in engine.js, which imports this file; inside batch() its record() would be a no-op anyway.
-  batch(`${pid} ${c[0]}`, () => { S.periph[pid].settings[c[0]] = c[1]; });
+  batch(`${pid} ${c[0]}`, () => {
+    S.periph[pid].settings[c[0]] = c[1];
+    // the YAML default (often PSC 0, ARR 65535) is a rate nobody picks; one the user set is kept
+    const untouched = ['prescaler', 'period'].every(k => {
+      const d = paramDefs(pid).find(x => x.key === k);
+      return d && String(paramValue(pid, k)) === String(d.default);
+    });
+    if (untouched) timerApplyFrequency(pid, TIMER_START_HZ);
+  });
 }
 
 /**

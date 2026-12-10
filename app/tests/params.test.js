@@ -369,9 +369,14 @@ test('timer links: one call wires a chain, one undo takes it back, and unlink re
   e.timerSetTrigger('TIM3', 'ITR1 (TIM2 TRGO)');            // both timers off before
   assert.deepEqual([e.isEnabled('TIM2'), e.isEnabled('TIM3'), e.paramValue('TIM3', 'smode'), e.paramValue('TIM2', 'trgo')],
     [true, true, 'Trigger', 'Update']);
+  assert.deepEqual([e.timerFrequency('TIM2').hz, e.timerFrequency('TIM3').hz], [1000, 1000], 'a timer it switches on starts at 1 kHz');
   assert.deepEqual(links(), ['TIM2>TIM3:']);
   e.undo();
   assert.deepEqual([e.isEnabled('TIM2'), e.isEnabled('TIM3')], [false, false], 'one undo step');
+  assert.equal(Number(e.paramValue('TIM2', 'prescaler')), 0, 'undo takes the rate back too');
+  e.setParam('TIM4', 'prescaler', 7);
+  e.timerEnable('TIM4');
+  assert.equal(Number(e.paramValue('TIM4', 'prescaler')), 7, 'a PSC the user set is kept');
 
   e.timerEnable('TIM3');
   const adc = e.timerDriveTargets('TIM3').find(t => t.label === 'ADC1 ← TIM3 TRGO');
