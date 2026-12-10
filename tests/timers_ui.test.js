@@ -49,6 +49,20 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
           assert.deep(dma, { arrows: 1, label: 'DMA1 CH1 / DMA channel', open: 'DMA1' });
     await page.eval(`document.querySelector('#timers .tm-node.dma').dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;`);
     assert.equal(await page.eval(`return S.sel`), 'DMA1', 'a click on the DMA channel opens its controller');
+
+    // the card lists the timer's pins; a GPIO on one of them turns the line red; a click opens Pinout
+    await page.click('[data-view="timers"]');
+    const pins = () => page.eval(`const t = document.querySelector('#timers .tm-node[data-tm-pid="TIM2"] .tm-pins');
+      return t && { text: t.textContent, warn: t.classList.contains('warn') };`);
+    assert.deep(await pins(), { text: 'no pins', warn: false });
+    const { pin, sig } = await page.eval(`setSetting('TIM2', 'Channel1', 'PWM Generation CH1'); renderAll();
+      const pin = Object.keys(E.pins).find(p => E.pins[p].claims.some(c => c.who === 'TIM2'));
+      return { pin, sig: E.pins[pin].claims[0].signal.replace('TIM2_', '') };`);
+    assert.deep(await pins(), { text: `${sig}=${pin}`, warn: false });
+    await page.eval(`assignSignal(${JSON.stringify(pin)}, { gpio: 'GPIO_Output' }); renderAll(); return 1;`);
+    assert.deep(await pins(), { text: `${sig}=${pin}`, warn: true }, 'a pin clash shows on the card');
+    await page.eval(`document.querySelector('#timers .tm-node[data-tm-pid="TIM2"] .tm-pins').dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;`);
+    assert.equal(await page.eval(`return S.sel`), 'TIM2', 'a click on the pins opens the timer in Pinout');
     assert.empty(page.problems(), 'the Timers tab wrote to the console');
   });
 });

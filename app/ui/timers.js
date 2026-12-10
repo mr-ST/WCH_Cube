@@ -2,7 +2,7 @@
 // A graph of the enabled timers and what their TRGO feeds, an editor for the selected
 // timer, and every output's waveform on one shared time axis. Rendered only while the
 // tab is visible, because the plot is sized to the panel; the tab click redraws it.
-const TMG = { W: 200, H: 80, TH: 46, GX: 130, GY: 16, PAD: 10 };
+const TMG = { W: 200, H: 96, TH: 46, GX: 130, GY: 16, PAD: 10 };
 
 function renderTimers() {
   const el = document.getElementById('timers');
@@ -136,11 +136,18 @@ function tmNodeLines(t) {
   const rate = f.hz ? `${tmHz(f.hz)} · PSC ${f.prescaler} · ARR ${f.period}` : (f.clockNote || 'clock unknown');
   const clk = t.smode ? `${t.smode} ← ${t.ts}` : f.clockSrc || (f.clockMhz ? `clock ${tmHz(f.clockMhz * 1e6)}` : 'external clock');
   const ch = t.channels.map(c => `CH${c.n}${c.comp ? (c.main ? '+N' : 'N') : ''}${c.duty !== null ? ` ${tmNum(c.duty)}%` : ''}`).join(' ');
+  // the pins Pinout gives this timer right now, a clash marked the way Pinout marks it
+  const pins = Object.values(E.pins).flatMap(v => v.claims.filter(c => c.who === t.pid)
+    .map(c => ({ s: `${c.signal.replace(`${t.pid}_`, '')}=${c.via}`, bad: v.state === 'conflict' })))
+    .sort((a, b) => a.s.localeCompare(b.s, 'en', { numeric: true }));
+  const bad = pins.filter(p => p.bad).map(p => p.s);
+  const pinTip = `${pins.length ? pins.map(p => p.s).join('\n') : 'No pins'}${bad.length ? `\nConflict on ${bad.join(', ')}` : ''}\nClick to open ${t.pid} in Pinout`;
   return [
     [`${t.pid}${t.bits ? ` · ${t.bits.counter}-bit` : ''}`, 'tm-t'],
     [rate, f.hz ? 'tm-s tm-rate' : 'tm-s', f.hz ? `${rate}\nClick to set a target frequency` : rate],
     [clk, 'tm-s', clk],
     [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
+    [pins.length ? pins.map(p => p.s).join(' ') : 'no pins', `tm-s tm-pins${bad.length ? ' warn' : ''}`, pinTip],
   ];
 }
 
@@ -280,7 +287,7 @@ function tmWaves(tl, width) {
     const lk = e.target.closest('[data-tm-link]') || e.target.closest('[data-tm-unlink]');
     if (lk) { unlink(lk.dataset.tmLink ?? lk.dataset.tmUnlink); return; }
     const g = e.target.closest('[data-tm-pid]');
-    if (g) { pick(g); if (e.target.closest('.tm-rate')) target(); return; }
+    if (g) { pick(g); if (e.target.closest('.tm-rate')) target(); else if (e.target.closest('.tm-pins')) open(g.dataset.tmPid); return; }
     const tb = e.target.closest('button[data-tt]');
     if (tb) { openTarget(tb, renderTimers); return; }
     const op = e.target.closest('[data-tm-open]');
