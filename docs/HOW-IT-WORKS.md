@@ -236,7 +236,9 @@ a master's TRGO = `Update` are filled in. A red dashed link carries nothing: the
 its TRGO is `Reset`, an OCxREF never toggles, a CCn channel is unset or its pulse is past ARR,
 or the links form a loop. Pinout lists the same warnings. A grey arrow is a DMA request the
 timer raises; it is edited on the timer's DMA Settings tab, a click on the channel opens its
-controller, and it turns red when two requests share one channel. The waveforms come from
+controller, and it turns red when two requests share one channel. The last line of a timer
+card lists its pins as Pinout routes them now (`CH1=PA8`); it turns red when one of them
+conflicts, and a click on it opens the timer in Pinout. The waveforms come from
 `app/engine/timeline.js`: update events, TRGO, and each PWM pin (CHxN after dead time and
 polarity) over a window of n periods of one timer. Slaves react to Reset, Gated and Trigger
 mode; every other timer starts at t = 0, so the phase between unlinked timers is not real.

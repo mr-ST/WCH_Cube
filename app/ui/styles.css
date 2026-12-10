@@ -621,6 +621,8 @@
   .tm-hit{fill:none;stroke:transparent;stroke-width:12}
   .tm-link:hover .tm-edge,.tm-link:focus-visible .tm-edge{stroke-width:3}
   .tm-rate{cursor:text;text-decoration:underline dotted}
+.tm-pins{text-decoration:underline dotted}
+.tm-pins.warn{fill:var(--bad)!important}
   .tmbar{margin:0 0 6px}
   .tmbar select,.empty select{padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link)}
   .tmtab select+select{margin-top:3px}
