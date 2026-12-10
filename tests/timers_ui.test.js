@@ -41,6 +41,14 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     assert.equal(await page.eval(`return paramValue('TIM3', 'smode')`), 'Disable', 'a click on the arrow removes the link');
     await page.eval(`runHistory(false); renderAll(); return 1;`);
     assert.equal(await page.eval(`return document.querySelectorAll('#timers [data-tm-link]').length`), 1, 'undo puts it back');
+
+    // a DMA request the timer raises is an arrow to its channel; the channel opens its controller
+    const dma = await page.eval(`addDmaRequest('TIM2_UP'); renderAll();
+      const n = document.querySelector('#timers .tm-node.dma');
+      return { arrows: document.querySelectorAll('#timers .tm-dma').length,       label: n && [...n.querySelectorAll('text')].map(t => t.textContent).join(' / '), open: n && n.dataset.tmOpen };`);
+          assert.deep(dma, { arrows: 1, label: 'DMA1 CH1 / DMA channel', open: 'DMA1' });
+    await page.eval(`document.querySelector('#timers .tm-node.dma').dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;`);
+    assert.equal(await page.eval(`return S.sel`), 'DMA1', 'a click on the DMA channel opens its controller');
     assert.empty(page.problems(), 'the Timers tab wrote to the console');
   });
 });

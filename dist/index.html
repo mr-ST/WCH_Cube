@@ -616,11 +616,15 @@
   .tm-node.tim:hover rect,.tm-node.tim:focus-visible rect{stroke:var(--link)}
   .tm-node:focus{outline:none}
   .tm-node.sel rect{stroke:var(--blue);stroke-width:2.5}
-  .tm-node.ghost rect,.tm-node.target rect{fill:var(--bg);stroke-dasharray:4 3}
+  .tm-node.ghost rect,.tm-node.target rect,.tm-node.dma rect{fill:var(--bg);stroke-dasharray:4 3}
+  .tm-node[data-tm-open]{cursor:pointer}
+  .tm-node[data-tm-open]:hover rect,.tm-node[data-tm-open]:focus-visible rect{stroke:var(--link)}
   .tm-t{font-size:12px;font-weight:600;fill:var(--ink-strong)!important}
   .tm-s{font-size:10.5px;fill:var(--muted)!important}
   .tm-edge{fill:none;stroke:var(--blue);stroke-width:1.8}
   .tm-head{fill:var(--blue)}
+  .tm-edge.dma{stroke:var(--muted);stroke-width:1.4}
+  .tm-head.dma{fill:var(--muted)}
   .tm-edge.warn{stroke:var(--bad);stroke-dasharray:5 3}
   .tm-head.warn{fill:var(--bad)}
   .tm-lbl{font-size:10px;fill:var(--muted)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
@@ -43309,7 +43313,7 @@ function conflictBanner() {
     `</span>`).join('');
   return `<div class="conflicts" role="status" aria-live="polite">⚠ ${rows.length} pin conflict${rows.length > 1 ? 's' : ''} — click a signal to open its peripheral<br>${items}</div>`;
 }
-// EXTI lines and DMA channels: contended resources, not double-booked pins. They get
+// EXTI lines, DMA channels, timer links and the like: contended or dead resources, not double-booked pins. They get
 // their own strip so they are visible whatever the tree selection is, and they never
 // borrow the orange that means "two things want one pin".
 function resourceBanner() {
@@ -43322,7 +43326,7 @@ function resourceBanner() {
     return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}</span>`;
   };
   return `<div class="resbar" role="status" aria-live="polite">${n} shared-resource issue${n > 1 ? 's' : ''}` +
-    ` <span class="note">(EXTI lines and DMA channels, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
+    ` <span class="note">(EXTI, DMA, NVIC, timer links and parameters, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
 }
 // A value the part's data forbids on a pin: a per-pin capability, not a contention and
 // not a pin conflict, so it gets its own strip for the same reason EXTI and DMA do. The
@@ -45210,6 +45214,16 @@ function tmWindow(ov) {
 }
 
 // ---- 1. graph: masters left, their slaves one column right, ADC/DAC last ----
+// The DMA requests an enabled timer raises, one per arrow; a channel two requests share is a warning.
+function tmDma(byId) {
+  const clash = new Set(typeof dmaConflicts === 'function' ? dmaConflicts().map(c => String(c.channel)) : []);
+  return engineDmaRequests().filter(r => byId[r.owner]).map(r => {
+    const c = dmaControllerFor(r.channel) || {};
+    const ctrl = c.controller || 'DMA';
+    const to = `${ctrl} CH${Number(r.channel) - ((c.mux && c.mux.base) || 0)}`;
+    return { from: r.owner, to, ctrl, request: r.request, warn: clash.has(r.channel) ? `${to} also carries another request` : '' };
+  });
+}
 function tmGraph(ov) {
   const byId = Object.fromEntries(ov.timers.map(t => [t.pid, t]));
   const depth = {};
@@ -45223,10 +45237,15 @@ function tmGraph(ov) {
   for (const l of ov.links) {
     if (!byId[l.from] && !nodes.some(n => n.id === l.from)) nodes.push({ id: l.from, kind: 'ghost', col: 0 });
   }
-  const last = Math.max(0, ...nodes.map(n => n.col)) + 1;
-  for (const l of ov.links) {
-    if (l.kind === 'trigger' && !nodes.some(n => n.id === l.to)) nodes.push({ id: l.to, kind: 'target', col: last });
-  }
+  // an ADC/DAC or DMA box sits one column right of its rightmost source, so no arrow runs behind a timer
+  const dma = tmDma(byId);
+  const sink = (id, kind, more) => {
+    if (nodes.some(n => n.id === id)) return;
+    const col = Math.max(...[...ov.links, ...dma].filter(t => t.to === id).map(t => (nodes.find(n => n.id === t.from) || {}).col || 0)) + 1;
+    nodes.push({ id, kind, col, ...more });
+  };
+  for (const l of ov.links) if (l.kind === 'trigger') sink(l.to, 'target');
+  for (const d of dma) sink(d.to, 'dma', { ctrl: d.ctrl });
   const colY = {};
   for (const n of nodes) {
     n.h = n.kind === 'tim' ? TMG.H : TMG.TH;
@@ -45238,24 +45257,35 @@ function tmGraph(ov) {
   const W = Math.max(...nodes.map(n => n.x + TMG.W)) + TMG.PAD;
   const H = Math.max(...Object.values(colY)) - TMG.GY + TMG.PAD;
   let edges = '';
+  // arrows into one box spread over its height, so their labels do not stack
+  const into = {}, seen = {};
+  for (const t of [...ov.links, ...dma]) into[t.to] = (into[t.to] || 0) + 1;
+  const arc = (a, b, cls, text) => {
+    const k = seen[b.id] = (seen[b.id] || 0) + 1;
+    const x1 = a.x + TMG.W, y1 = a.y + a.h / 2, x2 = b.x - 7, y2 = b.y + b.h * k / (into[b.id] + 1);
+    const bend = Math.max(30, Math.abs(x2 - x1) / 2);
+    const d = `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+    return `<path class="tm-hit" d="${d}"/><path class="tm-edge${cls}" d="${d}"/>`
+      + `<path class="tm-head${cls}" d="M${x2 + 7} ${y2} l-8 -4.5 v9 z"/>`
+      + `<text class="tm-lbl" x="${x2 - 4}" y="${y2 - 7}" text-anchor="end">${esc(text)}</text>`;
+  };
   ov.links.forEach((l, i) => {
     const a = at[l.from], b = at[l.to];
     if (!a || !b) return;
-    const x1 = a.x + TMG.W, y1 = a.y + a.h / 2, x2 = b.x - 7, y2 = b.y + b.h / 2;
-    const bend = Math.max(30, Math.abs(x2 - x1) / 2);
-    const warn = l.warn ? ' warn' : '';
-    const text = l.kind === 'itr' ? `TRGO → ${l.label}` : l.event;
-    const d = `M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
     edges += `<g class="tm-link" data-tm-link="${i}" tabindex="0" role="button" aria-label="${attr(`Remove ${l.from} → ${l.to}`)}">`
       + `<title>${esc(`${l.warn || `${l.from} ${l.event} → ${l.to} (${l.label})`}\nClick to remove this link`)}</title>`
-      + `<path class="tm-hit" d="${d}"/><path class="tm-edge${warn}" d="${d}"/>`
-      + `<path class="tm-head${warn}" d="M${x2 + 7} ${y2} l-8 -4.5 v9 z"/>`
-      + `<text class="tm-lbl" x="${x2 - 4}" y="${y2 - 7}" text-anchor="end">${esc(text)}</text></g>`;
+      + arc(a, b, l.warn ? ' warn' : '', l.kind === 'itr' ? `TRGO → ${l.label}` : l.event) + '</g>';
   });
+  for (const d of dma) {
+    edges += `<g class="tm-dma"><title>${esc(d.warn || `${d.request} → ${d.to}. Edit it on ${d.from}'s DMA Settings tab`)}</title>`
+      + arc(at[d.from], at[d.to], ` dma${d.warn ? ' warn' : ''}`, d.request) + '</g>';
+  }
   const box = n => {
     const sel = n.id === U.tmSel ? ' sel' : '';
-    const lines = n.kind === 'tim' ? tmNodeLines(n.t) : [[n.id, 'tm-t'], [n.kind === 'ghost' ? 'not enabled' : 'trigger input', 'tm-s']];
-    const pick = n.kind === 'tim' ? ` data-tm-pid="${attr(n.id)}" tabindex="0" role="button" aria-pressed="${!!sel}"` : '';
+    const sub = { ghost: 'not enabled', target: 'trigger input', dma: 'DMA channel' }[n.kind];
+    const lines = n.kind === 'tim' ? tmNodeLines(n.t) : [[n.id, 'tm-t'], [sub, 'tm-s']];
+    const pick = n.kind === 'tim' ? ` data-tm-pid="${attr(n.id)}" tabindex="0" role="button" aria-pressed="${!!sel}"`
+      : n.kind === 'dma' && M.peripherals[n.ctrl] ? ` data-tm-open="${attr(n.ctrl)}" tabindex="0" role="button"` : '';
     return `<g class="tm-node ${n.kind}${sel}" transform="translate(${n.x} ${n.y})"${pick}>`
       + `<title>${esc(lines.map(l => l[2] || l[0]).join('\n'))}</title>`
       + `<rect width="${TMG.W}" height="${n.h}" rx="4"/>`
@@ -45402,6 +45432,7 @@ function tmWaves(tl, width) {
 {
   const el = document.getElementById('timers');
   const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
+  const open = pid => { selectPeripheral(pid); document.querySelector('.tab[data-view="pinout"]').click(); };
   const target = () => { const tb = el.querySelector('.tmedit button[data-tt="hz"]'); if (tb) openTarget(tb, renderTimers); };
   const unlink = i => {
     const l = timerOverview().links[Number(i)];
@@ -45416,12 +45447,12 @@ function tmWaves(tl, width) {
     const tb = e.target.closest('button[data-tt]');
     if (tb) { openTarget(tb, renderTimers); return; }
     const op = e.target.closest('[data-tm-open]');
-    if (op) { selectPeripheral(op.dataset.tmOpen); document.querySelector('.tab[data-view="pinout"]').click(); }
+    if (op) open(op.dataset.tmOpen);
   });
   el.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const lk = e.target.closest('[data-tm-link]'), g = e.target.closest('[data-tm-pid]');
-    if (lk) { e.preventDefault(); unlink(lk.dataset.tmLink); } else if (g) { e.preventDefault(); pick(g); }
+    const lk = e.target.closest('[data-tm-link]'), g = e.target.closest('[data-tm-pid]'), op = e.target.closest('g[data-tm-open]');
+    if (lk) { e.preventDefault(); unlink(lk.dataset.tmLink); } else if (g) { e.preventDefault(); pick(g); } else if (op) { e.preventDefault(); open(op.dataset.tmOpen); }
   });
   el.addEventListener('change', e => {
     const p = e.target.closest('[data-tm-param]'), w = e.target.closest('[data-tm-win]');
