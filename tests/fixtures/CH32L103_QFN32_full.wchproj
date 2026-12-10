@@ -109,6 +109,8 @@ peripherals:
       ts: ITR1 (TIM2 TRGO)
       smode: Disable
       msm: Disable
+      moe: 'Yes'
+      start: 'Yes'
   TIM2:
     settings:
       Channel1: PWM Generation CH1
@@ -126,6 +128,7 @@ peripherals:
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
+      start: 'Yes'
   TIM3:
     settings:
       Channel1: Disable
@@ -143,6 +146,7 @@ peripherals:
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
+      start: 'No'
   TIM4:
     settings:
       Channel1: Disable
@@ -160,6 +164,7 @@ peripherals:
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
+      start: 'No'
   LPTIM:
     settings:
       Channel1: Disable

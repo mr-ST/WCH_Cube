@@ -74,6 +74,8 @@ export const FIXTURES = [
       eng.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
       eng.setParam('TIM2', 'smode', 'Trigger');
       eng.setParam('TIM2', 'ts', 'ITR0 (TIM1 TRGO)');
+      eng.setParam('TIM1', 'moe', 'Yes');                         // after_init calls; TIM2 starts on TIM1's TRGO
+      eng.setParam('TIM1', 'start', 'Yes');
       eng.toggleSetting('ADC1', 'Channels', 'IN2', true);         // IN2 = PC4 -> AIN
       eng.setParam('ADC1', 'sample', '55.5 cycles');
       eng.setParam('ADC1', 'cont', true);
@@ -471,6 +473,9 @@ export const FIXTURES = [
       // cannot honour is reported rather than generated.
       eng.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
       eng.setSetting('TIM2', 'Channel1', 'PWM Generation CH1');
+      eng.setParam('TIM1', 'moe', 'Yes');
+      eng.setParam('TIM1', 'start', 'Yes');
+      eng.setParam('TIM2', 'start', 'Yes');
       eng.setSetting('SYS', 'External reset pin', 'Reset pin disabled - pin is GPIO');
 
       eng.setSetting('ADC1', 'Mode', 'Independent');

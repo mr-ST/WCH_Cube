@@ -1053,6 +1053,31 @@ peripherals:
           - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
         help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start together."
 
+      - key: moe
+        name: Main output enable (MOE)
+        group: Start
+        sdk_call: TIM_CtrlPWMOutputs
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_BDTR MOE. Without it this advanced timer drives no output pin, whatever the channel settings say. Runs at the end of WCHCube_Init, before the counter starts."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
   TIM2:
     category: Timers
     # CH1 AND ETR ARE ONE PIN in all four mappings — DS Table 2-1 writes the pair as
@@ -1280,6 +1305,19 @@ peripherals:
           - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
         help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start together."
 
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
   # ---------------- Connectivity ----------------
   USART1:
     category: Connectivity

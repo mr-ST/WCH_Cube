@@ -644,6 +644,28 @@ test('a parameter that does not apply under the current settings is not emitted'
   }
 });
 
+test('after_init calls (MOE, TIM_Cmd) run after NVIC, slaves before masters', () => {
+  const e = fresh('CH32L103');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+  e.setParam('TIM1', 'moe', 'Yes');
+  e.setParam('TIM1', 'start', 'Yes');
+  e.setParam('TIM2', 'smode', 'Reset');
+  e.setParam('TIM2', 'start', 'Yes');
+  e.compute();
+  const c = e.cSource();
+  const init = c.slice(c.indexOf('void WCHCube_Init(void)'));
+  const at = s => init.indexOf(s);
+  assert.ok(at('WCHCube_NVIC_Init();') < at('TIM_Cmd(TIM2, ENABLE);'));
+  assert.ok(at('TIM_Cmd(TIM2, ENABLE);') < at('TIM_CtrlPWMOutputs(TIM1, ENABLE);'));
+  assert.ok(at('TIM_CtrlPWMOutputs(TIM1, ENABLE);') < at('TIM_Cmd(TIM1, ENABLE);'));
+  assert.equal(c.split('TIM_Cmd(TIM1, ENABLE);').length, 2, 'once, not also in WCHCube_TIM1_Init');
+
+  e.setParam('TIM2', 'smode', 'Trigger');
+  e.compute();
+  assert.equal(e.cSource().includes('TIM_Cmd(TIM2'), false, 'in Trigger mode the trigger sets CEN');
+});
+
 test('two structs on one peripheral are two blocks, because they are two SDK calls', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');

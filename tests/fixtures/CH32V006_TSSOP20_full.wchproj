@@ -126,6 +126,8 @@ peripherals:
       ts: ITR1 (TIM2 TRGO)
       smode: Disable
       msm: Disable
+      moe: 'Yes'
+      start: 'Yes'
   TIM2:
     settings:
       Channel1: Disable
@@ -147,6 +149,7 @@ peripherals:
       ts: ITR0 (TIM1 TRGO)
       smode: Trigger
       msm: Disable
+      start: 'No'
   TIM3:
     settings:
       Mode: Disable
@@ -157,6 +160,7 @@ peripherals:
       counter: Up
       ckd: '1'
       arpe: false
+      start: 'No'
   USART1:
     settings:
       Mode: Asynchronous

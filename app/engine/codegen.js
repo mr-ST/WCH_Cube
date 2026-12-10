@@ -1067,6 +1067,7 @@ export function cSource() {
   L.push('    WCHCube_Periph_Init();');
   L.push('    WCHCube_DMA_Init();');
   L.push('    WCHCube_NVIC_Init();');
+  L.push(...startCalls());
   L.push(...user('Init', '    '));
   L.push('}');
   L.push('');
@@ -1502,7 +1503,9 @@ function sdkCalls(pid, d, handle) {
   // and nothing says so — the exact "plausible-looking wrong code" this file exists to
   // refuse. `before_structs` says the call must run BEFORE any struct in this
   // peripheral is filled and applied; anything else keeps today's order, unchanged.
-  const order = d.sdk_call_order === 'before_structs' ? 'before' : 'after';
+  // `after_init` (TIM_Cmd, TIM_CtrlPWMOutputs) waits for the end of WCHCube_Init, after
+  // DMA and NVIC, so a started timer never runs into a half-configured system.
+  const order = { before_structs: 'before', after_init: 'start' }[d.sdk_call_order] || 'after';
   const base = {
     key: d.key, name: d.name, fn: d.sdk_call,
     value: needsValue ? paramValue(pid, d.key) : undefined,
@@ -1747,8 +1750,8 @@ function periphBlock(pid) {
 
   // Every OTHER call — today's original behaviour, unchanged: after every struct block,
   // in declaration order. `order === 'before'` ones already ran above and are skipped
-  // here rather than repeated.
-  for (const c of plan.calls) if (c.order !== 'before') emitCall(c, L);
+  // here rather than repeated; `start` ones run in startCalls().
+  for (const c of plan.calls) if (c.order === 'after') emitCall(c, L);
   for (const p of plan.problems) L.push(`    /* TODO: ${p}. */`);
   for (const n of plan.notes) L.push(`    /* ${n} */`);
   if (L.length === 1) L.push(`    /* nothing to configure */`);
@@ -2187,6 +2190,16 @@ function periphDispatch() {
   L.push(...user('Periph', '    '));
   L.push('}');
   return L.join('\n');
+}
+
+/** `sdk_call_order: after_init` calls. Slaves (smode set) start before their masters, so
+ *  a master's first TRGO finds the slave already armed. */
+function startCalls() {
+  const isSlave = pid => paramDefs(pid).some(d => d.key === 'smode') && paramValue(pid, 'smode') !== 'Disable';
+  const pids = initPeripherals().sort((a, b) => isSlave(b) - isSlave(a));
+  const L = [];
+  for (const pid of pids) for (const c of initPlan(pid).calls) if (c.order === 'start') emitCall(c, L);
+  return L.length ? ['    /* Start: after DMA and NVIC, slave timers before masters */', ...L] : [];
 }
 
 function periphSection() {

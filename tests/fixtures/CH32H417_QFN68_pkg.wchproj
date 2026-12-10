@@ -112,6 +112,8 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      moe: 'No'
+      start: 'No'
   TIM2:
     settings:
       Channel1: Disable
@@ -133,6 +135,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TIM3:
     settings:
       Channel1: PWM Generation CH1
@@ -154,6 +157,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TIM4:
     settings:
       Channel1: Disable
@@ -175,6 +179,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   ADC1:
     settings:
       Mode: Disable
@@ -773,6 +778,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TIM11:
     settings:
       Channel1: Disable
@@ -794,6 +800,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TIM12:
     settings:
       Channel1: Disable
@@ -815,6 +822,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TIM5:
     settings:
       Channel1: Disable
@@ -836,6 +844,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TIM6:
     settings:
       Mode: Disable
@@ -845,6 +854,7 @@ peripherals:
       period: 65535
       arpe: false
       trgo: Reset
+      start: 'No'
   TIM7:
     settings:
       Mode: Disable
@@ -854,6 +864,7 @@ peripherals:
       period: 65535
       arpe: false
       trgo: Reset
+      start: 'No'
   TIM8:
     settings:
       Channel1: Disable
@@ -878,6 +889,8 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      moe: 'No'
+      start: 'No'
   TIM9:
     settings:
       Channel1: Disable
@@ -899,6 +912,7 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
   TKEY:
     settings:
       Mode: Disable
