@@ -993,3 +993,22 @@ test('input capture is not an output compare, so its channel is not live', () =>
     'Input Capture fills TIM_ICInitTypeDef, a different struct, so treating it as an '
     + 'output compare would configure the wrong unit');
 });
+
+// A PWM choice outside channel_params emits no TIM_OCxInit and the Timers tab shows no
+// channel for it - L103 TIM1-4 shipped like that.
+// LPTIM is left out: it has no TIM_OCxInit. WCH-DUMMY32-C8 is a test-only part.
+test('every TIMx PWM Generation choice on a real part is an output_choice of its timer', () => {
+  const missing = [];
+  for (const name of mcuNames().filter(n => !n.startsWith('WCH-DUMMY'))) {
+    const e = fresh(name);
+    for (const [pid, p] of Object.entries(e.M.peripherals)) {
+      if (!/^TIM\d+$/.test(pid)) continue;
+      const cp = Array.isArray(p.channel_params) ? p.channel_params[0] : p.channel_params;
+      const listed = new Set(Object.values(cp?.channels || {}).flatMap(c => c.output_choices || []));
+      for (const s of p.settings || []) for (const c of s.choices || []) {
+        if (/^PWM Generation/.test(c.name) && !listed.has(c.name)) missing.push(`${name} ${pid} "${c.name}"`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});

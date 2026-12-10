@@ -257,7 +257,9 @@ timer starts at t = 0, so the phase between unlinked timers is not real.
 
 **Parts.** Timer-to-timer links exist where the MCU file gives a timer `trgo`/`ts`/`smode`
 params: CH32H417, CH32L103 (TIM1–4), CH32V003, CH32V005, CH32V006 and CH32X035 (TIM1–2). The
-ITR map of each part comes from its RM table, cited in `data/mcus/<PART>.notes.md`.
+ITR map of each part comes from its RM table, cited in `data/mcus/<PART>.notes.md`. Channels,
+duty and waveforms come from the timer's `channel_params`; a test checks that every TIMx
+"PWM Generation" choice on every part has one.
 
 ### Project Manager
 
