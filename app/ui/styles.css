@@ -604,11 +604,15 @@
   .tm-node.tim:hover rect,.tm-node.tim:focus-visible rect{stroke:var(--link)}
   .tm-node:focus{outline:none}
   .tm-node.sel rect{stroke:var(--blue);stroke-width:2.5}
-  .tm-node.ghost rect,.tm-node.target rect{fill:var(--bg);stroke-dasharray:4 3}
+  .tm-node.ghost rect,.tm-node.target rect,.tm-node.dma rect{fill:var(--bg);stroke-dasharray:4 3}
+  .tm-node[data-tm-open]{cursor:pointer}
+  .tm-node[data-tm-open]:hover rect,.tm-node[data-tm-open]:focus-visible rect{stroke:var(--link)}
   .tm-t{font-size:12px;font-weight:600;fill:var(--ink-strong)!important}
   .tm-s{font-size:10.5px;fill:var(--muted)!important}
   .tm-edge{fill:none;stroke:var(--blue);stroke-width:1.8}
   .tm-head{fill:var(--blue)}
+  .tm-edge.dma{stroke:var(--muted);stroke-width:1.4}
+  .tm-head.dma{fill:var(--muted)}
   .tm-edge.warn{stroke:var(--bad);stroke-dasharray:5 3}
   .tm-head.warn{fill:var(--bad)}
   .tm-lbl{font-size:10px;fill:var(--muted)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}

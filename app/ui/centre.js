@@ -95,7 +95,7 @@ function conflictBanner() {
     `</span>`).join('');
   return `<div class="conflicts" role="status" aria-live="polite">⚠ ${rows.length} pin conflict${rows.length > 1 ? 's' : ''} — click a signal to open its peripheral<br>${items}</div>`;
 }
-// EXTI lines and DMA channels: contended resources, not double-booked pins. They get
+// EXTI lines, DMA channels, timer links and the like: contended or dead resources, not double-booked pins. They get
 // their own strip so they are visible whatever the tree selection is, and they never
 // borrow the orange that means "two things want one pin".
 function resourceBanner() {
@@ -108,7 +108,7 @@ function resourceBanner() {
     return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}</span>`;
   };
   return `<div class="resbar" role="status" aria-live="polite">${n} shared-resource issue${n > 1 ? 's' : ''}` +
-    ` <span class="note">(EXTI lines and DMA channels, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
+    ` <span class="note">(EXTI, DMA, NVIC, timer links and parameters, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
 }
 // A value the part's data forbids on a pin: a per-pin capability, not a contention and
 // not a pin conflict, so it gets its own strip for the same reason EXTI and DMA do. The
