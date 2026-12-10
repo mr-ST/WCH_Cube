@@ -729,8 +729,35 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: ADC_CTLR1 SCAN, bit 8.
+        derive: multi_channel
+        help: "ADC_CTLR1 SCAN, bit 8. On whenever more than one channel is ticked - without it only rank 1 converts."
+      # ADC_Init() writes (ADC_NbrOfChannel - 1) into RSQR1 L, so a zero-initialised
+      # member wraps to 0xFF and spills into reserved bits.
+      - key: nbr
+        name: Number of regular channels
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_NbrOfChannel
+        type: int
+        derive: channel_count
+        help: "ADC_RSQR1 L[3:0], the length of the regular sequence: the number of ticked channels."
+      # ADC_ExternalTrigConv_T1_TRGO is 0 (ch32v00X_adc.h:53): a zeroed member waits for
+      # TIM1 TRGO, so software start never converts. SWSTART is code 111.
+      - key: trig
+        name: External trigger
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ExternalTrigConv
+        type: enum
+        default: Software trigger (SWSTART)
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigConv_T1_TRGO }
+          - { name: TIM1 CC1,  value: 1, sdk: ADC_ExternalTrigConv_T1_CC1 }
+          - { name: TIM1 CC2,  value: 2, sdk: ADC_ExternalTrigConv_T1_CC2 }
+          - { name: TIM2 TRGO, value: 3, sdk: ADC_ExternalTrigConv_T2_TRGO }
+          - { name: TIM2 CC1,  value: 4, sdk: ADC_ExternalTrigConv_T2_CC1 }
+          - { name: TIM2 CC2,  value: 5, sdk: ADC_ExternalTrigConv_T2_CC2 }
+          - { name: "External pin or OPA (Regular group external trigger row)", value: 6, sdk: ADC_ExternalTrigConv_Ext_PD3_PC2_OPA }
+          - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
+        help: "ADC_CTLR2 EXTSEL[19:17], codes 000..111 (ch32v00X_adc.h:53-60). Any choice but SWSTART also sets EXTTRIG after init. The external pin needs the Regular group external trigger row."
       - key: align
         name: Data alignment
         struct: ADC_InitTypeDef
@@ -741,6 +768,28 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
+      # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
 
 
   TKEY:

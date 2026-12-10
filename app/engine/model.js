@@ -127,7 +127,7 @@ export function initState(m) {
       // it can take and codegen writes that. Seeding it with `undefined` would serialize
       // a null into every .wchproj that carries this peripheral. The predicate is shared
       // with params.js because THAT module cannot be imported here - it imports this one.
-      if (!d || d.key === undefined || isConstParam(d)) continue;
+      if (!d || d.key === undefined || isConstParam(d) || d.derive !== undefined) continue;
       params[String(d.key)] = d.default;
     }
     // channelParams: TIM_OCInitTypeDef is filled once per CHANNEL, so its values are

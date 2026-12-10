@@ -173,7 +173,7 @@ peripherals:
       sample: 11 cycles
       lowpower: false
       cont: false
-      scan: false
+      trig: Software trigger (SWSTART)
       align: Right
   CMP1:
     settings:

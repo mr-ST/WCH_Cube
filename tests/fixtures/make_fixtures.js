@@ -494,7 +494,12 @@ export const FIXTURES = [
       // CK. Recorded because "pick another pin" is the right answer only when the refusal is
       // understood, and the builder printing the pair is what makes it understandable.
       eng.toggleSetting('ADC1', 'Channels', 'IN4', true);   // -> PA4
-
+      // The rest compiles every ADC bring-up call: TSVREFE (IN16), BufferCmd around
+      // calibration, EXTTRIG (TIM1 CC1 is running above), and the DMA request.
+      eng.toggleSetting('ADC1', 'Channels', 'IN16 (temperature sensor, internal)', true);
+      eng.setParam('ADC1', 'output_buffer', 'Enable');
+      eng.setParam('ADC1', 'trigger', 'TIM1_CC1');
+      eng.addDmaRequest('ADC1');
       eng.setSetting('IWDG', 'Mode', 'Independent watchdog');
       eng.setSetting('WWDG', 'Mode', 'Window watchdog');;
 

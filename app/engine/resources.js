@@ -23,8 +23,8 @@
 //  model.js initState(), round-tripped by project.js and undone by history.js like
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
-import { M, S, isEnabled, pinExists } from './model.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies } from './params.js';
+import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels } from './params.js';
 import { isConstParam } from './util.js';
 import { record } from './history.js';
 import { timerLinks, timerMoeWarnings } from './timeline.js';
@@ -667,7 +667,7 @@ function paramReachWarnings() {
     if (isEnabled(pid)) continue;
     const changed = [];
     for (const d of paramDefs(pid)) {
-      if (d.readonly || isConstParam(d) || !paramApplies(pid, d)) continue;
+      if (d.readonly || isConstParam(d) || d.derive !== undefined || !paramApplies(pid, d)) continue;
       const v = paramValue(pid, d.key);
       if (v === undefined || String(v) === String(d.default)) continue;
       changed.push(d.name);
@@ -717,6 +717,36 @@ const timerLinkWarnings = () => [
   ...timerMoeWarnings().map(t => ({ kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn })),
 ];
 
+/**
+ * ADC set-ups that build but do not do what they look like: no channel ticked (rank 1
+ * stays at its reset value, IN0), or a trigger pin routed on the "Regular group
+ * external trigger" row while the trigger source is something else, and the reverse.
+ * Only ADCs whose sequence length follows the ticked channels are checked.
+ */
+function adcWarnings() {
+  const out = [];
+  const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  for (const pid of Object.keys(M.peripherals)) {
+    // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
+    const raw = M.peripherals[pid].params || [];
+    if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
+    if (!selectedChannels(pid).length) {
+      warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
+    if (!row || !raw.some(d => d && d.key === 'trig')) continue;
+    const trig = String(paramValue(pid, 'trig'));
+    const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
+    const pinTrig = trig.startsWith('External pin');
+    if (pinOn && !pinTrig) {
+      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`);
+    } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
+      warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
+    }
+  }
+  return out;
+}
+
 /** A vector the user enabled on a peripheral that is now off. */
 function nvicIssues() {
   const out = [];
@@ -765,6 +795,7 @@ export function resourceState() {
     ...dmaCouplingWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
+    ...adcWarnings(),
     ...((nvic && nvic.issues) || []),
   ];
   return { exti, dma, nvic, issues };

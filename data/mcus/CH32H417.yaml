@@ -2306,8 +2306,8 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - turn it on whenever more than one channel is ticked."
+        derive: multi_channel
+        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - on whenever more than one channel is ticked."
       - key: cont
         name: Continuous conversion
         struct: ADC_InitTypeDef
@@ -2322,14 +2322,11 @@ peripherals:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
         help: >
-          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence. Set it to the number of
-          channels you ticked on the Channels row: ADC_Init() writes
-          (ADC_NbrOfChannel - 1) into the field (ch32h417_adc.c), so this is a count and not
-          an index, and leaving it at 0 would write 0xFF - 1 rather than "no channels".
+          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence: the number of channels
+          ticked on the Channels row. ADC_Init() writes (ADC_NbrOfChannel - 1) into the
+          field (ch32h417_adc.c), so 0 would wrap to 0xFF rather than mean "no channels".
       - key: trig
         name: External trigger
         struct: ADC_InitTypeDef
@@ -2394,6 +2391,66 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
+      # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
+      # input buffer off (it is switched back on afterwards when the row above enables it),
+      # and before TSVREFE, which forces the buffer on. `const:` rows are fixed calls, not
+      # choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: tsvref
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
+        sdk_call: ADC_TempSensorVrefintCmd
+        sdk_args: [$VALUE]
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
   ADC2:
     category: Analog
     settings:
@@ -2512,8 +2569,8 @@ peripherals:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - turn it on whenever more than one channel is ticked."
+        derive: multi_channel
+        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - on whenever more than one channel is ticked."
       - key: cont
         name: Continuous conversion
         struct: ADC_InitTypeDef
@@ -2528,14 +2585,11 @@ peripherals:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
         help: >
-          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence. Set it to the number of
-          channels you ticked on the Channels row: ADC_Init() writes
-          (ADC_NbrOfChannel - 1) into the field (ch32h417_adc.c), so this is a count and not
-          an index, and leaving it at 0 would write 0xFF - 1 rather than "no channels".
+          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence: the number of channels
+          ticked on the Channels row. ADC_Init() writes (ADC_NbrOfChannel - 1) into the
+          field (ch32h417_adc.c), so 0 would wrap to 0xFF rather than mean "no channels".
       - key: trig
         name: External trigger
         struct: ADC_InitTypeDef
@@ -2600,6 +2654,66 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
+      # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
+      # input buffer off (it is switched back on afterwards when the row above enables it),
+      # and before TSVREFE, which forces the buffer on. `const:` rows are fixed calls, not
+      # choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: tsvref
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
+        sdk_call: ADC_TempSensorVrefintCmd
+        sdk_args: [$VALUE]
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
   CAN1:
     category: Connectivity
     settings:

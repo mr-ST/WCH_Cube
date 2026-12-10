@@ -2024,9 +2024,29 @@ peripherals:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
+        help: "ADC_RSQR1 L[3:0], the length of the regular sequence: the number of ticked channels. ADC_Init() writes NbrOfChannel - 1."
+      # ScanConvMode and ContinuousConvMode are members of this part's ADC_InitTypeDef
+      # (ch32l103_adc.h) and ADC_Init() reads both; left zeroed, a two-channel sequence
+      # converts only rank 1.
+      - key: scan
+        name: Scan conversion
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ScanConvMode
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        derive: multi_channel
+        help: "ADC_CTLR1 SCAN, bit 8. On whenever more than one channel is ticked - without it only rank 1 converts."
+      - key: cont
+        name: Continuous conversion
+        struct: ADC_InitTypeDef
+        sdk_field: ADC_ContinuousConvMode
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        help: "ADC_CTLR2 CONT, bit 1. The sequence restarts as soon as it ends instead of waiting for the next trigger."
       - key: output_buffer
         name: Output buffer
         struct: ADC_InitTypeDef
@@ -2086,27 +2106,71 @@ peripherals:
           - { name: 71.5 cycles,  value: 6, sdk: ADC_SampleTime_CyclesMode6 }
           - { name: 239.5 cycles, value: 7, sdk: ADC_SampleTime_CyclesMode7 }
         help: "ADC_SAMPTR1/2 SMPx[2:0] (RM 12.2.2 item 5, CH32L103RM.md:7864-7887). Cycle counts shown are the ADC_LP=0 (low-power, reset default) column - ADC_LP=1 changes the first five codes' meaning, and nothing in this file's data ever writes ADC_LP (no struct field, no function - it stays at its reset value)."
-      # RM 12.2 (CH32L103RM.md:7825-7852): "TSVREFE position 1 of the ADC_CTLR2 register,
-      # awakening the ADC internal sampling channel" - without it, IN16 (temperature
-      # sensor) and IN17 (Vrefint) do not give a valid reading, confirmed against
-      # ch32l103_adc.c:964-973 (`ADC1->CTLR2 |= CTLR2_TSVREFE_Set`) and the bit's own RM
-      # entry (CH32L103RM.md:8493, reset 0). IN18 (VDDA/2) needs no such enable - the RM
-      # names only the temperature sensor / Vrefint pair for this bit
-      # (CH32L103RM.md:7842-7852 lists all three channels, only the first two under the
-      # TSVREFE note). Not conditional on which channels are ticked - `when:` gates on
-      # another PARAM's value, not a checkboxes setting's choice, so this stays a plain,
-      # always-offered switch the user turns on when IN16 or IN17 is ticked above, off by
-      # default since most configurations use neither.
+      # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
+      # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
+      # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:
+      # the H417 RM (BUFEN note) says TSVREFE forces the input buffer on and calibration
+      # must come first - the same order is applied here.
+      #
+      # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-65), at the end of
+      # WCHCube_Init. The example turns the input buffer off before calibrating; with the
+      # buffer enabled it is switched back on afterwards. `const:` rows are fixed calls,
+      # not choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: output_buffer, equals: Enable }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: output_buffer, equals: Enable }
       - key: temp_vref_enable
-        name: Temperature sensor / Vrefint enable
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
         sdk_call: ADC_TempSensorVrefintCmd
         sdk_args: [$VALUE]
-        sdk_note: "ADC_CTLR2 TSVREFE, bit 23 (ch32l103_adc.h has no struct field for it - a bare Cmd function, ch32l103_adc.h:192)."
-        type: bool
-        default: false
-        sdk_enabled: ENABLE
-        sdk_disabled: DISABLE
-        help: "Required before IN16 (temperature sensor) or IN17 (Vrefint) give a valid conversion (RM 12.2.2, CH32L103RM.md:7825-7830). Leave off if neither channel is ticked in Channels above; IN18 (VDDA/2) needs no such enable."
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (Vrefint, internal)"] }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trigger, ne: None }
     notes: >
       12-bit SAR, 10 external channels plus 3 internal ones - DS0.md 1.4.13
       (CH32L103DS0.md:1072-1079): "up to 10 external channels and 3 internal channel

@@ -627,6 +627,8 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
         # function has to exist too - it is no less a claim than a field name.
         want(r, idx, f"{where}.sdk_call", p.get("sdk_call"),
              idx.functions, "a declared function")
+        want(r, idx, f"{where}.sdk_wait", p.get("sdk_wait"),
+             idx.functions, "a declared function")
         # An argument list is a contract with the generator, so only the placeholders it
         # defines are legal - a typo like $HANDEL would otherwise reach generated C as
         # literal text. Anything not starting with $ is passed through as a literal.

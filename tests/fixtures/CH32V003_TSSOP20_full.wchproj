@@ -82,7 +82,7 @@ peripherals:
     params:
       sample: 15 cycles
       cont: false
-      scan: false
+      trig: Software trigger (SWSTART)
       align: Right
   OPA1:
     settings:
