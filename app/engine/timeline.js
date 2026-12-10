@@ -14,7 +14,7 @@ import {
   paramValue, paramDefs, paramApplies, activeInstances, channelParamDefs,
   channelParamValue, channelParamRegisterValue, setParam, setChannelParam,
 } from './params.js';
-import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency } from './clock.js';
+import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
 
 // The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
@@ -396,18 +396,65 @@ export function timerTimeline(W) {
     // TRGO: what a slave, ADC or DAC sees. Update and Compare pulse are one-tick pulses.
     const tick = 1 / (f.clockMhz * 1e6);
     const pulses = ts => ({ edges: ts, high: ts.map(x => [x, x + tick]) });
+    // CCn events: when the counter meets CCRn (twice a period centre-aligned); none past ARR
+    r.ccAt = n => {
+      const A = f.period, c = Number(channelParamValue(pid, n, 'pulse') || 0);
+      if (c > A) return [];
+      const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
+      return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
+    };
     const trgo = t.trgo || 'Reset';
     if (trgo === 'Update') r.trgo = pulses(r.updates);
     else if (trgo === 'Enable') r.trgo = r.start === null ? r.trgo : { edges: [r.start], high: [[r.start, W]] };
-    else if (trgo === 'Compare pulse') {
-      const A = f.period, c = Math.min(Number(channelParamValue(pid, 1, 'pulse') || 0), A);
-      const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
-      r.trgo = pulses(offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b));
-    } else if (/^OC(\d)REF$/.test(trgo)) {
+    else if (trgo === 'Compare pulse') r.trgo = pulses(r.ccAt(1));
+    else if (/^OC(\d)REF$/.test(trgo)) {
       const ref = refs[trgo[2]] || [];
       r.trgo = { edges: ref.map(i => i[0]), high: ref };
     }
     return (sim[pid] = r);
   };
-  return { W, links: ov.links, timers: ov.timers.map(t => ({ ...t, sim: run(t.pid) })) };
+  const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
+  const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
+  return { W, links: ov.links, timers, adcs };
+}
+
+/**
+ * What a timer-triggered ADC does over [0, W]: each conversion as [start, end of sampling,
+ * end of conversion, channel], `ends` where a sequence finishes (EOC with scan), and `missed`
+ * triggers that arrive while it is still converting. null for a software-started ADC.
+ * shortcut: the trigger-to-sample latency (a few ADC clocks) is drawn as 0, and a trigger
+ * during a conversion as lost, which the RM does not state; upgrade with a scope capture.
+ */
+function adcLane(pid, sim, W) {
+  const tr = adcTrigger(pid);
+  if (!tr) return null;
+  const lane = { pid, trigger: tr.label, hz: tr.hz, triggers: [], missed: [], convs: [], ends: [], note: '' };
+  const s = sim[tr.timer], t = adcTiming(pid);
+  if (!s) { lane.note = tr.why; return lane; }
+  if (s.note) { lane.note = `${tr.timer}: ${s.note}`; return lane; }
+  if (!t || !t.perChannel.length) { lane.note = t ? 'no channel is ticked' : 'ADC clock unknown'; return lane; }
+  const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
+  const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
+  const cont = !!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true;
+  const edges = tr.event === 'TRGO' ? s.trgo.edges : s.ccAt(Number(tr.event.slice(2)));
+  let busy = -Infinity;
+  for (const e of edges) {
+    if (e >= W) break;
+    if (e < busy) { lane.missed.push(e); continue; }
+    lane.triggers.push(e);
+    let x = e;
+    do {
+      for (const c of t.perChannel) {
+        const b = x + c.samplingCycles / hz, d = b + sar / hz;
+        lane.convs.push([x, b, d, c.sig]);
+        x = d;
+      }
+      lane.ends.push(x);
+      if (lane.convs.length > MAX_PERIODS) { lane.note = `${lane.convs.length}+ conversions in this window`; lane.dense = true; return lane; }
+    } while (cont && x < W);
+    if (cont) break;                  // it never stops, so later triggers change nothing
+    busy = x;
+  }
+  lane.cont = cont;
+  return lane;
 }

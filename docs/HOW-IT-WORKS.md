@@ -214,7 +214,8 @@ knowing:
 |---|---|
 | **Pinout & Configuration** | The peripheral tree, the mode/configuration panel, and the chip |
 | **Clock Configuration** | The clock tree, drawn from the part's `clock:` block |
-| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms |
+| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC lanes |
+| **ADC** | One card per ADC: its settings, timing, trigger rate, DMA and the conversion sequence |
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
@@ -259,6 +260,13 @@ requests share one channel.
 **Waveforms.** Update events, TRGO and each PWM pin (CHxN after dead time and polarity) over a
 window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode. Every other
 timer starts at t = 0, so the phase between unlinked timers is not real.
+
+**ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger
+(▼) starts the regular sequence, and each rank shows its sampling time (light) and its
+conversion time (dark). A trigger that arrives while the sequence is still converting is drawn
+as lost (red ✕); the reference manual does not say what happens to it. In continuous mode the
+first trigger starts sequences that run back to back. The delay of a few ADC clocks from the
+trigger to the sampling is not drawn. An ADC with a software start has no lane.
 
 **Start.** By default the generated code configures a timer but does not start it. "Start
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)

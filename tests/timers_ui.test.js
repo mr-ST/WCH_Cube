@@ -102,3 +102,22 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     assert.empty(page.problems(), 'the Timers tab wrote to the console');
   });
 });
+
+test('CH32H417: a timer-triggered ADC gets a lane under the waveforms; a trigger mid-sequence shows a red ✕', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES['CH32H417']);
+      for (const c of ['IN0', 'IN1']) toggleSetting('ADC1', 'Channels', c, true);
+      setParam('ADC1', 'trig', 'TIM3 TRGO'); timerEnable('TIM3'); setParam('TIM3', 'trgo', 'Update');
+      setParam('TIM3', 'prescaler', 0); setParam('TIM3', 'period', 999); U.tmWin = { pid: 'TIM3', n: 3 }; return 1;`);
+    await page.click('[data-view="timers"]');
+    const lane = () => page.eval(`const svg = document.querySelector('#timers .tmplot svg');
+      return { name: [...svg.querySelectorAll('.tw-t')].map(t => t.textContent).includes('ADC1'),
+        samp: svg.querySelectorAll('.tw-as').length, conv: svg.querySelectorAll('.tw-ac').length,
+        miss: svg.querySelectorAll('.tw-miss').length, note: document.querySelector('#timers .tmnote').textContent.includes('ADC lanes') };`);
+    assert.deep(await lane(), { name: true, samp: 4, conv: 4, miss: 0, note: true }, 'UEV at T and 2T (3T is the window edge), two channels each');
+    await page.eval(`setParam('TIM3', 'period', Math.floor(adcTiming('ADC1').sequenceUs * 0.6 * timerFrequency('TIM3').clockMhz)); renderAll(); return 1;`);
+    assert.ok((await lane()).miss > 0, 'a trigger faster than the sequence is marked');
+    assert.empty(page.problems(), 'the ADC lane wrote to the console');
+  });
+});

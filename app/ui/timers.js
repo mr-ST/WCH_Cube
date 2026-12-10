@@ -16,15 +16,18 @@ function renderTimers() {
   }
   if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
   const win = tmWindow(ov);
+  const tl = timerTimeline(win.W);
   const bar = add + (ov.timers.some(timerStartPending)
     ? '<button type="button" data-tm-startall title="Every timer starts at the end of WCHCube_Init, and MOE opens the outputs of each that has some. One undo step">▶ Start all</button>' : '');
   el.innerHTML = `<div class="tmgraph">${bar ? `<div class="tmbar">${bar}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
     + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
-    + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.</p></div></div>';
+    + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
+    + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
+    + '</p></div></div>';
   const plot = el.querySelector('.tmplot');
-  plot.innerHTML = tmWaves(timerTimeline(win.W), Math.max(520, plot.clientWidth));
+  plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
 }
 
 const tmNum = v => String(Number(v.toPrecision(4)));
@@ -293,6 +296,28 @@ function tmWaves(tl, width) {
         + (tooDense(trig.length) ? '' : trig.map(a => `<line class="tw-trig" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${y - 4}"/>`).join(''));
     }
     y = Math.max(y, top + 34);                   // room for the name and rate labels
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // ADC lanes: light = sampling, dark = conversion, ▼ trigger, red ✕ a trigger it is too busy for
+  for (const a of tl.adcs || []) {
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else if (tooDense(a.convs.length)) body += band(y + 8, `${a.convs.length} conversions, narrow the window`);
+    else {
+      const yy = y + 8;
+      let labels = '';
+      for (const [s, b, d, sig] of a.convs) {
+        const w = X(d) - X(s);
+        body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
+          + `<rect class="tw-ac" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${sig}: conversion ${tmTime(d - b)}`)}</title></rect>`;
+        if (w > sig.length * 6 + 4) labels += `<text class="tw-s" x="${X(s) + 2}" y="${yy + 10}">${esc(sig)}</text>`;
+      }
+      body += labels + a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+        + a.missed.map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
+      if (a.cont) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">continuous</text>`;
+    }
+    y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
   // time axis
