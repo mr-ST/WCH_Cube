@@ -27,7 +27,7 @@ import { M, S, isEnabled, pinExists } from './model.js';
 import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies } from './params.js';
 import { isConstParam } from './util.js';
 import { record } from './history.js';
-import { timerLinks } from './timeline.js';
+import { timerLinks, timerMoeWarnings } from './timeline.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 export function extiLineOf(pin) {
@@ -708,11 +708,14 @@ function extiVectorWarnings() {
   return out;
 }
 
-/** A timer trigger link that carries nothing - the Timers tab's arrow warning, here so Pinout shows it too. */
-const timerLinkWarnings = () => timerLinks().filter(l => l.warn).map(l => ({
-  kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
-  text: `${l.from} → ${l.to}: ${l.warn}`,
-}));
+/** Timer warnings the Timers tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
+const timerLinkWarnings = () => [
+  ...timerLinks().filter(l => l.warn).map(l => ({
+    kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
+    text: `${l.from} → ${l.to}: ${l.warn}`,
+  })),
+  ...timerMoeWarnings().map(t => ({ kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn })),
+];
 
 /** A vector the user enabled on a peripheral that is now off. */
 function nvicIssues() {

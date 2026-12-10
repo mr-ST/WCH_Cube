@@ -73,14 +73,24 @@ function timerInfo(pid) {
       npolarity: channelParamValue(pid, r.n, 'ocnpolarity') || 'High',
     };
   });
-  return {
+  const t = {
     pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
     // "Start after init" / MOE (undefined when the part lacks them or start does not apply)
     start: liveParam(pid, 'start'), moe: liveParam(pid, 'moe'),
     ...slaveOf(pid),
     encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
   };
+  // MOE gates every OCx/OCxN pin, so a timer the generated code starts with MOE off drives nothing
+  t.moeWarn = t.start === 'Yes' && t.moe === 'No'
+    && channels.some(c => !/input/i.test(c.choice) && ((c.main && c.mainOn) || (c.comp && c.compOn)))
+    ? `${pid} starts after init with MOE off, so its output pins stay idle until your code calls TIM_CtrlPWMOutputs` : '';
+  return t;
 }
+
+/** Timers the generated code starts with their outputs held off by MOE; Pinout lists them. */
+export const timerMoeWarnings = () => Object.keys(M.peripherals)
+  .filter(p => isTimer(p) && isEnabled(p) && liveParam(p, 'start') === 'Yes' && liveParam(p, 'moe') === 'No')
+  .map(p => timerInfo(p)).filter(t => t.moeWarn);
 
 /**
  * timerOverview().links on its own. A master's full timerInfo() is worked out only when
@@ -113,10 +123,17 @@ export function timerLinks(byId = {}) {
     }
     return '';
   };
+  // The generated code starts one end of a link but not the other (a Trigger slave has no Start)
+  const startGap = (m, s) => {
+    const a = info(m), b = info(s);
+    if (!a || !b || a.start === undefined || b.start === undefined || a.start === b.start) return '';
+    return a.start === 'Yes' ? `${m} starts after init but ${s} does not, so ${s} does not count until your code starts it`
+      : `${s} starts after init but ${m} does not, so no TRGO arrives until your code starts ${m}`;
+  };
   const links = [];
   for (const pid of Object.keys(M.peripherals)) {
     const t = isTimer(pid) && isEnabled(pid) && (byId[pid] || slaveOf(pid));
-    if (t && t.master) links.push({ kind: 'itr', from: t.master, to: pid, event: 'TRGO', label: `${t.ts.split(' ')[0]} · ${t.smode}`, warn: why(t.master, 'TRGO') || loop(pid) });
+    if (t && t.master) links.push({ kind: 'itr', from: t.master, to: pid, event: 'TRGO', label: `${t.ts.split(' ')[0]} · ${t.smode}`, warn: why(t.master, 'TRGO') || loop(pid) || startGap(t.master, pid) });
   }
   const scan = (v, to, pid, key, n) => {
     const m = TRIG_RE.exec(String(v));

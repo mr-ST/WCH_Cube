@@ -129,7 +129,7 @@ function tmGraph(ov) {
       + `<title>${esc(lines.map(l => l[2] ?? l[0]).filter(Boolean).join('\n'))}</title>`
       + `<rect width="${TMG.W}" height="${n.h}" rx="4"/>`
       + lines.map(([s, c, , parts], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${parts
-        ? parts.map(([w, k], j) => (j ? ' · ' : '') + (k ? `<tspan class="tm-tog" data-tm-tog="${k}">${esc(w)}</tspan>` : esc(w))).join('')
+        ? parts.map(([w, k, x], j) => (j ? ' · ' : '') + (k ? `<tspan class="tm-tog${x ? ` ${x}` : ''}" data-tm-tog="${k}">${esc(w)}</tspan>` : esc(w))).join('')
         : esc(tmCut(s))}</text>`).join('') + '</g>';
   };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" role="group" aria-label="Timer links">${edges}${nodes.map(box).join('')}</svg>`;
@@ -173,10 +173,10 @@ function tmRunLine(t) {
   const parts = [];
   if (t.start !== undefined) parts.push([t.start === 'Yes' ? '▶ starts' : '■ stopped', 'start']);
   else if (t.smode === 'Trigger') parts.push(['▶ on trigger', null]);
-  if (t.moe !== undefined) parts.push([`MOE ${t.moe === 'Yes' ? 'on' : 'off'}`, 'moe']);
+  if (t.moe !== undefined) parts.push([`MOE ${t.moe === 'Yes' ? 'on' : 'off'}`, 'moe', t.moeWarn ? 'warn' : '']);
   if (!parts.length) return [];
   const tip = 'At the end of WCHCube_Init: "starts" runs TIM_Cmd, "MOE on" runs TIM_CtrlPWMOutputs.'
-    + `${t.smode === 'Trigger' ? ' A Trigger-mode slave starts on its trigger.' : ''}\nClick a word to switch it`;
+    + `${t.smode === 'Trigger' ? ' A Trigger-mode slave starts on its trigger.' : ''}${t.moeWarn ? `\n${t.moeWarn}` : ''}\nClick a word to switch it`;
   return [[parts.map(p => p[0]).join(' · '), 'tm-s tm-run', tip, parts]];
 }
 
@@ -222,7 +222,8 @@ function tmEditor(ov) {
       : `<input type="number" data-tm-param="${key}" min="${d.min}" max="${d.max}" value="${attr(v)}" aria-label="${attr(d.name)}">`;
     h += row(d.name, ctl, key === 'deadtime' && t.deadtimeNs !== null ? `${tmNum(t.deadtimeNs)} ns` : '');
   }
-  const warns = ov.links.filter(l => l.warn && (l.from === pid || l.to === pid)).map(l => `<div class="issue">⚑ ${esc(`${l.from} → ${l.to}: ${l.warn}`)}</div>`).join('');
+  const warns = [...ov.links.filter(l => l.warn && (l.from === pid || l.to === pid)).map(l => `${l.from} → ${l.to}: ${l.warn}`), t.moeWarn]
+    .filter(Boolean).map(w => `<div class="issue">⚑ ${esc(w)}</div>`).join('');
   return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>${warns}`
     + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button>`;
 }
