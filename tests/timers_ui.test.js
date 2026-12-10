@@ -63,6 +63,16 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     assert.deep(await pins(), { text: `${sig}=${pin}`, warn: true }, 'a pin clash shows on the card');
     await page.eval(`document.querySelector('#timers .tm-node[data-tm-pid="TIM2"] .tm-pins').dispatchEvent(new MouseEvent('click', { bubbles: true })); return 1;`);
     assert.equal(await page.eval(`return S.sel`), 'TIM2', 'a click on the pins opens the timer in Pinout');
+
+    // CHxN joins its CHx, and a list too long for one line wraps instead of being cut
+    await page.click('[data-view="timers"]');
+    const tim1 = await page.eval(`for (const n of [1, 2, 3]) setSetting('TIM1', 'Channel' + n, 'PWM Generation CH' + n + ' CH' + n + 'N');
+      setSetting('TIM1', 'Channel4', 'PWM Generation CH4'); renderAll();
+      const sig = s => Object.values(E.pins).flatMap(v => v.claims).find(c => c.who === 'TIM1' && c.signal === 'TIM1_' + s).via;
+      return { lines: [...document.querySelectorAll('#timers .tm-node[data-tm-pid="TIM1"] .tm-pins')].map(t => t.textContent),
+               want: ['CH1=' + sig('CH1') + '/' + sig('CH1N'), 'CH2=' + sig('CH2') + '/' + sig('CH2N'), 'CH3=' + sig('CH3') + '/' + sig('CH3N'), 'CH4=' + sig('CH4')] };`);
+    assert.deep(tim1.lines.join(' ').split(' '), tim1.want, 'every pin is on the card');
+    assert.ok(tim1.lines.length > 1 && !tim1.lines.some(l => l.includes('…')), `wrapped, not cut: ${tim1.lines.join(' | ')}`);
     assert.empty(page.problems(), 'the Timers tab wrote to the console');
   });
 });

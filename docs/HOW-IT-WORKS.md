@@ -227,22 +227,37 @@ with no HSE simply has no HSE box — no placeholder, no greyed control.
 
 ### Timers
 
-The graph puts each master timer left of its slaves, and each ADC/DAC trigger input or DMA
-channel one column right of its rightmost source. Links
-are edited here: "Triggered by" picks a slave's master and mode, "Drives → + add" links the
-selected timer to another timer or an ADC/DAC trigger, a click on an arrow removes it, and
-"+ timer" switches a timer on and asks for its rate. Each is one undo step; the ITRn number and
-a master's TRGO = `Update` are filled in, and a timer switched on here with PSC and ARR still
-at their defaults starts at 1 kHz. A red dashed link carries nothing: the source is off,
-its TRGO is `Reset`, an OCxREF never toggles, a CCn channel is unset or its pulse is past ARR,
-or the links form a loop. Pinout lists the same warnings. A grey arrow is a DMA request the
-timer raises; it is edited on the timer's DMA Settings tab, a click on the channel opens its
-controller, and it turns red when two requests share one channel. The last line of a timer
-card lists its pins as Pinout routes them now (`CH1=PA8`); it turns red when one of them
-conflicts, and a click on it opens the timer in Pinout. The waveforms come from
-`app/engine/timeline.js`: update events, TRGO, and each PWM pin (CHxN after dead time and
-polarity) over a window of n periods of one timer. Slaves react to Reset, Gated and Trigger
-mode; every other timer starts at t = 0, so the phase between unlinked timers is not real.
+The tab has three parts: a graph of the enabled timers and their links, an editor for the
+selected timer, and the waveforms. The maths is in `app/engine/timeline.js`; the UI only draws.
+
+**Graph.** A master timer sits left of its slaves. An ADC/DAC trigger input or a DMA channel
+sits one column right of its rightmost source. A timer card shows the rate (click it to type a
+target frequency), the clock or slave mode, TRGO and the PWM channels, then the pins as Pinout
+routes them now: `CH1=PE9/PA7` is CH1 with its CH1N, and a long list wraps. The pin lines turn
+red when a pin conflicts, and a click on them opens the timer in Pinout.
+
+**Editing links.** "Triggered by" picks a slave's master and mode. "Drives → + add" links the
+selected timer to another timer or to an ADC/DAC trigger. A click on an arrow removes the link.
+"+ timer" switches on a timer that needs no pins and asks for its rate. Each action is one undo
+step and fills in what the link needs: the ITRn number, the master's TRGO = `Update`, and the
+timers it switches on. A timer switched on here with PSC and ARR still at their defaults starts
+at 1 kHz.
+
+**Warnings.** A red dashed link carries nothing: the source is off, its TRGO is `Reset`, an
+OCxREF never toggles, a CCn channel is unset or its pulse is past ARR, or the links form a
+loop. Pinout lists the same warnings.
+
+**DMA.** A grey arrow is a DMA request that the timer raises. Edit it on the timer's DMA
+Settings tab. A click on the channel opens its controller. The arrow turns red when two
+requests share one channel.
+
+**Waveforms.** Update events, TRGO and each PWM pin (CHxN after dead time and polarity) over a
+window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode. Every other
+timer starts at t = 0, so the phase between unlinked timers is not real.
+
+**Parts.** Timer-to-timer links exist where the MCU file gives a timer `trgo`/`ts`/`smode`
+params: CH32H417, CH32L103 (TIM1–4), CH32V003, CH32V005, CH32V006 and CH32X035 (TIM1–2). The
+ITR map of each part comes from its RM table, cited in `data/mcus/<PART>.notes.md`.
 
 ### Project Manager
 

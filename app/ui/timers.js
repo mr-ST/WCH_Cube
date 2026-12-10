@@ -2,7 +2,8 @@
 // A graph of the enabled timers and what their TRGO feeds, an editor for the selected
 // timer, and every output's waveform on one shared time axis. Rendered only while the
 // tab is visible, because the plot is sized to the panel; the tab click redraws it.
-const TMG = { W: 200, H: 96, TH: 46, GX: 130, GY: 16, PAD: 10 };
+// CHARS: the text that fits one card line; a timer card is 16 px per line plus 16
+const TMG = { W: 200, TH: 46, GX: 130, GY: 16, PAD: 10, CHARS: 32 };
 
 function renderTimers() {
   const el = document.getElementById('timers');
@@ -27,7 +28,7 @@ function renderTimers() {
 const tmNum = v => String(Number(v.toPrecision(4)));
 const tmHz = v => !Number.isFinite(v) ? '—' : v >= 1e6 ? `${tmNum(v / 1e6)} MHz` : v >= 1e3 ? `${tmNum(v / 1e3)} kHz` : `${tmNum(v)} Hz`;
 const tmTime = s => s >= 1 ? `${tmNum(s)} s` : s >= 1e-3 ? `${tmNum(s * 1e3)} ms` : s >= 1e-6 ? `${tmNum(s * 1e6)} µs` : `${tmNum(s * 1e9)} ns`;
-const tmCut = (s, n = 32) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+const tmCut = (s, n = TMG.CHARS) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
 // "+ timer…": every timer that can be switched on without pins; '' when none can.
 function tmAddTimer() {
@@ -85,7 +86,8 @@ function tmGraph(ov) {
   for (const d of dma) sink(d.to, 'dma', { ctrl: d.ctrl });
   const colY = {};
   for (const n of nodes) {
-    n.h = n.kind === 'tim' ? TMG.H : TMG.TH;
+    if (n.kind === 'tim') n.lines = tmNodeLines(n.t);
+    n.h = n.lines ? 16 + 16 * n.lines.length : TMG.TH;
     n.x = TMG.PAD + n.col * (TMG.W + TMG.GX);
     n.y = colY[n.col] = colY[n.col] === undefined ? TMG.PAD : colY[n.col];
     colY[n.col] += n.h + TMG.GY;
@@ -120,11 +122,11 @@ function tmGraph(ov) {
   const box = n => {
     const sel = n.id === U.tmSel ? ' sel' : '';
     const sub = { ghost: 'not enabled', target: 'trigger input', dma: 'DMA channel' }[n.kind];
-    const lines = n.kind === 'tim' ? tmNodeLines(n.t) : [[n.id, 'tm-t'], [sub, 'tm-s']];
+    const lines = n.lines || [[n.id, 'tm-t'], [sub, 'tm-s']];
     const pick = n.kind === 'tim' ? ` data-tm-pid="${attr(n.id)}" tabindex="0" role="button" aria-pressed="${!!sel}"`
       : n.kind === 'dma' && M.peripherals[n.ctrl] ? ` data-tm-open="${attr(n.ctrl)}" tabindex="0" role="button"` : '';
     return `<g class="tm-node ${n.kind}${sel}" transform="translate(${n.x} ${n.y})"${pick}>`
-      + `<title>${esc(lines.map(l => l[2] || l[0]).join('\n'))}</title>`
+      + `<title>${esc(lines.map(l => l[2] ?? l[0]).filter(Boolean).join('\n'))}</title>`
       + `<rect width="${TMG.W}" height="${n.h}" rx="4"/>`
       + lines.map(([s, c], i) => `<text class="${c}" x="9" y="${17 + i * 16}">${esc(tmCut(s))}</text>`).join('') + '</g>';
   };
@@ -138,16 +140,28 @@ function tmNodeLines(t) {
   const ch = t.channels.map(c => `CH${c.n}${c.comp ? (c.main ? '+N' : 'N') : ''}${c.duty !== null ? ` ${tmNum(c.duty)}%` : ''}`).join(' ');
   // the pins Pinout gives this timer right now, a clash marked the way Pinout marks it
   const pins = Object.values(E.pins).flatMap(v => v.claims.filter(c => c.who === t.pid)
-    .map(c => ({ s: `${c.signal.replace(`${t.pid}_`, '')}=${c.via}`, bad: v.state === 'conflict' })))
-    .sort((a, b) => a.s.localeCompare(b.s, 'en', { numeric: true }));
-  const bad = pins.filter(p => p.bad).map(p => p.s);
-  const pinTip = `${pins.length ? pins.map(p => p.s).join('\n') : 'No pins'}${bad.length ? `\nConflict on ${bad.join(', ')}` : ''}\nClick to open ${t.pid} in Pinout`;
+    .map(c => ({ sig: c.signal.replace(`${t.pid}_`, ''), pin: c.via, bad: v.state === 'conflict' })))
+    .sort((a, b) => a.sig.localeCompare(b.sig, 'en', { numeric: true }));
+  const bad = pins.filter(p => p.bad).map(p => `${p.sig}=${p.pin}`);
+  const pinTip = `${pins.length ? pins.map(p => `${p.sig}=${p.pin}`).join('\n') : 'No pins'}${bad.length ? `\nConflict on ${bad.join(', ')}` : ''}\nClick to open ${t.pid} in Pinout`;
+  // CH1N joins CH1 as "CH1=PE9/PA7"; the words then wrap at the card width
+  const words = [];
+  for (const p of pins) {
+    const main = /^(CH\d)N$/.exec(p.sig) && words.find(w => w.startsWith(`${p.sig.slice(0, -1)}=`));
+    if (main) words[words.indexOf(main)] = `${main}/${p.pin}`; else words.push(`${p.sig}=${p.pin}`);
+  }
+  const pinLines = [];
+  for (const w of words) {
+    const last = pinLines.length - 1;
+    if (last >= 0 && pinLines[last].length + 1 + w.length <= TMG.CHARS) pinLines[last] += ` ${w}`; else pinLines.push(w);
+  }
+  const pinCls = `tm-s tm-pins${bad.length ? ' warn' : ''}`;
   return [
     [`${t.pid}${t.bits ? ` · ${t.bits.counter}-bit` : ''}`, 'tm-t'],
     [rate, f.hz ? 'tm-s tm-rate' : 'tm-s', f.hz ? `${rate}\nClick to set a target frequency` : rate],
     [clk, 'tm-s', clk],
     [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
-    [pins.length ? pins.map(p => p.s).join(' ') : 'no pins', `tm-s tm-pins${bad.length ? ' warn' : ''}`, pinTip],
+    ...(pinLines.length ? pinLines : ['no pins']).map((s, i) => [s, pinCls, i ? '' : pinTip]),
   ];
 }
 
