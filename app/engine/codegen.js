@@ -37,7 +37,7 @@ import {
 import {
   paramDefs, paramValue, paramApplies, depProblems, manualNoteText,
   channelParamBlock, channelParamBlocks, channelParamDefs, channelParamValue, activeInstances,
-  selectedChannels,
+  selectedChannels, channelValue,
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState,
@@ -1534,9 +1534,13 @@ function sdkCalls(pid, d, handle) {
   for (const r of repeats) {
     const filled = [];
     let missing = null;
+    // a per-channel value (ADC sample time) may differ from the peripheral-level one
+    const rl = r && lit && !lit.skip && !lit.missing ? paramLiteral(pid, d, channelValue(pid, d.key, r.sig)) : lit;
+    if (rl && rl.missing) { out.push({ ...base, missing: rl.missing }); break; }
+    if (rl && rl.skip) continue;
     for (const a of args) {
       const token = String(a);
-      if (token === '$VALUE') filled.push(lit.text);
+      if (token === '$VALUE') filled.push(rl.text);
       else if (token === '$HANDLE') {
         if (!handle) missing = periphHandle(pid).missing || `codegen.periph_handle.${pid}`;
         else filled.push(handle);
@@ -1551,7 +1555,8 @@ function sdkCalls(pid, d, handle) {
     if (missing) { out.push({ ...base, missing }); break; }
     // `sdk_wait:` - a status getter to spin on after the call (ADC calibration), same handle.
     const wait = d.sdk_wait ? ` while (${d.sdk_wait}(${handle}));` : '';
-    out.push({ ...base, text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
+    out.push({ ...base, value: r && needsValue ? channelValue(pid, d.key, r.sig) : base.value,
+      text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
   }
   return out;
 }

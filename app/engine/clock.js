@@ -16,7 +16,7 @@ import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
   channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
-  selectedChannels, paramApplies,
+  selectedChannels, paramApplies, channelValue,
 } from './params.js';
 import { batch } from './history.js';
 
@@ -1015,15 +1015,20 @@ export function timerApplyDuty(pid, ch, pct) {
  *
  * The sampling enum's names read like "11.5 cycles", so the count is parsed from the
  * name; `adc.lp_cycles` overrides the codes that mean something else with ADC_LP set.
+ * A ticked channel may have its own sampling time (`channelValue()`), so the sequence
+ * time is a sum and the rate limit is checked against the fastest channel.
  */
 export function adcTiming(pid, m = M, s = S, r) {
   const P = m.peripherals && m.peripherals[pid];
   const a = P && P.adc;
   if (!a) return null;
   r = r || clockCalc(m, s);
-  const raw = String(paramValue(pid, 'sample'));
-  const lp = a.lp_cycles && paramValue(pid, 'lowpower') === true ? a.lp_cycles[raw] : undefined;
-  const cycles = lp !== undefined ? lp : parseFloat(raw);
+  const lowpower = a.lp_cycles && paramValue(pid, 'lowpower') === true;
+  const cyclesOf = raw => {
+    const lp = lowpower ? a.lp_cycles[String(raw)] : undefined;
+    return lp !== undefined ? lp : parseFloat(raw);
+  };
+  const cycles = cyclesOf(paramValue(pid, 'sample'));
   if (!Number.isFinite(cycles)) return null;
   const family = String(pid).replace(/\d+$/, '');
   const pre = m.clock && m.clock.prescalers && m.clock.prescalers[family];
@@ -1045,8 +1050,16 @@ export function adcTiming(pid, m = M, s = S, r) {
   const total = cycles + a.sar_cycles;
   const us = total / mhz;                       // cycles / MHz = microseconds
   const ksps = 1000 / us;
-  const channels = Math.max(1, selectedChannels(pid).length);
   const r3 = x => Math.round(x * 1000) / 1000;
+  const perChannel = selectedChannels(pid).map(sig => {
+    const c = cyclesOf(channelValue(pid, 'sample', sig));
+    return { sig, samplingCycles: c, us: r3((c + a.sar_cycles) / mhz), own: c !== cycles };
+  });
+  const channels = Math.max(1, perChannel.length);
+  const seqUs = perChannel.length ? perChannel.reduce((t, c) => t + (c.samplingCycles + a.sar_cycles) / mhz, 0) : us;
+  // the datasheet rate limits the fastest conversion in the sequence
+  const fastUs = perChannel.length ? Math.min(...perChannel.map(c => (c.samplingCycles + a.sar_cycles) / mhz)) : us;
+  const fastKsps = 1000 / fastUs;
   const warnings = [];
   if (lim.max_mhz && mhz > lim.max_mhz * (1 + 1e-9)) {
     warnings.push(`ADC clock ${r3(mhz)} MHz is above the ${lim.max_mhz} MHz datasheet maximum`);
@@ -1054,8 +1067,8 @@ export function adcTiming(pid, m = M, s = S, r) {
   if (lim.min_mhz && mhz < lim.min_mhz * (1 - 1e-9)) {
     warnings.push(`ADC clock ${r3(mhz)} MHz is below the ${lim.min_mhz} MHz datasheet minimum`);
   }
-  if (a.max_msps && ksps > a.max_msps * 1000 * (1 + 1e-9)) {
-    warnings.push(`${Math.round(ksps)} kSPS is above the ${a.max_msps * 1000} kSPS datasheet maximum — use a longer sampling time or a slower ADC clock`);
+  if (a.max_msps && fastKsps > a.max_msps * 1000 * (1 + 1e-9)) {
+    warnings.push(`${Math.round(fastKsps)} kSPS is above the ${a.max_msps * 1000} kSPS datasheet maximum — use a longer sampling time or a slower ADC clock`);
   }
   const pgaDef = a.cal_pga ? paramDefs(pid).find(d => d.key === 'pga') : undefined;
   const pga = pgaDef && paramApplies(pid, pgaDef) ? paramValue(pid, 'pga') : undefined;
@@ -1074,8 +1087,10 @@ export function adcTiming(pid, m = M, s = S, r) {
     ksps: Math.round(ksps * 100) / 100,
     maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
     channels,
-    sequenceUs: r3(us * channels),
-    sequenceKhz: Math.round((ksps / channels) * 100) / 100,
+    perChannel,
+    fastKsps: Math.round(fastKsps * 100) / 100,
+    sequenceUs: r3(seqUs),
+    sequenceKhz: Math.round((1000 / seqUs) * 100) / 100,
     warnings,
   };
 }

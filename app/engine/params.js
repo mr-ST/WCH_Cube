@@ -469,7 +469,63 @@ export function resetParams(pid) {
   if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
   record(`${pid} parameters reset`);
   S.periph[pid].params = paramDefaults(M.peripherals[pid]);
+  delete S.periph[pid].chanValues;
   return S.periph[pid].params;
+}
+
+// ---- per-channel values of a peripheral-level param ------------------------------
+//  A param applied by a `sdk_repeat: channels` call whose arguments take `$VALUE`
+//  (ADC_RegularChannelConfig's sample time) is, in the SDK, one value per ticked
+//  channel. The peripheral-level value stays the default; a channel may override it.
+//  Storage is `S.periph[pid].chanValues[<key>][<signal>]`, overrides only.
+
+/** True when `d` is applied once per ticked channel with its own value. */
+export const isPerChannel = d => !!d && d.sdk_repeat === 'channels'
+  && Array.isArray(d.sdk_args) && d.sdk_args.map(String).includes('$VALUE');
+
+/** The value channel `sig` uses: its override, else the peripheral-level value. */
+export function channelValue(pid, key, sig) {
+  const o = ((((S.periph[pid] || {}).chanValues) || {})[key] || {})[sig];
+  return o !== undefined ? o : paramValue(pid, key);
+}
+
+/** Set one channel's value. Equal to the peripheral-level value clears the override. */
+export function setChannelValue(pid, key, sig, value) {
+  if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
+  const d = defOf(pid, key);
+  if (!isPerChannel(d)) throw new Error(`${pid}.${key} is not set per channel`);
+  const sigs = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes')
+    .flatMap(s => s.choices.map(c => c.name));
+  if (!sigs.includes(sig)) throw new Error(`${pid} has no channel ${sig}`);
+  const v = validateParam(d, value, `${pid} ${sig}.${d.name}`);
+  record(`${pid} ${sig} ${d.name}`);
+  const st = ((S.periph[pid].chanValues ||= {})[key] ||= {});
+  if (String(v) === String(paramValue(pid, key))) delete st[sig]; else st[sig] = v;
+  return v;
+}
+
+/** Serialisable overrides for .wchproj - ticked channels only. */
+export function channelValuesObject(pid) {
+  const store = (S.periph[pid] || {}).chanValues || {};
+  const on = new Set(selectedChannels(pid));
+  const out = {};
+  for (const [key, m] of Object.entries(store)) {
+    const keep = Object.entries(m || {}).filter(([sig]) => on.has(sig));
+    if (keep.length) out[key] = Object.fromEntries(keep);
+  }
+  return out;
+}
+
+/** Apply a { key: { signal: value } } map from a .wchproj; what no longer fits is dropped and named. */
+export function applyChannelValues(pid, obj) {
+  const dropped = [];
+  if (!obj || typeof obj !== 'object' || !S.periph[pid]) return dropped;
+  for (const [key, m] of Object.entries(obj)) {
+    for (const [sig, value] of Object.entries(m || {})) {
+      try { setChannelValue(pid, key, sig, value); } catch (e) { dropped.push(e.message); }
+    }
+  }
+  return dropped;
 }
 
 /**

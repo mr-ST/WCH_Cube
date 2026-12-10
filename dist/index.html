@@ -34244,7 +34244,63 @@ function resetParams(pid) {
   if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
   record(`${pid} parameters reset`);
   S.periph[pid].params = paramDefaults(M.peripherals[pid]);
+  delete S.periph[pid].chanValues;
   return S.periph[pid].params;
+}
+
+// ---- per-channel values of a peripheral-level param ------------------------------
+//  A param applied by a `sdk_repeat: channels` call whose arguments take `$VALUE`
+//  (ADC_RegularChannelConfig's sample time) is, in the SDK, one value per ticked
+//  channel. The peripheral-level value stays the default; a channel may override it.
+//  Storage is `S.periph[pid].chanValues[<key>][<signal>]`, overrides only.
+
+/** True when `d` is applied once per ticked channel with its own value. */
+const isPerChannel = d => !!d && d.sdk_repeat === 'channels'
+  && Array.isArray(d.sdk_args) && d.sdk_args.map(String).includes('$VALUE');
+
+/** The value channel `sig` uses: its override, else the peripheral-level value. */
+function channelValue(pid, key, sig) {
+  const o = ((((S.periph[pid] || {}).chanValues) || {})[key] || {})[sig];
+  return o !== undefined ? o : paramValue(pid, key);
+}
+
+/** Set one channel's value. Equal to the peripheral-level value clears the override. */
+function setChannelValue(pid, key, sig, value) {
+  if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
+  const d = defOf(pid, key);
+  if (!isPerChannel(d)) throw new Error(`${pid}.${key} is not set per channel`);
+  const sigs = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes')
+    .flatMap(s => s.choices.map(c => c.name));
+  if (!sigs.includes(sig)) throw new Error(`${pid} has no channel ${sig}`);
+  const v = validateParam(d, value, `${pid} ${sig}.${d.name}`);
+  record(`${pid} ${sig} ${d.name}`);
+  const st = ((S.periph[pid].chanValues ||= {})[key] ||= {});
+  if (String(v) === String(paramValue(pid, key))) delete st[sig]; else st[sig] = v;
+  return v;
+}
+
+/** Serialisable overrides for .wchproj - ticked channels only. */
+function channelValuesObject(pid) {
+  const store = (S.periph[pid] || {}).chanValues || {};
+  const on = new Set(selectedChannels(pid));
+  const out = {};
+  for (const [key, m] of Object.entries(store)) {
+    const keep = Object.entries(m || {}).filter(([sig]) => on.has(sig));
+    if (keep.length) out[key] = Object.fromEntries(keep);
+  }
+  return out;
+}
+
+/** Apply a { key: { signal: value } } map from a .wchproj; what no longer fits is dropped and named. */
+function applyChannelValues(pid, obj) {
+  const dropped = [];
+  if (!obj || typeof obj !== 'object' || !S.periph[pid]) return dropped;
+  for (const [key, m] of Object.entries(obj)) {
+    for (const [sig, value] of Object.entries(m || {})) {
+      try { setChannelValue(pid, key, sig, value); } catch (e) { dropped.push(e.message); }
+    }
+  }
+  return dropped;
 }
 
 /**
@@ -35626,15 +35682,20 @@ function timerApplyDuty(pid, ch, pct) {
  *
  * The sampling enum's names read like "11.5 cycles", so the count is parsed from the
  * name; `adc.lp_cycles` overrides the codes that mean something else with ADC_LP set.
+ * A ticked channel may have its own sampling time (`channelValue()`), so the sequence
+ * time is a sum and the rate limit is checked against the fastest channel.
  */
 function adcTiming(pid, m = M, s = S, r) {
   const P = m.peripherals && m.peripherals[pid];
   const a = P && P.adc;
   if (!a) return null;
   r = r || clockCalc(m, s);
-  const raw = String(paramValue(pid, 'sample'));
-  const lp = a.lp_cycles && paramValue(pid, 'lowpower') === true ? a.lp_cycles[raw] : undefined;
-  const cycles = lp !== undefined ? lp : parseFloat(raw);
+  const lowpower = a.lp_cycles && paramValue(pid, 'lowpower') === true;
+  const cyclesOf = raw => {
+    const lp = lowpower ? a.lp_cycles[String(raw)] : undefined;
+    return lp !== undefined ? lp : parseFloat(raw);
+  };
+  const cycles = cyclesOf(paramValue(pid, 'sample'));
   if (!Number.isFinite(cycles)) return null;
   const family = String(pid).replace(/\d+$/, '');
   const pre = m.clock && m.clock.prescalers && m.clock.prescalers[family];
@@ -35656,8 +35717,16 @@ function adcTiming(pid, m = M, s = S, r) {
   const total = cycles + a.sar_cycles;
   const us = total / mhz;                       // cycles / MHz = microseconds
   const ksps = 1000 / us;
-  const channels = Math.max(1, selectedChannels(pid).length);
   const r3 = x => Math.round(x * 1000) / 1000;
+  const perChannel = selectedChannels(pid).map(sig => {
+    const c = cyclesOf(channelValue(pid, 'sample', sig));
+    return { sig, samplingCycles: c, us: r3((c + a.sar_cycles) / mhz), own: c !== cycles };
+  });
+  const channels = Math.max(1, perChannel.length);
+  const seqUs = perChannel.length ? perChannel.reduce((t, c) => t + (c.samplingCycles + a.sar_cycles) / mhz, 0) : us;
+  // the datasheet rate limits the fastest conversion in the sequence
+  const fastUs = perChannel.length ? Math.min(...perChannel.map(c => (c.samplingCycles + a.sar_cycles) / mhz)) : us;
+  const fastKsps = 1000 / fastUs;
   const warnings = [];
   if (lim.max_mhz && mhz > lim.max_mhz * (1 + 1e-9)) {
     warnings.push(`ADC clock ${r3(mhz)} MHz is above the ${lim.max_mhz} MHz datasheet maximum`);
@@ -35665,8 +35734,8 @@ function adcTiming(pid, m = M, s = S, r) {
   if (lim.min_mhz && mhz < lim.min_mhz * (1 - 1e-9)) {
     warnings.push(`ADC clock ${r3(mhz)} MHz is below the ${lim.min_mhz} MHz datasheet minimum`);
   }
-  if (a.max_msps && ksps > a.max_msps * 1000 * (1 + 1e-9)) {
-    warnings.push(`${Math.round(ksps)} kSPS is above the ${a.max_msps * 1000} kSPS datasheet maximum — use a longer sampling time or a slower ADC clock`);
+  if (a.max_msps && fastKsps > a.max_msps * 1000 * (1 + 1e-9)) {
+    warnings.push(`${Math.round(fastKsps)} kSPS is above the ${a.max_msps * 1000} kSPS datasheet maximum — use a longer sampling time or a slower ADC clock`);
   }
   const pgaDef = a.cal_pga ? paramDefs(pid).find(d => d.key === 'pga') : undefined;
   const pga = pgaDef && paramApplies(pid, pgaDef) ? paramValue(pid, 'pga') : undefined;
@@ -35685,8 +35754,10 @@ function adcTiming(pid, m = M, s = S, r) {
     ksps: Math.round(ksps * 100) / 100,
     maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
     channels,
-    sequenceUs: r3(us * channels),
-    sequenceKhz: Math.round((ksps / channels) * 100) / 100,
+    perChannel,
+    fastKsps: Math.round(fastKsps * 100) / 100,
+    sequenceUs: r3(seqUs),
+    sequenceKhz: Math.round((1000 / seqUs) * 100) / 100,
     warnings,
   };
 }
@@ -38391,6 +38462,8 @@ function projectObject() {
     if (Object.keys(params).length) periph[pid].params = params;
     const chan = channelParamsObject(pid);
     if (Object.keys(chan).length) periph[pid].channel_params = chan;
+    const cv = channelValuesObject(pid);
+    if (Object.keys(cv).length) periph[pid].channel_values = cv;
   }
   return {
     wchproj: PROJECT_FORMAT,
@@ -38682,6 +38755,7 @@ function projectApply(src) {
     }
     dropped.push(...applyParams(pid, st.params));
     dropped.push(...applyChannelParams(pid, st.channel_params));
+    dropped.push(...applyChannelValues(pid, st.channel_values));
   }
   S.manual = obj.gpio_manual || {};
   S.gpio = obj.gpio_settings || {};
@@ -38751,6 +38825,9 @@ function snapshotProject(src, label) {
     for (const d of paramDefs(pid)) {
       if (d.readonly) continue;               // derived, never a decision - would never differ meaningfully
       params[`${pid}.${d.name}`] = String(paramValue(pid, d.key));
+      if (isPerChannel(d)) {
+        for (const sig of selectedChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
+      }
     }
   }
 
@@ -40389,9 +40466,13 @@ function sdkCalls(pid, d, handle) {
   for (const r of repeats) {
     const filled = [];
     let missing = null;
+    // a per-channel value (ADC sample time) may differ from the peripheral-level one
+    const rl = r && lit && !lit.skip && !lit.missing ? paramLiteral(pid, d, channelValue(pid, d.key, r.sig)) : lit;
+    if (rl && rl.missing) { out.push({ ...base, missing: rl.missing }); break; }
+    if (rl && rl.skip) continue;
     for (const a of args) {
       const token = String(a);
-      if (token === '$VALUE') filled.push(lit.text);
+      if (token === '$VALUE') filled.push(rl.text);
       else if (token === '$HANDLE') {
         if (!handle) missing = periphHandle(pid).missing || `codegen.periph_handle.${pid}`;
         else filled.push(handle);
@@ -40406,7 +40487,8 @@ function sdkCalls(pid, d, handle) {
     if (missing) { out.push({ ...base, missing }); break; }
     // `sdk_wait:` - a status getter to spin on after the call (ADC calibration), same handle.
     const wait = d.sdk_wait ? ` while (${d.sdk_wait}(${handle}));` : '';
-    out.push({ ...base, text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
+    out.push({ ...base, value: r && needsValue ? channelValue(pid, d.key, r.sig) : base.value,
+      text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
   }
   return out;
 }
@@ -46089,8 +46171,10 @@ function computedRows(pid) {
         add('Conversion time', t.us, 'µs',
           `${t.samplingCycles} sampling + ${t.sarCycles} conversion = ${t.totalCycles} ADC clocks`);
         const rateBad = t.warnings.filter(w => w.includes('kSPS'));
-        add('Conversion rate', t.ksps, 'kSPS',
-          rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : ''), rateBad.length > 0);
+        const mixed = t.perChannel.some(c => c.own);
+        add('Conversion rate', t.fastKsps, 'kSPS',
+          [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
+            .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 1) {
           add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`);
         }
@@ -46289,6 +46373,23 @@ function paramTable(pid) {
         + `<td>${paramEditor(pid, r, liveInst && on, { o: 'cp', k: 'cn', extra: ` data-ci="${attr(g.n)}"` })}</td></tr>`;
     }
   }
+  // A value the SDK applies once per ticked channel (ADC sample time): one editor per
+  // channel, which follows the peripheral-level row until it is set to something else.
+  const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
+  const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
+  const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
+  for (const r of perCh) {
+    const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
+    h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
+    if (shut) continue;
+    for (const sig of sigs) {
+      const v = channelValue(pid, paramKey(r), sig);
+      const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
+      const note = [String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
+      h += `<tr><td>${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+        + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
+    }
+  }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
     for (const c of calc) {
@@ -46385,6 +46486,12 @@ document.getElementById('cbody').addEventListener('change', e => {
   if (el.dataset.cp) {                      // a per-instance struct member
     try { setChannelParam(el.dataset.cp, Number(el.dataset.ci), el.dataset.cn,
       el.type === 'checkbox' ? el.checked : el.value); }
+    catch (err) { toast(err.message); }
+    renderAll();
+    return;
+  }
+  if (el.dataset.cv) {                      // one channel's own value of a per-channel param
+    try { setChannelValue(el.dataset.cv, el.dataset.ck, el.dataset.cs, el.type === 'checkbox' ? el.checked : el.value); }
     catch (err) { toast(err.message); }
     renderAll();
     return;
