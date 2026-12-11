@@ -524,6 +524,24 @@ test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is
   assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a software start has no place on this time axis');
 });
 
+test('DAC lane: a triangle counter steps once per TRGO, up to the amplitude and back', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('DAC', 'Channel 1', 'Output on pin');
+  e.setChannelParam('DAC', 1, 'trigger', 'TIM6 TRGO');
+  e.setChannelParam('DAC', 1, 'wave', 'Triangle');
+  e.setChannelParam('DAC', 1, 'lfsr_mask', 'Bits 1:0 / amplitude 3');
+  const lane = W => e.timerTimeline(W).dacs.find(a => a.pid === 'DAC ch1');
+  assert.equal(lane(1e-3).note, 'TIM6 is not enabled');
+  e.timerEnable('TIM6');
+  e.setParam('TIM6', 'trgo', 'Update');
+  const T = 1 / e.timerFrequency('TIM6').updateHzExact;
+  const a = lane(8.5 * T);
+  assert.deepEqual(a.steps.map(s => s[1]), [1, 2, 3, 2, 1, 0, 1, 2], 'one wave is 2 x amplitude triggers');
+  assert.ok(Math.abs(a.waveHz * 6 * T - 1) < 1e-9);
+  e.setChannelParam('DAC', 1, 'trigger', 'Software');
+  assert.equal(e.timerTimeline(T).dacs.length, 0, 'a software trigger has no lane');
+});
+
 test('timer start: one end of a link started, or outputs started with MOE off, each warn', () => {
   const e = fresh('CH32H417');
   const timerIssues = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'timer').map(i => i.text); };

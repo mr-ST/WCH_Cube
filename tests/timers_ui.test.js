@@ -121,3 +121,22 @@ test('CH32H417: a timer-triggered ADC gets a lane under the waveforms; a trigger
     assert.empty(page.problems(), 'the ADC lane wrote to the console');
   });
 });
+
+test('CH32H417: a TIM6-triggered DAC triangle gets a lane with its wave frequency', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES['CH32H417']);
+      setSetting('DAC', 'Channel 1', 'Output on pin');
+      setChannelParam('DAC', 1, 'trigger', 'TIM6 TRGO'); setChannelParam('DAC', 1, 'wave', 'Triangle');
+      setChannelParam('DAC', 1, 'lfsr_mask', 'Bits 1:0 / amplitude 3');
+      timerEnable('TIM6'); setParam('TIM6', 'trgo', 'Update'); U.tmWin = { pid: 'TIM6', n: 10 }; return 1;`);
+    await page.click('[data-view="timers"]');
+    const r = await page.eval(`const svg = document.querySelector('#timers .tmplot svg');
+      const texts = [...svg.querySelectorAll('text')].map(t => t.textContent);
+      return { name: texts.includes('DAC ch1'), freq: texts.includes('triangle 0…3 · ' + tmHz(timerFrequency('TIM6').updateHzExact / 6)),
+        wave: [...svg.querySelectorAll('path.tw-sig title')].some(t => t.textContent.includes('triangle counter')),
+        note: document.querySelector('#timers .tmnote').textContent.includes('DAC lanes') };`);
+    assert.deep(r, { name: true, freq: true, wave: true, note: true });
+    assert.empty(page.problems(), 'the DAC lane wrote to the console');
+  });
+});

@@ -25,6 +25,7 @@ function renderTimers() {
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
+    + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + '</p></div></div>';
   const plot = el.querySelector('.tmplot');
   plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
@@ -317,6 +318,28 @@ function tmWaves(tl, width) {
         + a.missed.map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
       if (a.cont) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">continuous</text>`;
     }
+    y += 34;
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // DAC lanes: ▼ per trigger; a triangle wave as the counter added to DHR (0 at the bottom)
+  for (const a of tl.dacs || []) {
+    const yy = y + 8, yl = yy + AMP;
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else if (a.steps.length) {
+      // past one step per pixel only the turning points matter, joined by straight lines
+      const dense = a.steps.length > PW / 3;
+      const pts = dense ? a.steps.filter(([, v]) => v === 0 || v === a.amp) : a.steps;
+      const Y = v => +(yl - v / a.amp * AMP).toFixed(2);
+      let d = `M${LX} ${yl}`;
+      for (const [t, v] of pts) d += dense ? ` L${X(t)} ${Y(v)}` : ` H${X(t)} V${Y(v)}`;
+      body += `<path class="tw-sig t" d="${d} H${LX + PW}"><title>${esc(`DHR + triangle counter 0…${a.amp}, one step per trigger`)}</title></path>`;
+    } else if (tooDense(a.triggers.length)) body += band(yy, `${a.triggers.length} triggers, narrow the window`);
+    else body += a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+      + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(a.wave === 'Noise' ? 'DHR + a new LFSR value on each trigger (values not drawn)' : 'DHR → output on each trigger')}</text>`;
+    if (!a.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(a.waveHz
+      ? `triangle 0…${a.amp} · ${tmHz(a.waveHz)}` : `${a.wave === 'None' ? 'no wave' : a.wave.toLowerCase()} · ${tmHz(a.hz)} updates`)}</text>`;
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }

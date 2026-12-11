@@ -214,7 +214,7 @@ knowing:
 |---|---|
 | **Pinout & Configuration** | The peripheral tree, the mode/configuration panel, and the chip |
 | **Clock Configuration** | The clock tree, drawn from the part's `clock:` block |
-| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC lanes |
+| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC and DAC lanes |
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
@@ -266,6 +266,13 @@ conversion time (dark). A trigger that arrives while the sequence is still conve
 as lost (red ✕); the reference manual does not say what happens to it. In continuous mode the
 first trigger starts sequences that run back to back. The delay of a few ADC clocks from the
 trigger to the sampling is not drawn. An ADC with a software start has no lane.
+
+**DAC lanes.** Under the ADC lanes, each DAC channel that a timer triggers (CH32H417) gets a
+lane. With a triangle wave, the lane draws the counter that each trigger adds to DHR: one
+step up per trigger to the amplitude, then down to 0, so one wave is twice the amplitude in
+triggers. The wave frequency shows at the right of the lane. With no wave or a noise wave, the
+lane shows a ▼ per trigger; the noise values are not drawn. The 3 HB clocks from the trigger
+to the output are not drawn. A channel with a software or EXTI trigger has no lane.
 
 **Start.** By default the generated code configures a timer but does not start it. "Start
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)
