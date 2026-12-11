@@ -48902,15 +48902,26 @@ function pioChecks(res) {
     + (res.host.length ? `<div class="pio-host"><b>Host</b>${res.host.map(h => `<div>${esc(h)}</div>`).join('')}</div>` : '');
 }
 
+// A pin's level at clock t, its width and the period it belongs to: 'high 1.2 µs, period 2.4 µs'.
+function pioLevel(tr, t, hz) {
+  let k = tr.findIndex(([c]) => c > t) - 1;
+  if (k < -1) k = tr.length - 1;
+  if (k < 0) return null;
+  const nx = tr[k + 1], pv = tr[k - 1];
+  return `${tr[k][1] ? 'high' : 'low'}${nx ? ' ' + tmTime((nx[0] - tr[k][0]) / hz) : ''}${nx && pv ? `, period ${tmTime((nx[0] - pv[0]) / hz)}` : ''}`;
+}
+
 function pioPlot() {
   const plot = document.querySelector('#pioc .pio-plot'), res = U.pio.res;
   if (!plot || !res) return;
   const width = Math.max(520, plot.clientWidth), PW = width - PIO.LX - PIO.R, [v0, v1] = U.pio.view;
   const X = t => +(PIO.LX + (t - v0) / (v1 - v0) * PW).toFixed(2);
   let y = 8, body = '';
+  const lanes = [];
   for (const i of [0, 1]) {
     const tr = res.emu.trace[i], yh = y, yl = y + PIO.ROW - 12;
     body += `<text class="tw-l" x="6" y="${y + 12}">${esc(res.pins[i])}</text>`;
+    lanes.push({ y: y + 11, at: t => pioLevel(tr, t, res.hz) });
     const edges = tr.filter(([t]) => t > v0 && t <= v1);
     if (edges.length > PW / 2) {
       body += `<rect class="tw-dense" x="${PIO.LX}" y="${yh}" width="${PW}" height="${yl - yh}"/><text class="tw-s" x="${PIO.LX + 6}" y="${yh + 11}">${edges.length} edges, zoom in</text>`;
@@ -48921,12 +48932,15 @@ function pioPlot() {
       body += `<path class="tw-sig" d="${d} H${PIO.LX + PW}"/>`;
     }
     y += PIO.ROW;
+    // a mark's own label shows when it fits; the cursor names only the marks too narrow for one
+    const fits = m => X(Math.min(m.t1, v1)) - X(Math.max(m.t0, v0)) > m.text.length * 5.6 + 4;
+    lanes.push({ y: y + 10, at: t => { const m = res.marks.find(m => m.pin === i && m.t0 < t && t <= m.t1); return m && !fits(m) ? m.text : null; } });
     for (const m of res.marks.filter(m => m.pin === i && m.t1 >= v0 && m.t0 <= v1)) {
       const a = X(Math.max(m.t0, v0)), w = X(Math.min(m.t1, v1)) - a;
       body += m.t0 === m.t1
         ? `<path class="pio-tick" d="M${a} ${y} v${PIO.MARK - 4}"/><text class="tw-s" x="${a + 3}" y="${y + 11}">${esc(m.text)}</text>`
         : `<rect class="pio-mark" x="${a}" y="${y}" width="${Math.max(w, 1)}" height="${PIO.MARK - 4}" rx="2"/>`
-          + (w > m.text.length * 5.6 + 4 ? `<text class="tw-s" x="${a + w / 2}" y="${y + 10}" text-anchor="middle">${esc(m.text)}</text>` : '');
+          + (fits(m) ? `<text class="tw-s" x="${a + w / 2}" y="${y + 10}" text-anchor="middle">${esc(m.text)}</text>` : '');
     }
     y += PIO.MARK + 4;
   }
@@ -48939,6 +48953,7 @@ function pioPlot() {
     axis += `<line class="tw-grid" x1="${x}" x2="${x}" y1="0" y2="${y}"/><text class="tw-s" x="${x}" y="${y + 12}" text-anchor="middle">${s ? tmTime(s) : '0'}</text>`;
   }
   U.pio.edges = res.emu.trace.flatMap(tr => tr.map(([t]) => t).filter(t => t > v0 && t < v1));
+  U.pio.lanes = lanes;
   const H = y + 18;
   plot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}">${axis}${body}${plotMarks(U.pio, X, y)}</svg>`;
 }
@@ -48981,17 +48996,14 @@ function pioAsm() {
   const readout = t => {
     const r = res(), hz = r.hz, parts = [`${tmTime(Math.max(t, 0) / hz)} (clock ${Math.round(t)})`];
     for (const i of [0, 1]) {
-      const tr = r.emu.trace[i];
-      let k = tr.findIndex(([c]) => c > t) - 1;
-      if (k < -1) k = tr.length - 1;
-      if (k < 0) continue;
-      const nx = tr[k + 1], pv = tr[k - 1];
-      parts.push(`IO${i} ${tr[k][1] ? 'high' : 'low'}${nx ? ' ' + tmTime((nx[0] - tr[k][0]) / hz) : ''}${nx && pv ? `, period ${tmTime((nx[0] - pv[0]) / hz)}` : ''}`);
+      const lv = pioLevel(r.emu.trace[i], t, hz);
+      if (lv) parts.push(`IO${i} ${lv}`);
     }
     return parts.join(' · ');
   };
   plotNav({ el, box: '.pio-plot', LX: PIO.LX, R: PIO.R, st: () => res() && U.pio, end: () => res().end, min: () => 20,
-    fit: () => pioFit(res()), draw: pioPlot, sec: t => t / res().hz, step: 1, read: readout, mark: pioAsm });
+    fit: () => pioFit(res()), draw: pioPlot, sec: t => t / res().hz, step: 1, read: readout, mark: pioAsm,
+    vals: t => (U.pio.lanes || []).map(l => ({ y: l.y, text: l.at(t) })).filter(v => v.text) });
   // the highlight and line-number layers follow the textarea's text and scroll
   const sync = ta => {
     const hl = el.querySelector('.pio-hl'), ln = el.querySelector('.pio-ln');

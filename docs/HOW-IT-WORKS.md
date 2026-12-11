@@ -266,7 +266,8 @@ pans inside the window (wheel, +/−, drag, arrow keys, Home); a click sets mark
 Shift+click marker B, each snapped to the nearest drawn edge, and the head shows Δt and 1/Δt.
 Beside the cursor each lane reads its value there: CNT, a pin's level and how long it lasts,
 the ADC rank and phase, the DAC counter and the DMA transfers with CNTR.
-The PIOC plot works the same way (`app/ui/plotnav.js`).
+The PIOC plot works the same way (`app/ui/plotnav.js`): beside the cursor each pin reads its
+level, width and period, and a decoded mark too narrow for its own label reads its value.
 
 **ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger
 (▼) starts the regular sequence, and each rank shows its sampling time (light) and its
