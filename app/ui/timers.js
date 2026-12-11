@@ -27,7 +27,7 @@ function renderTimers() {
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
-    + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion or on each DAC trigger. HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn.' : '')
+    + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn, drawn with CCDS = 0, the reset value). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the request enable (ADC_DMACmd, TIM_DMACmd, ...) is your code.' : '')
     + '</p></div></div>';
   const plot = el.querySelector('.tmplot');
   plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
@@ -356,7 +356,7 @@ function tmWaves(tl, width) {
       + `<text class="tw-s" x="6" y="${y + 23}">${esc(`→ ${tmDmaCh(a.channel)}`)}</text>`;
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
     else {
-      if (a.stop !== null) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} result${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
+      if (a.stop !== null) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
       body += tooDense(a.xfers.length) ? band(yy, `${a.xfers.length} transfers, narrow the window`)
         : `<path class="tw-sig t" d="${a.xfers.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
       const mark = (ts, cls, lbl) => ts.map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
