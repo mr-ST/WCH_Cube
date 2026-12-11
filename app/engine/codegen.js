@@ -2238,6 +2238,21 @@ function dmaChannelHandle(controller, channel) {
   return String(reg.channel_macro).replace('$CH', String(local));
 }
 
+// The peripheral-side enable for one DMA request (`codegen.dma_request_enable`): the
+// call text, '' when the owner's own init already enables it (a rule with no `call:`),
+// or null when no rule matches or the owner has no register-block handle.
+export function dmaRequestEnable(r) {
+  for (const rule of cfg().dma_request_enable || []) {
+    const m = new RegExp(rule.match).exec(r.request);
+    if (!m) continue;
+    if (!rule.call) return '';
+    const handle = periphHandle(r.owner).handle;
+    if (rule.call.includes('$HANDLE') && !handle) return null;
+    return rule.call.replace('$HANDLE', handle).replace('$1', m[1] || '');
+  }
+  return null;
+}
+
 function dmaSection() {
   const rows = dmaRequests();
   const L = [];
@@ -2265,6 +2280,7 @@ function dmaSection() {
   }
   L.push('');
 
+  const starts = [];
   for (const r of rows) {
     const controller = dmaControllerFor(r.channel);
     const ctrlName = (controller && controller.controller) || 'DMA';
@@ -2311,6 +2327,7 @@ function dmaSection() {
     const sized = !!sizeDef && Number(dmaParamValue(r.id, sizeDef.key)) > 0;
     for (const d of defs) {
       if (d === sizeDef && !sized) continue;   // 0: left to the application, see USER ACTION
+      if (d.request_enable) continue;          // not a struct field: emitted after USER CODE DMA
       const value = dmaParamValue(r.id, d.key);
       let text = null;
       if (d.type === 'bool') text = value ? d.sdk_enabled : d.sdk_disabled;
@@ -2326,43 +2343,28 @@ function dmaSection() {
     // configuration choice at all, and CubeMX does not ask for it either. Marking it
     // TODO would make every project with a DMA request fail --strict forever.
     //
-    // The FIELD NAMES are not the same on every part: `DMA_InitTypeDef` reuses one type
-    // name for two different C shapes (ch32h417_dma.h:23-67 vs. every other shipped
-    // part's, e.g. ch32v00X_dma.h:23-40) - CH32H417 has `DMA_Memory0BaseAddr` +
-    // `DMA_Memory1BaseAddr` (a second pointer, for double-buffer mode), every other part
-    // has one plain `DMA_MemoryBaseAddr`. main caught this hardcoded to the single-buffer
-    // names on CH32H417 (board 2026-09-14): the comment told the user to fill in a field
-    // that does not exist and never mentioned the one they need. Derived from the data,
-    // not hardcoded again: `channel_params`' own `DMA_BufferMode` row only exists on a
-    // part whose struct HAS the split Memory0/Memory1 pair (the same fact the data's own
-    // comment already states - CH32H417.yaml:9391/9665, "DMA_Memory1BaseAddr ... same as
-    // DMA_Memory0BaseAddr - see codegen's own USER ACTION comment") - so its presence in
-    // THIS request's own `defs` is the signal, not a part-name list this function would
-    // have to be told to update by hand for the next part that adds the same shape.
+    // The addresses go into the channel REGISTERS, not the init struct: the struct is
+    // local to the block below and USER CODE cannot reach it. PADDR/MADDR/CNTR are
+    // writable only while the channel is off (EN=0; CH32H417 RM:12271-12276, the same
+    // rule on every shipped part), which is why DMA_Cmd(ENABLE) is emitted after USER
+    // CODE DMA and not here. CH32H417 alone has M1ADDR, the second buffer for
+    // double-buffer mode (ch32h417.h DMA_Channel_TypeDef); its `DMA_BufferMode` row in
+    // this request's own `defs` is the signal, not a part-name list.
     const doubleBuffer = defs.some(d => d.sdk_field === 'DMA_BufferMode');
-    const mem = doubleBuffer ? '.DMA_Memory0BaseAddr' : '.DMA_MemoryBaseAddr';
-    if (sized) {
-      L.push('        /* USER ACTION: the application owns the addresses —');
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr and ${mem} before this call${doubleBuffer ? '' : '.'}`);
-      if (doubleBuffer) L.push('           (plus .DMA_Memory1BaseAddr too, if DMA_BufferMode above turns double-buffer mode on).');
-      L.push('           They are a buffer, not a configuration choice. */');
-    } else if (doubleBuffer) {
-      L.push('        /* USER ACTION: the application owns the addresses and the length —');
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, ${mem} and`);
-      L.push('           .DMA_BufferSize before this call (plus .DMA_Memory1BaseAddr too,');
-      L.push('           if DMA_BufferMode above turns double-buffer mode on). They are a');
-      L.push('           buffer, not a configuration choice, so the configurator does not');
-      L.push('           ask for them. */');
-    } else {
-      L.push('        /* USER ACTION: the application owns the addresses and the length —');
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, ${mem} and`);
-      L.push('           .DMA_BufferSize before this call. They are a buffer, not a');
-      L.push('           configuration choice, so the configurator does not ask for them. */');
-    }
+    const ch = handle || 'DMAx_Channely';
+    L.push(`        /* USER ACTION: the application owns the addresses${sized ? '' : ' and the length'} —`);
+    L.push(`           write ${ch}->PADDR${sized ? ' and' : ','} ->MADDR${sized ? '' : ' and ->CNTR'} in USER CODE DMA below${doubleBuffer ? '' : '.'}`);
+    if (doubleBuffer) L.push('           (plus ->M1ADDR, if DMA_BufferMode above turns double-buffer mode on).');
+    L.push('           The channel is still off there, the only time they are writable. */');
     if (handle && spec.deinit) L.push(`        ${spec.deinit}(${handle});`);
     if (spec.fn && handle) {
       L.push(`        ${spec.fn}(${handle}, &${varName});`);
-      if (spec.cmd) L.push(`        ${spec.cmd}(${handle}, ENABLE);`);
+      if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
+      if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
+        const call = dmaRequestEnable(r);
+        if (call && !starts.includes(`    ${call};`)) starts.push(`    ${call};`);
+        else if (call === null) starts.push(`    /* USER ACTION: enable the ${r.request} DMA request in ${r.owner} — this part's codegen.dma_request_enable names no call for it. */`);
+      }
     } else {
       L.push(`        /* TODO: nothing applies this struct. The MCU file needs`);
       if (!spec.fn) L.push(`           codegen.init_structs.${st}.fn — the SDK function that takes a ${st}`);
@@ -2374,6 +2376,7 @@ function dmaSection() {
   }
   if (L[L.length - 1] === '') L.pop();
   L.push(...user('DMA', '    '));
+  if (starts.length) L.push('    /* Channels start here, after USER CODE DMA has written their addresses. */', ...starts);
   L.push('}');
   return L.join('\n');
 }

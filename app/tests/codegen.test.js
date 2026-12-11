@@ -1460,18 +1460,13 @@ test('a user action is not a generator complaint, so DMA does not fail --strict 
   assert.deepEqual(e.cComplaints().filter(x => /BaseAddr|BufferSize/.test(x.text)), [],
     'and cComplaints does not count it');
 
-  // it is still impossible to miss, which is the point of putting it there.
-  // `DMA_Init(` also matches inside `WCHCube_DMA_Init(`, so anchor on the real call.
-  const call = c.indexOf('        DMA_Init(');
-  assert.ok(call > 0, 'setup: the DMA_Init call is generated');
-  assert.ok(c.indexOf('USER ACTION') < call, 'it sits above the call that uses those fields');
-
-  // Single-buffer part: the struct has one plain memory pointer
-  // (ch32v00X_dma.h:27), so the comment must name exactly that field - never the
-  // split Memory0/Memory1 pair CH32H417 alone has.
-  assert.match(c, /\.DMA_MemoryBaseAddr and/, 'names the real single memory field');
-  assert.equal(/DMA_Memory0BaseAddr|DMA_Memory1BaseAddr/.test(c), false,
-    'never claims a split memory pointer this part\'s struct does not have');
+  // The init struct is local to its block, so the comment points at the channel
+  // REGISTERS, which USER CODE DMA can reach - and the channel is enabled only after
+  // that section, because PADDR/MADDR/CNTR are writable only while EN=0.
+  assert.match(c, /write DMA1_Channel\d->PADDR, ->MADDR and ->CNTR in USER CODE DMA below\./);
+  const cmd = c.indexOf('DMA_Cmd(DMA1_Channel');
+  assert.ok(cmd > c.indexOf('/* USER CODE END DMA */'), 'DMA_Cmd comes after USER CODE DMA');
+  assert.equal(/M1ADDR/.test(c), false, 'no second memory pointer on a single-buffer part');
 });
 
 // main's finding (board 2026-09-14): the USER ACTION comment above was hardcoded to
@@ -1488,14 +1483,8 @@ test('CH32H417\'s USER ACTION comment names its OWN split memory fields, not the
   e.compute();
   const c = e.cSource();
   assert.match(c, /USER ACTION: the application owns the addresses and the length/);
-  assert.match(c, /\.DMA_PeripheralBaseAddr, \.DMA_Memory0BaseAddr and/,
-    'names Memory0, the field this struct actually has');
-  assert.match(c, /DMA_Memory1BaseAddr too/,
-    'and mentions Memory1 - the second pointer, conditional on DMA_BufferMode');
-  // The single-buffer wording must not also appear - a bare, un-suffixed
-  // "DMA_MemoryBaseAddr and" (not "DMA_Memory0BaseAddr and", not "DMA_Memory1BaseAddr").
-  assert.equal(/[^0-9]DMA_MemoryBaseAddr and/.test(c), false,
-    'never the OTHER parts\' single-field wording on a part that does not have that field');
+  assert.match(c, /plus ->M1ADDR, if DMA_BufferMode/,
+    'and mentions M1ADDR - the second pointer, conditional on DMA_BufferMode');
   assert.deepEqual(e.cComplaints().filter(x => /BaseAddr|BufferSize/.test(x.text)), [],
     'still not a generator complaint on this part either');
 });
@@ -1507,8 +1496,35 @@ test('a set DMA Buffer length is generated, and the USER ACTION then names only 
   e.compute();
   const c = e.cSource();
   assert.match(c, /\.DMA_BufferSize = 64;/);
-  assert.match(c, /USER ACTION: the application owns the addresses —\n\s+set \w+\.DMA_PeripheralBaseAddr and \.DMA_Memory0BaseAddr/);
-  assert.equal(/BufferSize before/.test(c), false, 'the length is no longer the application\'s job');
+  assert.match(c, /USER ACTION: the application owns the addresses —\n\s+write \w+->PADDR and ->MADDR in USER CODE/);
+  assert.equal(/->CNTR/.test(c), false, 'the length is no longer the application\'s job');
+});
+
+test('Start request after init enables the peripheral request after USER CODE DMA, once per call', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.setSetting('USART1', 'Mode', 'Asynchronous');
+  for (const rq of ['USART1_TX', 'I2C1_RX', 'I2C1_TX']) e.setDmaParam(e.addDmaRequest(rq), 'start', true);
+  e.addDmaRequest('TIM1_CH1');
+  e.toggleSetting('ADC1', 'Channels', 'IN4', true);
+  e.setDmaParam(e.addDmaRequest('ADC1'), 'start', true);
+  e.compute();
+  const c = e.cSource();
+  assert.equal(c.match(/ADC_DMACmd\(ADC1, ENABLE\);/g).length, 1, 'ADC\'s own init already enables it: no second call');
+  const tail = c.slice(c.indexOf('/* USER CODE END DMA */'));
+  assert.match(tail, /DMA_Cmd\(DMA1_Channel4, ENABLE\);\n\s+USART_DMACmd\(USART1, USART_DMAReq_Tx, ENABLE\);/,
+    'channel first, then its request, both after the user wrote the addresses');
+  assert.equal(tail.match(/I2C_DMACmd\(I2C1, ENABLE\);/g).length, 1, 'one DMAEN bit covers RX and TX');
+  assert.equal(/TIM_DMACmd/.test(c), false, 'Start off (the default) leaves the request to the application');
+  assert.equal(/TODO[^\n]*Start request/.test(c), false, 'the row is not a struct field');
+
+  const h = fresh('CH32H417', 'QFN128');
+  h.setDmaParam(h.addDmaRequest('TIM1_CH2', '1'), 'start', true);
+  h.setDmaParam(h.addDmaRequest('SDIO', '2'), 'start', true);
+  h.compute();
+  const hc = h.cSource();
+  assert.match(hc, /TIM_DMACmd\(TIM1, TIM_DMA_CC2, ENABLE\);/);
+  assert.match(hc, /USER ACTION: enable the SDIO DMA request in SDIO/, 'no rule: a USER ACTION, not a guess');
+  assert.deepEqual(h.cComplaints(), [], 'and not a generator complaint');
 });
 
 // =============================================================================

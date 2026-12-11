@@ -36,6 +36,8 @@ What it checks, per part
   codegen.init_structs      the struct is a type the SDK defines and .fn is a declared
                             function that could apply it
   codegen.periph_handle     each peripheral's register block is a defined macro
+  codegen.dma_request_enable  each .call's function is declared and its macro
+                            arguments are defined, for every value $1 can take
   dma.channel_params        .sdk_field is a field of DMA_InitTypeDef; every option's
                             .sdk is a defined macro or enum member
   peripherals.*.params      .struct is a known type, .sdk_field is one of its members,
@@ -580,6 +582,31 @@ def check_init_structs(doc: dict, idx: Index, r: Report) -> None:
     for pid, handle in (cg.get("periph_handle") or {}).items():
         # A register-block handle is a macro in the main header (`#define ADC1 ((...)*)`).
         want(r, idx, f"codegen.periph_handle.{pid}", handle, idx.macros, "a defined macro")
+    # `call:` is a C call with $HANDLE/$1 holes: the function must be declared and every
+    # other identifier argument defined, once per value a `[a-b]`/`[ab]` `$1` group takes.
+    for i, rule in enumerate(cg.get("dma_request_enable") or []):
+        where = f"codegen.dma_request_enable[{i}]"
+        if isinstance(rule, dict) and "call" not in rule:
+            continue                               # the owner's own init enables it
+        m = re.fullmatch(r"(\w+)\((.*)\)", str((rule or {}).get("call", "")).strip())
+        if not m:
+            r.error(where, "`call:` is not of the form Fn(arg, ...)")
+            continue
+        want(r, idx, f"{where}.call", m.group(1), idx.functions, "a declared function")
+        values = [""]
+        if "$1" in m.group(2):
+            cls = re.search(r"\(\[([0-9])(?:-([0-9]))?([0-9]*)\]\)", str(rule.get("match", "")))
+            if not cls:
+                r.error(where, "`call:` uses $1 but `match:` has no ([0-9]) group to expand it from")
+                continue
+            lo, hi, rest = cls.groups()
+            values = [str(d) for d in range(int(lo), int(hi) + 1)] if hi else [lo, *rest]
+        for v in values:
+            for a in m.group(2).split(","):
+                a = a.strip().replace("$1", v)
+                if a and a not in ("$HANDLE", "ENABLE") and re.fullmatch(r"[A-Za-z_]\w*", a):
+                    want(r, idx, f"{where}.call", a, idx.macros_or_enums,
+                         "a defined macro or enum member")
 
 
 def check_periph_clock(doc: dict, idx: Index, r: Report) -> None:

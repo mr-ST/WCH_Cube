@@ -130,6 +130,9 @@ function normaliseUncached(raw) {
     // struct member (`ETH_RegInit(ETH_InitTypeDef*, uint16_t PHYAddress)` — see
     // codegen.js `initPlan()`). Carried through like every other sdk_* key above.
     call_arg: !!d.call_arg,
+    // DMA only: the row is not a struct field but "enable the peripheral's request"
+    // (codegen.js dmaSection, `codegen.dma_request_enable`).
+    request_enable: !!d.request_enable,
     sdk_none: !!d.sdk_none, sdk_note: d.sdk_note || '',
     // The SDK exposes a setter, but this generator's one-shot init function is not a
     // safe place to call it (LTDC's pixel format — the setter is unsafe before the

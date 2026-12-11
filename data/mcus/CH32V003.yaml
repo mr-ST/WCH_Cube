@@ -1076,6 +1076,17 @@ peripherals:
           - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
           - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:7080, 8911). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
       - key: ts
         name: Trigger input (TS)
         group: Master/Slave
@@ -1325,6 +1336,17 @@ peripherals:
           - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
           - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:7080, 8911). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
       - key: ts
         name: Trigger input (TS)
         group: Master/Slave
@@ -1798,6 +1820,13 @@ dma:
       max: 65535
       unit: transfers
       help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+    - key: start
+      name: Start request after init
+      type: bool
+      group: Basic
+      request_enable: true
+      default: false
+      help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -2058,6 +2087,21 @@ gpio:
 # -----------------------------------------------------------------------------
 # Code generation — register encodings the generator cannot derive from the model.
 codegen:
+  # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
+  # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
+  # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
+  # No `call:` means the owner's own init already enables the request.
+  dma_request_enable:
+    - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
+    - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+    - { match: '^TIM[0-9]+_TRIG$',      call: 'TIM_DMACmd($HANDLE, TIM_DMA_Trigger, ENABLE)' }
+    - { match: '^TIM[0-9]+_COM$',       call: 'TIM_DMACmd($HANDLE, TIM_DMA_COM, ENABLE)' }
+    - { match: '^USART[0-9]+_TX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Tx, ENABLE)' }
+    - { match: '^USART[0-9]+_RX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Rx, ENABLE)' }
+    - { match: '^SPI[0-9]+_TX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Tx, ENABLE)' }
+    - { match: '^SPI[0-9]+_RX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Rx, ENABLE)' }
+    - { match: '^I2C[0-9]+_(RX|TX)$',   call: 'I2C_DMACmd($HANDLE, ENABLE)' }
   # ch32v00x.h — LOWER-CASE x. `ch32v00X.h` is the CH32V005/CH32V006 header, a
   # different series with a different register map; the two resolve to each other on
   # NTFS and fail outright on Linux. Confirmed: ch32v00x.h, guard __CH32V00x_H.

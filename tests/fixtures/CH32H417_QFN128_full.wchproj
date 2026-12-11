@@ -114,6 +114,7 @@ peripherals:
       rcr: 0
       deadtime: 0
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM5 TRGO)
       smode: Disable
       msm: Disable
@@ -137,6 +138,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -159,6 +161,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -181,6 +184,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -776,6 +780,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -798,6 +803,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -820,6 +826,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -842,6 +849,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM2 TRGO)
       smode: Disable
       msm: Disable
@@ -887,6 +895,7 @@ peripherals:
       rcr: 0
       deadtime: 0
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -910,6 +919,7 @@ peripherals:
       ckd: '1'
       arpe: false
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -1071,6 +1081,7 @@ dma:
       priority: Low
       mode: Normal
       count: 0
+      start: false
       pinc: false
       minc: true
       psize: Byte
@@ -1085,6 +1096,7 @@ dma:
       priority: Low
       mode: Normal
       count: 0
+      start: false
       pinc: false
       minc: true
       psize: Byte

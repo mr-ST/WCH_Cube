@@ -106,6 +106,7 @@ peripherals:
       clock_division: tDTS = tCK_INT
       repetition: 0
       trgo: Reset
+      ccds: CCx event
       ts: ITR1 (TIM2 TRGO)
       smode: Disable
       msm: Disable
@@ -125,6 +126,7 @@ peripherals:
       counter_mode: Up
       clock_division: tDTS = tCK_INT
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -143,6 +145,7 @@ peripherals:
       counter_mode: Up
       clock_division: tDTS = tCK_INT
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -161,6 +164,7 @@ peripherals:
       counter_mode: Up
       clock_division: tDTS = tCK_INT
       trgo: Reset
+      ccds: CCx event
       ts: ITR0 (TIM1 TRGO)
       smode: Disable
       msm: Disable
@@ -378,3 +382,4 @@ dma:
       msize: Half Word
       m2m: Disable
       count: 0
+      start: false
