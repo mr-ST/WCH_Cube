@@ -72,7 +72,7 @@ function renderAll(fit) {
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
   lastConflicts = key;
 }
-function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+function toast(msg, ms = 2200) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
 
 // Undo / redo (engine: app/engine/history.js). Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
 // Ignored while typing, so the user label editor keeps its own undo.

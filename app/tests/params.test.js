@@ -432,6 +432,14 @@ test('ADC Mode follows the channels: a ticked channel lifts it off Disable, Disa
   assert.deepEqual([chans(), e.isEnabled('ADC1')], [[], false]);
   e.undo();
   assert.deepEqual([mode(), chans()], ['Independent', ['IN2']], 'one undo step brings both back');
+
+  const obj = e.projectObject();
+  obj.peripherals.ADC1.settings.Mode = 'Disable';       // saved before Mode followed the channels
+  e.projectApply(e.yamlDump(obj));
+  assert.deepEqual([mode(), chans(), e.PROJECT.dirty], ['Independent', ['IN2'], true]);
+  assert.match(e.PROJECT.warnings.join(), /ADC1: Mode was Disable with channels ticked, now Independent/);
+  e.projectApply(e.projectSerialize());
+  assert.deepEqual([e.PROJECT.warnings, e.PROJECT.dirty], [[], false], 'a consistent file opens unchanged');
 });
 
 test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {

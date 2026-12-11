@@ -5,6 +5,8 @@ function applyProjectFile(text) {
   syncMcuUi();
   updateCrumb();
   renderAll(true);
+  const w = PROJECT.warnings || [];
+  if (w.length) toast(`Opened with ${w.length} change${w.length > 1 ? 's' : ''}: ${w.join(' · ')}`, 8000);
 }
 function updateCrumb() {
   document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''} - Pinout & Configuration`;
