@@ -47063,16 +47063,17 @@ function computedRows(pid) {
         add('Conversion rate', t.fastKsps, 'kSPS',
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
-        if (t.channels > 1) {
+        if (t.channels > 0) {
           const all = engineDmaRequests(), dma = all.find(r => r.owner === pid);
           const req = !dma && typeof dmaAddableRequests === 'function' && dmaAddableRequests().find(r => r.owner === pid);
           // Pick the channel now, so the button and the note say where the request lands before the click.
           const legal = req ? dmaLegalChannels(req.request) : [];
           const ch = legal.find(c => !all.some(x => x.channel === c)) || legal[0];
           const holder = req && all.find(x => x.channel === ch);
-          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`
-            + (dma ? ` · ${dma.request} on DMA channel ${dma.channel}` : ' · no DMA: read each result before the next lands')
-            + (holder ? ` · DMA channel ${ch} is held by ${holder.request}, so adding ${req.request} makes a conflict` : ''));
+          const dmaNote = (dma ? `${dma.request} on DMA channel ${dma.channel}` : 'no DMA: read each result before the next lands')
+            + (holder ? ` · DMA channel ${ch} is held by ${holder.request}, so adding ${req.request} makes a conflict` : '');
+          if (t.channels > 1) add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel · ${dmaNote}`);
+          else add('DMA', dma ? `channel ${dma.channel}` : 'none', '', dmaNote);
           if (req) Object.assign(out[out.length - 1], { dmaAdd: req.request, dmaCh: ch, dmaClash: !!holder });
         }
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
