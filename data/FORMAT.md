@@ -291,7 +291,10 @@ Optional keys: `max_msps` (datasheet sampling-rate ceiling); `min_mhz`/`max_mhz`
 range — they override the clock tap's limits, and a floor belongs HERE, not on the tap, so
 an ADC that is off does not turn Clock Configuration red); `lp_cycles` (a `sample` option
 name → cycles when the `lowpower` param is on, for codes that mean something else with
-ADC_LP set); `cal_pga` (the `pga` option the RM requires during calibration).
+ADC_LP set); `cal_pga` (the `pga` option the RM requires during calibration); `dual_slave`
+(on the dual-mode master only: the slave ADC. The master needs a `mode_dual` param whose
+`depends_on: { setting: Mode, equals: … }` names the Mode choice that turns the pair on, and
+whose option `value`s are the DUALMOD codes the dual-mode checks read).
 
 The ADC clock is the clock tap named after the family (ADC1 → `ADC`). A part without one
 (CH32X035) divides inside the ADC: give it a `prescaler` param whose option names end in

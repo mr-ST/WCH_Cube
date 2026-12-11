@@ -415,7 +415,14 @@ def check_peripherals(doc: dict, r: Report) -> None:
             if not isinstance(adc, dict):
                 r.error(f"{where}.adc", "must be a mapping")
             else:
-                stray = unknown_keys(adc, {"sar_cycles", "max_msps", "min_mhz", "max_mhz", "lp_cycles", "cal_pga"})
+                stray = unknown_keys(adc, {"sar_cycles", "max_msps", "min_mhz", "max_mhz", "lp_cycles", "cal_pga", "dual_slave"})
+                if "dual_slave" in adc:
+                    slave = periphs.get(str(adc["dual_slave"]))
+                    dual = next((d for d in P.get("params") or [] if isinstance(d, dict) and d.get("key") == "mode_dual"), None)
+                    if not isinstance(slave, dict) or not slave.get("adc"):
+                        r.error(f"{where}.adc.dual_slave", "must name another ADC peripheral (one with an `adc:` block)")
+                    if not dual or not (dual.get("depends_on") or {}).get("equals"):
+                        r.error(f"{where}.adc.dual_slave", "needs a `mode_dual` param with `depends_on: {setting: Mode, equals: <the Dual choice>}`")
                 if stray:
                     r.error(f"{where}.adc", f"unknown key(s) {stray}")
                 if not pos(adc.get("sar_cycles")):

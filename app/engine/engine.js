@@ -24,6 +24,7 @@ import {
 } from './model.js';
 import { record, batch } from './history.js';
 import { resourceState } from './resources.js';
+import { adcPair } from './params.js';
 import { hseFeedsSysclk, pllList, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
@@ -342,6 +343,14 @@ function syncAdcMode(pid, changed) {
   if (changed === mode.name) { if (st.settings[mode.name] === off) set.clear(); }
   else if (!set.size) st.settings[mode.name] = off;
   else if (st.settings[mode.name] === off) st.settings[mode.name] = mode.choices.find(c => c.name !== off).name;
+  // Dual is a state of the pair (DUALMOD is in the master only), so the other ADC follows a
+  // user's step into or out of it. Not on load: there a mismatch is reported, not repaired.
+  const pair = changed !== undefined && adcPair(pid);
+  if (!pair || !pair.dual) return;
+  const os = S.periph[pid === pair.master ? pair.slave : pair.master].settings;
+  const on = st.settings[mode.name] === pair.dual;
+  if (on === (os[mode.name] === pair.dual)) return;
+  os[mode.name] = on ? pair.dual : os[box.name].size ? mode.choices.find(c => c.name !== off).name : off;
 }
 
 // A checkbox setting: ADC1 "Channels" IN3 on or off.

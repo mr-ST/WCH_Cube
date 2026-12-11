@@ -434,6 +434,42 @@ test('ADC Mode follows the channels: a ticked channel lifts it off Disable, Disa
   assert.deepEqual([mode(), chans()], ['Independent', ['IN2']], 'one undo step brings both back');
 });
 
+test('H417 dual ADC: Dual moves both ADCs, one DUALMOD for the pair, and each RM 11.2.7 rule warns', () => {
+  const e = fresh('CH32H417');
+  const DUAL = 'Dual (with the other ADC)', modes = () => [e.S.periph.ADC1.settings.Mode, e.S.periph.ADC2.settings.Mode];
+  const dual = re => { e.compute(); return e.E.resourceIssues.filter(i => i.owners.length === 2 && i.owners.includes('ADC2') && re.test(i.text)).length; };
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  e.setSetting('ADC1', 'Mode', DUAL);
+  assert.deepEqual(modes(), [DUAL, DUAL]);
+  assert.equal(dual(/add DMA ADC1/), 1);
+  e.setParam('ADC1', 'mode_dual', 'Fast interleaved');
+  assert.equal(e.paramValue('ADC2', 'mode_dual'), 'Fast interleaved', 'ADC_Init(ADC2) writes the same mode');
+  assert.equal(dual(/same single channel/), 1);
+  e.toggleSetting('ADC2', 'Channels', 'IN1', true);
+  assert.deepEqual([dual(/same single channel/), dual(/keep sampling under 7 cycles/)], [0, 2]);
+  e.setParam('ADC1', 'sample', '1.5 cycles');
+  e.setParam('ADC2', 'sample', '1.5 cycles');
+  assert.equal(dual(/keep sampling/), 0);
+  e.addDmaRequest('ADC1');
+  e.setDmaParam('ADC1', 'psize', 'Half Word');
+  assert.equal(dual(/set the peripheral width to Word/), 1);
+  e.setDmaParam('ADC1', 'psize', 'Word');
+  e.setParam('ADC2', 'trig', 'TIM3 TRGO');
+  assert.equal(dual(/must be Software \(SWSTART\)/), 1);
+  e.setParam('ADC2', 'trig', 'Software trigger (SWSTART)');
+  assert.equal(dual(/./), 0, 'a correct fast-interleaved pair is quiet');
+  e.setParam('ADC1', 'mode_dual', 'Regular simultaneous');
+  assert.equal(dual(/both convert IN1 at the same rank/), 1);
+  e.setSetting('ADC2', 'Mode', 'Independent');
+  assert.deepEqual(modes(), ['Independent', 'Independent'], 'leaving Dual on one ADC leaves it on both');
+  e.undo();
+  assert.deepEqual(modes(), [DUAL, DUAL], 'one undo step');
+  const obj = e.projectObject();
+  obj.peripherals.ADC2.settings.Mode = 'Independent';
+  e.projectApply(e.yamlDump(obj));
+  assert.deepEqual([modes(), dual(/ADC1 is Dual .* but ADC2 is Independent/)], [[DUAL, 'Independent'], 1], 'a mixed file is reported, not repaired');
+});
+
 test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {
   const e = fresh('CH32H417');
   const box = e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').name;

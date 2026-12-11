@@ -2192,7 +2192,8 @@ peripherals:
     category: Analog
     # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
     # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
-    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
+    # RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1", dual_slave: ADC2 }
     settings:
       - name: Mode
         choices:

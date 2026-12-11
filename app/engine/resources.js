@@ -24,7 +24,7 @@
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
 import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels } from './params.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, adcPair } from './params.js';
 import { isConstParam } from './util.js';
 import { record } from './history.js';
 import { timerLinks, timerMoeWarnings, adcTrigger } from './timeline.js';
@@ -724,10 +724,9 @@ const timerLinkWarnings = () => [
  * external trigger" row while the trigger source is something else, and the reverse.
  * Only ADCs whose sequence length follows the ticked channels are checked.
  */
-function adcWarnings() {
+function adcWarnings(clock) {
   const out = [];
   const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
-  let clk;   // one clockCalc() for every ADC: compute() has a 5 ms budget
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -736,7 +735,7 @@ function adcWarnings() {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
     }
     if (M.peripherals[pid].adc) {
-      const t = adcTiming(pid, M, S, clk = clk || clockCalc());
+      const t = adcTiming(pid, M, S, clock());
       for (const w of (t || {}).warnings || []) warn(pid, `${pid}: ${w}`);
       const tr = t && adcTrigger(pid);
       if (tr && tr.hz && t.sequenceUs * tr.hz > 1e6 * (1 + 1e-9)) {
@@ -753,6 +752,65 @@ function adcWarnings() {
       warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`);
     } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
       warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
+    }
+  }
+  return out;
+}
+
+/**
+ * A dual-ADC pair (RM 11.2.7) that will not run as set: the two Mode rows disagree, the
+ * slave has its own trigger, the master's DMA cannot carry both results, or the channels
+ * break the chosen mode's rules. DUALMOD codes: 5 and 9 use only the injected group,
+ * 3/4/7/8 interleave one regular channel, 1/2/6 convert the regular groups together.
+ */
+function adcDualWarnings(clock) {
+  const out = [];
+  const timing = p => adcTiming(p, M, S, clock());
+  for (const [master, P] of Object.entries(M.peripherals)) {
+    const pair = P.adc && P.adc.dual_slave && adcPair(master);
+    if (!pair || !pair.dual) continue;
+    const { slave } = pair, warn = text => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text });
+    const modeOf = p => S.periph[p].settings.Mode, mOn = modeOf(master) === pair.dual, sOn = modeOf(slave) === pair.dual;
+    if (mOn !== sOn) {
+      warn(`${mOn ? master : slave} is ${pair.dual} but ${mOn ? slave : master} is ${modeOf(mOn ? slave : master)} — the pair runs in dual mode only when both Mode rows say so`);
+      continue;
+    }
+    if (!mOn) continue;
+    if (String(paramValue(slave, 'mode_dual')) !== String(pair.modeName)) {
+      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`);
+    }
+    if (!/SWSTART/.test(String(paramValue(slave, 'trig')))) {
+      warn(`${slave} is the dual-mode slave, so its trigger must be Software (SWSTART) — ${master}'s trigger starts both and a second one makes ${slave} convert on its own (RM 11.2.7)`);
+    }
+    const m = pair.mode;
+    if (m === 5 || m === 9) continue;   // injected group only: no regular data to move
+    const dma = dmaRequests(), mine = dma.find(r => r.owner === master);
+    if (!mine) warn(`${pair.modeName} returns ${slave}'s result in the upper half of ${master}_RDATAR — add DMA ${master} to read both (RM 11.2.7 note 1)`);
+    else if (String(dmaParamValue(mine.id, 'psize')) !== 'Word') {
+      warn(`${master} DMA moves ${dmaParamValue(mine.id, 'psize')}, but dual mode packs ${slave} into bits 31:16 of ${master}_RDATAR — set the peripheral width to Word or ${slave}'s results are lost`);
+    }
+    const other = dma.find(r => r.owner === slave);
+    if (other) warn(`${other.request} is configured, but in dual mode only ${master} has DMA — ${slave}'s results come through ${master}`);
+    const ch = [selectedChannels(master), selectedChannels(slave)];
+    if ([3, 4, 7, 8].includes(m)) {
+      const gap = m === 3 || m === 7 ? 7 : 14;
+      if (ch.some(c => c.length !== 1) || ch[0][0] !== ch[1][0]) {
+        warn(`${pair.modeName} converts one regular channel on both ADCs — tick the same single channel on ${master} and ${slave}`);
+      }
+      for (const p of [master, slave]) {
+        const slow = ((timing(p) || {}).perChannel || []).find(c => !(c.samplingCycles < gap));
+        if (slow) warn(`${p} samples ${slow.sig} for ${slow.samplingCycles} cycles, but ${pair.modeName} starts the other ADC ${gap} ADC clocks later — keep sampling under ${gap} cycles or the two samples overlap`);
+      }
+    } else {
+      const same = ch[0].filter((c, i) => c === ch[1][i]);
+      if (same.length) warn(`${master} and ${slave} both convert ${same.join(', ')} at the same rank — in simultaneous mode one channel cannot be sampled by both ADCs at once`);
+      const t = [timing(master), timing(slave)], tr = adcTrigger(master);
+      if (t[0] && t[1] && Math.abs(t[0].sequenceUs - t[1].sequenceUs) > 1e-6) {
+        const longer = Math.max(t[0].sequenceUs, t[1].sequenceUs);
+        if (!(tr && tr.hz && longer * tr.hz <= 1e6)) {
+          warn(`${master} takes ${t[0].sequenceUs} µs and ${slave} ${t[1].sequenceUs} µs per sequence — simultaneous mode needs equal sequences, or a trigger interval longer than the longer one`);
+        }
+      }
     }
   }
   return out;
@@ -799,6 +857,8 @@ export function resourceState() {
       text: c.text,
     };
   });
+  let clk;   // one clockCalc() for every ADC check: compute() has a 5 ms budget
+  const clock = () => clk ||= clockCalc();
   const issues = [
     ...((exti && exti.issues) || []),
     ...((dma && dma.issues) || []),
@@ -806,7 +866,8 @@ export function resourceState() {
     ...dmaCouplingWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
-    ...adcWarnings(),
+    ...adcWarnings(clock),
+    ...adcDualWarnings(clock),
     ...((nvic && nvic.issues) || []),
   ];
   return { exti, dma, nvic, issues };

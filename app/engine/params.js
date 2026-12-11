@@ -195,6 +195,22 @@ export function paramRegisterValue(pid, key) {
 const defOf = (pid, key) => paramDefs(pid).find(d => d.key === key);
 
 /**
+ * The dual-ADC pair `pid` is in, from the master's `adc.dual_slave` (RM 11.2.7), or null.
+ * `dual` is the Mode choice that turns the pair on - the one the master's `mode_dual`
+ * row depends on - and `mode` the register code DUALMOD gets from that row.
+ */
+export function adcPair(pid) {
+  for (const [master, P] of Object.entries(M.peripherals)) {
+    const slave = P.adc && P.adc.dual_slave;
+    if (!slave || (pid !== master && pid !== slave)) continue;
+    const d = (P.params || []).find(x => x && x.key === 'mode_dual');
+    const opt = d && (d.options || []).find(o => String(o.name) === String(paramValue(master, 'mode_dual')));
+    return { master, slave, dual: d && d.depends_on && d.depends_on.equals, modeName: opt && opt.name, mode: opt && opt.value };
+  }
+  return null;
+}
+
+/**
  * Coerce and check one value against its definition.
  * Returns the value to store; throws a sentence a user can act on.
  */
@@ -496,6 +512,9 @@ export function setParam(pid, key, value) {
   const v = validateParam(d, value, `${pid}.${d.name}`);
   record(`${pid} ${d.name}`);
   (S.periph[pid].params ||= {})[key] = v;
+  // one DUALMOD for the pair: ADC_Init(ADC2) writes the same struct (EVT DualADC_* examples)
+  const pair = key === 'mode_dual' && adcPair(pid);
+  if (pair) for (const p of [pair.master, pair.slave]) (S.periph[p].params ||= {})[key] = v;
   return v;
 }
 
