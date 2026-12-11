@@ -297,6 +297,12 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('data/firmware/platformio.ini') }}
           restore-keys: pio-${{ runner.os }}-
 
+      # tests/desktop.test.js runs `cargo test` in src-tauri. Uncached, that is a full
+      # Tauri compile and the longest file in this job (169 s on 2026-12-11).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
       - name: PlatformIO version and the toolchain it will install
         run: pio --version
 
