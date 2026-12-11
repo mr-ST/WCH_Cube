@@ -248,11 +248,16 @@ function computedRows(pid) {
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 1) {
-          const dma = engineDmaRequests().find(r => r.owner === pid);
+          const all = engineDmaRequests(), dma = all.find(r => r.owner === pid);
           const req = !dma && typeof dmaAddableRequests === 'function' && dmaAddableRequests().find(r => r.owner === pid);
+          // Pick the channel now, so the button and the note say where the request lands before the click.
+          const legal = req ? dmaLegalChannels(req.request) : [];
+          const ch = legal.find(c => !all.some(x => x.channel === c)) || legal[0];
+          const holder = req && all.find(x => x.channel === ch);
           add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`
-            + (dma ? ` · ${dma.request} on DMA channel ${dma.channel}` : ' · no DMA: read each result before the next lands'));
-          if (req) out[out.length - 1].dmaAdd = req.request;
+            + (dma ? ` · ${dma.request} on DMA channel ${dma.channel}` : ' · no DMA: read each result before the next lands')
+            + (holder ? ` · DMA channel ${ch} is held by ${holder.request}, so adding ${req.request} makes a conflict` : ''));
+          if (req) Object.assign(out[out.length - 1], { dmaAdd: req.request, dmaCh: ch, dmaClash: !!holder });
         }
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
         if (tr) {
@@ -488,7 +493,7 @@ function paramTable(pid) {
           + ` data-tv="${attr(c.value)}" title="Click to enter a target">${esc(c.value)}</button>`
         : `<span class="val">${esc(c.value)}</span>`;
       h += `<tr class="calc${c.warn ? ' warn' : ''}"><td>${esc(c.name)}${c.note ? `<span class="pnote">${esc(c.note)}</span>` : ''}`
-        + (c.dmaAdd ? `<button type="button" class="pfix" data-dadd="${attr(c.dmaAdd)}">Add DMA ${esc(c.dmaAdd)}</button>` : '') + `</td>` +
+        + (c.dmaAdd ? `<button type="button" class="pfix${c.dmaClash ? ' clash' : ''}" data-dadd="${attr(c.dmaAdd)}" data-dch="${attr(c.dmaCh || '')}">Add DMA ${esc(c.dmaAdd)}${c.dmaCh ? ` → channel ${esc(c.dmaCh)}` : ''}</button>` : '') + `</td>` +
         `<td>${val}${c.unit ? ` <span class="unit">${esc(c.unit)}</span>` : ''}</td></tr>`;
     }
   }
@@ -552,9 +557,9 @@ document.getElementById('cbody').addEventListener('click', e => {
     renderAll(); return;
   }
   const dadd = e.target.closest('[data-dadd]');
-  if (dadd) {                               // one-click DMA from a Calculated row: first channel no other request holds
-    const r = dadd.dataset.dadd, used = new Set(engineDmaRequests().map(x => x.channel));
-    try { addDmaRequest(r, dmaLegalChannels(r).find(c => !used.has(c))); toast(`${r} added — see the DMA tab`); } catch (err) { toast(err.message); }
+  if (dadd) {                               // one-click DMA from a Calculated row, on the channel the row named
+    const r = dadd.dataset.dadd;
+    try { addDmaRequest(r, dadd.dataset.dch || undefined); toast(`${r} added — see the DMA tab`); } catch (err) { toast(err.message); }
     renderAll(); return;
   }
   const pick = e.target.closest('tr[data-dpick]');
