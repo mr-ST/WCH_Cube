@@ -226,6 +226,19 @@ test('fuzz: random assignments never throw and keep E consistent', () => {
   }
 });
 
+// Per-call time of the fastest of 5 batches of 10. Load from other processes only adds
+// time, so the fastest batch is the code's own cost; one batch's mean went from 1.5 to
+// 7 ms with the machine's load alone (the same policy as tests/perf.test.js).
+function fastestMs(fn) {
+  let best = Infinity;
+  for (let k = 0; k < 5; k++) {
+    const t0 = performance.now();
+    for (let i = 0; i < 10; i++) fn();
+    best = Math.min(best, (performance.now() - t0) / 10);
+  }
+  return best;
+}
+
 test('compute() stays under 5 ms on the biggest bundled package', () => {
   const e = fresh();
   let worst = 0, worstWhere = '';
@@ -241,9 +254,7 @@ test('compute() stays under 5 ms on the biggest bundled package', () => {
       }
     }
     e.compute();
-    const t0 = performance.now();
-    for (let i = 0; i < 20; i++) e.compute();
-    const per = (performance.now() - t0) / 20;
+    const per = fastestMs(e.compute);
     if (per > worst) { worst = per; worstWhere = `${mcu} ${biggest}`; }
   }
   assert.ok(worst < 5, `compute() took ${worst.toFixed(2)} ms on ${worstWhere} (budget 5 ms)`);
@@ -287,8 +298,6 @@ test('compute() stays under 5 ms on a 144-pin part with everything switched on',
   assert.ok(E.conflicts.length > 0, 'and contended, which is the expensive path');
 
   for (let i = 0; i < 5; i++) e.compute();                 // warm up
-  const t0 = performance.now();
-  for (let i = 0; i < 50; i++) e.compute();
-  const per = (performance.now() - t0) / 50;
+  const per = fastestMs(e.compute);
   assert.ok(per < 5, `compute() took ${per.toFixed(2)} ms on a 144-pin part (budget 5 ms)`);
 });
