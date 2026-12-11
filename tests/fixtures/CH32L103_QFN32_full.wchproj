@@ -382,3 +382,4 @@ dma:
       msize: Half Word
       m2m: Disable
       count: 0
+      start: false

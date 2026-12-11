@@ -12764,6 +12764,13 @@ dma:
         max: 65535
         unit: transfers
         help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      - key: start
+        name: Start request after init
+        type: bool
+        group: Basic
+        request_enable: true
+        default: false
+        help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
       - key: pinc
         name: Increment peripheral address
         type: bool
@@ -13200,6 +13207,13 @@ dma:
         max: 65535
         unit: transfers
         help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      - key: start
+        name: Start request after init
+        type: bool
+        group: Basic
+        request_enable: true
+        default: false
+        help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
       - key: pinc
         name: Increment peripheral address
         type: bool
@@ -13570,6 +13584,22 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
+  # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
+  # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
+  # No `call:` means the owner's own init already enables the request.
+  dma_request_enable:
+    - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
+    - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+    - { match: '^TIM[0-9]+_TRIG$',      call: 'TIM_DMACmd($HANDLE, TIM_DMA_Trigger, ENABLE)' }
+    - { match: '^TIM[0-9]+_COM$',       call: 'TIM_DMACmd($HANDLE, TIM_DMA_COM, ENABLE)' }
+    - { match: '^USART[0-9]+_TX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Tx, ENABLE)' }
+    - { match: '^USART[0-9]+_RX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Rx, ENABLE)' }
+    - { match: '^SPI[0-9]+_TX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Tx, ENABLE)' }
+    - { match: '^SPI[0-9]+_RX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Rx, ENABLE)' }
+    - { match: '^I2C[0-9]+_(RX|TX)$',   call: 'I2C_DMACmd($HANDLE, ENABLE)' }
+    - { match: '^DAC([12])$',           call: 'DAC_DMACmd(DAC_Channel_$1, ENABLE)' }
   # ch32h417.h, guard __CH32H417_H. Series `ch32h417`, which is also what the
   # PlatformIO board files say: genericCH32H417QEU6.json "spl_series": "ch32h417".
   header: ch32h417.h
@@ -17905,6 +17935,13 @@ dma:
       max: 65535
       unit: transfers
       help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+    - key: start
+      name: Start request after init
+      type: bool
+      group: Basic
+      request_enable: true
+      default: false
+      help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
   # The starting values a request gets when it is added. The DIRECTION is not
   # a preference: a USART data register is 8 bits wide, so a half-word transfer
   # TO it is a bug rather than a choice. Every TX is memory-to-peripheral and
@@ -17977,6 +18014,21 @@ gpio:
     - { name: Pull-down, macro: GPIO_Mode_IPD }
 
 codegen:
+  # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
+  # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
+  # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
+  # No `call:` means the owner's own init already enables the request.
+  dma_request_enable:
+    - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
+    - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+    - { match: '^TIM[0-9]+_TRIG$',      call: 'TIM_DMACmd($HANDLE, TIM_DMA_Trigger, ENABLE)' }
+    - { match: '^TIM[0-9]+_COM$',       call: 'TIM_DMACmd($HANDLE, TIM_DMA_COM, ENABLE)' }
+    - { match: '^USART[0-9]+_TX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Tx, ENABLE)' }
+    - { match: '^USART[0-9]+_RX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Rx, ENABLE)' }
+    - { match: '^SPI[0-9]+_TX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Tx, ENABLE)' }
+    - { match: '^SPI[0-9]+_RX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Rx, ENABLE)' }
+    - { match: '^I2C[0-9]+_(RX|TX)$',   call: 'I2C_DMACmd($HANDLE, ENABLE)' }
   header: ch32l103.h
   sdk:
     evt: l103
@@ -19985,6 +20037,13 @@ dma:
       max: 65535
       unit: transfers
       help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+    - key: start
+      name: Start request after init
+      type: bool
+      group: Basic
+      request_enable: true
+      default: false
+      help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -20245,6 +20304,21 @@ gpio:
 # -----------------------------------------------------------------------------
 # Code generation — register encodings the generator cannot derive from the model.
 codegen:
+  # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
+  # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
+  # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
+  # No `call:` means the owner's own init already enables the request.
+  dma_request_enable:
+    - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
+    - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+    - { match: '^TIM[0-9]+_TRIG$',      call: 'TIM_DMACmd($HANDLE, TIM_DMA_Trigger, ENABLE)' }
+    - { match: '^TIM[0-9]+_COM$',       call: 'TIM_DMACmd($HANDLE, TIM_DMA_COM, ENABLE)' }
+    - { match: '^USART[0-9]+_TX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Tx, ENABLE)' }
+    - { match: '^USART[0-9]+_RX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Rx, ENABLE)' }
+    - { match: '^SPI[0-9]+_TX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Tx, ENABLE)' }
+    - { match: '^SPI[0-9]+_RX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Rx, ENABLE)' }
+    - { match: '^I2C[0-9]+_(RX|TX)$',   call: 'I2C_DMACmd($HANDLE, ENABLE)' }
   # ch32v00x.h — LOWER-CASE x. `ch32v00X.h` is the CH32V005/CH32V006 header, a
   # different series with a different register map; the two resolve to each other on
   # NTFS and fail outright on Linux. Confirmed: ch32v00x.h, guard __CH32V00x_H.
@@ -22846,6 +22920,13 @@ dma:
       max: 65535
       unit: transfers
       help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+    - key: start
+      name: Start request after init
+      type: bool
+      group: Basic
+      request_enable: true
+      default: false
+      help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -23130,6 +23211,21 @@ gpio:
 # reference manual directly, not copied from the request; the one disagreement that
 # found is called out where it occurs.
 codegen:
+  # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
+  # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
+  # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
+  # No `call:` means the owner's own init already enables the request.
+  dma_request_enable:
+    - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
+    - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+    - { match: '^TIM[0-9]+_TRIG$',      call: 'TIM_DMACmd($HANDLE, TIM_DMA_Trigger, ENABLE)' }
+    - { match: '^TIM[0-9]+_COM$',       call: 'TIM_DMACmd($HANDLE, TIM_DMA_COM, ENABLE)' }
+    - { match: '^USART[0-9]+_TX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Tx, ENABLE)' }
+    - { match: '^USART[0-9]+_RX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Rx, ENABLE)' }
+    - { match: '^SPI[0-9]+_TX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Tx, ENABLE)' }
+    - { match: '^SPI[0-9]+_RX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Rx, ENABLE)' }
+    - { match: '^I2C[0-9]+_(RX|TX)$',   call: 'I2C_DMACmd($HANDLE, ENABLE)' }
   # ch32v00X.h — CAPITAL X. `ch32v00x.h` is the CH32V003 header, a different part with
   # a different register map; it resolved here only because NTFS ignores case, and it
   # fails outright on Linux. Confirmed: EVT
@@ -25966,6 +26062,13 @@ dma:
       max: 65535
       unit: transfers
       help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+    - key: start
+      name: Start request after init
+      type: bool
+      group: Basic
+      request_enable: true
+      default: false
+      help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -26174,6 +26277,21 @@ nvic:
 # Code generation - the family-level names, every one checked against the X035 EVT
 # headers by tools/verify_sdk_names.py.
 codegen:
+  # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
+  # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
+  # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
+  # No `call:` means the owner's own init already enables the request.
+  dma_request_enable:
+    - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
+    - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+    - { match: '^TIM[0-9]+_TRIG$',      call: 'TIM_DMACmd($HANDLE, TIM_DMA_Trigger, ENABLE)' }
+    - { match: '^TIM[0-9]+_COM$',       call: 'TIM_DMACmd($HANDLE, TIM_DMA_COM, ENABLE)' }
+    - { match: '^USART[0-9]+_TX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Tx, ENABLE)' }
+    - { match: '^USART[0-9]+_RX$',      call: 'USART_DMACmd($HANDLE, USART_DMAReq_Rx, ENABLE)' }
+    - { match: '^SPI[0-9]+_TX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Tx, ENABLE)' }
+    - { match: '^SPI[0-9]+_RX$',        call: 'SPI_I2S_DMACmd($HANDLE, SPI_I2S_DMAReq_Rx, ENABLE)' }
+    - { match: '^I2C[0-9]+_(RX|TX)$',   call: 'I2C_DMACmd($HANDLE, ENABLE)' }
   header: ch32x035.h
 
   sdk:
@@ -34235,6 +34353,9 @@ function normaliseUncached(raw) {
     // struct member (`ETH_RegInit(ETH_InitTypeDef*, uint16_t PHYAddress)` — see
     // codegen.js `initPlan()`). Carried through like every other sdk_* key above.
     call_arg: !!d.call_arg,
+    // DMA only: the row is not a struct field but "enable the peripheral's request"
+    // (codegen.js dmaSection, `codegen.dma_request_enable`).
+    request_enable: !!d.request_enable,
     sdk_none: !!d.sdk_none, sdk_note: d.sdk_note || '',
     // The SDK exposes a setter, but this generator's one-shot init function is not a
     // safe place to call it (LTDC's pixel format — the setter is unsafe before the
@@ -41884,6 +42005,21 @@ function dmaChannelHandle(controller, channel) {
   return String(reg.channel_macro).replace('$CH', String(local));
 }
 
+// The peripheral-side enable for one DMA request (`codegen.dma_request_enable`): the
+// call text, '' when the owner's own init already enables it (a rule with no `call:`),
+// or null when no rule matches or the owner has no register-block handle.
+function dmaRequestEnable(r) {
+  for (const rule of cfg().dma_request_enable || []) {
+    const m = new RegExp(rule.match).exec(r.request);
+    if (!m) continue;
+    if (!rule.call) return '';
+    const handle = periphHandle(r.owner).handle;
+    if (rule.call.includes('$HANDLE') && !handle) return null;
+    return rule.call.replace('$HANDLE', handle).replace('$1', m[1] || '');
+  }
+  return null;
+}
+
 function dmaSection() {
   const rows = dmaRequests();
   const L = [];
@@ -41911,6 +42047,7 @@ function dmaSection() {
   }
   L.push('');
 
+  const starts = [];
   for (const r of rows) {
     const controller = dmaControllerFor(r.channel);
     const ctrlName = (controller && controller.controller) || 'DMA';
@@ -41957,6 +42094,7 @@ function dmaSection() {
     const sized = !!sizeDef && Number(dmaParamValue(r.id, sizeDef.key)) > 0;
     for (const d of defs) {
       if (d === sizeDef && !sized) continue;   // 0: left to the application, see USER ACTION
+      if (d.request_enable) continue;          // not a struct field: emitted after USER CODE DMA
       const value = dmaParamValue(r.id, d.key);
       let text = null;
       if (d.type === 'bool') text = value ? d.sdk_enabled : d.sdk_disabled;
@@ -41972,43 +42110,28 @@ function dmaSection() {
     // configuration choice at all, and CubeMX does not ask for it either. Marking it
     // TODO would make every project with a DMA request fail --strict forever.
     //
-    // The FIELD NAMES are not the same on every part: `DMA_InitTypeDef` reuses one type
-    // name for two different C shapes (ch32h417_dma.h:23-67 vs. every other shipped
-    // part's, e.g. ch32v00X_dma.h:23-40) - CH32H417 has `DMA_Memory0BaseAddr` +
-    // `DMA_Memory1BaseAddr` (a second pointer, for double-buffer mode), every other part
-    // has one plain `DMA_MemoryBaseAddr`. main caught this hardcoded to the single-buffer
-    // names on CH32H417 (board 2026-09-14): the comment told the user to fill in a field
-    // that does not exist and never mentioned the one they need. Derived from the data,
-    // not hardcoded again: `channel_params`' own `DMA_BufferMode` row only exists on a
-    // part whose struct HAS the split Memory0/Memory1 pair (the same fact the data's own
-    // comment already states - CH32H417.yaml:9391/9665, "DMA_Memory1BaseAddr ... same as
-    // DMA_Memory0BaseAddr - see codegen's own USER ACTION comment") - so its presence in
-    // THIS request's own `defs` is the signal, not a part-name list this function would
-    // have to be told to update by hand for the next part that adds the same shape.
+    // The addresses go into the channel REGISTERS, not the init struct: the struct is
+    // local to the block below and USER CODE cannot reach it. PADDR/MADDR/CNTR are
+    // writable only while the channel is off (EN=0; CH32H417 RM:12271-12276, the same
+    // rule on every shipped part), which is why DMA_Cmd(ENABLE) is emitted after USER
+    // CODE DMA and not here. CH32H417 alone has M1ADDR, the second buffer for
+    // double-buffer mode (ch32h417.h DMA_Channel_TypeDef); its `DMA_BufferMode` row in
+    // this request's own `defs` is the signal, not a part-name list.
     const doubleBuffer = defs.some(d => d.sdk_field === 'DMA_BufferMode');
-    const mem = doubleBuffer ? '.DMA_Memory0BaseAddr' : '.DMA_MemoryBaseAddr';
-    if (sized) {
-      L.push('        /* USER ACTION: the application owns the addresses —');
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr and ${mem} before this call${doubleBuffer ? '' : '.'}`);
-      if (doubleBuffer) L.push('           (plus .DMA_Memory1BaseAddr too, if DMA_BufferMode above turns double-buffer mode on).');
-      L.push('           They are a buffer, not a configuration choice. */');
-    } else if (doubleBuffer) {
-      L.push('        /* USER ACTION: the application owns the addresses and the length —');
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, ${mem} and`);
-      L.push('           .DMA_BufferSize before this call (plus .DMA_Memory1BaseAddr too,');
-      L.push('           if DMA_BufferMode above turns double-buffer mode on). They are a');
-      L.push('           buffer, not a configuration choice, so the configurator does not');
-      L.push('           ask for them. */');
-    } else {
-      L.push('        /* USER ACTION: the application owns the addresses and the length —');
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, ${mem} and`);
-      L.push('           .DMA_BufferSize before this call. They are a buffer, not a');
-      L.push('           configuration choice, so the configurator does not ask for them. */');
-    }
+    const ch = handle || 'DMAx_Channely';
+    L.push(`        /* USER ACTION: the application owns the addresses${sized ? '' : ' and the length'} —`);
+    L.push(`           write ${ch}->PADDR${sized ? ' and' : ','} ->MADDR${sized ? '' : ' and ->CNTR'} in USER CODE DMA below${doubleBuffer ? '' : '.'}`);
+    if (doubleBuffer) L.push('           (plus ->M1ADDR, if DMA_BufferMode above turns double-buffer mode on).');
+    L.push('           The channel is still off there, the only time they are writable. */');
     if (handle && spec.deinit) L.push(`        ${spec.deinit}(${handle});`);
     if (spec.fn && handle) {
       L.push(`        ${spec.fn}(${handle}, &${varName});`);
-      if (spec.cmd) L.push(`        ${spec.cmd}(${handle}, ENABLE);`);
+      if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
+      if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
+        const call = dmaRequestEnable(r);
+        if (call && !starts.includes(`    ${call};`)) starts.push(`    ${call};`);
+        else if (call === null) starts.push(`    /* USER ACTION: enable the ${r.request} DMA request in ${r.owner} — this part's codegen.dma_request_enable names no call for it. */`);
+      }
     } else {
       L.push(`        /* TODO: nothing applies this struct. The MCU file needs`);
       if (!spec.fn) L.push(`           codegen.init_structs.${st}.fn — the SDK function that takes a ${st}`);
@@ -42020,6 +42143,7 @@ function dmaSection() {
   }
   if (L[L.length - 1] === '') L.pop();
   L.push(...user('DMA', '    '));
+  if (starts.length) L.push('    /* Channels start here, after USER CODE DMA has written their addresses. */', ...starts);
   L.push('}');
   return L.join('\n');
 }
@@ -48056,7 +48180,7 @@ function renderTimers() {
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
-    + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the request enable (ADC_DMACmd, TIM_DMACmd, ...) is your code.' : '')
+    + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
     + '</p></div></div>';
   const plot = el.querySelector('.tmplot');
   plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));

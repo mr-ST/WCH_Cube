@@ -1164,11 +1164,31 @@ of generic defaults to fix by hand, and `validate_mcu.py` warns about it.
 
 What is **not** here: the buffer addresses. `DMA_PeripheralBaseAddr` and
 `DMA_MemoryBaseAddr` are the application's, not a configuration choice, and CubeMX does
-not ask for them either. The generator emits them as a named USER ACTION comment.
+not ask for them either. The generator emits a named USER ACTION comment that tells the
+user to write the channel's `PADDR`/`MADDR` registers in USER CODE DMA. Every
+`DMA_Cmd(ENABLE)` comes after that section, because these registers are writable only
+while the channel is off (EN=0).
 
 The transfer count is an optional row: `key: count`, `sdk_field: DMA_BufferSize`,
 `default: 0`. At 0 the generator leaves it in the USER ACTION comment. Set, the
 generator writes it, and the Timers tab uses it for the half- and full-transfer points.
+
+The peripheral side of a request is an optional bool row with `request_enable: true` and
+no `sdk_field:` (`key: start`, "Start request after init", `default: false`). When it is
+on, the generator writes the peripheral's own enable after `DMA_Cmd`. It finds that call in
+`codegen.dma_request_enable`, a list of `{ match, call }`. `match` is a regex on the
+request name. In `call`, `$HANDLE` is the owner's `periph_handle` and `$1` is the first
+regex group. The same call text is written once, so a single `I2C_DMACmd` covers RX and TX.
+A rule with no `call:` means the owner's own init already enables the request (ADC's
+`dma_en` row emits `ADC_DMACmd` whenever a DMA request is booked), so nothing more is
+written. A request that no rule matches gets a USER ACTION. `verify_sdk_names.py` checks the
+function and every macro, once for each digit that a `([1-4])` group can take.
+
+```yaml
+codegen:
+  dma_request_enable:
+    - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
+```
 
 ## `nvic`
 
