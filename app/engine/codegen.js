@@ -41,7 +41,7 @@ import {
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState,
-  dmaControllers, dmaControllerFor,
+  dmaControllers, dmaControllerFor, dmaControllerOn,
 } from './resources.js';
 import { E, compute } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -1048,7 +1048,7 @@ export function cSource() {
   }
   // A channel the user booked twice cannot be resolved by generating both and letting
   // the last write win - that is silently wrong silicon. Round-3 P2 asks for #error.
-  for (const c of dmaConflicts()) {
+  for (const c of dmaConflicts().filter(c => dmaControllerOn(c.channel))) {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
@@ -2254,11 +2254,16 @@ export function dmaRequestEnable(r) {
 }
 
 function dmaSection() {
-  const rows = dmaRequests();
+  const all = dmaRequests(), rows = all.filter(r => dmaControllerOn(r.channel));
+  const skipped = all.filter(r => !rows.includes(r));
   const L = [];
   L.push(banner('DMA'));
   L.push('void WCHCube_DMA_Init(void)');
   L.push('{');
+  if (skipped.length) {
+    const off = [...new Set(skipped.map(r => dmaControllerFor(r.channel).controller))].join(', ');
+    L.push(`    /* ${off} switched off: ${skipped.map(r => r.request).join(', ')} not generated. */`);
+  }
   if (!rows.length) {
     L.push('    /* No DMA request is configured. */');
     L.push(...user('DMA', '    '));
@@ -2272,8 +2277,10 @@ function dmaSection() {
   // still gets exactly the one line it always has, since `dmaControllers()`
   // there is a one-element list).
   const live = new Set(rows.map(r => (dmaControllerFor(r.channel) || {}).controller).filter(Boolean));
+  const own = new Set(initPeripherals());
   for (const c of dmaControllers()) {
     if (!c.controller || !live.has(c.controller)) continue;
+    if (own.has(c.controller)) continue;   // its own WCHCube_<ctrl>_Init, called before this one, enables it
     const clk = clockBitOf(c.controller);
     if (clk && clk.fn) L.push(...clockEnable(clk));
     else L.push(`    /* TODO: ${c.controller} has no clock enable bit in codegen.periph_clock. */`);

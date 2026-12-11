@@ -8,7 +8,7 @@ import {
   defaultNvicGroup, signalPinOptions,
 } from './model.js';
 import {
-  addDmaRequest, setDmaParam, setDmaRequest, dmaLegalChannels,
+  addDmaRequest, setDmaParam, setDmaRequest, dmaLegalChannels, normaliseDmaControllers,
   setNvicVector, setNvicGroup, nvicGroups,
 } from './resources.js';
 import { generatorOptions, setGeneratorOption, pinRows } from './export.js';
@@ -29,13 +29,15 @@ export const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 // The .wchproj format number. Bump it only when an OLD file would be read wrongly
 // by new code, and add the migration in MIGRATIONS at the same time. Adding a key
 // that old files simply lack is not a bump: applying it is already tolerant.
-export const PROJECT_FORMAT = 1;
+export const PROJECT_FORMAT = 2;
 
 // n -> function that turns a format-n object into a format-(n+1) object.
 // Each one must be pure and must not need M or S: a project is migrated before
 // its MCU is even loaded.
 export const MIGRATIONS = {
-  // 1: obj => ({ ...obj, wchproj: 2, ... }),
+  // Format 1 generated DMA whatever the controller switch said. Which controller a
+  // request needs is in M, so projectApply does the work: normaliseDmaControllers().
+  1: obj => ({ ...obj, wchproj: 2 }),
 };
 
 /**
@@ -341,7 +343,9 @@ function applyPioc(obj) {
 
 // Restore a project. Throws with a human sentence if the MCU file is not loaded.
 export function projectApply(src) {
-  const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
+  const raw = typeof src === 'string' ? yamlLoad(src) : src;
+  const legacyDma = raw && Number(raw.wchproj) === 1;
+  const obj = migrateProject(raw);
   const mcuSrc = MCU_FILES[obj.mcu];
   if (!mcuSrc) throw new Error(`This project is for "${obj.mcu}", which is not loaded. Use "Open MCU file…" to load its YAML first, then open the project again.`);
 
@@ -352,6 +356,9 @@ export function projectApply(src) {
   applyPackageRemaps();
 
   const dropped = [];
+  // Before the peripherals: adding a request switches its controller on, and the
+  // controller's own saved setting below must have the last word.
+  const dmaDropped = applyDma(obj.dma);
   for (const [pid, st] of Object.entries(obj.peripherals || {})) {
     if (!S.periph[pid]) continue;
     const P = M.peripherals[pid];
@@ -389,13 +396,15 @@ export function projectApply(src) {
   // above, through the same list. A stale value must never reach the GPIO table or the
   // generated C, where it would compile and not work on the board.
   dropped.push(...normaliseGpioConstraints());
-  dropped.push(...applyDma(obj.dma));
+  dropped.push(...dmaDropped);
+  const dmaFixes = legacyDma ? normaliseDmaControllers() : [];
+  dropped.push(...dmaFixes);
   dropped.push(...applyNvic(obj.nvic));
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
   dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
-  PROJECT.dirty = adcFixes.length > 0;     // the state now differs from the file
+  PROJECT.dirty = adcFixes.length + dmaFixes.length > 0;     // the state now differs from the file
   // A project saved against an older MCU file may name parameters that no longer
   // exist or values now out of range. Those are dropped, never applied, and listed
   // here so the UI can say so instead of opening a file that silently lost settings.
@@ -423,11 +432,12 @@ export function projectApply(src) {
  * both the raw mux/PLL/divider choices and what they compute to - the same shape a
  * settings/params/clock diff can walk generically. */
 function snapshotProject(src, label) {
-  const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
+  const raw = typeof src === 'string' ? yamlLoad(src) : src;
+  const obj = migrateProject(raw);
   if (!MCU_FILES[obj.mcu]) {
     throw new Error(`${label}: "${obj.mcu}" is not loaded — register its MCU file before diffing.`);
   }
-  projectApply(obj);
+  projectApply(raw);
   compute();
 
   const pins = {};

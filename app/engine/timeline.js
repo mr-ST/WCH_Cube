@@ -16,7 +16,7 @@ import {
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
-import { dmaRequests, dmaParamValue } from './resources.js';
+import { dmaRequests, dmaParamValue, dmaControllerOn } from './resources.js';
 
 // The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
@@ -410,6 +410,13 @@ export function timerTimeline(W) {
       const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
       return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
     };
+    // CNT at time x: the local time of the segment that holds x, frozen after it (Gated, stopped)
+    r.cntAt = x => {
+      let tau = 0;
+      for (const [t0, t1, tau0] of r.segs) { if (x < t0) break; tau = tau0 + Math.min(x, t1) - t0; }
+      const A = f.period, p = (tau / T) % 1, up = Math.min(Math.floor(p * (A + 1)), A);
+      return f.mode === 'center' ? Math.round((p < 0.5 ? p : 1 - p) * 2 * A) : f.mode === 'down' ? A - up : up;
+    };
     const trgo = t.trgo || 'Reset';
     if (trgo === 'Update') r.trgo = pulses(r.updates);
     else if (trgo === 'Enable') r.trgo = r.start === null ? r.trgo : { edges: [r.start], high: [[r.start, W]] };
@@ -458,7 +465,7 @@ const DMA_BYTES = { Byte: 1, 'Half Word': 2, Word: 4, '256-bit': 32 };
  */
 function dmaLanes(adcs, dacs, sim, byId, W) {
   const out = [];
-  for (const r of dmaRequests()) {
+  for (const r of dmaRequests().filter(r => dmaControllerOn(r.channel))) {
     const ch = (/(\d+)$/.exec(r.request) || [])[1];
     const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`)
       || timerDmaSource(r.request, sim, byId);

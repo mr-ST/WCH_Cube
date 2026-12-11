@@ -696,7 +696,7 @@
   .pio-head b{color:var(--ink-strong)}
   .pio-gen-note{color:var(--muted);margin-left:-12px}
   .pio-warn{background:var(--warn-bg);color:var(--warn-ink);padding:3px 8px;border-radius:3px}
-  .pio-warn button,.pioc .tmwhead button{margin-left:4px;padding:1px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
+  .pio-warn button,.tmwhead button{margin-left:4px;padding:1px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
   .pio-body{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
   @media (max-width:900px){.pio-body{grid-template-columns:minmax(0,1fr)}}
   .pio-side{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -711,15 +711,21 @@
   .pio-checks tr.bad td:first-child,.pio-checks tr.bad th{color:var(--bad);font-weight:600}
   .pio-host{font:11.5px Consolas,monospace;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
   .pio-host b{display:block;font-family:var(--font);color:var(--ink-strong)}
-  .pio-read{color:var(--muted);font-variant-numeric:tabular-nums}
-  .pio-plot{overflow:hidden;cursor:crosshair;user-select:none}
-  .pio-plot:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+  .plot-read,.plot-ab{color:var(--muted);font-variant-numeric:tabular-nums}
+  .plot-ab{color:var(--ink-strong)}
+  .pio-plot{overflow:hidden}
+  .pio-plot,.tmplot{cursor:crosshair;user-select:none}
+  .pio-plot:focus-visible,.tmplot:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
   .pio-plot svg{display:block}
   .pio-plot svg text{font-family:var(--font);fill:var(--text)}
   .pio-mark{fill:var(--blue-pale);stroke:var(--blue);stroke-width:.8}
   .pio-tick{stroke:var(--warn-ink);stroke-width:1.2}
-  .pio-marker{stroke:var(--bad);stroke-width:1.2}
-  .pio-cur{stroke:var(--muted);stroke-dasharray:2 3;pointer-events:none}
+  .plot-mk{stroke:var(--bad);stroke-width:1.2;pointer-events:none}
+  .plot-mk.b{stroke:var(--ok-ink)}
+  .plot-mk-l{font-size:10px;font-weight:700;fill:var(--bad)!important;pointer-events:none}
+  .plot-mk-l.b{fill:var(--ok-ink)!important}
+  .plot-cur{stroke:var(--muted);stroke-dasharray:2 3;pointer-events:none}
+  .plot-val{font-size:10px;font-weight:600;fill:var(--ink-strong)!important;paint-order:stroke;stroke:var(--panel);stroke-width:3px;pointer-events:none;font-variant-numeric:tabular-nums}
   .pio-asm:empty{display:none}
   .pio-asm-head{padding:5px 9px;background:var(--tab-off);border-top:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--ink-strong)}
   .pio-asm-body{display:flex;flex-wrap:wrap;gap:6px 24px;padding:6px 9px;font:11.5px/1.45 Consolas,monospace}
@@ -36812,6 +36818,13 @@ function timerTimeline(W) {
       const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
       return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
     };
+    // CNT at time x: the local time of the segment that holds x, frozen after it (Gated, stopped)
+    r.cntAt = x => {
+      let tau = 0;
+      for (const [t0, t1, tau0] of r.segs) { if (x < t0) break; tau = tau0 + Math.min(x, t1) - t0; }
+      const A = f.period, p = (tau / T) % 1, up = Math.min(Math.floor(p * (A + 1)), A);
+      return f.mode === 'center' ? Math.round((p < 0.5 ? p : 1 - p) * 2 * A) : f.mode === 'down' ? A - up : up;
+    };
     const trgo = t.trgo || 'Reset';
     if (trgo === 'Update') r.trgo = pulses(r.updates);
     else if (trgo === 'Enable') r.trgo = r.start === null ? r.trgo : { edges: [r.start], high: [[r.start, W]] };
@@ -36860,7 +36873,7 @@ const DMA_BYTES = { Byte: 1, 'Half Word': 2, Word: 4, '256-bit': 32 };
  */
 function dmaLanes(adcs, dacs, sim, byId, W) {
   const out = [];
-  for (const r of dmaRequests()) {
+  for (const r of dmaRequests().filter(r => dmaControllerOn(r.channel))) {
     const ch = (/(\d+)$/.exec(r.request) || [])[1];
     const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`)
       || timerDmaSource(r.request, sim, byId);
@@ -36993,9 +37006,8 @@ function adcLane(pid, sim, W) {
 //        external interrupts. That is a hard conflict.
 //
 //  DMA   one channel serves several peripherals, and only one of them at a time.
-//        Nothing in the data says whether a given peripheral is actually using
-//        DMA, so this is reported as a warning about a shared channel, and only
-//        once the DMA controller itself is switched on.
+//        Two requests the user configured on one channel are a hard conflict;
+//        requests on a controller or a peripheral that is off are warnings.
 //
 //  NVIC  which vectors the user switched on, and at what PFIC priority. Not a
 //        conflict so much as the other resource that is not a pin, and it shares
@@ -37128,11 +37140,10 @@ function dmaState() {
     const controller = d.controller && M.peripherals[d.controller] ? d.controller : null;
     const on = !!(controller && isEnabled(controller));
     if (on && controller) enabledControllers.push(controller);
-    // The "hardware wires two peripherals to one channel" soft warning is a
-    // FIXED-TABLE question - a `mux:` controller's channel is a user CHOICE
-    // (dmaConflicts() below already catches two requests explicitly aimed at
-    // the same channel as a hard conflict), so there is nothing to precompute
-    // here for it.
+    // Which switched-on peripherals a fixed-table channel can carry, for the channel
+    // table only. Not an issue: a peripheral raises a request only with its own DMA
+    // enable bit, which the generator sets for configured requests alone, and two of
+    // those on one channel are dmaConflicts()' hard conflict.
     if (!d.requests) continue;
     for (const [ch, requests] of Object.entries(d.requests)) {
       const live = (requests || []).filter(r => {
@@ -37140,14 +37151,6 @@ function dmaState() {
         return M.peripherals[pid] && isEnabled(pid);
       });
       channels[ch] = { requests: requests || [], live };
-      if (!on || live.length < 2) continue;
-      const owners = [...new Set(live.map(requestOwner))];
-      if (owners.length < 2) continue;                  // one peripheral, several of its own events
-      issues.push({
-        kind: 'dma', severity: 'warning', channel: ch,
-        owners: [...new Set([controller, ...owners])],   // the controller carries the warning too
-        text: `${controller} channel ${ch} is shared by ${live.join(', ')} — only one of them can drive it`,
-      });
     }
   }
   // `controller`/`enabled` stay singular for the single-controller case - every
@@ -37329,6 +37332,39 @@ function dmaRequests() {
 
 const findRequest = id => (S.dma.requests || []).find(r => r.id === id);
 
+// The peripheral that switches a channel's controller, or null when the data names none.
+const controllerPid = channel => {
+  const c = dmaControllerFor(channel);
+  return c && c.controller && M.peripherals[c.controller] ? c.controller : null;
+};
+
+/** Is the controller that owns this channel switched on? Only its requests reach the code. */
+const dmaControllerOn = channel => { const c = controllerPid(channel); return !c || isEnabled(c); };
+
+// The first non-neutral choice of the controller's own switch: "Activated" and kin.
+function controllerOnChoice(pid) {
+  const s = (M.peripherals[pid].settings || []).find(x => x.type !== 'checkboxes');
+  const on = s && s.choices.find(c => c !== neutralChoice(s));
+  return on ? [s.name, on.name] : null;
+}
+
+function switchControllerOn(channel) {
+  const pid = controllerPid(channel), on = pid && !isEnabled(pid) && controllerOnChoice(pid);
+  if (on) S.periph[pid].settings[on[0]] = on[1];
+  return on ? pid : null;
+}
+
+/** A format-1 project generated DMA whatever the controller said: switch on each one its
+ * requests need, so it opens to the same code, and say so. */
+function normaliseDmaControllers() {
+  const out = [];
+  for (const r of dmaRequests()) {
+    const pid = switchControllerOn(r.channel);
+    if (pid) out.push(`${pid} was off with DMA ${r.request} configured; switched on, as the generated code already had it`);
+  }
+  return out;
+}
+
 /**
  * Add a request. The channel comes from the hardware map; pass one only when the
  * part offers more than one and the user picked. Throws on a request this part does
@@ -37346,6 +37382,7 @@ function addDmaRequest(request, channel) {
   const ch = channel === undefined ? legal[0] : String(channel);
   if (!legal.includes(ch)) throw new Error(`DMA request ${name} cannot use channel ${ch} — it is wired to ${legal.join(', ')}`);
   record(`Add DMA ${name}`);
+  switchControllerOn(ch);            // asking for a request is asking for its controller
   (S.dma.requests ||= []).push({ id: name, request: name, channel: ch, params: dmaRequestDefaults(name, ch) });
   S.dma.requests.sort(byChannelThenName);
   return name;
@@ -37403,6 +37440,7 @@ function applyFix(fix) {
     else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
+    else if (fix.op === 'dmaOn') switchControllerOn(a);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
 }
@@ -37464,6 +37502,29 @@ function dmaCouplingWarnings() {
     });
   }
   return out;
+}
+
+/** A request the user configured on a peripheral that is now off: the channel is still
+ * set up, but nothing raises the request — the NVIC rule (nvicIssues) for DMA. */
+function dmaOwnerOffWarnings() {
+  return dmaRequests().filter(r => M.peripherals[r.owner] && !isEnabled(r.owner)).map(r => ({
+    kind: 'dma', severity: 'warning', channel: r.channel,
+    owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
+    text: `DMA ${r.request} is configured but ${r.owner} is switched off — the channel is set up, and nothing will ever trigger it`,
+    fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
+  }));
+}
+
+/** Requests on a controller that is off: kept in the project, left out of the code. */
+function dmaControllerOffWarnings() {
+  const by = {};
+  for (const r of dmaRequests()) if (!dmaControllerOn(r.channel)) (by[controllerPid(r.channel)] ||= []).push(r);
+  return Object.entries(by).map(([pid, rows]) => ({
+    kind: 'dma', severity: 'warning', channel: rows[0].channel,
+    owners: [pid, ...new Set(rows.map(r => r.owner))],
+    text: `${pid} is switched off, so DMA ${rows.map(r => r.request).join(', ')} ${rows.length > 1 ? 'are' : 'is'} not in the generated code`,
+    fix: { label: `Switch ${pid} on`, op: 'dmaOn', args: [rows[0].channel] },
+  }));
 }
 
 // =============================================================================
@@ -37871,6 +37932,8 @@ function resourceState() {
     ...((dma && dma.issues) || []),
     ...hard,
     ...dmaCouplingWarnings(),
+    ...dmaOwnerOffWarnings(),
+    ...dmaControllerOffWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),
@@ -39239,13 +39302,15 @@ const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 // The .wchproj format number. Bump it only when an OLD file would be read wrongly
 // by new code, and add the migration in MIGRATIONS at the same time. Adding a key
 // that old files simply lack is not a bump: applying it is already tolerant.
-const PROJECT_FORMAT = 1;
+const PROJECT_FORMAT = 2;
 
 // n -> function that turns a format-n object into a format-(n+1) object.
 // Each one must be pure and must not need M or S: a project is migrated before
 // its MCU is even loaded.
 const MIGRATIONS = {
-  // 1: obj => ({ ...obj, wchproj: 2, ... }),
+  // Format 1 generated DMA whatever the controller switch said. Which controller a
+  // request needs is in M, so projectApply does the work: normaliseDmaControllers().
+  1: obj => ({ ...obj, wchproj: 2 }),
 };
 
 /**
@@ -39551,7 +39616,9 @@ function applyPioc(obj) {
 
 // Restore a project. Throws with a human sentence if the MCU file is not loaded.
 function projectApply(src) {
-  const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
+  const raw = typeof src === 'string' ? yamlLoad(src) : src;
+  const legacyDma = raw && Number(raw.wchproj) === 1;
+  const obj = migrateProject(raw);
   const mcuSrc = MCU_FILES[obj.mcu];
   if (!mcuSrc) throw new Error(`This project is for "${obj.mcu}", which is not loaded. Use "Open MCU file…" to load its YAML first, then open the project again.`);
 
@@ -39562,6 +39629,9 @@ function projectApply(src) {
   applyPackageRemaps();
 
   const dropped = [];
+  // Before the peripherals: adding a request switches its controller on, and the
+  // controller's own saved setting below must have the last word.
+  const dmaDropped = applyDma(obj.dma);
   for (const [pid, st] of Object.entries(obj.peripherals || {})) {
     if (!S.periph[pid]) continue;
     const P = M.peripherals[pid];
@@ -39599,13 +39669,15 @@ function projectApply(src) {
   // above, through the same list. A stale value must never reach the GPIO table or the
   // generated C, where it would compile and not work on the board.
   dropped.push(...normaliseGpioConstraints());
-  dropped.push(...applyDma(obj.dma));
+  dropped.push(...dmaDropped);
+  const dmaFixes = legacyDma ? normaliseDmaControllers() : [];
+  dropped.push(...dmaFixes);
   dropped.push(...applyNvic(obj.nvic));
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
   dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
-  PROJECT.dirty = adcFixes.length > 0;     // the state now differs from the file
+  PROJECT.dirty = adcFixes.length + dmaFixes.length > 0;     // the state now differs from the file
   // A project saved against an older MCU file may name parameters that no longer
   // exist or values now out of range. Those are dropped, never applied, and listed
   // here so the UI can say so instead of opening a file that silently lost settings.
@@ -39633,11 +39705,12 @@ function projectApply(src) {
  * both the raw mux/PLL/divider choices and what they compute to - the same shape a
  * settings/params/clock diff can walk generically. */
 function snapshotProject(src, label) {
-  const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
+  const raw = typeof src === 'string' ? yamlLoad(src) : src;
+  const obj = migrateProject(raw);
   if (!MCU_FILES[obj.mcu]) {
     throw new Error(`${label}: "${obj.mcu}" is not loaded — register its MCU file before diffing.`);
   }
-  projectApply(obj);
+  projectApply(raw);
   compute();
 
   const pins = {};
@@ -40815,7 +40888,7 @@ function cSource() {
   }
   // A channel the user booked twice cannot be resolved by generating both and letting
   // the last write win - that is silently wrong silicon. Round-3 P2 asks for #error.
-  for (const c of dmaConflicts()) {
+  for (const c of dmaConflicts().filter(c => dmaControllerOn(c.channel))) {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
@@ -42021,11 +42094,16 @@ function dmaRequestEnable(r) {
 }
 
 function dmaSection() {
-  const rows = dmaRequests();
+  const all = dmaRequests(), rows = all.filter(r => dmaControllerOn(r.channel));
+  const skipped = all.filter(r => !rows.includes(r));
   const L = [];
   L.push(banner('DMA'));
   L.push('void WCHCube_DMA_Init(void)');
   L.push('{');
+  if (skipped.length) {
+    const off = [...new Set(skipped.map(r => dmaControllerFor(r.channel).controller))].join(', ');
+    L.push(`    /* ${off} switched off: ${skipped.map(r => r.request).join(', ')} not generated. */`);
+  }
   if (!rows.length) {
     L.push('    /* No DMA request is configured. */');
     L.push(...user('DMA', '    '));
@@ -42039,8 +42117,10 @@ function dmaSection() {
   // still gets exactly the one line it always has, since `dmaControllers()`
   // there is a one-element list).
   const live = new Set(rows.map(r => (dmaControllerFor(r.channel) || {}).controller).filter(Boolean));
+  const own = new Set(initPeripherals());
   for (const c of dmaControllers()) {
     if (!c.controller || !live.has(c.controller)) continue;
+    if (own.has(c.controller)) continue;   // its own WCHCube_<ctrl>_Init, called before this one, enables it
     const clk = clockBitOf(c.controller);
     if (clk && clk.fn) L.push(...clockEnable(clk));
     else L.push(`    /* TODO: ${c.controller} has no clock enable bit in codegen.periph_clock. */`);
@@ -46524,7 +46604,7 @@ function dmaFixedChannelTable(d) {
   }
   const on = typeof isEnabled === 'function' && d.controller ? isEnabled(d.controller) : true;
   const off = !on
-    ? `<div class="paramhead">${esc(d.controller)} is switched off, so nothing here reaches the generated code yet. Switch it on in its Mode panel above.</div>` : '';
+    ? `<div class="paramhead">${esc(d.controller)} is switched off: the requests configured on its channels stay in the project, but none of them is in the generated code. Adding a request on a peripheral's DMA Settings tab switches it on.</div>` : '';
   return `<div class="paramhead"><b>${esc(d.controller)} channels</b> — what each channel can carry, and what is configured on it.`
     + ` Configure a request on its peripheral's <b>DMA Settings</b> tab. A channel with two configured requests is outlined`
     + ` and names both owners: one channel serves one request, and the generated C says <code>#error</code> rather than picking.</div>${off}`
@@ -46568,7 +46648,7 @@ function dmaMuxChannelTable(d) {
   });
   const on = typeof isEnabled === 'function' && d.controller ? isEnabled(d.controller) : true;
   const off = !on
-    ? `<div class="paramhead">${esc(d.controller)} is switched off, so nothing here reaches the generated code yet. Switch it on in its Mode panel above.</div>` : '';
+    ? `<div class="paramhead">${esc(d.controller)} is switched off: the requests configured on its channels stay in the project, but none of them is in the generated code. Adding a request on a peripheral's DMA Settings tab switches it on.</div>` : '';
   return `<div class="paramhead"><b>${esc(d.controller)} channels</b> — any of ${Object.keys(muxCatalogue_(d)).length || '?'} requests can be routed to`
     + ` any channel through the DMAMUX crossbar, so this shows what each channel ACTUALLY carries: configured, or the crossbar's own`
     + ` power-on default — an unconfigured channel is NOT "no request", it reads as request 1 until something else is routed there`
@@ -47038,16 +47118,17 @@ function computedRows(pid) {
         add('Conversion rate', t.fastKsps, 'kSPS',
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
-        if (t.channels > 1) {
+        if (t.channels > 0) {
           const all = engineDmaRequests(), dma = all.find(r => r.owner === pid);
           const req = !dma && typeof dmaAddableRequests === 'function' && dmaAddableRequests().find(r => r.owner === pid);
           // Pick the channel now, so the button and the note say where the request lands before the click.
           const legal = req ? dmaLegalChannels(req.request) : [];
           const ch = legal.find(c => !all.some(x => x.channel === c)) || legal[0];
           const holder = req && all.find(x => x.channel === ch);
-          add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`
-            + (dma ? ` · ${dma.request} on DMA channel ${dma.channel}` : ' · no DMA: read each result before the next lands')
-            + (holder ? ` · DMA channel ${ch} is held by ${holder.request}, so adding ${req.request} makes a conflict` : ''));
+          const dmaNote = (dma ? `${dma.request} on DMA channel ${dma.channel}` : 'no DMA: read each result before the next lands')
+            + (holder ? ` · DMA channel ${ch} is held by ${holder.request}, so adding ${req.request} makes a conflict` : '');
+          if (t.channels > 1) add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel · ${dmaNote}`);
+          else add('DMA', dma ? `channel ${dma.channel}` : 'none', '', dmaNote);
           if (req) Object.assign(out[out.length - 1], { dmaAdd: req.request, dmaCh: ch, dmaClash: !!holder });
         }
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
@@ -48151,6 +48232,120 @@ new MutationObserver(() => {
   if (v.classList.contains('active') && U.clockPending) renderClock();
 }).observe(document.getElementById('view-clock'), { attributes: true, attributeFilter: ['class'] });
 
+// ---------- plot navigation shared by the PIOC and Timers waveforms ----
+// Wheel, + / − and the zoom buttons zoom; drag and ← / → pan; Home and Fit show it all;
+// Esc clears the markers. A click sets marker A and Shift+click marker B, each snapped to
+// the nearest drawn edge within PN_SNAP px; the head shows A, B, Δt and 1/Δt.
+// The tab keeps the state { view: [a, b], a, b, edges } in its own time unit and draws
+// plotMarks() into its SVG. Handlers are bound once by delegation on o.el.
+// o: { el, box: the focusable plot box selector, LX, R: the plot margins in px, st() → the state or
+//   null, end() → the longest view, min() → the shortest, fit() → [a, b], draw(), sec: unit → s,
+//   step: round marker times to whole units, read(t) → the cursor text, mark(): after a marker moves,
+//   vals(t) → [{ y, text }]: optional values written beside the cursor line, one per lane }
+const PN_SNAP = 6;
+
+const plotNavHead = (st, sec, hint) => '<button type="button" data-plot-z="in" aria-label="Zoom in">+</button>'
+  + '<button type="button" data-plot-z="out" aria-label="Zoom out">−</button><button type="button" data-plot-z="fit">Fit</button>'
+  + `<span class="plot-ab">${esc(plotAB(st, sec))}</span><span class="plot-read" aria-live="polite">${esc(hint)}</span>`;
+
+function plotAB(st, sec) {
+  const { a, b } = st || {};
+  if (a == null && b == null) return 'Click sets marker A, Shift+click B.';
+  const at = (k, t) => t == null ? `${k} —` : `${k} ${tmTime(sec(t))}`;
+  if (a == null || b == null) return `${at('A', a)} · ${at('B', b)} · ${a == null ? 'click' : 'Shift+click'} sets the other`;
+  const d = sec(Math.abs(b - a));
+  return `${at('A', a)} · ${at('B', b)} · Δt ${tmTime(d)} · 1/Δt ${d ? tmHz(1 / d) : '—'}`;
+}
+
+// The A/B lines, their letters, the hidden cursor line from y = 0 to h and its values.
+function plotMarks(st, X, h) {
+  const [v0, v1] = st.view;
+  const m = (t, k) => t != null && t >= v0 && t <= v1
+    ? `<line class="plot-mk ${k}" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${h}"/><text class="plot-mk-l ${k}" x="${X(t) + 3}" y="${h - 3}">${k.toUpperCase()}</text>` : '';
+  return m(st.a, 'a') + m(st.b, 'b') + '<g class="plot-vals"></g>' + `<line class="plot-cur" x1="0" x2="0" y1="0" y2="${h}" visibility="hidden"/>`;
+}
+
+function plotNav(o) {
+  const { el } = o, svgOf = t => t.closest && t.closest(`${o.box} svg`);
+  // the SVG may be scaled to its box: k is screen px per drawn px
+  const geom = svg => {
+    const r = svg.getBoundingClientRect(), k = r.width / svg.viewBox.baseVal.width, PW = svg.viewBox.baseVal.width - o.LX - o.R;
+    const [v0, v1] = o.st().view, x = cx => (cx - r.left) / k;
+    return { PW, v0, v1, x, t: cx => v0 + (x(cx) - o.LX) / PW * (v1 - v0) };
+  };
+  const setView = (a, b) => {
+    const end = o.end(), w = Math.min(Math.max(b - a, o.min()), end);
+    a = Math.min(Math.max(a, 0), end - w);
+    o.st().view = [a, a + w];
+    o.draw();
+  };
+  const zoom = (k, at) => { const [a, b] = o.st().view; at ??= (a + b) / 2; setView(at - (at - a) * k, at + (b - at) * k); };
+  const pan = f => { const [a, b] = o.st().view; setView(a + (b - a) * f, b + (b - a) * f); };
+  const marked = () => {
+    o.draw();
+    const ab = el.querySelector('.plot-ab');
+    if (ab) ab.textContent = plotAB(o.st(), o.sec);
+    o.mark?.();
+  };
+  const snap = (g, cx) => {
+    const t = g.t(cx), tol = PN_SNAP / g.PW * (g.v1 - g.v0);
+    let best = null;
+    for (const e of o.st().edges || []) if (Math.abs(e - t) <= tol && (best === null || Math.abs(e - t) < Math.abs(best - t))) best = e;
+    const v = best ?? t;
+    return o.step ? Math.round(v) : v;
+  };
+  let drag = null;
+  el.addEventListener('click', e => {
+    const z = e.target.closest('[data-plot-z]');
+    if (!z || !o.st()) return;
+    if (z.dataset.plotZ === 'fit') setView(...o.fit()); else zoom(z.dataset.plotZ === 'in' ? 0.5 : 2);
+  });
+  el.addEventListener('wheel', e => {
+    const svg = svgOf(e.target);
+    if (!svg || !o.st()) return;
+    e.preventDefault();
+    zoom(e.deltaY < 0 ? 0.8 : 1.25, geom(svg).t(e.clientX));
+  }, { passive: false });
+  el.addEventListener('keydown', e => {
+    if (!e.target.matches(o.box) || !o.st()) return;
+    const k = { ArrowLeft: () => pan(-0.2), ArrowRight: () => pan(0.2), '+': () => zoom(0.5), '=': () => zoom(0.5), '-': () => zoom(2),
+      Home: () => setView(...o.fit()), Escape: () => { o.st().a = o.st().b = null; marked(); } }[e.key];
+    if (k) { e.preventDefault(); k(); }
+  });
+  el.addEventListener('mousedown', e => {
+    const svg = svgOf(e.target);
+    if (svg && o.st() && e.button === 0) { drag = { x: e.clientX, view: o.st().view, g: geom(svg), shift: e.shiftKey }; e.preventDefault(); }
+  });
+  window.addEventListener('mousemove', e => {
+    if (drag) {
+      const { g } = drag, dt = (g.x(drag.x) - g.x(e.clientX)) / g.PW * (g.v1 - g.v0);
+      if (Math.abs(drag.x - e.clientX) > 3) { drag.moved = true; setView(drag.view[0] + dt, drag.view[1] + dt); }
+      return;
+    }
+    const svg = e.target.closest && e.target.closest(`#${el.id} ${o.box} svg`), cur = el.querySelector('.plot-cur');
+    const vals = el.querySelector('.plot-vals');
+    if (!svg || !cur || !o.st()) { if (cur) cur.setAttribute('visibility', 'hidden'); if (vals) vals.innerHTML = ''; return; }
+    const g = geom(svg), x = g.x(e.clientX), t = g.t(e.clientX), st = o.st(), on = x >= o.LX;
+    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', on ? 'visible' : 'hidden');
+    if (vals && o.vals) {
+      // right of the line, or left of it near the right edge
+      const left = x > svg.viewBox.baseVal.width - o.R - 130, tx = left ? x - 4 : x + 4;
+      vals.innerHTML = on ? o.vals(t).map(v => `<text class="plot-val" x="${tx}" y="${v.y}"${left ? ' text-anchor="end"' : ''}>${esc(v.text)}</text>`).join('') : '';
+    }
+    const rd = el.querySelector('.plot-read');
+    if (rd) rd.textContent = o.read(t) + (st.a != null ? ` · Δ A ${tmTime(o.sec(Math.abs(t - st.a)))}` : '');
+  });
+  window.addEventListener('mouseup', e => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.moved || !o.st()) return;
+    const t = snap(d.g, e.clientX);
+    if (t < 0 || t > o.end()) return;
+    o.st()[d.shift || e.shiftKey ? 'b' : 'a'] = t;
+    marked();
+  });
+}
 // ---------- timers tab (drawing only; the maths is app/engine/timeline.js) ----
 // A graph of the enabled timers and what their TRGO feeds, an editor for the selected
 // timer, and every output's waveform on one shared time axis. Rendered only while the
@@ -48170,11 +48365,14 @@ function renderTimers() {
   if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
   const win = tmWindow(ov);
   const tl = timerTimeline(win.W);
+  // a new window (Window, its timer or that timer's period) shows all of it and drops the markers
+  if (U.tmNav?.W !== win.W) U.tmNav = { W: win.W, view: [0, win.W], a: null, b: null };
+  U.tmNav.tl = tl;
   const bar = add + (ov.timers.some(timerStartPending)
     ? '<button type="button" data-tm-startall title="Every timer starts at the end of WCHCube_Init, and MOE opens the outputs of each that has some. One undo step">▶ Start all</button>' : '');
   el.innerHTML = `<div class="tmgraph">${bar ? `<div class="tmbar">${bar}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
-    + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
+    + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot" tabindex="0" aria-label="Timer waveforms: + and − zoom, arrow keys pan, Home shows all, Esc clears the markers"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
@@ -48182,8 +48380,12 @@ function renderTimers() {
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
     + '</p></div></div>';
-  const plot = el.querySelector('.tmplot');
-  plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
+  tmDraw();
+}
+
+function tmDraw() {
+  const plot = document.querySelector('#timers .tmplot');
+  if (plot) plot.innerHTML = tmWaves(U.tmNav.tl, Math.max(520, plot.clientWidth), U.tmNav);
 }
 
 const tmNum = v => String(Number(v.toPrecision(4)));
@@ -48400,23 +48602,35 @@ function tmWaveHead(ov, win) {
   const ns = [1, 2, 3, 5, 10, 20, 50];
   return `<div class="tmwhead"><b>Waveforms</b><label>Window <select data-tm-win="n">${ns.map(n => `<option${n === win.n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`
     + `<label>× period of <select data-tm-win="pid">${win.rated.map(t => `<option${t.pid === win.pid ? ' selected' : ''}>${esc(t.pid)}</option>`).join('')}</select></label>`
-    + `<span class="tmmeta">= ${tmTime(win.W)} · ▲ update event · dashed: slave trigger · shaded: counter stopped</span></div>`;
+    + `<span class="tmmeta">= ${tmTime(win.W)} · ▲ update event · dashed: slave trigger · shaded: counter stopped</span>`
+    + `${plotNavHead(U.tmNav, t => t, 'Wheel or +/− zooms, drag or arrow keys pan, Esc clears the markers.')}</div>`;
 }
 
-function tmWaves(tl, width) {
-  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W;
-  const X = t => +(LX + Math.min(Math.max(t, 0), W) / W * PW).toFixed(2);
+// "high 12 µs": the level at x and how long it lasts; no length where the window cuts it.
+function tmLevel(iv, x, W) {
+  const i = iv.findIndex(([, b]) => b > x), hi = i >= 0 && iv[i][0] <= x;
+  const [a, b] = hi ? iv[i] : [i > 0 ? iv[i - 1][1] : i < 0 && iv.length ? iv.at(-1)[1] : 0, i >= 0 ? iv[i][0] : W];
+  return (hi ? 'high' : 'low') + (a > 0 && b < W ? ' ' + tmTime(b - a) : '');
+}
+
+// Draws nav.view = [v0, v1] of the simulated [0, tl.W]; every time drawn inside the view goes to
+// nav.edges, the edges a marker snaps to, and nav.lanes holds what each lane reads at the cursor.
+function tmWaves(tl, width, nav) {
+  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W, [v0, v1] = nav.view, edges = [], lanes = [];
+  const X0 = t => +(LX + (Math.min(Math.max(t, v0), v1) - v0) / (v1 - v0) * PW).toFixed(2);
+  const X = t => { if (t > v0 && t < v1) edges.push(t); return X0(t); };
+  const inV = t => t >= v0 && t <= v1, over = ([a, b]) => b > v0 && a < v1;
   const tooDense = n => n > PW / 3;
   let y = 6, body = '';
   const band = (yy, msg) => `<rect class="tw-dense" x="${LX}" y="${yy}" width="${PW}" height="${AMP}"/>`
     + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(msg)}</text>`;
   const wave = (iv, yy) => {
     const yh = yy, yl = yy + AMP;
-    let d = iv.length && iv[0][0] <= 0 ? `M${LX} ${yh}` : `M${LX} ${yl}`;
+    let d = iv.length && iv[0][0] <= v0 ? `M${LX} ${yh}` : `M${LX} ${yl}`;
     for (const [a, b] of iv) {
-      if (a > 0) d += ` H${X(a)} V${yh}`;
+      if (a > v0) d += ` H${X(a)} V${yh}`;
       d += ` H${X(b)}`;
-      if (b < W) d += ` V${yl}`;
+      if (b < v1) d += ` V${yl}`;
     }
     return `${d} H${LX + PW}`;
   };
@@ -48427,20 +48641,26 @@ function tmWaves(tl, width) {
     if (!t.f.hz || s.dense) { body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(s.note || 'rate unknown')}</text>`; y += RH; continue; }
     if (s.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 9}" text-anchor="end">${esc(s.note)}</text>`;
     // update events, and TRGO when it is not just the update pulse
-    body += tooDense(s.updates.length) ? band(y + 10, `${s.updates.length} update events`)
-      : s.updates.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
+    lanes.push({ y: y + 11, at: x => `CNT ${s.cntAt(x)}` });
+    const ups = s.updates.filter(inV);
+    body += tooDense(ups.length) ? band(y + 10, `${ups.length} update events`)
+      : ups.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
     body += `<text class="tw-s" x="${LX - 6}" y="${y + 19}" text-anchor="end">UEV${t.trgo === 'Update' ? ' = TRGO' : ''}</text>`;
     y += RH;
     if (t.trgo && !['Reset', 'Update'].includes(t.trgo)) {
+      const hi = s.trgo.high.filter(over);
+      lanes.push({ y: y + 11, at: x => tmLevel(s.trgo.high, x, W) });
       body += `<text class="tw-s" x="${LX - 6}" y="${y + 11}" text-anchor="end">TRGO ${esc(t.trgo)}</text>`
-        + (tooDense(s.trgo.high.length) ? band(y, `${s.trgo.high.length} pulses`) : `<path class="tw-sig t" d="${wave(s.trgo.high, y)}"/>`);
+        + (tooDense(hi.length) ? band(y, `${hi.length} pulses`) : `<path class="tw-sig t" d="${wave(hi, y)}"/>`);
       y += RH;
     }
     for (const c of s.channels) {
       for (const o of c.outs) {
+        const hi = o.high.filter(over);
+        if (o.on) lanes.push({ y: y + 11, at: x => tmLevel(o.high, x, W) });
         body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">${esc(o.sig)}${o.sig.endsWith('N') ? '' : ` ${tmNum(c.duty)}%`}</text>`;
         if (!o.on) body += `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/><text class="tw-s" x="${LX + 6}" y="${y + 9}">output disabled (CC${c.n}${o.sig.endsWith('N') ? 'N' : ''}E)</text>`;
-        else body += tooDense(o.high.length) ? band(y, `${o.high.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(o.high, y)}"/>`;
+        else body += tooDense(hi.length) ? band(y, `${hi.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(hi, y)}"/>`;
         y += RH;
       }
     }
@@ -48450,8 +48670,8 @@ function tmWaves(tl, width) {
       const stop = [];
       for (const [a, b] of s.segs) { if (a > prev) stop.push([prev, a]); prev = b; }
       if (prev < W) stop.push([prev, W]);
-      const trig = s.segs.map(g => g[0]).filter(a => a > 0);
-      body = stop.map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"/>`).join('') + body
+      const trig = s.segs.map(g => g[0]).filter(a => a > 0 && inV(a));
+      body = stop.filter(over).map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"/>`).join('') + body
         + (tooDense(trig.length) ? '' : trig.map(a => `<line class="tw-trig" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${y - 4}"/>`).join(''));
     }
     y = Math.max(y, top + 34);                   // room for the name and rate labels
@@ -48462,18 +48682,19 @@ function tmWaves(tl, width) {
     body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
       + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
-    else if (tooDense(a.convs.length)) body += band(y + 8, `${a.convs.length} conversions, narrow the window`);
+    else if (tooDense(a.convs.filter(c => over([c[0], c[2]])).length)) body += band(y + 8, `${a.convs.filter(c => over([c[0], c[2]])).length} conversions, narrow the window`);
     else {
       const yy = y + 8;
       let labels = '';
-      for (const [s, b, d, sig] of a.convs) {
+      lanes.push({ y: yy + 11, at: x => { const c = a.convs.find(c => c[0] <= x && x < c[2]); return c ? `${c[3]} ${x < c[1] ? 'sampling' : 'converting'}` : 'idle'; } });
+      for (const [s, b, d, sig] of a.convs.filter(c => over([c[0], c[2]]))) {
         const w = X(d) - X(s);
         body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
           + `<rect class="tw-ac" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${sig}: conversion ${tmTime(d - b)}`)}</title></rect>`;
         if (w > sig.length * 6 + 4) labels += `<text class="tw-s" x="${X(s) + 2}" y="${yy + 10}">${esc(sig)}</text>`;
       }
-      body += labels + a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
-        + a.missed.map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
+      body += labels + a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+        + a.missed.filter(inV).map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
       const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous'].filter(Boolean);
       if (tags.length) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
@@ -48488,14 +48709,17 @@ function tmWaves(tl, width) {
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
     else if (a.steps.length) {
       // past one step per pixel only the turning points matter, joined by straight lines
-      const dense = a.steps.length > PW / 3;
-      const pts = dense ? a.steps.filter(([, v]) => v === 0 || v === a.amp) : a.steps;
+      const i0 = a.steps.findIndex(([t]) => t > v0), seen = i0 < 0 ? [] : a.steps.slice(i0).filter(([t]) => t <= v1);
+      const from = i0 < 0 ? a.steps.at(-1)[1] : i0 ? a.steps[i0 - 1][1] : 0;
+      const dense = seen.length > PW / 3;
+      const pts = dense ? seen.filter(([, v]) => v === 0 || v === a.amp) : seen;
       const Y = v => +(yl - v / a.amp * AMP).toFixed(2);
-      let d = `M${LX} ${yl}`;
+      lanes.push({ y: yy + 11, at: x => { const k = a.steps.findIndex(([t]) => t > x); return `counter ${k < 0 ? a.steps.at(-1)[1] : k ? a.steps[k - 1][1] : 0}`; } });
+      let d = `M${LX} ${Y(from)}`;
       for (const [t, v] of pts) d += dense ? ` L${X(t)} ${Y(v)}` : ` H${X(t)} V${Y(v)}`;
       body += `<path class="tw-sig t" d="${d} H${LX + PW}"><title>${esc(`DHR + triangle counter 0…${a.amp}, one step per trigger`)}</title></path>`;
-    } else if (tooDense(a.triggers.length)) body += band(yy, `${a.triggers.length} triggers, narrow the window`);
-    else body += a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+    } else if (tooDense(a.triggers.filter(inV).length)) body += band(yy, `${a.triggers.filter(inV).length} triggers, narrow the window`);
+    else body += a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
       + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(a.wave === 'Noise' ? 'DHR + a new LFSR value on each trigger (values not drawn)' : 'DHR → output on each trigger')}</text>`;
     if (!a.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(a.waveHz
       ? `triangle 0…${a.amp} · ${tmHz(a.waveHz)}` : `${a.wave === 'None' ? 'no wave' : a.wave.toLowerCase()} · ${tmHz(a.hz)} updates`)}</text>`;
@@ -48509,12 +48733,16 @@ function tmWaves(tl, width) {
       + `<text class="tw-s" x="6" y="${y + 23}">${esc(`→ ${tmDmaCh(a.channel)}`)}</text>`;
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
     else {
-      if (a.stop !== null) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
-      body += tooDense(a.xfers.length) ? band(yy, `${a.xfers.length} transfers, narrow the window`)
-        : `<path class="tw-sig t" d="${a.xfers.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
-      const mark = (ts, cls, lbl) => ts.map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
+      if (a.stop !== null && a.stop < v1) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
+      const xf = a.xfers.filter(inV);
+      // CNTR counts down from Buffer length; circular reloads it, normal stops at 0
+      lanes.push({ y: yy + 11, at: x => { const n = a.xfers.filter(t => t <= x).length;
+        return `${n} moved` + (a.n ? ` · CNTR ${a.circ ? a.n - n % a.n : Math.max(a.n - n, 0)}` : ''); } });
+      body += tooDense(xf.length) ? band(yy, `${xf.length} transfers, narrow the window`)
+        : `<path class="tw-sig t" d="${xf.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
+      const mark = (ts, cls, lbl) => ts.filter(inV).map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
         + `<text class="tw-s" x="${X(t) + 2}" y="${yl - 1}">${lbl}</text>`).join('');
-      if (!tooDense(a.tc.length * 8)) body += mark(a.ht, 'tw-ht', 'HT') + mark(a.tc, 'tw-tc', 'TC');
+      if (!tooDense(a.tc.filter(inV).length * 8)) body += mark(a.ht, 'tw-ht', 'HT') + mark(a.tc, 'tw-tc', 'TC');
       const tags = [a.rate && `transfers ${tmHz(a.rate)}`, a.rate && a.bytes && tmHz(a.rate * a.bytes).replace('Hz', 'B/s'),
         a.n && a.rate ? `TC every ${tmTime(a.n / a.rate)} · half-buffer ${tmTime(Math.floor(a.n / 2) / a.rate)}` : !a.n && 'set Buffer length for HT/TC',
         a.circ ? 'circular' : 'normal'].filter(Boolean);
@@ -48523,20 +48751,25 @@ function tmWaves(tl, width) {
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
-  // time axis
-  const raw = W / 8, mag = 10 ** Math.floor(Math.log10(raw));
+  // time axis: a 1-2-5 step over the view
+  const raw = (v1 - v0) / 8, mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
   let axis = '';
-  for (let t = 0; t <= W * (1 + 1e-9); t += step) {
-    axis += `<line class="tw-grid" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
+  for (let k = Math.ceil(v0 / step - 1e-9); k * step <= v1 * (1 + 1e-9); k++) {
+    const t = k * step;
+    axis += `<line class="tw-grid" x1="${X0(t)}" x2="${X0(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X0(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
   }
+  nav.edges = edges; nav.lanes = lanes;
   const H = y + 18;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}${plotMarks(nav, X0, y)}</svg>`;
 }
 
 // ---- interaction, bound once by delegation like the clock tab ----
 {
   const el = document.getElementById('timers');
+  plotNav({ el, box: '.tmplot', LX: 136, R: 12, st: () => U.tmNav?.tl ? U.tmNav : null, end: () => U.tmNav.W, min: () => U.tmNav.W / 1e4,
+    fit: () => [0, U.tmNav.W], draw: tmDraw, sec: t => t, read: t => tmTime(Math.max(t, 0)),
+    vals: t => (U.tmNav.lanes || []).map(l => ({ y: l.y, text: l.at(t) })) });
   const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
   const open = pid => { selectPeripheral(pid); document.querySelector('.tab[data-view="pinout"]').click(); };
   const target = () => { const tb = el.querySelector('.tmedit button[data-tt="hz"]'); if (tb) openTarget(tb, renderTimers); };
@@ -48608,9 +48841,9 @@ function tmWaves(tl, width) {
 }
 // ---------- PIOC tab (drawing only; the benches are app/engine/piocbench.js) ----
 // One of the shipped PIOC examples (CH32H417 or CH32X035) runs on the emulator at the PIOC clock from
-// Clock Configuration. The plot zooms (wheel, +/-), pans (drag, arrows) and measures
-// under the cursor; a click drops a marker, re-runs the bench up to that clock and
-// shows the PIOC program and registers there. The tab exists while PIOC is enabled.
+// Clock Configuration. The plot zooms, pans and measures (plotnav.js); marker A
+// re-runs the bench up to that clock and shows the PIOC program and registers there,
+// marker B measures from it. The tab exists while PIOC is enabled.
 // Fit recomputes the example's host constants for the PIOC clock from the targets.
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
 // edits it, with line numbers and highlighting, and a failed assembly lists its errors while the last good program runs.
@@ -48620,7 +48853,7 @@ function tmWaves(tl, width) {
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 
 function pioBench() {
-  U.pio ??= { view: null, mark: null };
+  U.pio ??= { view: null, a: null, b: null };
   const l = piocBenches();
   return l.find(b => b.id === S.pioc.bench) || l[0];
 }
@@ -48631,7 +48864,7 @@ function pioResult(b, hz) {
   let prog;
   try { prog = piocProgram(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
   if (U.pio.key !== key || U.pio.prog !== prog) {
-    U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
+    U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.a = U.pio.b = null; U.pio.at = null;
     try { U.pio.res = piocBenchRun(b, prog.words, raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
   }
   return U.pio.res;
@@ -48697,8 +48930,7 @@ function renderPioc() {
     + (fitted ? pioFitted(fitted) : '')
     + (U.pio.err ? `<p class="pio-err">${esc(U.pio.err)}</p>` : '')
     + (res ? pioChecks(res) : '') + '</div>'
-    + `<div class="tmwaves pio-main"><div class="tmwhead"><button data-pio-z="in" aria-label="Zoom in">+</button><button data-pio-z="out" aria-label="Zoom out">−</button><button data-pio-z="fit">Fit</button>`
-    + '<span class="pio-read" aria-live="polite">Wheel or +/− zooms, drag or arrow keys pan, click sets a marker and shows the program there.</span></div>'
+    + `<div class="tmwaves pio-main"><div class="tmwhead">${plotNavHead(U.pio, t => t / hz, 'Wheel or +/− zooms, drag or arrow keys pan; marker A shows the program there.')}</div>`
     + '<div class="pio-plot" tabindex="0" role="img" aria-label="PIOC pin waveforms"></div>'
     + '<div class="pio-asm"></div>' + pioSource(b) + '</div></div>';
   if (!res) return;
@@ -48725,15 +48957,26 @@ function pioChecks(res) {
     + (res.host.length ? `<div class="pio-host"><b>Host</b>${res.host.map(h => `<div>${esc(h)}</div>`).join('')}</div>` : '');
 }
 
+// A pin's level at clock t, its width and the period it belongs to: 'high 1.2 µs, period 2.4 µs'.
+function pioLevel(tr, t, hz) {
+  let k = tr.findIndex(([c]) => c > t) - 1;
+  if (k < -1) k = tr.length - 1;
+  if (k < 0) return null;
+  const nx = tr[k + 1], pv = tr[k - 1];
+  return `${tr[k][1] ? 'high' : 'low'}${nx ? ' ' + tmTime((nx[0] - tr[k][0]) / hz) : ''}${nx && pv ? `, period ${tmTime((nx[0] - pv[0]) / hz)}` : ''}`;
+}
+
 function pioPlot() {
   const plot = document.querySelector('#pioc .pio-plot'), res = U.pio.res;
   if (!plot || !res) return;
   const width = Math.max(520, plot.clientWidth), PW = width - PIO.LX - PIO.R, [v0, v1] = U.pio.view;
   const X = t => +(PIO.LX + (t - v0) / (v1 - v0) * PW).toFixed(2);
   let y = 8, body = '';
+  const lanes = [];
   for (const i of [0, 1]) {
     const tr = res.emu.trace[i], yh = y, yl = y + PIO.ROW - 12;
     body += `<text class="tw-l" x="6" y="${y + 12}">${esc(res.pins[i])}</text>`;
+    lanes.push({ y: y + 11, at: t => pioLevel(tr, t, res.hz) });
     const edges = tr.filter(([t]) => t > v0 && t <= v1);
     if (edges.length > PW / 2) {
       body += `<rect class="tw-dense" x="${PIO.LX}" y="${yh}" width="${PW}" height="${yl - yh}"/><text class="tw-s" x="${PIO.LX + 6}" y="${yh + 11}">${edges.length} edges, zoom in</text>`;
@@ -48744,12 +48987,15 @@ function pioPlot() {
       body += `<path class="tw-sig" d="${d} H${PIO.LX + PW}"/>`;
     }
     y += PIO.ROW;
+    // a mark's own label shows when it fits; the cursor names only the marks too narrow for one
+    const fits = m => X(Math.min(m.t1, v1)) - X(Math.max(m.t0, v0)) > m.text.length * 5.6 + 4;
+    lanes.push({ y: y + 10, at: t => { const m = res.marks.find(m => m.pin === i && m.t0 < t && t <= m.t1); return m && !fits(m) ? m.text : null; } });
     for (const m of res.marks.filter(m => m.pin === i && m.t1 >= v0 && m.t0 <= v1)) {
       const a = X(Math.max(m.t0, v0)), w = X(Math.min(m.t1, v1)) - a;
       body += m.t0 === m.t1
         ? `<path class="pio-tick" d="M${a} ${y} v${PIO.MARK - 4}"/><text class="tw-s" x="${a + 3}" y="${y + 11}">${esc(m.text)}</text>`
         : `<rect class="pio-mark" x="${a}" y="${y}" width="${Math.max(w, 1)}" height="${PIO.MARK - 4}" rx="2"/>`
-          + (w > m.text.length * 5.6 + 4 ? `<text class="tw-s" x="${a + w / 2}" y="${y + 10}" text-anchor="middle">${esc(m.text)}</text>` : '');
+          + (fits(m) ? `<text class="tw-s" x="${a + w / 2}" y="${y + 10}" text-anchor="middle">${esc(m.text)}</text>` : '');
     }
     y += PIO.MARK + 4;
   }
@@ -48761,16 +49007,15 @@ function pioPlot() {
     const x = X(s * res.hz);
     axis += `<line class="tw-grid" x1="${x}" x2="${x}" y1="0" y2="${y}"/><text class="tw-s" x="${x}" y="${y + 12}" text-anchor="middle">${s ? tmTime(s) : '0'}</text>`;
   }
-  const mk = U.pio.mark;
-  const marker = mk !== null && mk >= v0 && mk <= v1 ? `<line class="pio-marker" x1="${X(mk)}" x2="${X(mk)}" y1="0" y2="${y}"/>` : '';
+  U.pio.edges = res.emu.trace.flatMap(tr => tr.map(([t]) => t).filter(t => t > v0 && t < v1));
+  U.pio.lanes = lanes;
   const H = y + 18;
-  plot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}">${axis}${body}${marker}`
-    + `<line class="pio-cur" x1="0" x2="0" y1="0" y2="${y}" visibility="hidden"/></svg>`;
+  plot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}">${axis}${body}${plotMarks(U.pio, X, y)}</svg>`;
 }
 
-// The program and registers at the marker: the bench re-run up to that clock.
+// The program and registers at marker A: the bench re-run up to that clock.
 function pioAsm() {
-  const box = document.querySelector('#pioc .pio-asm'), mk = U.pio.mark;
+  const box = document.querySelector('#pioc .pio-asm'), mk = U.pio.a;
   if (!box) return;
   if (mk === null) { box.innerHTML = ''; return; }
   const b = pioBench();
@@ -48793,7 +49038,7 @@ function pioAsm() {
     ['PORT_IO', h(e.rd(R.PORT_IO))], ['TMR0', `${h(s[R.TMR0_COUNT])} / ${h(s[R.TMR0_INIT])}`], ['TIMER_CTRL', h(s[R.TIMER_CTRL])],
     ['BIT_CYCLE', h(s[R.BIT_CYCLE])], ['SYS_CFG', h(s[R.SYS_CFG])], ['stack', String(e.stack.length)]];
   const data = Array.from({ length: 4 }, (_, r) => `<div><span>DATA_REG${r * 8}</span>${Array.from({ length: 8 }, (_, k) => h(s[R.DATA_REG0 + r * 8 + k])).join(' ')}</div>`).join('');
-  box.innerHTML = `<div class="pio-asm-head">At the marker: ${tmTime(mk / U.pio.res.hz)} (clock ${mk})</div>`
+  box.innerHTML = `<div class="pio-asm-head">At marker A: ${tmTime(mk / U.pio.res.hz)} (clock ${mk})</div>`
     + `<div class="pio-asm-body"><div class="pio-code">${lines.join('')}</div>`
     + `<div class="pio-regs">${regs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}${data}</div></div>`;
 }
@@ -48802,33 +49047,18 @@ function pioAsm() {
 {
   const el = document.getElementById('pioc');
   const res = () => U.pio && U.pio.res;
-  const geom = svg => {
-    const r = svg.getBoundingClientRect(), PW = r.width - PIO.LX - PIO.R, [v0, v1] = U.pio.view;
-    return { r, PW, v0, v1, t: x => v0 + (x - r.left - PIO.LX) / PW * (v1 - v0) };
-  };
-  const setView = (a, b) => {
-    const end = res().end, w = Math.min(Math.max(b - a, 20), end);
-    a = Math.min(Math.max(a, 0), end - w);
-    U.pio.view = [a, a + w];
-    pioPlot();
-  };
-  const zoom = (k, at) => { const [a, b] = U.pio.view; at ??= (a + b) / 2; setView(at - (at - a) * k, at + (b - at) * k); };
-  const pan = f => { const [a, b] = U.pio.view; setView(a + (b - a) * f, b + (b - a) * f); };
   // What the pins do under the cursor: level, its width, the period it belongs to.
   const readout = t => {
     const r = res(), hz = r.hz, parts = [`${tmTime(Math.max(t, 0) / hz)} (clock ${Math.round(t)})`];
     for (const i of [0, 1]) {
-      const tr = r.emu.trace[i];
-      let k = tr.findIndex(([c]) => c > t) - 1;
-      if (k < -1) k = tr.length - 1;
-      if (k < 0) continue;
-      const nx = tr[k + 1], pv = tr[k - 1];
-      parts.push(`IO${i} ${tr[k][1] ? 'high' : 'low'}${nx ? ' ' + tmTime((nx[0] - tr[k][0]) / hz) : ''}${nx && pv ? `, period ${tmTime((nx[0] - pv[0]) / hz)}` : ''}`);
+      const lv = pioLevel(r.emu.trace[i], t, hz);
+      if (lv) parts.push(`IO${i} ${lv}`);
     }
-    if (U.pio.mark !== null) parts.push(`Δ marker ${tmTime(Math.abs(t - U.pio.mark) / hz)}`);
-    el.querySelector('.pio-read').textContent = parts.join(' · ');
+    return parts.join(' · ');
   };
-  let drag = null;
+  plotNav({ el, box: '.pio-plot', LX: PIO.LX, R: PIO.R, st: () => res() && U.pio, end: () => res().end, min: () => 20,
+    fit: () => pioFit(res()), draw: pioPlot, sec: t => t / res().hz, step: 1, read: readout, mark: pioAsm,
+    vals: t => (U.pio.lanes || []).map(l => ({ y: l.y, text: l.at(t) })).filter(v => v.text) });
   // the highlight and line-number layers follow the textarea's text and scroll
   const sync = ta => {
     const hl = el.querySelector('.pio-hl'), ln = el.querySelector('.pio-ln');
@@ -48891,50 +49121,7 @@ function pioAsm() {
         U.pio.fitted = { id: b.id, hz, rows: f.rows };
       } catch (err) { U.pio.err = err.message; renderPioc(); return; }   // a bad target; the run is unchanged, so the message stays until an edit
       renderAll();
-      return;
     }
-    const z = e.target.closest('[data-pio-z]');
-    if (!z || !res()) return;
-    if (z.dataset.pioZ === 'fit') setView(...pioFit(res())); else zoom(z.dataset.pioZ === 'in' ? 0.5 : 2);
-  });
-  el.addEventListener('wheel', e => {
-    const svg = e.target.closest('.pio-plot svg');
-    if (!svg || !res()) return;
-    e.preventDefault();
-    zoom(e.deltaY < 0 ? 0.8 : 1.25, geom(svg).t(e.clientX));
-  }, { passive: false });
-  el.addEventListener('keydown', e => {
-    if (!e.target.matches('.pio-plot') || !res()) return;
-    const k = { ArrowLeft: () => pan(-0.2), ArrowRight: () => pan(0.2), '+': () => zoom(0.5), '=': () => zoom(0.5), '-': () => zoom(2), Home: () => setView(...pioFit(res())) }[e.key];
-    if (k) { e.preventDefault(); k(); }
-  });
-  el.addEventListener('mousedown', e => {
-    const svg = e.target.closest('.pio-plot svg');
-    if (svg && res() && e.button === 0) { drag = { x: e.clientX, view: U.pio.view, g: geom(svg) }; e.preventDefault(); }
-  });
-  window.addEventListener('mousemove', e => {
-    if (drag) {
-      const { g } = drag, dt = (drag.x - e.clientX) / g.PW * (g.v1 - g.v0);
-      if (Math.abs(drag.x - e.clientX) > 3) { drag.moved = true; setView(drag.view[0] + dt, drag.view[1] + dt); }
-      return;
-    }
-    const svg = e.target.closest && e.target.closest('#pioc .pio-plot svg');
-    const cur = el.querySelector('.pio-cur');
-    if (!svg || !cur || !res()) { if (cur) cur.setAttribute('visibility', 'hidden'); return; }
-    const x = e.clientX - svg.getBoundingClientRect().left;
-    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', x >= PIO.LX ? 'visible' : 'hidden');
-    readout(geom(svg).t(e.clientX));
-  });
-  window.addEventListener('mouseup', e => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (d.moved) return;
-    const t = Math.round(d.g.t(e.clientX));
-    if (t < 0 || t > res().end) return;
-    U.pio.mark = t;
-    pioPlot();
-    pioAsm();
   });
 }
 // ---------- 7b. projects (dialogs and files; state is app/engine/project.js) --

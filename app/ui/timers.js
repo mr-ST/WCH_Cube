@@ -17,11 +17,14 @@ function renderTimers() {
   if (!ov.timers.some(t => t.pid === U.tmSel)) U.tmSel = ov.timers.length ? ov.timers[0].pid : null;
   const win = tmWindow(ov);
   const tl = timerTimeline(win.W);
+  // a new window (Window, its timer or that timer's period) shows all of it and drops the markers
+  if (U.tmNav?.W !== win.W) U.tmNav = { W: win.W, view: [0, win.W], a: null, b: null };
+  U.tmNav.tl = tl;
   const bar = add + (ov.timers.some(timerStartPending)
     ? '<button type="button" data-tm-startall title="Every timer starts at the end of WCHCube_Init, and MOE opens the outputs of each that has some. One undo step">▶ Start all</button>' : '');
   el.innerHTML = `<div class="tmgraph">${bar ? `<div class="tmbar">${bar}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
-    + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot"></div>`
+    + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot" tabindex="0" aria-label="Timer waveforms: + and − zoom, arrow keys pan, Home shows all, Esc clears the markers"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
@@ -29,8 +32,12 @@ function renderTimers() {
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
     + '</p></div></div>';
-  const plot = el.querySelector('.tmplot');
-  plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
+  tmDraw();
+}
+
+function tmDraw() {
+  const plot = document.querySelector('#timers .tmplot');
+  if (plot) plot.innerHTML = tmWaves(U.tmNav.tl, Math.max(520, plot.clientWidth), U.tmNav);
 }
 
 const tmNum = v => String(Number(v.toPrecision(4)));
@@ -247,23 +254,35 @@ function tmWaveHead(ov, win) {
   const ns = [1, 2, 3, 5, 10, 20, 50];
   return `<div class="tmwhead"><b>Waveforms</b><label>Window <select data-tm-win="n">${ns.map(n => `<option${n === win.n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`
     + `<label>× period of <select data-tm-win="pid">${win.rated.map(t => `<option${t.pid === win.pid ? ' selected' : ''}>${esc(t.pid)}</option>`).join('')}</select></label>`
-    + `<span class="tmmeta">= ${tmTime(win.W)} · ▲ update event · dashed: slave trigger · shaded: counter stopped</span></div>`;
+    + `<span class="tmmeta">= ${tmTime(win.W)} · ▲ update event · dashed: slave trigger · shaded: counter stopped</span>`
+    + `${plotNavHead(U.tmNav, t => t, 'Wheel or +/− zooms, drag or arrow keys pan, Esc clears the markers.')}</div>`;
 }
 
-function tmWaves(tl, width) {
-  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W;
-  const X = t => +(LX + Math.min(Math.max(t, 0), W) / W * PW).toFixed(2);
+// "high 12 µs": the level at x and how long it lasts; no length where the window cuts it.
+function tmLevel(iv, x, W) {
+  const i = iv.findIndex(([, b]) => b > x), hi = i >= 0 && iv[i][0] <= x;
+  const [a, b] = hi ? iv[i] : [i > 0 ? iv[i - 1][1] : i < 0 && iv.length ? iv.at(-1)[1] : 0, i >= 0 ? iv[i][0] : W];
+  return (hi ? 'high' : 'low') + (a > 0 && b < W ? ' ' + tmTime(b - a) : '');
+}
+
+// Draws nav.view = [v0, v1] of the simulated [0, tl.W]; every time drawn inside the view goes to
+// nav.edges, the edges a marker snaps to, and nav.lanes holds what each lane reads at the cursor.
+function tmWaves(tl, width, nav) {
+  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W, [v0, v1] = nav.view, edges = [], lanes = [];
+  const X0 = t => +(LX + (Math.min(Math.max(t, v0), v1) - v0) / (v1 - v0) * PW).toFixed(2);
+  const X = t => { if (t > v0 && t < v1) edges.push(t); return X0(t); };
+  const inV = t => t >= v0 && t <= v1, over = ([a, b]) => b > v0 && a < v1;
   const tooDense = n => n > PW / 3;
   let y = 6, body = '';
   const band = (yy, msg) => `<rect class="tw-dense" x="${LX}" y="${yy}" width="${PW}" height="${AMP}"/>`
     + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(msg)}</text>`;
   const wave = (iv, yy) => {
     const yh = yy, yl = yy + AMP;
-    let d = iv.length && iv[0][0] <= 0 ? `M${LX} ${yh}` : `M${LX} ${yl}`;
+    let d = iv.length && iv[0][0] <= v0 ? `M${LX} ${yh}` : `M${LX} ${yl}`;
     for (const [a, b] of iv) {
-      if (a > 0) d += ` H${X(a)} V${yh}`;
+      if (a > v0) d += ` H${X(a)} V${yh}`;
       d += ` H${X(b)}`;
-      if (b < W) d += ` V${yl}`;
+      if (b < v1) d += ` V${yl}`;
     }
     return `${d} H${LX + PW}`;
   };
@@ -274,20 +293,26 @@ function tmWaves(tl, width) {
     if (!t.f.hz || s.dense) { body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(s.note || 'rate unknown')}</text>`; y += RH; continue; }
     if (s.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 9}" text-anchor="end">${esc(s.note)}</text>`;
     // update events, and TRGO when it is not just the update pulse
-    body += tooDense(s.updates.length) ? band(y + 10, `${s.updates.length} update events`)
-      : s.updates.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
+    lanes.push({ y: y + 11, at: x => `CNT ${s.cntAt(x)}` });
+    const ups = s.updates.filter(inV);
+    body += tooDense(ups.length) ? band(y + 10, `${ups.length} update events`)
+      : ups.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
     body += `<text class="tw-s" x="${LX - 6}" y="${y + 19}" text-anchor="end">UEV${t.trgo === 'Update' ? ' = TRGO' : ''}</text>`;
     y += RH;
     if (t.trgo && !['Reset', 'Update'].includes(t.trgo)) {
+      const hi = s.trgo.high.filter(over);
+      lanes.push({ y: y + 11, at: x => tmLevel(s.trgo.high, x, W) });
       body += `<text class="tw-s" x="${LX - 6}" y="${y + 11}" text-anchor="end">TRGO ${esc(t.trgo)}</text>`
-        + (tooDense(s.trgo.high.length) ? band(y, `${s.trgo.high.length} pulses`) : `<path class="tw-sig t" d="${wave(s.trgo.high, y)}"/>`);
+        + (tooDense(hi.length) ? band(y, `${hi.length} pulses`) : `<path class="tw-sig t" d="${wave(hi, y)}"/>`);
       y += RH;
     }
     for (const c of s.channels) {
       for (const o of c.outs) {
+        const hi = o.high.filter(over);
+        if (o.on) lanes.push({ y: y + 11, at: x => tmLevel(o.high, x, W) });
         body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">${esc(o.sig)}${o.sig.endsWith('N') ? '' : ` ${tmNum(c.duty)}%`}</text>`;
         if (!o.on) body += `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/><text class="tw-s" x="${LX + 6}" y="${y + 9}">output disabled (CC${c.n}${o.sig.endsWith('N') ? 'N' : ''}E)</text>`;
-        else body += tooDense(o.high.length) ? band(y, `${o.high.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(o.high, y)}"/>`;
+        else body += tooDense(hi.length) ? band(y, `${hi.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(hi, y)}"/>`;
         y += RH;
       }
     }
@@ -297,8 +322,8 @@ function tmWaves(tl, width) {
       const stop = [];
       for (const [a, b] of s.segs) { if (a > prev) stop.push([prev, a]); prev = b; }
       if (prev < W) stop.push([prev, W]);
-      const trig = s.segs.map(g => g[0]).filter(a => a > 0);
-      body = stop.map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"/>`).join('') + body
+      const trig = s.segs.map(g => g[0]).filter(a => a > 0 && inV(a));
+      body = stop.filter(over).map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"/>`).join('') + body
         + (tooDense(trig.length) ? '' : trig.map(a => `<line class="tw-trig" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${y - 4}"/>`).join(''));
     }
     y = Math.max(y, top + 34);                   // room for the name and rate labels
@@ -309,18 +334,19 @@ function tmWaves(tl, width) {
     body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
       + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
-    else if (tooDense(a.convs.length)) body += band(y + 8, `${a.convs.length} conversions, narrow the window`);
+    else if (tooDense(a.convs.filter(c => over([c[0], c[2]])).length)) body += band(y + 8, `${a.convs.filter(c => over([c[0], c[2]])).length} conversions, narrow the window`);
     else {
       const yy = y + 8;
       let labels = '';
-      for (const [s, b, d, sig] of a.convs) {
+      lanes.push({ y: yy + 11, at: x => { const c = a.convs.find(c => c[0] <= x && x < c[2]); return c ? `${c[3]} ${x < c[1] ? 'sampling' : 'converting'}` : 'idle'; } });
+      for (const [s, b, d, sig] of a.convs.filter(c => over([c[0], c[2]]))) {
         const w = X(d) - X(s);
         body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
           + `<rect class="tw-ac" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${sig}: conversion ${tmTime(d - b)}`)}</title></rect>`;
         if (w > sig.length * 6 + 4) labels += `<text class="tw-s" x="${X(s) + 2}" y="${yy + 10}">${esc(sig)}</text>`;
       }
-      body += labels + a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
-        + a.missed.map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
+      body += labels + a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+        + a.missed.filter(inV).map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
       const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous'].filter(Boolean);
       if (tags.length) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
@@ -335,14 +361,17 @@ function tmWaves(tl, width) {
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
     else if (a.steps.length) {
       // past one step per pixel only the turning points matter, joined by straight lines
-      const dense = a.steps.length > PW / 3;
-      const pts = dense ? a.steps.filter(([, v]) => v === 0 || v === a.amp) : a.steps;
+      const i0 = a.steps.findIndex(([t]) => t > v0), seen = i0 < 0 ? [] : a.steps.slice(i0).filter(([t]) => t <= v1);
+      const from = i0 < 0 ? a.steps.at(-1)[1] : i0 ? a.steps[i0 - 1][1] : 0;
+      const dense = seen.length > PW / 3;
+      const pts = dense ? seen.filter(([, v]) => v === 0 || v === a.amp) : seen;
       const Y = v => +(yl - v / a.amp * AMP).toFixed(2);
-      let d = `M${LX} ${yl}`;
+      lanes.push({ y: yy + 11, at: x => { const k = a.steps.findIndex(([t]) => t > x); return `counter ${k < 0 ? a.steps.at(-1)[1] : k ? a.steps[k - 1][1] : 0}`; } });
+      let d = `M${LX} ${Y(from)}`;
       for (const [t, v] of pts) d += dense ? ` L${X(t)} ${Y(v)}` : ` H${X(t)} V${Y(v)}`;
       body += `<path class="tw-sig t" d="${d} H${LX + PW}"><title>${esc(`DHR + triangle counter 0…${a.amp}, one step per trigger`)}</title></path>`;
-    } else if (tooDense(a.triggers.length)) body += band(yy, `${a.triggers.length} triggers, narrow the window`);
-    else body += a.triggers.map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
+    } else if (tooDense(a.triggers.filter(inV).length)) body += band(yy, `${a.triggers.filter(inV).length} triggers, narrow the window`);
+    else body += a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
       + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(a.wave === 'Noise' ? 'DHR + a new LFSR value on each trigger (values not drawn)' : 'DHR → output on each trigger')}</text>`;
     if (!a.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(a.waveHz
       ? `triangle 0…${a.amp} · ${tmHz(a.waveHz)}` : `${a.wave === 'None' ? 'no wave' : a.wave.toLowerCase()} · ${tmHz(a.hz)} updates`)}</text>`;
@@ -356,12 +385,16 @@ function tmWaves(tl, width) {
       + `<text class="tw-s" x="6" y="${y + 23}">${esc(`→ ${tmDmaCh(a.channel)}`)}</text>`;
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
     else {
-      if (a.stop !== null) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
-      body += tooDense(a.xfers.length) ? band(yy, `${a.xfers.length} transfers, narrow the window`)
-        : `<path class="tw-sig t" d="${a.xfers.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
-      const mark = (ts, cls, lbl) => ts.map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
+      if (a.stop !== null && a.stop < v1) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
+      const xf = a.xfers.filter(inV);
+      // CNTR counts down from Buffer length; circular reloads it, normal stops at 0
+      lanes.push({ y: yy + 11, at: x => { const n = a.xfers.filter(t => t <= x).length;
+        return `${n} moved` + (a.n ? ` · CNTR ${a.circ ? a.n - n % a.n : Math.max(a.n - n, 0)}` : ''); } });
+      body += tooDense(xf.length) ? band(yy, `${xf.length} transfers, narrow the window`)
+        : `<path class="tw-sig t" d="${xf.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
+      const mark = (ts, cls, lbl) => ts.filter(inV).map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
         + `<text class="tw-s" x="${X(t) + 2}" y="${yl - 1}">${lbl}</text>`).join('');
-      if (!tooDense(a.tc.length * 8)) body += mark(a.ht, 'tw-ht', 'HT') + mark(a.tc, 'tw-tc', 'TC');
+      if (!tooDense(a.tc.filter(inV).length * 8)) body += mark(a.ht, 'tw-ht', 'HT') + mark(a.tc, 'tw-tc', 'TC');
       const tags = [a.rate && `transfers ${tmHz(a.rate)}`, a.rate && a.bytes && tmHz(a.rate * a.bytes).replace('Hz', 'B/s'),
         a.n && a.rate ? `TC every ${tmTime(a.n / a.rate)} · half-buffer ${tmTime(Math.floor(a.n / 2) / a.rate)}` : !a.n && 'set Buffer length for HT/TC',
         a.circ ? 'circular' : 'normal'].filter(Boolean);
@@ -370,20 +403,25 @@ function tmWaves(tl, width) {
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
-  // time axis
-  const raw = W / 8, mag = 10 ** Math.floor(Math.log10(raw));
+  // time axis: a 1-2-5 step over the view
+  const raw = (v1 - v0) / 8, mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= raw);
   let axis = '';
-  for (let t = 0; t <= W * (1 + 1e-9); t += step) {
-    axis += `<line class="tw-grid" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
+  for (let k = Math.ceil(v0 / step - 1e-9); k * step <= v1 * (1 + 1e-9); k++) {
+    const t = k * step;
+    axis += `<line class="tw-grid" x1="${X0(t)}" x2="${X0(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X0(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
   }
+  nav.edges = edges; nav.lanes = lanes;
   const H = y + 18;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}${plotMarks(nav, X0, y)}</svg>`;
 }
 
 // ---- interaction, bound once by delegation like the clock tab ----
 {
   const el = document.getElementById('timers');
+  plotNav({ el, box: '.tmplot', LX: 136, R: 12, st: () => U.tmNav?.tl ? U.tmNav : null, end: () => U.tmNav.W, min: () => U.tmNav.W / 1e4,
+    fit: () => [0, U.tmNav.W], draw: tmDraw, sec: t => t, read: t => tmTime(Math.max(t, 0)),
+    vals: t => (U.tmNav.lanes || []).map(l => ({ y: l.y, text: l.at(t) })) });
   const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
   const open = pid => { selectPeripheral(pid); document.querySelector('.tab[data-view="pinout"]').click(); };
   const target = () => { const tb = el.querySelector('.tmedit button[data-tt="hz"]'); if (tb) openTarget(tb, renderTimers); };

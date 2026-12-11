@@ -254,11 +254,22 @@ code starts a timer whose output channels MOE holds idle. Pinout lists the same 
 
 **DMA.** A grey arrow is a DMA request that the timer raises. Edit it on the timer's DMA
 Settings tab. A click on the channel opens its controller. The arrow turns red when two
-requests share one channel.
+requests share one channel. A request whose peripheral is off gets a warning with a
+**Remove DMA** button: its channel is still set up, but nothing triggers it. Adding a request
+switches its DMA controller on. A controller that is off keeps its requests in the project but
+not in the generated code, and a warning with a **Switch DMAx on** button says so. A project saved
+in format 1, when the code ignored the controller's Mode, opens with each controller its
+requests need switched on.
 
 **Waveforms.** Update events, TRGO and each PWM pin (CHxN after dead time and polarity) over a
 window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode. Every other
-timer starts at t = 0, so the phase between unlinked timers is not real.
+timer starts at t = 0, so the phase between unlinked timers is not real. The plot zooms and
+pans inside the window (wheel, +/−, drag, arrow keys, Home); a click sets marker A and
+Shift+click marker B, each snapped to the nearest drawn edge, and the head shows Δt and 1/Δt.
+Beside the cursor each lane reads its value there: CNT, a pin's level and how long it lasts,
+the ADC rank and phase, the DAC counter and the DMA transfers with CNTR.
+The PIOC plot works the same way (`app/ui/plotnav.js`): beside the cursor each pin reads its
+level, width and period, and a decoded mark too narrow for its own label reads its value.
 
 **ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger
 (▼) starts the regular sequence, and each rank shows its sampling time (light) and its
@@ -370,9 +381,9 @@ differs from the file's order.
 trigger rate from that timer and the time between two triggers. If the sequence takes longer
 than that time, the ADC gets a warning, because it is still converting when the next trigger
 arrives, and the row is red whenever the trigger has no rate. Each rank row shows the pin of
-its channel; an internal channel already says so in its name. When a sequence has more than
-one channel and no DMA request, the Sequence time row says that the code must read each
-result before the next one replaces it, and an **Add DMA** button under it books the ADC
+its channel; an internal channel already says so in its name. When the ADC has no DMA
+request, the Sequence time row (or, for one channel, a DMA row) says that the code must read
+each result before the next one replaces it, and an **Add DMA** button under it books the ADC
 request on the first legal channel that no other request holds. The button names that
 channel before the click, and after it the row names the DMA channel. If every legal channel
 is in use, the row names the request that holds the first one, the button is red, and a click

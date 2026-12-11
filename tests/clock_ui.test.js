@@ -556,6 +556,28 @@ test('CH32L103: the Add DMA button names the request that already holds the only
   });
 });
 
+test('CH32H417: one ADC channel gets a DMA row with the same one-click Add DMA', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      toggleSetting('ADC1', 'Channels', 'IN0');
+      selectPeripheral('ADC1');
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+      const calc = name => [...document.querySelectorAll('#cbody tr.calc')].find(tr => tr.cells[0].firstChild.textContent === name);
+      const out = { seq: !!calc('Sequence time'), btn: calc('DMA').querySelector('button[data-dadd]').textContent };
+      calc('DMA').querySelector('button[data-dadd]').click();
+      out.val = calc('DMA').cells[1].textContent;
+      return out;
+    `);
+    assert.notOk(r.seq, 'one channel has no sequence');
+    assert.equal(r.btn, 'Add DMA ADC1 → channel 1');
+    assert.equal(r.val, 'channel 1', 'the row names the channel after the click');
+    assert.empty(page.problems(), 'the ADC rows wrote to the console');
+  });
+});
+
 test('CH32H417: a focused peripheral clock card shows an arrow from its source; the ADC column does not cross', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

@@ -48,13 +48,18 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       const at = { clientX: b.left + b.width / 2, clientY: b.top + 20, bubbles: true, button: 0 };
       svg.dispatchEvent(new MouseEvent('mousedown', at));
       window.dispatchEvent(new MouseEvent('mouseup', at));
+      document.querySelector('#pioc .pio-plot svg').dispatchEvent(new MouseEvent('mousemove', at));
       return { rows: rows.length, bad: rows.filter(x => x.classList.contains('bad')).map(x => x.textContent),
                paths: svg.querySelectorAll('.tw-sig').length, cur: !!document.querySelector('#pioc .pio-asm .cur'),
-               mark: !!document.querySelector('#pioc .pio-marker') };`);
+               mark: !!document.querySelector('#pioc .plot-mk.a'),
+               vals: [...document.querySelectorAll('#pioc .plot-val')].map(v => v.textContent),
+               read: document.querySelector('#pioc .plot-read').textContent };`);
     assert.ok(r.rows > 0, 'no checks listed');
     assert.empty(r.bad, 'RGB1W at 100 MHz fails a check');
     assert.equal(r.paths, 2, 'IO0 and IO1 should each draw a waveform');
     assert.ok(r.mark && r.cur, 'a click on the plot should set a marker and highlight the PIOC instruction there');
+    const lv = r.vals.find(v => /^(high|low) /.test(v));
+    assert.ok(lv && r.read.includes(`IO0 ${lv}`), `the cursor writes IO0's level beside the line, as the header does: ${r.vals.join(' | ')} / ${r.read}`);
     const ed = await page.eval(`
       const q = x => document.querySelector('#pioc ' + x), bad = () => document.querySelectorAll('#pioc .pio-checks tr.bad').length;
       const go = t => { const ta = q('[data-pio-src]'); ta.value = t; ta.dispatchEvent(new Event('input', { bubbles: true })); q('[data-pio-build]').click(); };

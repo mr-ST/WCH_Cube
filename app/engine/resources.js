@@ -8,9 +8,8 @@
 //        external interrupts. That is a hard conflict.
 //
 //  DMA   one channel serves several peripherals, and only one of them at a time.
-//        Nothing in the data says whether a given peripheral is actually using
-//        DMA, so this is reported as a warning about a shared channel, and only
-//        once the DMA controller itself is switched on.
+//        Two requests the user configured on one channel are a hard conflict;
+//        requests on a controller or a peripheral that is off are warnings.
 //
 //  NVIC  which vectors the user switched on, and at what PFIC priority. Not a
 //        conflict so much as the other resource that is not a pin, and it shares
@@ -143,11 +142,10 @@ export function dmaState() {
     const controller = d.controller && M.peripherals[d.controller] ? d.controller : null;
     const on = !!(controller && isEnabled(controller));
     if (on && controller) enabledControllers.push(controller);
-    // The "hardware wires two peripherals to one channel" soft warning is a
-    // FIXED-TABLE question - a `mux:` controller's channel is a user CHOICE
-    // (dmaConflicts() below already catches two requests explicitly aimed at
-    // the same channel as a hard conflict), so there is nothing to precompute
-    // here for it.
+    // Which switched-on peripherals a fixed-table channel can carry, for the channel
+    // table only. Not an issue: a peripheral raises a request only with its own DMA
+    // enable bit, which the generator sets for configured requests alone, and two of
+    // those on one channel are dmaConflicts()' hard conflict.
     if (!d.requests) continue;
     for (const [ch, requests] of Object.entries(d.requests)) {
       const live = (requests || []).filter(r => {
@@ -155,14 +153,6 @@ export function dmaState() {
         return M.peripherals[pid] && isEnabled(pid);
       });
       channels[ch] = { requests: requests || [], live };
-      if (!on || live.length < 2) continue;
-      const owners = [...new Set(live.map(requestOwner))];
-      if (owners.length < 2) continue;                  // one peripheral, several of its own events
-      issues.push({
-        kind: 'dma', severity: 'warning', channel: ch,
-        owners: [...new Set([controller, ...owners])],   // the controller carries the warning too
-        text: `${controller} channel ${ch} is shared by ${live.join(', ')} — only one of them can drive it`,
-      });
     }
   }
   // `controller`/`enabled` stay singular for the single-controller case - every
@@ -344,6 +334,39 @@ export function dmaRequests() {
 
 const findRequest = id => (S.dma.requests || []).find(r => r.id === id);
 
+// The peripheral that switches a channel's controller, or null when the data names none.
+const controllerPid = channel => {
+  const c = dmaControllerFor(channel);
+  return c && c.controller && M.peripherals[c.controller] ? c.controller : null;
+};
+
+/** Is the controller that owns this channel switched on? Only its requests reach the code. */
+export const dmaControllerOn = channel => { const c = controllerPid(channel); return !c || isEnabled(c); };
+
+// The first non-neutral choice of the controller's own switch: "Activated" and kin.
+function controllerOnChoice(pid) {
+  const s = (M.peripherals[pid].settings || []).find(x => x.type !== 'checkboxes');
+  const on = s && s.choices.find(c => c !== neutralChoice(s));
+  return on ? [s.name, on.name] : null;
+}
+
+function switchControllerOn(channel) {
+  const pid = controllerPid(channel), on = pid && !isEnabled(pid) && controllerOnChoice(pid);
+  if (on) S.periph[pid].settings[on[0]] = on[1];
+  return on ? pid : null;
+}
+
+/** A format-1 project generated DMA whatever the controller said: switch on each one its
+ * requests need, so it opens to the same code, and say so. */
+export function normaliseDmaControllers() {
+  const out = [];
+  for (const r of dmaRequests()) {
+    const pid = switchControllerOn(r.channel);
+    if (pid) out.push(`${pid} was off with DMA ${r.request} configured; switched on, as the generated code already had it`);
+  }
+  return out;
+}
+
 /**
  * Add a request. The channel comes from the hardware map; pass one only when the
  * part offers more than one and the user picked. Throws on a request this part does
@@ -361,6 +384,7 @@ export function addDmaRequest(request, channel) {
   const ch = channel === undefined ? legal[0] : String(channel);
   if (!legal.includes(ch)) throw new Error(`DMA request ${name} cannot use channel ${ch} — it is wired to ${legal.join(', ')}`);
   record(`Add DMA ${name}`);
+  switchControllerOn(ch);            // asking for a request is asking for its controller
   (S.dma.requests ||= []).push({ id: name, request: name, channel: ch, params: dmaRequestDefaults(name, ch) });
   S.dma.requests.sort(byChannelThenName);
   return name;
@@ -418,6 +442,7 @@ export function applyFix(fix) {
     else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
+    else if (fix.op === 'dmaOn') switchControllerOn(a);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
 }
@@ -479,6 +504,29 @@ function dmaCouplingWarnings() {
     });
   }
   return out;
+}
+
+/** A request the user configured on a peripheral that is now off: the channel is still
+ * set up, but nothing raises the request — the NVIC rule (nvicIssues) for DMA. */
+function dmaOwnerOffWarnings() {
+  return dmaRequests().filter(r => M.peripherals[r.owner] && !isEnabled(r.owner)).map(r => ({
+    kind: 'dma', severity: 'warning', channel: r.channel,
+    owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
+    text: `DMA ${r.request} is configured but ${r.owner} is switched off — the channel is set up, and nothing will ever trigger it`,
+    fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
+  }));
+}
+
+/** Requests on a controller that is off: kept in the project, left out of the code. */
+function dmaControllerOffWarnings() {
+  const by = {};
+  for (const r of dmaRequests()) if (!dmaControllerOn(r.channel)) (by[controllerPid(r.channel)] ||= []).push(r);
+  return Object.entries(by).map(([pid, rows]) => ({
+    kind: 'dma', severity: 'warning', channel: rows[0].channel,
+    owners: [pid, ...new Set(rows.map(r => r.owner))],
+    text: `${pid} is switched off, so DMA ${rows.map(r => r.request).join(', ')} ${rows.length > 1 ? 'are' : 'is'} not in the generated code`,
+    fix: { label: `Switch ${pid} on`, op: 'dmaOn', args: [rows[0].channel] },
+  }));
 }
 
 // =============================================================================
@@ -886,6 +934,8 @@ export function resourceState() {
     ...((dma && dma.issues) || []),
     ...hard,
     ...dmaCouplingWarnings(),
+    ...dmaOwnerOffWarnings(),
+    ...dmaControllerOffWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),

@@ -329,6 +329,7 @@ test('timer timeline: a Reset-mode slave restarts on each master TRGO, and that 
   const t3 = tl.timers.find(t => t.pid === 'TIM3').sim;
   assert.deepEqual(t3.segs.map(s => s[0].toFixed(6)), ['0.000000', '0.001000', '0.002000']);
   assert.deepEqual(t3.updates.map(u => Math.round(u * 1e5)), [30, 60, 90, 100, 130, 160, 190, 200, 230], 'every 300 µs, plus each reset');
+  assert.deepEqual([t3.cntAt(150.5e-6), t3.cntAt(1.0505e-3)], [150, 50], 'CNT counts 1 µs ticks and restarts at the reset');
 });
 
 test('timer timeline: dead time delays both rising edges of a complementary pair', () => {

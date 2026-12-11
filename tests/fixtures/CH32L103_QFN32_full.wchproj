@@ -1,4 +1,4 @@
-wchproj: 1
+wchproj: 2
 name: compile-gate CH32L103 QFN32
 saved: fixture
 mcu: CH32L103
@@ -239,7 +239,7 @@ peripherals:
     remap: 0
   DMA1:
     settings:
-      Mode: Disable
+      Mode: Direct memory access
     remap: 0
   SPI2:
     settings:
