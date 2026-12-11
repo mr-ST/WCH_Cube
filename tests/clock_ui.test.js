@@ -516,14 +516,18 @@ test('CH32X035: ADC1 Parameter Settings shows the pin of each rank, the timer tr
         trig: calc('Trigger rate') && calc('Trigger rate').cells[0].textContent,
         seq: calc('Sequence time').cells[0].textContent,
       };
-      addDmaRequest('ADC1'); renderAll();
+      calc('Sequence time').querySelector('button[data-dadd]').click();
+      out.dma = engineDmaRequests().map(x => x.request + '@' + x.channel);
       out.seqDma = calc('Sequence time').cells[0].textContent;
+      out.btn = !!calc('Sequence time').querySelector('button[data-dadd]');
       return out;
     `);
     assert.ok(r.ranks[0].includes('PA0') && r.ranks[1].includes('PA1'), r.ranks.join(' | '));
     assert.ok(r.trig && r.trig.includes('TIM1'), r.trig || 'a timer trigger adds a Trigger rate row');
     assert.match(r.seq, /no DMA/);
-    assert.notOk(/no DMA/.test(r.seqDma), 'the hint goes once ADC1 has a DMA request');
+    assert.deep(r.dma, ['ADC1@1'], 'the button books the ADC1 request');
+    assert.match(r.seqDma, /ADC1 on DMA channel 1/);
+    assert.notOk(r.btn, 'the button goes once ADC1 has a DMA request');
     assert.empty(page.problems(), 'the ADC rows wrote to the console');
   });
 });
