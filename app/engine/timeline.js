@@ -423,30 +423,51 @@ export function timerTimeline(W) {
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
   const dacs = dacLanes(sim, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, W) };
+  return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, sim, byId, W) };
+}
+
+// A TIMx_UP / TIMx_CHn DMA request as a lane source: update events or CCn compare matches.
+// shortcut: CCDS = 1 (CHn request on update) and input-capture channels are not modelled;
+// upgrade when the timer gets a CCDS parameter.
+function timerDmaSource(request, sim, byId) {
+  const m = /^(TIM\d+)_(?:UP|CH(\d))$/.exec(request);
+  const s = m && sim[m[1]];
+  if (!s) return null;
+  const [, pid, n] = m, k = Number(n), src = { pid: n ? `${pid} CC${n}` : `${pid} update`, note: s.note, events: [], rate: null };
+  if (s.note) return src;
+  const ch = n && byId[pid].channels.find(c => c.n === k);
+  if (ch && /input/i.test(ch.choice)) src.note = `CH${n} is an input capture; its transfers follow the captured edges, not drawn`;
+  else if (n && Number(channelParamValue(pid, k, 'pulse') || 0) > byId[pid].f.period) src.note = `CCR${n} is above ARR, so CC${n} never fires`;
+  else {
+    src.events = n ? s.ccAt(k) : s.updates;
+    src.rate = n ? timerTriggerRate(`${pid} CC${n}`).hz : byId[pid].f.updateHzExact;
+  }
+  return src;
 }
 
 const DMA_BYTES = { Byte: 1, 'Half Word': 2, Word: 4, '256-bit': 32 };
 
 /**
  * Each DMA request whose source has a lane, over [0, W]: one transfer per ADC conversion
- * (at its end) or per DAC trigger. With a buffer length `n`, `ht` and `tc` are the half-
- * and full-transfer points; in Normal mode the channel stops at the first TC (`stop`)
- * and `after` counts the source events it no longer moves. `rate` is transfers/s.
+ * (at its end), per DAC trigger, per timer update (TIMx_UP) or per CCn match (TIMx_CHn).
+ * With a buffer length `n`, `ht` and `tc` are the half- and full-transfer points; in
+ * Normal mode the channel stops at the first TC (`stop`) and `after` counts the source
+ * events it no longer moves. `rate` is transfers/s.
  * shortcut: the bus arbitration delay is drawn as 0; upgrade with a scope capture.
  */
-function dmaLanes(adcs, dacs, W) {
+function dmaLanes(adcs, dacs, sim, byId, W) {
   const out = [];
   for (const r of dmaRequests()) {
     const ch = (/(\d+)$/.exec(r.request) || [])[1];
-    const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`);
+    const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`)
+      || timerDmaSource(r.request, sim, byId);
     if (!src) continue;
     const n = Number(dmaParamValue(r.id, 'count')) || 0, circ = dmaParamValue(r.id, 'mode') === 'Circular';
     const lane = { id: r.id, request: r.request, channel: r.channel, src: src.pid, n, circ, rate: src.rate ?? src.hz ?? null,
       bytes: DMA_BYTES[dmaParamValue(r.id, 'psize')] || null, xfers: [], ht: [], tc: [], stop: null, after: 0, note: '' };
     if (src.note) lane.note = `${src.pid}: ${src.note}`;
     else {
-      const ev = (src.convs ? src.convs.map(c => c[2]) : src.triggers).filter(t => t < W);
+      const ev = (src.convs ? src.convs.map(c => c[2]) : src.triggers || src.events).filter(t => t < W);
       for (const [i, t] of ev.entries()) {
         const k = i + 1, m = circ && n ? (k - 1) % n + 1 : k;
         lane.xfers.push(t);

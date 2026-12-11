@@ -662,6 +662,23 @@ test('DMA lane: a transfer per conversion; Buffer length gives HT and TC, and No
   assert.deepEqual([d.xfers.length, d.stop, d.after], [8, d.xfers[7], 12], 'the channel stops; 12 results are not moved');
 });
 
+test('DMA lane from a timer: TIMx_UP moves on each update, TIMx_CHn on each CCn match; CCR above ARR says why it is empty', () => {
+  const e = fresh('CH32H417');
+  e.timerEnable('TIM3');
+  e.addDmaRequest('TIM3_UP');
+  e.addDmaRequest('TIM3_CH2');
+  e.setChannelParam('TIM3', 2, 'pulse', 1000);
+  const f = e.timerFrequency('TIM3'), T = 1 / f.updateHzExact;
+  let tl = e.timerTimeline(3.5 * T);
+  const lane = req => tl.dmas.find(d => d.request === req), sim = tl.timers.find(t => t.pid === 'TIM3').sim;
+  assert.deepEqual([lane('TIM3_UP').xfers, lane('TIM3_UP').rate], [sim.updates, f.updateHzExact], 'one transfer per update event');
+  assert.deepEqual([lane('TIM3_CH2').xfers, lane('TIM3_CH2').rate], [sim.ccAt(2), f.hzExact], 'one transfer per CC2 match');
+  assert.equal(lane('TIM3_CH2').xfers.length, 4, 'CC2 at 1000 ticks into each of 4 periods');
+  e.setChannelParam('TIM3', 2, 'pulse', f.period + 1);
+  tl = e.timerTimeline(3.5 * T);
+  assert.deepEqual([lane('TIM3_CH2').xfers, lane('TIM3_CH2').note], [[], 'TIM3 CC2: CCR2 is above ARR, so CC2 never fires']);
+});
+
 test('timer start: one end of a link started, or outputs started with MOE off, each warn', () => {
   const e = fresh('CH32H417');
   const timerIssues = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'timer').map(i => i.text); };
