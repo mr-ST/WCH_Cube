@@ -20,7 +20,7 @@ import {
 } from './params.js';
 import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
-import { compute } from './engine.js';
+import { compute, normaliseAdcModes } from './engine.js';
 import { setPiocSource, setPiocBench, setPiocParams, setPiocGenerate } from './piocbench.js';
 import { deepClone } from './util.js';
 
@@ -381,6 +381,8 @@ export function projectApply(src) {
   }
   S.manual = obj.gpio_manual || {};
   S.gpio = obj.gpio_settings || {};
+  const adcFixes = normaliseAdcModes();
+  dropped.push(...adcFixes);
   dropped.push(...normaliseGpioSpeeds());
   // A file written before the part stated a constraint, or one that violates it, opens
   // with no console error and says what it dropped - the same contract as the speed
@@ -393,7 +395,7 @@ export function projectApply(src) {
   dropped.push(...applyClock(obj.clock));
   dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
-  PROJECT.dirty = false;
+  PROJECT.dirty = adcFixes.length > 0;     // the state now differs from the file
   // A project saved against an older MCU file may name parameters that no longer
   // exist or values now out of range. Those are dropped, never applied, and listed
   // here so the UI can say so instead of opening a file that silently lost settings.

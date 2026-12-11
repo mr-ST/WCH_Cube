@@ -344,6 +344,19 @@ function syncAdcMode(pid, changed) {
   else if (st.settings[mode.name] === off) st.settings[mode.name] = mode.choices.find(c => c.name !== off).name;
 }
 
+/** A project saved before Mode followed the channels can hold Mode Disable with channels
+ * ticked, which the generator already treated as on. Lift Mode as a tick does, and say so. */
+export function normaliseAdcModes() {
+  const out = [];
+  for (const pid of Object.keys(S.periph)) {
+    const st = S.periph[pid], before = st.settings.Mode;
+    if (!M.peripherals[pid].adc || !Object.values(st.settings).some(v => v instanceof Set && v.size)) continue;
+    syncAdcMode(pid);
+    if (st.settings.Mode !== before) out.push(`${pid}: Mode was ${before} with channels ticked, now ${st.settings.Mode}, as the generated code already had it`);
+  }
+  return out;
+}
+
 // A checkbox setting: ADC1 "Channels" IN3 on or off.
 export function toggleSetting(pid, setting, choice, on) {
   const s = findSetting(pid, setting);

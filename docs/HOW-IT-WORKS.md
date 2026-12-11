@@ -378,7 +378,10 @@ makes the usual DMA conflict.
 **ADC Mode and channels.** On a part whose ADC has a Mode select (CH32H417, CH32L103), Mode
 and the channel boxes move together. A ticked channel, from the box or from a pin, moves Mode
 from Disable to its first other choice. Mode Disable clears the channels, and the last
-unticked channel sets Mode back to Disable. Both changes are one undo step.
+unticked channel sets Mode back to Disable. Both changes are one undo step. A project saved
+before this rule can hold Mode Disable with channels ticked. When it opens, Mode moves to its
+first other choice, because the generated code already treated that ADC as on. The project
+is marked as changed and a toast names each ADC that moved.
 
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.
