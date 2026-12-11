@@ -775,7 +775,7 @@ function extiVectorWarnings() {
   return out;
 }
 
-/** Timer warnings the Timers tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
+/** Timer warnings the Waveforms tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
 const timerLinkWarnings = () => [
   ...timerLinks().filter(l => l.warn).map(l => ({
     kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],

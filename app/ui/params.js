@@ -526,7 +526,7 @@ function timerTarget(b, v) {
 
 // A calculated value's button becomes a number input; Enter applies it through
 // timerTarget(), Escape or leaving the field calls `cancel` to redraw. Shared with
-// the Timers tab.
+// the Waveforms tab.
 function openTarget(tb, cancel) {
   const inp = document.createElement('input');
   Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: tb.dataset.tv });

@@ -1,4 +1,4 @@
-// ---------- timers tab (drawing only; the maths is app/engine/timeline.js) ----
+// ---------- waveforms tab (drawing only; the maths is app/engine/timeline.js) ----
 // A graph of the enabled timers and what their TRGO feeds, an editor for the selected
 // timer, and every output's waveform on one shared time axis. Rendered only while the
 // tab is visible, because the plot is sized to the panel; the tab click redraws it.

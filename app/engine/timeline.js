@@ -1,5 +1,5 @@
 // =============================================================================
-//  timeline.js — the Timers tab's maths, no DOM. Which enabled timers drive what
+//  timeline.js — the Waveforms tab's maths, no DOM. Which enabled timers drive what
 //  (TRGO -> another timer's ITR, TRGO / CCx -> an ADC or DAC trigger) and what each
 //  output pin does over a time window, worked out from PSC, ARR, CCR, the counter
 //  mode, the slave mode and the dead time. app/ui/timers.js draws what this returns.
@@ -18,7 +18,7 @@ import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequen
 import { batch } from './history.js';
 import { dmaRequests, dmaParamValue, dmaControllerOn } from './resources.js';
 
-// The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
+// The rate a timer gets when the Waveforms tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
 
 const isTimer = pid => /^TIM\d+$/.test(pid);
@@ -180,7 +180,7 @@ function timerTriggerRate(label) {
   return out;
 }
 
-// ---- writers for the Timers tab: each is one undo step ----
+// ---- writers for the Waveforms tab: each is one undo step ----
 
 // The pin-free choice that switches a timer on: "Time base: Enabled (no pins)", or
 // TIM6/7's "Mode: Enabled". null on parts whose timers only come on with a channel.

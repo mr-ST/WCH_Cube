@@ -202,7 +202,7 @@ function pioAsm() {
     + `<div class="pio-regs">${regs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}${data}</div></div>`;
 }
 
-// ---- interaction, bound once by delegation like the timers tab ----
+// ---- interaction, bound once by delegation like the waveforms tab ----
 {
   const el = document.getElementById('pioc');
   const res = () => U.pio && U.pio.res;
