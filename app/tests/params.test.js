@@ -1303,7 +1303,7 @@ test('input capture is not an output compare, so its channel is not live', () =>
     + 'output compare would configure the wrong unit');
 });
 
-// A PWM choice outside channel_params emits no TIM_OCxInit and the Timers tab shows no
+// A PWM choice outside channel_params emits no TIM_OCxInit and the Waveforms tab shows no
 // channel for it - L103 TIM1-4 shipped like that.
 // LPTIM is left out: it has no TIM_OCxInit. WCH-DUMMY32-C8 is a test-only part.
 test('every TIMx PWM Generation choice on a real part is an output_choice of its timer', () => {

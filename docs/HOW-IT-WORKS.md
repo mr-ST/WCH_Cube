@@ -214,7 +214,7 @@ knowing:
 |---|---|
 | **Pinout & Configuration** | The peripheral tree, the mode/configuration panel, and the chip |
 | **Clock Configuration** | The clock tree, drawn from the part's `clock:` block |
-| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC and DAC lanes |
+| **Waveforms** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC and DAC lanes |
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
@@ -225,7 +225,10 @@ with no HSE simply has no HSE box — no placeholder, no greyed control.
 
 ![The clock tree for CH32V006](images/app-clock.png)
 
-### Timers
+### Waveforms
+
+The tab was called Timers; it shows the whole timing chain (timers, the ADC conversions they
+trigger, DMA), so it is named for what you see. Internally the view id is still `timers`.
 
 The tab has three parts: a graph of the enabled timers and their links, an editor for the
 selected timer, and the waveforms. The maths is in `app/engine/timeline.js`; the UI only draws.

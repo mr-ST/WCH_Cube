@@ -1171,7 +1171,7 @@ while the channel is off (EN=0).
 
 The transfer count is an optional row: `key: count`, `sdk_field: DMA_BufferSize`,
 `default: 0`. At 0 the generator leaves it in the USER ACTION comment. Set, the
-generator writes it, and the Timers tab uses it for the half- and full-transfer points.
+generator writes it, and the Waveforms tab uses it for the half- and full-transfer points.
 
 The peripheral side of a request is an optional bool row with `request_enable: true` and
 no `sdk_field:` (`key: start`, "Start request after init", `default: false`). When it is

@@ -12769,7 +12769,7 @@ dma:
         min: 0
         max: 65535
         unit: transfers
-        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
       - key: start
         name: Start request after init
         type: bool
@@ -13212,7 +13212,7 @@ dma:
         min: 0
         max: 65535
         unit: transfers
-        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
       - key: start
         name: Start request after init
         type: bool
@@ -17940,7 +17940,7 @@ dma:
       min: 0
       max: 65535
       unit: transfers
-      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
     - key: start
       name: Start request after init
       type: bool
@@ -20042,7 +20042,7 @@ dma:
       min: 0
       max: 65535
       unit: transfers
-      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
     - key: start
       name: Start request after init
       type: bool
@@ -22925,7 +22925,7 @@ dma:
       min: 0
       max: 65535
       unit: transfers
-      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
     - key: start
       name: Start request after init
       type: bool
@@ -26067,7 +26067,7 @@ dma:
       min: 0
       max: 65535
       unit: transfers
-      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
     - key: start
       name: Start request after init
       type: bool
@@ -36483,7 +36483,7 @@ function spiClock(pid, m = M, s = S) {
 
 // ===== app/engine/timeline.js =================================================
 // =============================================================================
-//  timeline.js — the Timers tab's maths, no DOM. Which enabled timers drive what
+//  timeline.js — the Waveforms tab's maths, no DOM. Which enabled timers drive what
 //  (TRGO -> another timer's ITR, TRGO / CCx -> an ADC or DAC trigger) and what each
 //  output pin does over a time window, worked out from PSC, ARR, CCR, the counter
 //  mode, the slave mode and the dead time. app/ui/timers.js draws what this returns.
@@ -36499,7 +36499,7 @@ function spiClock(pid, m = M, s = S) {
 
 
 
-// The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
+// The rate a timer gets when the Waveforms tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
 
 const isTimer = pid => /^TIM\d+$/.test(pid);
@@ -36661,7 +36661,7 @@ function timerTriggerRate(label) {
   return out;
 }
 
-// ---- writers for the Timers tab: each is one undo step ----
+// ---- writers for the Waveforms tab: each is one undo step ----
 
 // The pin-free choice that switches a timer on: "Time base: Enabled (no pins)", or
 // TIM6/7's "Mode: Enabled". null on parts whose timers only come on with a channel.
@@ -37846,7 +37846,7 @@ function extiVectorWarnings() {
   return out;
 }
 
-/** Timer warnings the Timers tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
+/** Timer warnings the Waveforms tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
 const timerLinkWarnings = () => [
   ...timerLinks().filter(l => l.warn).map(l => ({
     kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
@@ -44899,7 +44899,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
   <div class="tabs" role="tablist" aria-label="Views">
     <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
     <button class="tab" data-view="clock" role="tab" aria-selected="false">Clock Configuration</button>
-        <button class="tab" data-view="timers" role="tab" aria-selected="false">Timers</button>
+        <button class="tab" data-view="timers" role="tab" aria-selected="false">Waveforms</button>
         <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
     <button class="tab" data-view="pm" role="tab" aria-selected="false">Project Manager</button>
     <button class="tab" data-view="tools" role="tab" aria-selected="false">Tools</button>
@@ -44963,7 +44963,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     <div class="clock" id="clock"></div>
   </div>
 
-  <!-- ================= TIMERS VIEW ================= -->
+  <!-- ================= WAVEFORMS VIEW (id stays "timers") ================= -->
   <div class="view" id="view-timers">
     <div class="timers" id="timers"></div>
   </div>
@@ -46785,7 +46785,7 @@ function dmaTable(pid) {
   let h = `<div class="paramhead">DMA requests ${esc(pid)} can make, and how each one is configured.`
     + ` The buffer addresses are not here: <code>DMA_PeripheralBaseAddr</code> and the memory address are`
     + ` your application's buffer, not a configuration choice. <b>Buffer length</b> is optional: at 0 the`
-    + ` generated C leaves <code>DMA_BufferSize</code> to you as well; set, it is generated and the Timers tab`
+    + ` generated C leaves <code>DMA_BufferSize</code> to you as well; set, it is generated and the Waveforms tab`
     + ` draws the half- and full-transfer points.</div>`;
   for (const c of Object.values(clash).filter((v, i, a) => a.indexOf(v) === i)) {
     h += `<div class="pmnote bad" style="position:static">⚠ ${esc(c.text)} — <b>${esc(c.owners.join(' and '))}</b>.`
@@ -47486,7 +47486,7 @@ function timerTarget(b, v) {
 
 // A calculated value's button becomes a number input; Enter applies it through
 // timerTarget(), Escape or leaving the field calls `cancel` to redraw. Shared with
-// the Timers tab.
+// the Waveforms tab.
 function openTarget(tb, cancel) {
   const inp = document.createElement('input');
   Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: tb.dataset.tv });
@@ -48458,7 +48458,7 @@ function plotNav(o) {
     marked();
   });
 }
-// ---------- timers tab (drawing only; the maths is app/engine/timeline.js) ----
+// ---------- waveforms tab (drawing only; the maths is app/engine/timeline.js) ----
 // A graph of the enabled timers and what their TRGO feeds, an editor for the selected
 // timer, and every output's waveform on one shared time axis. Rendered only while the
 // tab is visible, because the plot is sized to the panel; the tab click redraws it.
@@ -49154,7 +49154,7 @@ function pioAsm() {
     + `<div class="pio-regs">${regs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}${data}</div></div>`;
 }
 
-// ---- interaction, bound once by delegation like the timers tab ----
+// ---- interaction, bound once by delegation like the waveforms tab ----
 {
   const el = document.getElementById('pioc');
   const res = () => U.pio && U.pio.res;

@@ -2561,7 +2561,7 @@ dma:
       min: 0
       max: 65535
       unit: transfers
-      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
     - key: start
       name: Start request after init
       type: bool

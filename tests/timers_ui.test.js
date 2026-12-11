@@ -1,14 +1,14 @@
 // =============================================================================
-// The Timers tab edits the chain itself: "+ timer" switches one on and asks for a
+// The Waveforms tab edits the chain itself: "+ timer" switches one on and asks for a
 // rate, "Drives → + add" links it, a click on an arrow removes the link, and every
 // one of those is a single undo step.
 // =============================================================================
 import { suite, test, assert } from './lib/harness.js';
 import { withPage, browserAvailable } from './lib/browser.js';
 
-suite('timers tab (real browser)');
+suite('waveforms tab (real browser)');
 
-const NO_BROWSER = 'no headless browser here, so the Timers tab was not driven';
+const NO_BROWSER = 'no headless browser here, so the Waveforms tab was not driven';
 
 test('CH32H417: switch a timer on, set its rate, link it, then remove the link from the graph', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
@@ -101,7 +101,7 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     assert.deep(await page.eval(`return { run: timerOverview().timers.map(t => t.pid + ' ' + t.start + ' ' + t.moe),
       button: !!document.querySelector('#timers [data-tm-startall]'), undo: undoLabel() }`),
     { run: ['TIM1 Yes Yes', 'TIM2 Yes undefined', 'TIM3 undefined undefined'], button: false, undo: 'Start all timers' });
-    assert.empty(page.problems(), 'the Timers tab wrote to the console');
+    assert.empty(page.problems(), 'the Waveforms tab wrote to the console');
   });
 });
 
