@@ -27,6 +27,7 @@ function renderTimers() {
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
+    + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion or on each DAC trigger. HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn.' : '')
     + '</p></div></div>';
   const plot = el.querySelector('.tmplot');
   plot.innerHTML = tmWaves(tl, Math.max(520, plot.clientWidth));
@@ -59,14 +60,17 @@ function tmWindow(ov) {
 }
 
 // ---- 1. graph: masters left, their slaves one column right, ADC/DAC last ----
+// "DMA2 CH3": a request's controller and its LOCAL channel number.
+function tmDmaCh(channel) {
+  const c = dmaControllerFor(channel) || {};
+  return `${c.controller || 'DMA'} CH${Number(channel) - ((c.mux && c.mux.base) || 0)}`;
+}
 // The DMA requests an enabled timer raises, one per arrow; a channel two requests share is a warning.
 function tmDma(byId) {
   const clash = new Set(typeof dmaConflicts === 'function' ? dmaConflicts().map(c => String(c.channel)) : []);
   return engineDmaRequests().filter(r => byId[r.owner]).map(r => {
-    const c = dmaControllerFor(r.channel) || {};
-    const ctrl = c.controller || 'DMA';
-    const to = `${ctrl} CH${Number(r.channel) - ((c.mux && c.mux.base) || 0)}`;
-    return { from: r.owner, to, ctrl, request: r.request, warn: clash.has(r.channel) ? `${to} also carries another request` : '' };
+    const to = tmDmaCh(r.channel);
+    return { from: r.owner, to, ctrl: to.split(' ')[0], request: r.request, warn: clash.has(r.channel) ? `${to} also carries another request` : '' };
   });
 }
 function tmGraph(ov) {
@@ -342,6 +346,27 @@ function tmWaves(tl, width) {
       + `<text class="tw-s" x="${LX + 6}" y="${yy + 10}">${esc(a.wave === 'Noise' ? 'DHR + a new LFSR value on each trigger (values not drawn)' : 'DHR → output on each trigger')}</text>`;
     if (!a.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(a.waveHz
       ? `triangle 0…${a.amp} · ${tmHz(a.waveHz)}` : `${a.wave === 'None' ? 'no wave' : a.wave.toLowerCase()} · ${tmHz(a.hz)} updates`)}</text>`;
+    y += 34;
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // DMA lanes: a tick per transfer, HT/TC marks, shading where a Normal-mode channel has stopped
+  for (const a of tl.dmas || []) {
+    const yy = y + 8, yl = yy + AMP;
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(`${a.request} DMA`)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(`→ ${tmDmaCh(a.channel)}`)}</text>`;
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else {
+      if (a.stop !== null) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} result${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
+      body += tooDense(a.xfers.length) ? band(yy, `${a.xfers.length} transfers, narrow the window`)
+        : `<path class="tw-sig t" d="${a.xfers.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
+      const mark = (ts, cls, lbl) => ts.map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
+        + `<text class="tw-s" x="${X(t) + 2}" y="${yl - 1}">${lbl}</text>`).join('');
+      if (!tooDense(a.tc.length * 8)) body += mark(a.ht, 'tw-ht', 'HT') + mark(a.tc, 'tw-tc', 'TC');
+      const tags = [a.rate && `transfers ${tmHz(a.rate)}`, a.rate && a.bytes && tmHz(a.rate * a.bytes).replace('Hz', 'B/s'),
+        a.n && a.rate ? `TC every ${tmTime(a.n / a.rate)} · half-buffer ${tmTime(Math.floor(a.n / 2) / a.rate)}` : !a.n && 'set Buffer length for HT/TC',
+        a.circ ? 'circular' : 'normal'].filter(Boolean);
+      body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
+    }
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }

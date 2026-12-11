@@ -1162,9 +1162,13 @@ field, so a byte transfer truncates every sample. Where the data genuinely canno
 the common case and say so in `request_notes`. Do not leave it blank: the user gets a row
 of generic defaults to fix by hand, and `validate_mcu.py` warns about it.
 
-What is **not** here: the buffer address and the transfer count. `DMA_PeripheralBaseAddr`,
-`DMA_MemoryBaseAddr` and `DMA_BufferSize` are the application's, not a configuration
-choice, and CubeMX does not ask for them either. The generator emits them as named TODOs.
+What is **not** here: the buffer addresses. `DMA_PeripheralBaseAddr` and
+`DMA_MemoryBaseAddr` are the application's, not a configuration choice, and CubeMX does
+not ask for them either. The generator emits them as a named USER ACTION comment.
+
+The transfer count is an optional row: `key: count`, `sdk_field: DMA_BufferSize`,
+`default: 0`. At 0 the generator leaves it in the USER ACTION comment. Set, the
+generator writes it, and the Timers tab uses it for the half- and full-transfer points.
 
 ## `nvic`
 

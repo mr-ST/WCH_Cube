@@ -1500,6 +1500,17 @@ test('CH32H417\'s USER ACTION comment names its OWN split memory fields, not the
     'still not a generator complaint on this part either');
 });
 
+test('a set DMA Buffer length is generated, and the USER ACTION then names only the addresses', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  const id = e.addDmaRequest('USART1_TX');
+  e.setDmaParam(id, 'count', 64);
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /\.DMA_BufferSize = 64;/);
+  assert.match(c, /USER ACTION: the application owns the addresses —\n\s+set \w+\.DMA_PeripheralBaseAddr and \.DMA_Memory0BaseAddr/);
+  assert.equal(/BufferSize before/.test(c), false, 'the length is no longer the application\'s job');
+});
+
 // =============================================================================
 //  Round-6 P0 — a second init struct that only some of the settings ask for
 // =============================================================================

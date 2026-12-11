@@ -143,9 +143,10 @@ function dmaTable(pid) {
   }).join('');
 
   let h = `<div class="paramhead">DMA requests ${esc(pid)} can make, and how each one is configured.`
-    + ` The buffer address and the transfer count are not here: <code>DMA_PeripheralBaseAddr</code>,`
-    + ` <code>DMA_MemoryBaseAddr</code> and <code>DMA_BufferSize</code> are your application's buffer, not a`
-    + ` configuration choice, and the generated C leaves them as named TODOs.</div>`;
+    + ` The buffer addresses are not here: <code>DMA_PeripheralBaseAddr</code> and the memory address are`
+    + ` your application's buffer, not a configuration choice. <b>Buffer length</b> is optional: at 0 the`
+    + ` generated C leaves <code>DMA_BufferSize</code> to you as well; set, it is generated and the Timers tab`
+    + ` draws the half- and full-transfer points.</div>`;
   for (const c of Object.values(clash).filter((v, i, a) => a.indexOf(v) === i)) {
     h += `<div class="pmnote bad" style="position:static">⚠ ${esc(c.text)} — <b>${esc(c.owners.join(' and '))}</b>.`
       + ` The generated C will say <code>#error</code> rather than pick one.</div>`;

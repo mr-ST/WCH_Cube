@@ -1070,6 +1070,7 @@ dma:
       dir: Memory to peripheral
       priority: Low
       mode: Normal
+      count: 0
       pinc: false
       minc: true
       psize: Byte
@@ -1083,6 +1084,7 @@ dma:
       dir: Peripheral to memory
       priority: Low
       mode: Normal
+      count: 0
       pinc: false
       minc: true
       psize: Byte

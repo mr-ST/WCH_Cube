@@ -2215,9 +2215,10 @@ function periphSection() {
 //  channel handle from `dma.register.channel_macro`. A channel the user booked
 //  twice is an #error in cSource(), not last-wins code.
 //
-//  DMA_PeripheralBaseAddr, the memory address field(s) and DMA_BufferSize are
-//  deliberately absent from the data: they are the application's buffer, not a
-//  configuration choice, and CubeMX does not ask for them either. Emitted as a named
+//  DMA_PeripheralBaseAddr and the memory address field(s) are deliberately absent
+//  from the data: they are the application's buffer, not a configuration choice, and
+//  CubeMX does not ask for them either. DMA_BufferSize is an optional `count` row: at
+//  0 it joins them. Emitted as a named
 //  USER ACTION comment, not a TODO, so the file says what the application still has
 //  to fill in - and the FIELD NAMES it names are derived per part, not one fixed set:
 //  CH32H417's `DMA_InitTypeDef` splits the memory pointer into `DMA_Memory0BaseAddr`
@@ -2306,7 +2307,10 @@ function dmaSection() {
       }
     }
     L.push(`        ${st} ${varName} = {0};`);
+    const sizeDef = defs.find(d => d.sdk_field === 'DMA_BufferSize');
+    const sized = !!sizeDef && Number(dmaParamValue(r.id, sizeDef.key)) > 0;
     for (const d of defs) {
+      if (d === sizeDef && !sized) continue;   // 0: left to the application, see USER ACTION
       const value = dmaParamValue(r.id, d.key);
       let text = null;
       if (d.type === 'bool') text = value ? d.sdk_enabled : d.sdk_disabled;
@@ -2336,15 +2340,22 @@ function dmaSection() {
     // THIS request's own `defs` is the signal, not a part-name list this function would
     // have to be told to update by hand for the next part that adds the same shape.
     const doubleBuffer = defs.some(d => d.sdk_field === 'DMA_BufferMode');
-    L.push('        /* USER ACTION: the application owns the addresses and the length —');
-    if (doubleBuffer) {
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, .DMA_Memory0BaseAddr and`);
+    const mem = doubleBuffer ? '.DMA_Memory0BaseAddr' : '.DMA_MemoryBaseAddr';
+    if (sized) {
+      L.push('        /* USER ACTION: the application owns the addresses —');
+      L.push(`           set ${varName}.DMA_PeripheralBaseAddr and ${mem} before this call${doubleBuffer ? '' : '.'}`);
+      if (doubleBuffer) L.push('           (plus .DMA_Memory1BaseAddr too, if DMA_BufferMode above turns double-buffer mode on).');
+      L.push('           They are a buffer, not a configuration choice. */');
+    } else if (doubleBuffer) {
+      L.push('        /* USER ACTION: the application owns the addresses and the length —');
+      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, ${mem} and`);
       L.push('           .DMA_BufferSize before this call (plus .DMA_Memory1BaseAddr too,');
       L.push('           if DMA_BufferMode above turns double-buffer mode on). They are a');
       L.push('           buffer, not a configuration choice, so the configurator does not');
       L.push('           ask for them. */');
     } else {
-      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, .DMA_MemoryBaseAddr and`);
+      L.push('        /* USER ACTION: the application owns the addresses and the length —');
+      L.push(`           set ${varName}.DMA_PeripheralBaseAddr, ${mem} and`);
       L.push('           .DMA_BufferSize before this call. They are a buffer, not a');
       L.push('           configuration choice, so the configurator does not ask for them. */');
     }
