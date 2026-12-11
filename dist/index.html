@@ -35849,54 +35849,78 @@ function solveClock(targets, m = M, s = S) {
 }
 
 /**
- * The one-field change that brings `name` (an entry of clockCalc().over) back into
- * specification without putting anything else out of it, or null. It turns one
- * divider, one PLL multiplier or one PLL pre-divider - never a source, a mux or the
- * crystal, because those are the user's choice. Among the ones that work it prefers
- * fewer remaining faults, then fewer other running clocks moved, then the smallest
- * change of `name` itself. Returns `{ patch, label }`, `patch` for setClock().
+ * The change that brings `name` (an entry of clockCalc().over) back into specification
+ * without putting anything else out of it, or null. It turns dials only - a divider, a
+ * PLL multiplier, pre-divider or post-divider - never a source, a mux or the crystal,
+ * because those are the user's choice. `two` also tries every pair of dials on the path
+ * that feeds `name`, for a PLL that needs ×mul and /div together. Among the changes that
+ * work it prefers fewer dials, fewer remaining faults, fewer other running clocks moved,
+ * then the smallest change of `name` itself. Returns `{ patch, label }` for setClock().
  */
-function clockFix(name, m = M, s = S) {
+function clockFix(name, m = M, s = S, two = false) {
   const c = m && m.clock, k = s && s.clock;
   if (!c || !k) return null;
   const cur = clockCalc(m, s);
   if (!cur.over.includes(name)) return null;
   const curOver = new Set(cur.over);
-  const p = c.prescalers || {};
-  const tries = [];
+  const p = c.prescalers || {}, fp = firstPre(c), plls = pllList(c);
+  // Each dial: its node and every other setting it offers as [patch, label].
+  const dials = [];
   for (const [t, v] of Object.entries(p)) {
     const held = (k.pre || {})[t] ?? (v.options || [])[0];
-    for (const d of v.options || []) if (String(d) !== String(held)) tries.push([{ pre: { [t]: d } }, `${t} /${held} \u2192 /${d}`]);
+    dials.push({ node: t, opts: (v.options || []).filter(d => String(d) !== String(held)).map(d => [{ pre: { [t]: d } }, `${t} /${held} \u2192 /${d}`]) });
   }
-  for (const q of pllList(c)) {
+  for (const q of plls) {
     if (q.def.output_mhz !== undefined) continue;
     const st = pllState(q, k);
     for (const [f, list, sign] of [['mul', q.def.multipliers, '\u00d7'], ['pre', q.def.prediv, '\u00f7'], ['div', q.def.dividers, '/']]) {
       if (q.sys && f === 'div') continue;
-      for (const v of list || []) {
-        if (String(v) === String(st[f])) continue;
-        const patch = q.sys ? { [f === 'mul' ? 'pllMul' : 'pllPre']: v } : { plls: { [q.id]: { [f]: v } } };
-        tries.push([patch, `${q.label} ${sign}${st[f]} \u2192 ${sign}${v}`]);
-      }
+      dials.push({ node: q.id, opts: (list || []).filter(v => String(v) !== String(st[f])).map(v => [
+        q.sys ? { [f === 'mul' ? 'pllMul' : 'pllPre']: v } : { plls: { [q.id]: { [f]: v } } },
+        `${q.label} ${sign}${st[f]} \u2192 ${sign}${v}`]) });
+    }
+  }
+  const merge = (a, b) => {
+    const o = { ...a, ...b };
+    if (a.pre || b.pre) o.pre = { ...a.pre, ...b.pre };
+    if (a.plls || b.plls) {
+      o.plls = { ...a.plls };
+      for (const [id, st] of Object.entries(b.plls || {})) o.plls[id] = { ...o.plls[id], ...st };
+    }
+    return o;
+  };
+  const tries = dials.flatMap(d => d.opts.map(([patch, label]) => [patch, label, 1]));
+  if (two) {
+    // The nodes upstream of `name`, walked the way clockCalc() resolves them.
+    const up = new Set();
+    for (let n = name, guard = 0; n && guard < 64; guard++) {
+      up.add(n);
+      const q = plls.find(x => x.id === n || x.output === n);
+      if (q) { up.add(q.id); const inp = (q.def.inputs || [])[pllState(q, k).in || 0]; n = inp && inp.source; }
+      else if (n === 'SYSCLK') n = k.sys;
+      else if (n === fp) n = 'SYSCLK';
+      else if (p[n]) { const src = tapSource(p[n], n, k); n = !src || src === fp ? fp : src; }
+      else n = null;
+    }
+    const near = dials.filter(d => up.has(d.node) && d.opts.length);
+    for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+      for (const [pa, la] of near[i].opts) for (const [pb, lb] of near[j].opts) tries.push([merge(pa, pb), `${la}, ${lb}`, 2]);
     }
   }
   const val = (r, n) => (r[n] !== undefined ? r[n] : r.plls && r.plls[n] ? r.plls[n].out : 0);
   const moved = r => Object.keys(cur.feeding).filter(id => cur.feeding[id] && id !== name).map(id => id.replace(/^(pre|drv|pll):/, ''))
     .filter(n => Math.abs(val(r, n) - val(cur, n)) > 1e-9 * Math.max(1, val(cur, n))).length;
   let best = null;
-  for (const [patch, label] of tries) {
-    const next = { ...k, ...patch, pre: { ...k.pre, ...patch.pre } };
-    const [id, st] = patch.plls ? Object.entries(patch.plls)[0] : [];
-    if (id) next.plls = { ...k.plls, [id]: { ...(k.plls || {})[id], ...st } };
-    const r = clockCalc(m, { ...s, clock: next });
+  for (const [patch, label, n] of tries) {
+    if (n === 2 && best) break;   // singles come first, and one dial always beats two
+    const r = clockCalc(m, { ...s, clock: merge(k, patch) });
     if (r.over.includes(name) || r.over.some(o => !curOver.has(o))) continue;
-    const key = [r.over.length, moved(r), Math.abs(val(r, name) - val(cur, name)) / (val(cur, name) || 1)];
+    const key = [n, r.over.length, moved(r), Math.abs(val(r, name) - val(cur, name)) / (val(cur, name) || 1)];
     const i = best ? key.findIndex((x, j) => x !== best.key[j]) : 0;
     if (!best || (i >= 0 && key[i] < best.key[i])) best = { key, patch, label };
   }
   return best && { patch: best.patch, label: best.label };
 }
-
 // ---------------------------------------------------------------------------
 //  Derived numbers a peripheral's parameters imply. These belong with the clock
 //  maths because they all start from "which clock actually feeds this block".
@@ -48010,10 +48034,18 @@ function clockHtml(c, r, nodes) {
     const why = n => under.has(n) ? 'below minimum'
       : (((c.prescalers || {})[n] || (c.plls || {})[n] || {}).target_mhz ? 'off target' : 'above maximum');
     // One button per distinct change: one divider often clears several entries at once.
-    const fixes = new Map();
-    for (const n of r.over) { const f = clockFix(n); if (f && !fixes.has(f.label)) fixes.set(f.label, n); }
+    // A fault no single dial clears gets a search over two, run on click: it can take
+    // half a second on a big tree. A search that found nothing hides its button until
+    // the clock changes.
+    const fixes = new Map(), state = JSON.stringify(S.clock);
+    if (U.ckNoFix && U.ckNoFix.state !== state) U.ckNoFix = null;
+    for (const n of r.over) {
+      const f = clockFix(n);
+      if (f) { if (!fixes.has(f.label)) fixes.set(f.label, [n, '']); }
+      else if (!(U.ckNoFix && U.ckNoFix.names.includes(n))) fixes.set(`Search two dials for ${n}`, [n, '2']);
+    }
     h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${why(n)})`).join(', '))}`
-      + [...fixes].map(([label, n]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}">${esc(label)}</button>`).join('')
+      + [...fixes].map(([label, [n, two]]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}"${two ? ' data-two' : ''}>${esc(label)}</button>`).join('')
       + `</div>`;
   }
   if (c.notes) h += `<div class="cnote">${esc(c.notes)}</div>`;
@@ -48253,8 +48285,12 @@ function clockSolve(name, mhz) {
 document.getElementById('clock').addEventListener('click', e => {
   const f = e.target.closest && e.target.closest('button[data-ckfix]');
   if (f) {
-    const fix = clockFix(f.dataset.ckfix);
-    if (fix) { clockApply(fix.patch); toast(`${f.dataset.ckfix}: ${fix.label}`); }
+    const n = f.dataset.ckfix, fix = clockFix(n, M, S, 'two' in f.dataset);
+    if (fix) { clockApply(fix.patch); toast(`${n}: ${fix.label}`); return; }
+    const state = JSON.stringify(S.clock), was = U.ckNoFix && U.ckNoFix.state === state ? U.ckNoFix.names : [];
+    U.ckNoFix = { state, names: [...was, n] };
+    toast(`\u26a0 No change of one or two dials brings ${n} into specification without a new fault \u2014 try another source`);
+    renderClock();
     return;
   }
   const b = e.target.closest && e.target.closest('button[data-target]');
