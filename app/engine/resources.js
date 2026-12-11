@@ -481,6 +481,17 @@ function dmaCouplingWarnings() {
   return out;
 }
 
+/** A request the user configured on a peripheral that is now off: the channel is still
+ * set up, but nothing raises the request — the NVIC rule (nvicIssues) for DMA. */
+function dmaOwnerOffWarnings() {
+  return dmaRequests().filter(r => M.peripherals[r.owner] && !isEnabled(r.owner)).map(r => ({
+    kind: 'dma', severity: 'warning', channel: r.channel,
+    owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
+    text: `DMA ${r.request} is configured but ${r.owner} is switched off — the channel is set up, and nothing will ever trigger it`,
+    fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
+  }));
+}
+
 // =============================================================================
 //  NVIC — which interrupt vectors are on, and at what priority
 // =============================================================================
@@ -886,6 +897,7 @@ export function resourceState() {
     ...((dma && dma.issues) || []),
     ...hard,
     ...dmaCouplingWarnings(),
+    ...dmaOwnerOffWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),

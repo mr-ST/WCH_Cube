@@ -254,7 +254,10 @@ code starts a timer whose output channels MOE holds idle. Pinout lists the same 
 
 **DMA.** A grey arrow is a DMA request that the timer raises. Edit it on the timer's DMA
 Settings tab. A click on the channel opens its controller. The arrow turns red when two
-requests share one channel.
+requests share one channel. A request whose peripheral is off gets a warning with a
+**Remove DMA** button: its channel is still set up, but nothing triggers it. The DMA
+controller's own Mode only silences the shared-channel warning; the generated code sets up
+every configured request either way.
 
 **Waveforms.** Update events, TRGO and each PWM pin (CHxN after dead time and polarity) over a
 window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode. Every other

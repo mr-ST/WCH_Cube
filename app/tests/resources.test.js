@@ -278,6 +278,23 @@ test('every DMA mutation is one undo step', () => {
   assert.equal(e.undoLabel(), 'Add DMA I2C1_TX', 'the label says what it was');
 });
 
+test('a DMA request on a peripheral that is off warns, and the fix removes it', () => {
+  const e = fresh();
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  e.addDmaRequest('ADC1');
+  e.compute();
+  assert.deepEqual(issuesOf(e, 'dma'), [], 'ADC1 is on, so the request is live');
+  e.toggleSetting('ADC1', 'Channels', 'IN1', false);
+  e.compute();
+  const [issue] = issuesOf(e, 'dma');
+  assert.ok(issue && issue.text.includes('ADC1 is switched off'), JSON.stringify(e.E.resourceIssues));
+  assert.deepEqual(issue.owners, ['ADC1', 'DMA1']);
+  e.applyFix(issue.fix);
+  e.compute();
+  assert.deepEqual(e.dmaRequests(), []);
+  assert.deepEqual(issuesOf(e, 'dma'), []);
+});
+
 test('two requests on one channel is a hard conflict that names the owners', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   // channel 6 serves I2C1_TX, TIM1_CH3 and USART2_TX, and can drive one of them
