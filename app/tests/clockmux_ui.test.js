@@ -175,8 +175,12 @@ test('a second PLL’s multiplier recomputes it, and SYSCLK can be driven from i
     assert.equal(r.sysclk, 360);
     assert.ok(r.red, '360 MHz is far over this part’s 48 MHz ceiling');
     assert.match(r.issues, /SYSCLK \(above maximum\)/);
-    assert.deepEqual(await page.eval(`return [...document.querySelectorAll('.issues button[data-ckfix]')].map(b => b.textContent)`), ['HB /1 \u2192 /8'],
-      'HB and ADC share one fix, so one button; no PLL dial gets 24 MHz × 30 / 2 under 48 MHz for SYSCLK, only a source switch does, and that is the user\u2019s choice');
+    const buttons = () => page.eval(`return [...document.querySelectorAll('.issues button[data-ckfix]')].map(b => b.textContent)`);
+    assert.deepEqual(await buttons(), ['Search two dials for SYSCLK', 'HB /1 \u2192 /8'], 'HB and ADC share one fix, so one button');
+    await page.eval(`document.querySelector('.issues button[data-two]').click(); return 1;`);
+    assert.deepEqual(await buttons(), ['HB /1 \u2192 /8'],
+      'no PLL dial pair gets 24 MHz × 30 / 2 under 48 MHz, only a source switch does; a search that found nothing is not offered again');
+    assert.equal(await page.eval(`return S.clock.sys`), 'SERDES_PLL_CLK', 'and it changed nothing');
     assert.deepEqual(page.problems(), []);
   });
 });

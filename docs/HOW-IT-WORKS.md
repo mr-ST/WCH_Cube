@@ -419,8 +419,12 @@ vector on, a vector off when its peripheral is off, and an ADC trigger-pin row o
 trigger is not the pin. A warning with more than one sensible repair (which pin, which
 channel, which master) only gives the text. The Clock tab's "Out of specification" line
 gets a button too (`clockFix()`): it turns one divider, PLL multiplier or PLL pre-divider
-so that the clock is in specification and nothing else goes out of it. It never changes a
-source, a mux or the crystal, so a fault that only a source switch can clear has no button.
+so that the clock is in specification and nothing else goes out of it. When no single dial
+is enough, the button reads "Search two dials" and, on click, tries every pair of dials on
+the path that feeds the clock (a PLL that needs ×mul and /div together, or HB and the ADC
+divider). The search runs on click because it can take half a second on CH32H417; when it
+finds nothing, the button goes away until the clock changes. It never changes a
+source, a mux or the crystal, so a fault that only a source switch can clear has no fix.
 
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.
