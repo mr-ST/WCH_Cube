@@ -426,21 +426,22 @@ export function timerTimeline(W) {
   return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, sim, byId, W) };
 }
 
-// A TIMx_UP / TIMx_CHn DMA request as a lane source: update events or CCn compare matches.
-// shortcut: CCDS = 1 (CHn request on update) and input-capture channels are not modelled;
-// upgrade when the timer gets a CCDS parameter.
+// A TIMx_UP / TIMx_CHn DMA request as a lane source: update events, or CCn compare matches
+// (on the update events instead when CCDS = 1).
+// shortcut: input-capture channels are not modelled; upgrade with a capture-edge source.
 function timerDmaSource(request, sim, byId) {
   const m = /^(TIM\d+)_(?:UP|CH(\d))$/.exec(request);
   const s = m && sim[m[1]];
   if (!s) return null;
-  const [, pid, n] = m, k = Number(n), src = { pid: n ? `${pid} CC${n}` : `${pid} update`, note: s.note, events: [], rate: null };
+  const [, pid, n] = m, k = Number(n), onUp = !n || liveParam(pid, 'ccds') === 'Update event';
+  const src = { pid: n ? `${pid} CC${n}${onUp ? ' (CCDS: on update)' : ''}` : `${pid} update`, note: s.note, events: [], rate: null };
   if (s.note) return src;
   const ch = n && byId[pid].channels.find(c => c.n === k);
   if (ch && /input/i.test(ch.choice)) src.note = `CH${n} is an input capture; its transfers follow the captured edges, not drawn`;
-  else if (n && Number(channelParamValue(pid, k, 'pulse') || 0) > byId[pid].f.period) src.note = `CCR${n} is above ARR, so CC${n} never fires`;
+  else if (n && !onUp && Number(channelParamValue(pid, k, 'pulse') || 0) > byId[pid].f.period) src.note = `CCR${n} is above ARR, so CC${n} never fires`;
   else {
-    src.events = n ? s.ccAt(k) : s.updates;
-    src.rate = n ? timerTriggerRate(`${pid} CC${n}`).hz : byId[pid].f.updateHzExact;
+    src.events = onUp ? s.updates : s.ccAt(k);
+    src.rate = onUp ? byId[pid].f.updateHzExact : timerTriggerRate(`${pid} CC${n}`).hz;
   }
   return src;
 }

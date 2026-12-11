@@ -1013,6 +1013,17 @@ peripherals:
           - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
           - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:10572, 12473). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
       - key: ts
         name: Trigger input (TS)
         group: Master/Slave
@@ -1286,6 +1297,17 @@ peripherals:
           - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
           - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:10572, 12473). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
       - key: ts
         name: Trigger input (TS)
         group: Master/Slave
@@ -1505,6 +1527,17 @@ peripherals:
           - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
           - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:10572, 12473). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
       - key: ts
         name: Trigger input (TS)
         group: Master/Slave
@@ -1708,6 +1741,17 @@ peripherals:
           - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
           - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
         help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC trigger inputs."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:10572, 12473). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
       - key: ts
         name: Trigger input (TS)
         group: Master/Slave
