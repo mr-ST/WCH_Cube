@@ -383,6 +383,17 @@ before this rule can hold Mode Disable with channels ticked. When it opens, Mode
 first other choice, because the generated code already treated that ADC as on. The project
 is marked as changed and a toast names each ADC that moved.
 
+**Dual ADC (CH32H417).** ADC1 is the master and ADC2 the slave (`adc.dual_slave`, RM 11.2.7).
+Dual is a state of the pair, so choosing Dual on one ADC sets it on the other, and leaving
+Dual on one leaves it on both. The Dual-ADC mode row is one value for the pair: the vendor
+examples pass the same init struct to both ADCs. A file whose two Mode rows disagree opens
+as it is and gets a warning. The checks follow the RM: the slave trigger must be SWSTART.
+Modes with a regular group need ADC1 DMA at Word width, because ADC2's result is in bits
+31:16 of ADC1_RDATAR. Only ADC1 has DMA. Interleaved modes need the same single channel on
+both ADCs and sampling under 7 (fast) or 14 (slow) cycles. Simultaneous modes must not use
+one channel at the same rank on both ADCs. Their sequences must be equal, or the trigger
+interval must be longer than the longer sequence.
+
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.
 
