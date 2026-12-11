@@ -60,7 +60,7 @@ if (!ONE) {
   const ALONE = ['tests/perf.test.js', 'app/tests/engine.test.js'];
   // shortcut: the longest files, measured once, start first so they do not finish last;
   // re-measure when the run's tail grows (the slowest files are printed below).
-  const LONG = ['tests/generated_project.test.js', 'tests/clock_ui.test.js', 'tests/check_dist_fresh.test.js',
+  const LONG = ['tests/desktop.test.js', 'tests/generated_project.test.js', 'tests/clock_ui.test.js', 'tests/check_dist_fresh.test.js',
     'tests/legibility.test.js', 'tests/sdk_names.test.js', 'tests/smoke.js', 'tests/layout_orientation.test.js',
     'app/tests/tree.test.js', 'tests/layout.test.js'];
   const rank = f => { const i = LONG.indexOf(relOf(f)); return i < 0 ? LONG.length : i; };
