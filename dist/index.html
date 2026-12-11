@@ -3423,10 +3423,13 @@ peripherals:
           - { name: TIM2 CC2              , value: 3, sdk: ADC_ExternalTrigConv_T2_CC2 }
           - { name: TIM3 TRGO             , value: 4, sdk: ADC_ExternalTrigConv_T3_TRGO }
           - { name: TIM4 CC4              , value: 5, sdk: ADC_ExternalTrigConv_T4_CC4 }
-          - { name: EXTI line 11 / TIM8 TRGO, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO }
+          - { name: EXTI line 11, legacy: EXTI line 11 / TIM8 TRGO, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO }
+          - { name: TIM8 TRGO, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO }
           - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
         help: >
           ADCx_CTLR2 EXTSEL[19:17], codes 000..111 (RM 11.3.3, CH32H417RM.md:14768).
+          EXTSEL=6 selects EXTI11 at reset; TIM8 TRGO additionally requires the
+          ADC1 regular trigger AFIO remap (RM Table 9-28).
           NOTE THE LAST ONE'S TWO NAMES, recorded rather than reconciled: the SPL macro is
           spelled ADC_ExternalTrigConv_None (ch32h417_adc.h:78) and the reference manual
           calls code 111 "SWSTART software trigger". They are the same encoding; the label
@@ -3527,6 +3530,20 @@ peripherals:
         sdk_args: [$VALUE]
         sdk_call_order: after_init
         depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: trig_afio_clock
+        name: AFIO clock for TIM8 trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: trig, equals: TIM8 TRGO }
+      - key: trig_remap
+        name: ADC1 regular trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC1_ETRGREG, $VALUE] # ch32h417_gpio.h:84
+        sdk_call_order: before_structs
+        depends_on: { param: trig, equals: TIM8 TRGO }
       - key: exttrig
         name: External trigger enable (EXTTRIG)
         const: ENABLE
@@ -3688,10 +3705,13 @@ peripherals:
           - { name: TIM2 CC2              , value: 3, sdk: ADC_ExternalTrigConv_T2_CC2 }
           - { name: TIM3 TRGO             , value: 4, sdk: ADC_ExternalTrigConv_T3_TRGO }
           - { name: TIM4 CC4              , value: 5, sdk: ADC_ExternalTrigConv_T4_CC4 }
-          - { name: EXTI line 11 / TIM8 TRGO, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO }
+          - { name: EXTI line 11, legacy: EXTI line 11 / TIM8 TRGO, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO }
+          - { name: TIM8 TRGO, value: 6, sdk: ADC_ExternalTrigConv_Ext_IT11_TIM8_TRGO }
           - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
         help: >
           ADCx_CTLR2 EXTSEL[19:17], codes 000..111 (RM 11.3.3, CH32H417RM.md:14768).
+          EXTSEL=6 selects EXTI11 at reset; TIM8 TRGO additionally requires the
+          ADC2 regular trigger AFIO remap (RM Table 9-30 and AFIO_PCFR1 bit 3).
           NOTE THE LAST ONE'S TWO NAMES, recorded rather than reconciled: the SPL macro is
           spelled ADC_ExternalTrigConv_None (ch32h417_adc.h:78) and the reference manual
           calls code 111 "SWSTART software trigger". They are the same encoding; the label
@@ -3792,6 +3812,20 @@ peripherals:
         sdk_args: [$VALUE]
         sdk_call_order: after_init
         depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: trig_afio_clock
+        name: AFIO clock for TIM8 trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: trig, equals: TIM8 TRGO }
+      - key: trig_remap
+        name: ADC2 regular trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC2_ETRGREG, $VALUE] # ch32h417_gpio.h:86
+        sdk_call_order: before_structs
+        depends_on: { param: trig, equals: TIM8 TRGO }
       - key: exttrig
         name: External trigger enable (EXTTRIG)
         const: ENABLE
