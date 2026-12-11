@@ -516,6 +516,7 @@ test('CH32X035: ADC1 Parameter Settings shows the pin of each rank, the timer tr
         trig: calc('Trigger rate') && calc('Trigger rate').cells[0].textContent,
         seq: calc('Sequence time').cells[0].textContent,
       };
+      out.btnText = calc('Sequence time').querySelector('button[data-dadd]').textContent;
       calc('Sequence time').querySelector('button[data-dadd]').click();
       out.dma = engineDmaRequests().map(x => x.request + '@' + x.channel);
       out.seqDma = calc('Sequence time').cells[0].textContent;
@@ -525,9 +526,32 @@ test('CH32X035: ADC1 Parameter Settings shows the pin of each rank, the timer tr
     assert.ok(r.ranks[0].includes('PA0') && r.ranks[1].includes('PA1'), r.ranks.join(' | '));
     assert.ok(r.trig && r.trig.includes('TIM1'), r.trig || 'a timer trigger adds a Trigger rate row');
     assert.match(r.seq, /no DMA/);
+    assert.equal(r.btnText, 'Add DMA ADC1 → channel 1');
     assert.deep(r.dma, ['ADC1@1'], 'the button books the ADC1 request');
     assert.match(r.seqDma, /ADC1 on DMA channel 1/);
     assert.notOk(r.btn, 'the button goes once ADC1 has a DMA request');
+    assert.empty(page.problems(), 'the ADC rows wrote to the console');
+  });
+});
+
+test('CH32L103: the Add DMA button names the request that already holds the only ADC1 channel', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32L103');
+    const r = await page.eval(`
+      document.querySelector('.tab[data-view="pinout"]').click();
+      addDmaRequest('USART4_TX');
+      toggleSetting('ADC1', 'Channels', 'IN0');
+      toggleSetting('ADC1', 'Channels', 'IN1');
+      selectPeripheral('ADC1');
+      document.querySelector('#ctabs .ctab[data-ctab="param"]').click();
+      const row = [...document.querySelectorAll('#cbody tr.calc')].find(tr => tr.cells[0].firstChild.textContent === 'Sequence time');
+      const b = row.querySelector('button[data-dadd]');
+      return { note: row.cells[0].textContent, clash: b.classList.contains('clash'), text: b.textContent };
+    `);
+    assert.match(r.note, /DMA channel 1 is held by USART4_TX/);
+    assert.ok(r.clash, 'the button is marked as a clash');
+    assert.equal(r.text, 'Add DMA ADC1 → channel 1');
     assert.empty(page.problems(), 'the ADC rows wrote to the console');
   });
 });
