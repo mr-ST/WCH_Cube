@@ -158,19 +158,25 @@ export function timerLinks(byId = {}) {
 export function adcTrigger(pid) {
   for (const d of paramDefs(pid)) {
     if (!d.options || !paramApplies(pid, d)) continue;
-    const label = String(paramValue(pid, d.key)), m = TRIG_RE.exec(label);
-    if (!m) continue;
-    const [, timer, event] = m, out = { key: d.key, label, timer, event, hz: null, why: '' };
-    const f = M.peripherals[timer] && isEnabled(timer) ? timerFrequency(timer) : null;
-    if (!f || !f.hzExact) { out.why = f ? `${timer} has no known rate` : `${timer} is not enabled`; return out; }
-    const cc = f.hzExact * (f.mode === 'center' ? 2 : 1);
-    const trgo = event === 'TRGO' ? liveParam(timer, 'trgo') : null;
-    out.hz = event !== 'TRGO' ? cc : trgo === 'Update' ? f.updateHzExact
-      : /REF$/.test(trgo || '') ? f.hzExact : /^Compare/.test(trgo || '') ? cc : null;
-    if (!out.hz) out.why = `${timer} TRGO is ${trgo || 'not set'}, which is not a periodic event`;
-    return out;
+    const out = timerTriggerRate(String(paramValue(pid, d.key)));
+    if (out) return { key: d.key, ...out };
   }
   return null;
+}
+
+// How often a "TIMx TRGO" / "TIMx CCn" trigger option fires, or null when it names no timer.
+function timerTriggerRate(label) {
+  const m = TRIG_RE.exec(label);
+  if (!m) return null;
+  const [, timer, event] = m, out = { label, timer, event, hz: null, why: '' };
+  const f = M.peripherals[timer] && isEnabled(timer) ? timerFrequency(timer) : null;
+  if (!f || !f.hzExact) { out.why = f ? `${timer} has no known rate` : `${timer} is not enabled`; return out; }
+  const cc = f.hzExact * (f.mode === 'center' ? 2 : 1);
+  const trgo = event === 'TRGO' ? liveParam(timer, 'trgo') : null;
+  out.hz = event !== 'TRGO' ? cc : trgo === 'Update' ? f.updateHzExact
+    : /REF$/.test(trgo || '') ? f.hzExact : /^Compare/.test(trgo || '') ? cc : null;
+  if (!out.hz) out.why = `${timer} TRGO is ${trgo || 'not set'}, which is not a periodic event`;
+  return out;
 }
 
 // ---- writers for the Timers tab: each is one undo step ----
@@ -415,7 +421,46 @@ export function timerTimeline(W) {
   };
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
-  return { W, links: ov.links, timers, adcs };
+  return { W, links: ov.links, timers, adcs, dacs: dacLanes(sim, W) };
+}
+
+/**
+ * Each timer-triggered DAC channel over [0, W]: the trigger times and, for a triangle
+ * wave, the counter after each one (`steps` as [t, value], 0..amp and back, so one wave
+ * is 2*amp triggers). Software, EXTI and no trigger get no lane, like the ADC.
+ * shortcut: the 3 HB clocks from trigger to DOR are drawn as 0 and noise values are
+ * not modelled (the RM's LFSR figure is unreadable); upgrade with a scope capture.
+ */
+function dacLanes(sim, W) {
+  const out = [];
+  for (const pid of Object.keys(M.peripherals)) {
+    if (!isEnabled(pid) || !channelParamDefs(pid).some(d => d.key === 'wave')) continue;
+    for (const r of activeInstances(pid).instances) {
+      const tr = timerTriggerRate(String(channelParamValue(pid, r.n, 'trigger')));
+      if (!tr) continue;
+      const wave = String(channelParamValue(pid, r.n, 'wave'));
+      const amp = wave === 'None' ? 0 : Number((/amplitude (\d+)/.exec(String(channelParamValue(pid, r.n, 'lfsr_mask'))) || [])[1]) || 0;
+      const lane = { pid: `${pid} ch${r.n}`, trigger: tr.label, hz: tr.hz, wave, amp, triggers: [], steps: [], note: '' };
+      if (wave === 'Triangle' && tr.hz && amp) lane.waveHz = tr.hz / (2 * amp);
+      const s = sim[tr.timer];
+      if (!s) lane.note = tr.why;
+      else if (s.note) lane.note = `${tr.timer}: ${s.note}`;
+      else if (!tr.hz) lane.note = tr.why;
+      else {
+        lane.triggers = s.trgo.edges.filter(e => e < W);
+        if (wave === 'Triangle' && amp) {
+          let v = 0, dir = 1;
+          for (const e of lane.triggers) {
+            v += dir;
+            if (v >= amp) dir = -1; else if (v <= 0) dir = 1;
+            lane.steps.push([e, v]);
+          }
+        }
+      }
+      out.push(lane);
+    }
+  }
+  return out;
 }
 
 /**
