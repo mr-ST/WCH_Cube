@@ -1081,6 +1081,7 @@ dma:
       priority: Low
       mode: Normal
       count: 0
+      start: false
       pinc: false
       minc: true
       psize: Byte
@@ -1095,6 +1096,7 @@ dma:
       priority: Low
       mode: Normal
       count: 0
+      start: false
       pinc: false
       minc: true
       psize: Byte
