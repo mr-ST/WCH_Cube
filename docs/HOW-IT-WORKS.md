@@ -362,7 +362,10 @@ than that time, the ADC gets a warning, because it is still converting when the 
 arrives, and the row is red whenever the trigger has no rate. Each rank row shows the pin of
 its channel; an internal channel already says so in its name. When a sequence has more than
 one channel and no DMA request, the Sequence time row says that the code must read each
-result before the next one replaces it.
+result before the next one replaces it, and an **Add DMA** button under it books the ADC
+request on the first legal channel that no other request holds. After that, the row names
+the DMA channel. If every legal channel is in use, the request goes on its first legal
+channel, and the usual DMA conflict shows.
 
 **ADC Mode and channels.** On a part whose ADC has a Mode select (CH32H417, CH32L103), Mode
 and the channel boxes move together. A ticked channel, from the box or from a pin, moves Mode

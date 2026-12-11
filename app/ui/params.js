@@ -248,9 +248,11 @@ function computedRows(pid) {
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 1) {
-          const dma = engineDmaRequests().some(r => r.owner === pid);
+          const dma = engineDmaRequests().find(r => r.owner === pid);
+          const req = !dma && typeof dmaAddableRequests === 'function' && dmaAddableRequests().find(r => r.owner === pid);
           add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel`
-            + (dma ? '' : ' · no DMA: read each result before the next lands'));
+            + (dma ? ` · ${dma.request} on DMA channel ${dma.channel}` : ' · no DMA: read each result before the next lands'));
+          if (req) out[out.length - 1].dmaAdd = req.request;
         }
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
         if (tr) {
@@ -485,7 +487,8 @@ function paramTable(pid) {
         ? `<button type="button" class="val tgt" data-tt="${attr(c.tgt)}" data-tp="${attr(pid)}" data-tc="${attr(c.ch || '')}"`
           + ` data-tv="${attr(c.value)}" title="Click to enter a target">${esc(c.value)}</button>`
         : `<span class="val">${esc(c.value)}</span>`;
-      h += `<tr class="calc${c.warn ? ' warn' : ''}"><td>${esc(c.name)}${c.note ? `<span class="pnote">${esc(c.note)}</span>` : ''}</td>` +
+      h += `<tr class="calc${c.warn ? ' warn' : ''}"><td>${esc(c.name)}${c.note ? `<span class="pnote">${esc(c.note)}</span>` : ''}`
+        + (c.dmaAdd ? `<button type="button" class="pfix" data-dadd="${attr(c.dmaAdd)}">Add DMA ${esc(c.dmaAdd)}</button>` : '') + `</td>` +
         `<td>${val}${c.unit ? ` <span class="unit">${esc(c.unit)}</span>` : ''}</td></tr>`;
     }
   }
@@ -546,6 +549,12 @@ document.getElementById('cbody').addEventListener('click', e => {
   if (e.target.id === 'dma-add-go') {
     const sel = document.getElementById('dma-add');
     if (sel) { try { addDmaRequest(sel.value); dmaPick = sel.value; } catch (err) { toast(err.message); } }
+    renderAll(); return;
+  }
+  const dadd = e.target.closest('[data-dadd]');
+  if (dadd) {                               // one-click DMA from a Calculated row: first channel no other request holds
+    const r = dadd.dataset.dadd, used = new Set(engineDmaRequests().map(x => x.channel));
+    try { addDmaRequest(r, dmaLegalChannels(r).find(c => !used.has(c))); toast(`${r} added — see the DMA tab`); } catch (err) { toast(err.message); }
     renderAll(); return;
   }
   const pick = e.target.closest('tr[data-dpick]');
