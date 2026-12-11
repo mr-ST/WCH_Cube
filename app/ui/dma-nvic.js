@@ -296,7 +296,8 @@ function renderNvicOverview(mode, body) {
     facts += fact('Priority grouping', esc(groups[0].name));
   }
   mode.innerHTML = `<div class="nvicfacts"><p>${esc(n.controller || 'NVIC')} — ${vectors.length} interrupt vector${vectors.length === 1 ? '' : 's'} on this part,`
-    + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`;
+    + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`
+    + (E.resourceIssues || []).filter(r => r.kind === 'nvic').map(resIssueRow).join('');
   const gs = mode.querySelector('#nvic-group');
   if (gs) gs.onchange = () => {
     // Priorities already set are clamped into the new range by the engine, so re-render

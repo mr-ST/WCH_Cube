@@ -477,6 +477,8 @@ test('H417 dual ADC: Dual moves both ADCs, one DUALMOD for the pair, and each RM
   obj.peripherals.ADC2.settings.Mode = 'Independent';
   e.projectApply(e.yamlDump(obj));
   assert.deepEqual([modes(), dual(/ADC1 is Dual .* but ADC2 is Independent/)], [[DUAL, 'Independent'], 1], 'a mixed file is reported, not repaired');
+  e.applyFix(e.E.resourceIssues.find(i => /but ADC2 is Independent/.test(i.text)).fix);
+  assert.deepEqual(modes(), [DUAL, DUAL], 'until the user clicks its fix');
 });
 
 test('H417 dual ADC: each one-click fix clears its own warning', () => {
@@ -700,8 +702,8 @@ test('timer start: one end of a link started, or outputs started with MOE off, e
 
   e.setParam('TIM1', 'start', 'Yes');
   assert.deepEqual(timerIssues(), ['TIM1 starts after init with MOE off, so its output pins stay idle until your code calls TIM_CtrlPWMOutputs']);
-  e.setParam('TIM1', 'moe', 'Yes');
-  assert.deepEqual(timerIssues(), []);
+  e.applyFix(e.E.resourceIssues.find(i => i.kind === 'timer').fix);
+  assert.deepEqual([e.paramValue('TIM1', 'moe'), timerIssues()], ['Yes', []]);
   e.setParam('TIM1', 'moe', 'No');
   e.setSetting('TIM1', 'Channel1', 'Input Capture');
   assert.deepEqual(timerIssues(), [], 'an input needs no MOE');
@@ -1367,6 +1369,9 @@ test('ADC warnings: no channel ticked, trigger pin vs trigger source', () => {
   e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
   assert.deepEqual(adc(), ['ADC1 is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose',
     'ADC1 routes an external trigger pin but its trigger is Software trigger (SWSTART) — the pin starts nothing']);
+  e.applyFix(e.E.resourceIssues.find(i => /routes an external trigger pin/.test(i.text)).fix);
+  assert.equal(e.S.periph.ADC1.settings[pinRow.name], 'Disable', 'the fix switches the unused pin row off');
+  e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
   e.toggleSetting('ADC1', 'Channels', e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').choices[0].name);
   e.setParam('ADC1', 'trig', 'External pin (Regular group external trigger row)');
   assert.deepEqual(adc(), []);

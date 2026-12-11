@@ -26,6 +26,7 @@ import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
 import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, adcPair, setParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
+import { setSetting } from './engine.js';
 import { timerLinks, timerMoeWarnings, adcTrigger } from './timeline.js';
 import { adcTiming, clockCalc } from './clock.js';
 
@@ -443,6 +444,9 @@ export function applyFix(fix) {
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
     else if (fix.op === 'dmaOn') switchControllerOn(a);
+    else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
+    else if (fix.op === 'nvic') setNvicVector(a, b);
+    else if (fix.op === 'setting') setSetting(a, b, c);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
 }
@@ -501,6 +505,7 @@ function dmaCouplingWarnings() {
       kind: 'dma', severity: 'warning', owners: [r.owner, owner && owner.controller].filter(Boolean),
       text: `${r.owner} moves 16-bit data but ${r.request} transfers ${psize} / ${msize}`
         + ' — both widths should be Half Word or the transfer is misaligned',
+      fix: { label: `Set ${r.request} widths to Half Word`, op: 'dmaParams', args: [r.id, { psize: 'Half Word', msize: 'Half Word' }] },
     });
   }
   return out;
@@ -764,6 +769,7 @@ function extiVectorWarnings() {
         + ` One vector covers line${row.vector.lines[0] === row.vector.lines[1] ? '' : 's'}`
         + ` ${row.vector.lines[0]}${row.vector.lines[0] === row.vector.lines[1] ? '' : `-${row.vector.lines[1]}`},`
         + ' so enabling it once covers all of them',
+      fix: { label: `Enable ${row.vector.name}`, op: 'nvic', args: [row.vector.name, { enabled: true }] },
     });
   }
   return out;
@@ -773,9 +779,12 @@ function extiVectorWarnings() {
 const timerLinkWarnings = () => [
   ...timerLinks().filter(l => l.warn).map(l => ({
     kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
-    text: `${l.from} → ${l.to}: ${l.warn}`,
+    text: `${l.from} → ${l.to}: ${l.warn}`, ...(l.fix && { fix: l.fix }),
   })),
-  ...timerMoeWarnings().map(t => ({ kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn })),
+  ...timerMoeWarnings().map(t => ({
+    kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn,
+    fix: { label: `Set ${t.pid} MOE on`, op: 'param', args: [t.pid, 'moe', 'Yes'] },
+  })),
 ];
 
 /**
@@ -786,7 +795,7 @@ const timerLinkWarnings = () => [
  */
 function adcWarnings(clock) {
   const out = [];
-  const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -809,7 +818,8 @@ function adcWarnings(clock) {
     const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
     const pinTrig = trig.startsWith('External pin');
     if (pinOn && !pinTrig) {
-      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`);
+      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`,
+        { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
     } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
       warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
     }
@@ -833,12 +843,15 @@ function adcDualWarnings(clock) {
     const warn = (text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text, ...(fix && { fix }) });
     const modeOf = p => S.periph[p].settings.Mode, mOn = modeOf(master) === pair.dual, sOn = modeOf(slave) === pair.dual;
     if (mOn !== sOn) {
-      warn(`${mOn ? master : slave} is ${pair.dual} but ${mOn ? slave : master} is ${modeOf(mOn ? slave : master)} — the pair runs in dual mode only when both Mode rows say so`);
+      const off = mOn ? slave : master;
+      warn(`${mOn ? master : slave} is ${pair.dual} but ${off} is ${modeOf(off)} — the pair runs in dual mode only when both Mode rows say so`,
+        { label: `Set ${off} Mode to ${pair.dual}`, op: 'setting', args: [off, 'Mode', pair.dual] });
       continue;
     }
     if (!mOn) continue;
     if (String(paramValue(slave, 'mode_dual')) !== String(pair.modeName)) {
-      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`);
+      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`,
+        { label: `Set ${slave} dual mode to ${pair.modeName}`, op: 'param', args: [slave, 'mode_dual', pair.modeName] });
     }
     if (!/SWSTART/.test(String(paramValue(slave, 'trig')))) {
       const sw = ((paramDefs(slave).find(d => d.key === 'trig') || {}).options || []).find(o => /SWSTART/.test(o.name));
@@ -895,6 +908,7 @@ function nvicIssues() {
       kind: 'nvic', severity: 'warning', owners: [v.peripheral].filter(Boolean),
       text: `${v.name} is enabled but ${v.peripheral ? `${v.peripheral} is switched off` : 'nothing raises it'}`
         + ' — the vector will never fire',
+      fix: { label: `Disable ${v.name}`, op: 'nvic', args: [v.name, { enabled: false }] },
     });
   }
   return out;

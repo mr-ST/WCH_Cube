@@ -242,8 +242,7 @@ function tmEditor(ov) {
       : `<input type="number" data-tm-param="${key}" min="${d.min}" max="${d.max}" value="${attr(v)}" aria-label="${attr(d.name)}">`;
     h += row(d.name, ctl, key === 'deadtime' && t.deadtimeNs !== null ? `${tmNum(t.deadtimeNs)} ns` : '');
   }
-  const warns = [...ov.links.filter(l => l.warn && (l.from === pid || l.to === pid)).map(l => `${l.from} → ${l.to}: ${l.warn}`), t.moeWarn]
-    .filter(Boolean).map(w => `<div class="issue">⚑ ${esc(w)}</div>`).join('');
+  const warns = (E.resourceIssues || []).filter(r => r.kind === 'timer' && r.owners.includes(pid)).map(resIssueRow).join('');
   return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>${warns}`
     + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button>`;
 }

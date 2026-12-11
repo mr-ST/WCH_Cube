@@ -82,6 +82,8 @@ test('CH32H417: switch a timer on, set its rate, link it, then remove the link f
     await tog('start');
     assert.equal(await page.eval(`return document.querySelector('#timers .tm-node[data-tm-pid="TIM1"] [data-tm-tog="moe"]').classList.contains('warn')`), true,
       'PWM started with MOE off turns "MOE off" red');
+    assert.equal(await page.eval(`U.tmSel = 'TIM1'; renderAll(); const b = document.querySelector('#timers button[data-fix]'); return b && b.textContent;`),
+      'Set TIM1 MOE on', 'the side panel offers the one-click fix, not bare text');
     await tog('moe');
     assert.deep(await page.eval(`return [paramValue('TIM1', 'start'), paramValue('TIM1', 'moe'), undoLabel()]`), ['Yes', 'Yes', 'TIM1 Main output enable (MOE)']);
     assert.equal(await run('TIM1'), '▶ starts · MOE on');
