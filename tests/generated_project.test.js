@@ -166,9 +166,11 @@ async function pioRun(args, root) {
   let r;
   for (let attempt = 0; attempt < 4; attempt++) {
     r = await run(pio().cmd, args, root);
-    // Every pio run opens ~/.platformio/packages.lock; on Windows a parallel run that holds it
-    // makes this one die with PermissionError instead of waiting.
-    if (!/PermissionError.*packages\.lock/.test(r.out)) break;
+    // Every pio run opens ~/.platformio/packages.lock and the state file in .cache/downloads;
+    // on Windows a parallel run that holds one makes this one die (PermissionError, or the
+    // IOError pio reports as HomeDirPermissionsError) instead of waiting.
+    if (!/PermissionError.*packages\.lock|HomeDirPermissionsError/.test(r.out)) break;
+    await new Promise(res => setTimeout(res, 2000 * (attempt + 1)));
   }
   return r;
 }
