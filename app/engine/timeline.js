@@ -410,6 +410,13 @@ export function timerTimeline(W) {
       const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
       return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
     };
+    // CNT at time x: the local time of the segment that holds x, frozen after it (Gated, stopped)
+    r.cntAt = x => {
+      let tau = 0;
+      for (const [t0, t1, tau0] of r.segs) { if (x < t0) break; tau = tau0 + Math.min(x, t1) - t0; }
+      const A = f.period, p = (tau / T) % 1, up = Math.min(Math.floor(p * (A + 1)), A);
+      return f.mode === 'center' ? Math.round((p < 0.5 ? p : 1 - p) * 2 * A) : f.mode === 'down' ? A - up : up;
+    };
     const trgo = t.trgo || 'Reset';
     if (trgo === 'Update') r.trgo = pulses(r.updates);
     else if (trgo === 'Enable') r.trgo = r.start === null ? r.trgo : { edges: [r.start], high: [[r.start, W]] };

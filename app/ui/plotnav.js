@@ -6,7 +6,8 @@
 // plotMarks() into its SVG. Handlers are bound once by delegation on o.el.
 // o: { el, box: the focusable plot box selector, LX, R: the plot margins in px, st() → the state or
 //   null, end() → the longest view, min() → the shortest, fit() → [a, b], draw(), sec: unit → s,
-//   step: round marker times to whole units, read(t) → the cursor text, mark(): after a marker moves }
+//   step: round marker times to whole units, read(t) → the cursor text, mark(): after a marker moves,
+//   vals(t) → [{ y, text }]: optional values written beside the cursor line, one per lane }
 const PN_SNAP = 6;
 
 const plotNavHead = (st, sec, hint) => '<button type="button" data-plot-z="in" aria-label="Zoom in">+</button>'
@@ -22,12 +23,12 @@ function plotAB(st, sec) {
   return `${at('A', a)} · ${at('B', b)} · Δt ${tmTime(d)} · 1/Δt ${d ? tmHz(1 / d) : '—'}`;
 }
 
-// The A/B lines, their letters and the hidden cursor line, from y = 0 to h.
+// The A/B lines, their letters, the hidden cursor line from y = 0 to h and its values.
 function plotMarks(st, X, h) {
   const [v0, v1] = st.view;
   const m = (t, k) => t != null && t >= v0 && t <= v1
     ? `<line class="plot-mk ${k}" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${h}"/><text class="plot-mk-l ${k}" x="${X(t) + 3}" y="${h - 3}">${k.toUpperCase()}</text>` : '';
-  return m(st.a, 'a') + m(st.b, 'b') + `<line class="plot-cur" x1="0" x2="0" y1="0" y2="${h}" visibility="hidden"/>`;
+  return m(st.a, 'a') + m(st.b, 'b') + '<g class="plot-vals"></g>' + `<line class="plot-cur" x1="0" x2="0" y1="0" y2="${h}" visibility="hidden"/>`;
 }
 
 function plotNav(o) {
@@ -88,9 +89,15 @@ function plotNav(o) {
       return;
     }
     const svg = e.target.closest && e.target.closest(`#${el.id} ${o.box} svg`), cur = el.querySelector('.plot-cur');
-    if (!svg || !cur || !o.st()) { if (cur) cur.setAttribute('visibility', 'hidden'); return; }
-    const g = geom(svg), x = g.x(e.clientX), t = g.t(e.clientX), st = o.st();
-    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', x >= o.LX ? 'visible' : 'hidden');
+    const vals = el.querySelector('.plot-vals');
+    if (!svg || !cur || !o.st()) { if (cur) cur.setAttribute('visibility', 'hidden'); if (vals) vals.innerHTML = ''; return; }
+    const g = geom(svg), x = g.x(e.clientX), t = g.t(e.clientX), st = o.st(), on = x >= o.LX;
+    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', on ? 'visible' : 'hidden');
+    if (vals && o.vals) {
+      // right of the line, or left of it near the right edge
+      const left = x > svg.viewBox.baseVal.width - o.R - 130, tx = left ? x - 4 : x + 4;
+      vals.innerHTML = on ? o.vals(t).map(v => `<text class="plot-val" x="${tx}" y="${v.y}"${left ? ' text-anchor="end"' : ''}>${esc(v.text)}</text>`).join('') : '';
+    }
     const rd = el.querySelector('.plot-read');
     if (rd) rd.textContent = o.read(t) + (st.a != null ? ` · Δ A ${tmTime(o.sec(Math.abs(t - st.a)))}` : '');
   });

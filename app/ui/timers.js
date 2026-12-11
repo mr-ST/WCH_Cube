@@ -258,10 +258,17 @@ function tmWaveHead(ov, win) {
     + `${plotNavHead(U.tmNav, t => t, 'Wheel or +/− zooms, drag or arrow keys pan, Esc clears the markers.')}</div>`;
 }
 
+// "high 12 µs": the level at x and how long it lasts; no length where the window cuts it.
+function tmLevel(iv, x, W) {
+  const i = iv.findIndex(([, b]) => b > x), hi = i >= 0 && iv[i][0] <= x;
+  const [a, b] = hi ? iv[i] : [i > 0 ? iv[i - 1][1] : i < 0 && iv.length ? iv.at(-1)[1] : 0, i >= 0 ? iv[i][0] : W];
+  return (hi ? 'high' : 'low') + (a > 0 && b < W ? ' ' + tmTime(b - a) : '');
+}
+
 // Draws nav.view = [v0, v1] of the simulated [0, tl.W]; every time drawn inside the view goes to
-// nav.edges, the edges a marker snaps to.
+// nav.edges, the edges a marker snaps to, and nav.lanes holds what each lane reads at the cursor.
 function tmWaves(tl, width, nav) {
-  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W, [v0, v1] = nav.view, edges = [];
+  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W, [v0, v1] = nav.view, edges = [], lanes = [];
   const X0 = t => +(LX + (Math.min(Math.max(t, v0), v1) - v0) / (v1 - v0) * PW).toFixed(2);
   const X = t => { if (t > v0 && t < v1) edges.push(t); return X0(t); };
   const inV = t => t >= v0 && t <= v1, over = ([a, b]) => b > v0 && a < v1;
@@ -286,6 +293,7 @@ function tmWaves(tl, width, nav) {
     if (!t.f.hz || s.dense) { body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(s.note || 'rate unknown')}</text>`; y += RH; continue; }
     if (s.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 9}" text-anchor="end">${esc(s.note)}</text>`;
     // update events, and TRGO when it is not just the update pulse
+    lanes.push({ y: y + 11, at: x => `CNT ${s.cntAt(x)}` });
     const ups = s.updates.filter(inV);
     body += tooDense(ups.length) ? band(y + 10, `${ups.length} update events`)
       : ups.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
@@ -293,6 +301,7 @@ function tmWaves(tl, width, nav) {
     y += RH;
     if (t.trgo && !['Reset', 'Update'].includes(t.trgo)) {
       const hi = s.trgo.high.filter(over);
+      lanes.push({ y: y + 11, at: x => tmLevel(s.trgo.high, x, W) });
       body += `<text class="tw-s" x="${LX - 6}" y="${y + 11}" text-anchor="end">TRGO ${esc(t.trgo)}</text>`
         + (tooDense(hi.length) ? band(y, `${hi.length} pulses`) : `<path class="tw-sig t" d="${wave(hi, y)}"/>`);
       y += RH;
@@ -300,6 +309,7 @@ function tmWaves(tl, width, nav) {
     for (const c of s.channels) {
       for (const o of c.outs) {
         const hi = o.high.filter(over);
+        if (o.on) lanes.push({ y: y + 11, at: x => tmLevel(o.high, x, W) });
         body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">${esc(o.sig)}${o.sig.endsWith('N') ? '' : ` ${tmNum(c.duty)}%`}</text>`;
         if (!o.on) body += `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/><text class="tw-s" x="${LX + 6}" y="${y + 9}">output disabled (CC${c.n}${o.sig.endsWith('N') ? 'N' : ''}E)</text>`;
         else body += tooDense(hi.length) ? band(y, `${hi.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(hi, y)}"/>`;
@@ -328,6 +338,7 @@ function tmWaves(tl, width, nav) {
     else {
       const yy = y + 8;
       let labels = '';
+      lanes.push({ y: yy + 11, at: x => { const c = a.convs.find(c => c[0] <= x && x < c[2]); return c ? `${c[3]} ${x < c[1] ? 'sampling' : 'converting'}` : 'idle'; } });
       for (const [s, b, d, sig] of a.convs.filter(c => over([c[0], c[2]]))) {
         const w = X(d) - X(s);
         body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
@@ -355,6 +366,7 @@ function tmWaves(tl, width, nav) {
       const dense = seen.length > PW / 3;
       const pts = dense ? seen.filter(([, v]) => v === 0 || v === a.amp) : seen;
       const Y = v => +(yl - v / a.amp * AMP).toFixed(2);
+      lanes.push({ y: yy + 11, at: x => { const k = a.steps.findIndex(([t]) => t > x); return `counter ${k < 0 ? a.steps.at(-1)[1] : k ? a.steps[k - 1][1] : 0}`; } });
       let d = `M${LX} ${Y(from)}`;
       for (const [t, v] of pts) d += dense ? ` L${X(t)} ${Y(v)}` : ` H${X(t)} V${Y(v)}`;
       body += `<path class="tw-sig t" d="${d} H${LX + PW}"><title>${esc(`DHR + triangle counter 0…${a.amp}, one step per trigger`)}</title></path>`;
@@ -375,6 +387,9 @@ function tmWaves(tl, width, nav) {
     else {
       if (a.stop !== null && a.stop < v1) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
       const xf = a.xfers.filter(inV);
+      // CNTR counts down from Buffer length; circular reloads it, normal stops at 0
+      lanes.push({ y: yy + 11, at: x => { const n = a.xfers.filter(t => t <= x).length;
+        return `${n} moved` + (a.n ? ` · CNTR ${a.circ ? a.n - n % a.n : Math.max(a.n - n, 0)}` : ''); } });
       body += tooDense(xf.length) ? band(yy, `${xf.length} transfers, narrow the window`)
         : `<path class="tw-sig t" d="${xf.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
       const mark = (ts, cls, lbl) => ts.filter(inV).map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
@@ -396,7 +411,7 @@ function tmWaves(tl, width, nav) {
     const t = k * step;
     axis += `<line class="tw-grid" x1="${X0(t)}" x2="${X0(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X0(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
   }
-  nav.edges = edges;
+  nav.edges = edges; nav.lanes = lanes;
   const H = y + 18;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}${plotMarks(nav, X0, y)}</svg>`;
 }
@@ -405,7 +420,8 @@ function tmWaves(tl, width, nav) {
 {
   const el = document.getElementById('timers');
   plotNav({ el, box: '.tmplot', LX: 136, R: 12, st: () => U.tmNav?.tl ? U.tmNav : null, end: () => U.tmNav.W, min: () => U.tmNav.W / 1e4,
-    fit: () => [0, U.tmNav.W], draw: tmDraw, sec: t => t, read: t => tmTime(Math.max(t, 0)) });
+    fit: () => [0, U.tmNav.W], draw: tmDraw, sec: t => t, read: t => tmTime(Math.max(t, 0)),
+    vals: t => (U.tmNav.lanes || []).map(l => ({ y: l.y, text: l.at(t) })) });
   const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
   const open = pid => { selectPeripheral(pid); document.querySelector('.tab[data-view="pinout"]').click(); };
   const target = () => { const tb = el.querySelector('.tmedit button[data-tt="hz"]'); if (tb) openTarget(tb, renderTimers); };

@@ -189,3 +189,27 @@ test('CH32H417: the waveforms zoom, and a click and a Shift+click set markers A 
     assert.empty(page.problems(), 'the plot navigation wrote to the console');
   });
 });
+test('CH32H417: the cursor writes what each lane reads there: CNT, the ADC phase and the DMA CNTR', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES['CH32H417']);
+      for (const c of ['IN0', 'IN1']) toggleSetting('ADC1', 'Channels', c, true);
+      setParam('ADC1', 'trig', 'TIM3 TRGO'); timerEnable('TIM3'); setParam('TIM3', 'trgo', 'Update');
+      setParam('TIM3', 'prescaler', 0); setParam('TIM3', 'period', 999);
+      const id = addDmaRequest('ADC1'); setDmaParam(id, 'count', 8); setDmaParam(id, 'mode', 'Circular');
+      U.tmWin = { pid: 'TIM3', n: 3 }; return 1;`);
+    await page.click('[data-view="timers"]');
+    const r = await page.eval(`
+      const T = 1 / timerFrequency('TIM3').updateHzExact, el = document.getElementById('timers');
+      // zoomed in around the second trigger so one pixel is far below one count; the cursor mid IN0 sampling
+      const c = U.tmNav.tl.adcs[0].convs.find(c => c[0] >= 2 * T - 1e-12), t = (c[0] + c[1]) / 2;
+      U.tmNav.view = [2 * T - T / 1000, c[2]]; tmDraw();
+      const svg = el.querySelector('.tmplot svg'), b = svg.getBoundingClientRect(), k = b.width / svg.viewBox.baseVal.width, [v0, v1] = U.tmNav.view;
+      const x = b.left + (136 + (t - v0) / (v1 - v0) * (svg.viewBox.baseVal.width - 148)) * k;
+      svg.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: b.top + 20, bubbles: true }));
+      const v = [...el.querySelectorAll('.plot-val')].map(t => t.textContent);
+      return [Math.abs(+v[0].slice(4) - (t - 2 * T) / T * 1000) <= 1, c[3], v[1], v[2]];`);
+    assert.deep(r, [true, 'IN0', 'IN0 sampling', '2 moved · CNTR 6'], 'just after the second trigger: TIM3 restarted, ADC1 samples IN0, two transfers made');
+    assert.empty(page.problems(), 'the cursor values wrote to the console');
+  });
+});

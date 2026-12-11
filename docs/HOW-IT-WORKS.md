@@ -261,6 +261,8 @@ window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode.
 timer starts at t = 0, so the phase between unlinked timers is not real. The plot zooms and
 pans inside the window (wheel, +/−, drag, arrow keys, Home); a click sets marker A and
 Shift+click marker B, each snapped to the nearest drawn edge, and the head shows Δt and 1/Δt.
+Beside the cursor each lane reads its value there: CNT, a pin's level and how long it lasts,
+the ADC rank and phase, the DAC counter and the DMA transfers with CNTR.
 The PIOC plot works the same way (`app/ui/plotnav.js`).
 
 **ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger

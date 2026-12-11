@@ -725,6 +725,7 @@
   .plot-mk-l{font-size:10px;font-weight:700;fill:var(--bad)!important;pointer-events:none}
   .plot-mk-l.b{fill:var(--ok-ink)!important}
   .plot-cur{stroke:var(--muted);stroke-dasharray:2 3;pointer-events:none}
+  .plot-val{font-size:10px;font-weight:600;fill:var(--ink-strong)!important;paint-order:stroke;stroke:var(--panel);stroke-width:3px;pointer-events:none;font-variant-numeric:tabular-nums}
   .pio-asm:empty{display:none}
   .pio-asm-head{padding:5px 9px;background:var(--tab-off);border-top:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--ink-strong)}
   .pio-asm-body{display:flex;flex-wrap:wrap;gap:6px 24px;padding:6px 9px;font:11.5px/1.45 Consolas,monospace}
@@ -36817,6 +36818,13 @@ function timerTimeline(W) {
       const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
       return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
     };
+    // CNT at time x: the local time of the segment that holds x, frozen after it (Gated, stopped)
+    r.cntAt = x => {
+      let tau = 0;
+      for (const [t0, t1, tau0] of r.segs) { if (x < t0) break; tau = tau0 + Math.min(x, t1) - t0; }
+      const A = f.period, p = (tau / T) % 1, up = Math.min(Math.floor(p * (A + 1)), A);
+      return f.mode === 'center' ? Math.round((p < 0.5 ? p : 1 - p) * 2 * A) : f.mode === 'down' ? A - up : up;
+    };
     const trgo = t.trgo || 'Reset';
     if (trgo === 'Update') r.trgo = pulses(r.updates);
     else if (trgo === 'Enable') r.trgo = r.start === null ? r.trgo : { edges: [r.start], high: [[r.start, W]] };
@@ -48164,7 +48172,8 @@ new MutationObserver(() => {
 // plotMarks() into its SVG. Handlers are bound once by delegation on o.el.
 // o: { el, box: the focusable plot box selector, LX, R: the plot margins in px, st() → the state or
 //   null, end() → the longest view, min() → the shortest, fit() → [a, b], draw(), sec: unit → s,
-//   step: round marker times to whole units, read(t) → the cursor text, mark(): after a marker moves }
+//   step: round marker times to whole units, read(t) → the cursor text, mark(): after a marker moves,
+//   vals(t) → [{ y, text }]: optional values written beside the cursor line, one per lane }
 const PN_SNAP = 6;
 
 const plotNavHead = (st, sec, hint) => '<button type="button" data-plot-z="in" aria-label="Zoom in">+</button>'
@@ -48180,12 +48189,12 @@ function plotAB(st, sec) {
   return `${at('A', a)} · ${at('B', b)} · Δt ${tmTime(d)} · 1/Δt ${d ? tmHz(1 / d) : '—'}`;
 }
 
-// The A/B lines, their letters and the hidden cursor line, from y = 0 to h.
+// The A/B lines, their letters, the hidden cursor line from y = 0 to h and its values.
 function plotMarks(st, X, h) {
   const [v0, v1] = st.view;
   const m = (t, k) => t != null && t >= v0 && t <= v1
     ? `<line class="plot-mk ${k}" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${h}"/><text class="plot-mk-l ${k}" x="${X(t) + 3}" y="${h - 3}">${k.toUpperCase()}</text>` : '';
-  return m(st.a, 'a') + m(st.b, 'b') + `<line class="plot-cur" x1="0" x2="0" y1="0" y2="${h}" visibility="hidden"/>`;
+  return m(st.a, 'a') + m(st.b, 'b') + '<g class="plot-vals"></g>' + `<line class="plot-cur" x1="0" x2="0" y1="0" y2="${h}" visibility="hidden"/>`;
 }
 
 function plotNav(o) {
@@ -48246,9 +48255,15 @@ function plotNav(o) {
       return;
     }
     const svg = e.target.closest && e.target.closest(`#${el.id} ${o.box} svg`), cur = el.querySelector('.plot-cur');
-    if (!svg || !cur || !o.st()) { if (cur) cur.setAttribute('visibility', 'hidden'); return; }
-    const g = geom(svg), x = g.x(e.clientX), t = g.t(e.clientX), st = o.st();
-    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', x >= o.LX ? 'visible' : 'hidden');
+    const vals = el.querySelector('.plot-vals');
+    if (!svg || !cur || !o.st()) { if (cur) cur.setAttribute('visibility', 'hidden'); if (vals) vals.innerHTML = ''; return; }
+    const g = geom(svg), x = g.x(e.clientX), t = g.t(e.clientX), st = o.st(), on = x >= o.LX;
+    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', on ? 'visible' : 'hidden');
+    if (vals && o.vals) {
+      // right of the line, or left of it near the right edge
+      const left = x > svg.viewBox.baseVal.width - o.R - 130, tx = left ? x - 4 : x + 4;
+      vals.innerHTML = on ? o.vals(t).map(v => `<text class="plot-val" x="${tx}" y="${v.y}"${left ? ' text-anchor="end"' : ''}>${esc(v.text)}</text>`).join('') : '';
+    }
     const rd = el.querySelector('.plot-read');
     if (rd) rd.textContent = o.read(t) + (st.a != null ? ` · Δ A ${tmTime(o.sec(Math.abs(t - st.a)))}` : '');
   });
@@ -48523,10 +48538,17 @@ function tmWaveHead(ov, win) {
     + `${plotNavHead(U.tmNav, t => t, 'Wheel or +/− zooms, drag or arrow keys pan, Esc clears the markers.')}</div>`;
 }
 
+// "high 12 µs": the level at x and how long it lasts; no length where the window cuts it.
+function tmLevel(iv, x, W) {
+  const i = iv.findIndex(([, b]) => b > x), hi = i >= 0 && iv[i][0] <= x;
+  const [a, b] = hi ? iv[i] : [i > 0 ? iv[i - 1][1] : i < 0 && iv.length ? iv.at(-1)[1] : 0, i >= 0 ? iv[i][0] : W];
+  return (hi ? 'high' : 'low') + (a > 0 && b < W ? ' ' + tmTime(b - a) : '');
+}
+
 // Draws nav.view = [v0, v1] of the simulated [0, tl.W]; every time drawn inside the view goes to
-// nav.edges, the edges a marker snaps to.
+// nav.edges, the edges a marker snaps to, and nav.lanes holds what each lane reads at the cursor.
 function tmWaves(tl, width, nav) {
-  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W, [v0, v1] = nav.view, edges = [];
+  const LX = 136, R = 12, PW = width - LX - R, RH = 26, AMP = 13, W = tl.W, [v0, v1] = nav.view, edges = [], lanes = [];
   const X0 = t => +(LX + (Math.min(Math.max(t, v0), v1) - v0) / (v1 - v0) * PW).toFixed(2);
   const X = t => { if (t > v0 && t < v1) edges.push(t); return X0(t); };
   const inV = t => t >= v0 && t <= v1, over = ([a, b]) => b > v0 && a < v1;
@@ -48551,6 +48573,7 @@ function tmWaves(tl, width, nav) {
     if (!t.f.hz || s.dense) { body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(s.note || 'rate unknown')}</text>`; y += RH; continue; }
     if (s.note) body += `<text class="tw-s" x="${LX + PW}" y="${y + 9}" text-anchor="end">${esc(s.note)}</text>`;
     // update events, and TRGO when it is not just the update pulse
+    lanes.push({ y: y + 11, at: x => `CNT ${s.cntAt(x)}` });
     const ups = s.updates.filter(inV);
     body += tooDense(ups.length) ? band(y + 10, `${ups.length} update events`)
       : ups.map(u => `<path class="tw-uev" d="M${X(u)} ${y + 12} l-4 7 h8 z"/>`).join('');
@@ -48558,6 +48581,7 @@ function tmWaves(tl, width, nav) {
     y += RH;
     if (t.trgo && !['Reset', 'Update'].includes(t.trgo)) {
       const hi = s.trgo.high.filter(over);
+      lanes.push({ y: y + 11, at: x => tmLevel(s.trgo.high, x, W) });
       body += `<text class="tw-s" x="${LX - 6}" y="${y + 11}" text-anchor="end">TRGO ${esc(t.trgo)}</text>`
         + (tooDense(hi.length) ? band(y, `${hi.length} pulses`) : `<path class="tw-sig t" d="${wave(hi, y)}"/>`);
       y += RH;
@@ -48565,6 +48589,7 @@ function tmWaves(tl, width, nav) {
     for (const c of s.channels) {
       for (const o of c.outs) {
         const hi = o.high.filter(over);
+        if (o.on) lanes.push({ y: y + 11, at: x => tmLevel(o.high, x, W) });
         body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">${esc(o.sig)}${o.sig.endsWith('N') ? '' : ` ${tmNum(c.duty)}%`}</text>`;
         if (!o.on) body += `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/><text class="tw-s" x="${LX + 6}" y="${y + 9}">output disabled (CC${c.n}${o.sig.endsWith('N') ? 'N' : ''}E)</text>`;
         else body += tooDense(hi.length) ? band(y, `${hi.length} pulses, narrow the window`) : `<path class="tw-sig${o.sig.endsWith('N') ? ' n' : ''}" d="${wave(hi, y)}"/>`;
@@ -48593,6 +48618,7 @@ function tmWaves(tl, width, nav) {
     else {
       const yy = y + 8;
       let labels = '';
+      lanes.push({ y: yy + 11, at: x => { const c = a.convs.find(c => c[0] <= x && x < c[2]); return c ? `${c[3]} ${x < c[1] ? 'sampling' : 'converting'}` : 'idle'; } });
       for (const [s, b, d, sig] of a.convs.filter(c => over([c[0], c[2]]))) {
         const w = X(d) - X(s);
         body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
@@ -48620,6 +48646,7 @@ function tmWaves(tl, width, nav) {
       const dense = seen.length > PW / 3;
       const pts = dense ? seen.filter(([, v]) => v === 0 || v === a.amp) : seen;
       const Y = v => +(yl - v / a.amp * AMP).toFixed(2);
+      lanes.push({ y: yy + 11, at: x => { const k = a.steps.findIndex(([t]) => t > x); return `counter ${k < 0 ? a.steps.at(-1)[1] : k ? a.steps[k - 1][1] : 0}`; } });
       let d = `M${LX} ${Y(from)}`;
       for (const [t, v] of pts) d += dense ? ` L${X(t)} ${Y(v)}` : ` H${X(t)} V${Y(v)}`;
       body += `<path class="tw-sig t" d="${d} H${LX + PW}"><title>${esc(`DHR + triangle counter 0…${a.amp}, one step per trigger`)}</title></path>`;
@@ -48640,6 +48667,9 @@ function tmWaves(tl, width, nav) {
     else {
       if (a.stop !== null && a.stop < v1) body += `<rect class="tw-stop" x="${X(a.stop)}" y="${yy - 2}" width="${LX + PW - X(a.stop)}" height="${AMP + 4}"><title>${esc(`Normal mode: the channel stops after ${a.n} transfers; ${a.after} later ${a.src} event${a.after === 1 ? ' is' : 's are'} not moved in this window until the application re-arms it`)}</title></rect>`;
       const xf = a.xfers.filter(inV);
+      // CNTR counts down from Buffer length; circular reloads it, normal stops at 0
+      lanes.push({ y: yy + 11, at: x => { const n = a.xfers.filter(t => t <= x).length;
+        return `${n} moved` + (a.n ? ` · CNTR ${a.circ ? a.n - n % a.n : Math.max(a.n - n, 0)}` : ''); } });
       body += tooDense(xf.length) ? band(yy, `${xf.length} transfers, narrow the window`)
         : `<path class="tw-sig t" d="${xf.map(t => `M${X(t)} ${yl} v-5`).join(' ')}"/>`;
       const mark = (ts, cls, lbl) => ts.filter(inV).map(t => `<path class="${cls}" d="M${X(t)} ${yl} V${yy - 2}"><title>${esc(`${lbl} at ${tmTime(t)}`)}</title></path>`
@@ -48661,7 +48691,7 @@ function tmWaves(tl, width, nav) {
     const t = k * step;
     axis += `<line class="tw-grid" x1="${X0(t)}" x2="${X0(t)}" y1="0" y2="${y}"/><text class="tw-s" x="${X0(t)}" y="${y + 12}" text-anchor="middle">${t ? tmTime(t) : '0'}</text>`;
   }
-  nav.edges = edges;
+  nav.edges = edges; nav.lanes = lanes;
   const H = y + 18;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}" role="img" aria-label="Timer waveforms">${axis}${body}${plotMarks(nav, X0, y)}</svg>`;
 }
@@ -48670,7 +48700,8 @@ function tmWaves(tl, width, nav) {
 {
   const el = document.getElementById('timers');
   plotNav({ el, box: '.tmplot', LX: 136, R: 12, st: () => U.tmNav?.tl ? U.tmNav : null, end: () => U.tmNav.W, min: () => U.tmNav.W / 1e4,
-    fit: () => [0, U.tmNav.W], draw: tmDraw, sec: t => t, read: t => tmTime(Math.max(t, 0)) });
+    fit: () => [0, U.tmNav.W], draw: tmDraw, sec: t => t, read: t => tmTime(Math.max(t, 0)),
+    vals: t => (U.tmNav.lanes || []).map(l => ({ y: l.y, text: l.at(t) })) });
   const pick = g => { U.tmSel = g.dataset.tmPid; renderTimers(); };
   const open = pid => { selectPeripheral(pid); document.querySelector('.tab[data-view="pinout"]').click(); };
   const target = () => { const tb = el.querySelector('.tmedit button[data-tt="hz"]'); if (tb) openTarget(tb, renderTimers); };
