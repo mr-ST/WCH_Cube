@@ -159,3 +159,33 @@ test('CH32H417: an ADC DMA request gets a lane with HT/TC marks and the half-buf
     assert.empty(page.problems(), 'the DMA lane wrote to the console');
   });
 });
+
+test('CH32H417: the waveforms zoom, and a click and a Shift+click set markers A and B on the nearest edge', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES['CH32H417']);
+      timerEnable('TIM3'); setParam('TIM3', 'prescaler', 0); setParam('TIM3', 'period', 999); U.tmWin = { pid: 'TIM3', n: 3 }; return 1;`);
+    await page.click('[data-view="timers"]');
+    const r = await page.eval(`
+      const T = 1 / timerFrequency('TIM3').updateHzExact, W = U.tmNav.W, el = document.getElementById('timers');
+      // a click 3 px right of the update at time t, on the plot as drawn now
+      const at = (t, shift) => {
+        const svg = el.querySelector('.tmplot svg'), b = svg.getBoundingClientRect(), k = b.width / svg.viewBox.baseVal.width;
+        const [v0, v1] = U.tmNav.view, x = b.left + (136 + (t - v0) / (v1 - v0) * (svg.viewBox.baseVal.width - 148) + 3) * k;
+        const o = { clientX: x, clientY: b.top + 20, bubbles: true, button: 0, shiftKey: shift };
+        svg.dispatchEvent(new MouseEvent('mousedown', o)); window.dispatchEvent(new MouseEvent('mouseup', o));
+      };
+      at(T, false); at(2 * T, true);
+      const out = { a: U.tmNav.a === T, b: U.tmNav.b === 2 * T, lines: el.querySelectorAll('.tmplot .plot-mk').length,
+        head: el.querySelector('.plot-ab').textContent.includes('Δt ' + tmTime(T) + ' · 1/Δt ' + tmHz(1 / T)) };
+      el.querySelector('[data-plot-z="in"]').click();
+      out.zoom = Math.abs(U.tmNav.view[1] - U.tmNav.view[0] - W / 2) < W * 1e-9;
+      el.querySelector('.tmplot').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      out.cleared = U.tmNav.a === null && U.tmNav.b === null && !el.querySelector('.tmplot .plot-mk');
+      el.querySelector('[data-plot-z="fit"]').click();
+      out.fit = U.tmNav.view[0] === 0 && U.tmNav.view[1] === W;
+      return out;`);
+    assert.deep(r, { a: true, b: true, lines: 2, head: true, zoom: true, cleared: true, fit: true });
+    assert.empty(page.problems(), 'the plot navigation wrote to the console');
+  });
+});

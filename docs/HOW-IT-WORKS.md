@@ -258,7 +258,10 @@ requests share one channel.
 
 **Waveforms.** Update events, TRGO and each PWM pin (CHxN after dead time and polarity) over a
 window of n periods of one timer. Slaves react to Reset, Gated and Trigger mode. Every other
-timer starts at t = 0, so the phase between unlinked timers is not real.
+timer starts at t = 0, so the phase between unlinked timers is not real. The plot zooms and
+pans inside the window (wheel, +/−, drag, arrow keys, Home); a click sets marker A and
+Shift+click marker B, each snapped to the nearest drawn edge, and the head shows Δt and 1/Δt.
+The PIOC plot works the same way (`app/ui/plotnav.js`).
 
 **ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger
 (▼) starts the regular sequence, and each rank shows its sampling time (light) and its

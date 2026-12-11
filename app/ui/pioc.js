@@ -1,8 +1,8 @@
 // ---------- PIOC tab (drawing only; the benches are app/engine/piocbench.js) ----
 // One of the shipped PIOC examples (CH32H417 or CH32X035) runs on the emulator at the PIOC clock from
-// Clock Configuration. The plot zooms (wheel, +/-), pans (drag, arrows) and measures
-// under the cursor; a click drops a marker, re-runs the bench up to that clock and
-// shows the PIOC program and registers there. The tab exists while PIOC is enabled.
+// Clock Configuration. The plot zooms, pans and measures (plotnav.js); marker A
+// re-runs the bench up to that clock and shows the PIOC program and registers there,
+// marker B measures from it. The tab exists while PIOC is enabled.
 // Fit recomputes the example's host constants for the PIOC clock from the targets.
 // The program is assembled from the example's .ASM (the same words as its .BIN); Source
 // edits it, with line numbers and highlighting, and a failed assembly lists its errors while the last good program runs.
@@ -12,7 +12,7 @@
 const PIO = { LX: 118, R: 12, ROW: 30, MARK: 18 };
 
 function pioBench() {
-  U.pio ??= { view: null, mark: null };
+  U.pio ??= { view: null, a: null, b: null };
   const l = piocBenches();
   return l.find(b => b.id === S.pioc.bench) || l[0];
 }
@@ -23,7 +23,7 @@ function pioResult(b, hz) {
   let prog;
   try { prog = piocProgram(b); } catch (err) { U.pio.res = null; U.pio.err = err.message; return null; }
   if (U.pio.key !== key || U.pio.prog !== prog) {
-    U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.mark = null; U.pio.at = null;
+    U.pio.key = key; U.pio.prog = prog; U.pio.view = null; U.pio.a = U.pio.b = null; U.pio.at = null;
     try { U.pio.res = piocBenchRun(b, prog.words, raw, hz); U.pio.err = null; } catch (err) { U.pio.res = null; U.pio.err = err.message; }
   }
   return U.pio.res;
@@ -89,8 +89,7 @@ function renderPioc() {
     + (fitted ? pioFitted(fitted) : '')
     + (U.pio.err ? `<p class="pio-err">${esc(U.pio.err)}</p>` : '')
     + (res ? pioChecks(res) : '') + '</div>'
-    + `<div class="tmwaves pio-main"><div class="tmwhead"><button data-pio-z="in" aria-label="Zoom in">+</button><button data-pio-z="out" aria-label="Zoom out">−</button><button data-pio-z="fit">Fit</button>`
-    + '<span class="pio-read" aria-live="polite">Wheel or +/− zooms, drag or arrow keys pan, click sets a marker and shows the program there.</span></div>'
+    + `<div class="tmwaves pio-main"><div class="tmwhead">${plotNavHead(U.pio, t => t / hz, 'Wheel or +/− zooms, drag or arrow keys pan; marker A shows the program there.')}</div>`
     + '<div class="pio-plot" tabindex="0" role="img" aria-label="PIOC pin waveforms"></div>'
     + '<div class="pio-asm"></div>' + pioSource(b) + '</div></div>';
   if (!res) return;
@@ -153,16 +152,14 @@ function pioPlot() {
     const x = X(s * res.hz);
     axis += `<line class="tw-grid" x1="${x}" x2="${x}" y1="0" y2="${y}"/><text class="tw-s" x="${x}" y="${y + 12}" text-anchor="middle">${s ? tmTime(s) : '0'}</text>`;
   }
-  const mk = U.pio.mark;
-  const marker = mk !== null && mk >= v0 && mk <= v1 ? `<line class="pio-marker" x1="${X(mk)}" x2="${X(mk)}" y1="0" y2="${y}"/>` : '';
+  U.pio.edges = res.emu.trace.flatMap(tr => tr.map(([t]) => t).filter(t => t > v0 && t < v1));
   const H = y + 18;
-  plot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}">${axis}${body}${marker}`
-    + `<line class="pio-cur" x1="0" x2="0" y1="0" y2="${y}" visibility="hidden"/></svg>`;
+  plot.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${H}" width="${width}" height="${H}">${axis}${body}${plotMarks(U.pio, X, y)}</svg>`;
 }
 
-// The program and registers at the marker: the bench re-run up to that clock.
+// The program and registers at marker A: the bench re-run up to that clock.
 function pioAsm() {
-  const box = document.querySelector('#pioc .pio-asm'), mk = U.pio.mark;
+  const box = document.querySelector('#pioc .pio-asm'), mk = U.pio.a;
   if (!box) return;
   if (mk === null) { box.innerHTML = ''; return; }
   const b = pioBench();
@@ -185,7 +182,7 @@ function pioAsm() {
     ['PORT_IO', h(e.rd(R.PORT_IO))], ['TMR0', `${h(s[R.TMR0_COUNT])} / ${h(s[R.TMR0_INIT])}`], ['TIMER_CTRL', h(s[R.TIMER_CTRL])],
     ['BIT_CYCLE', h(s[R.BIT_CYCLE])], ['SYS_CFG', h(s[R.SYS_CFG])], ['stack', String(e.stack.length)]];
   const data = Array.from({ length: 4 }, (_, r) => `<div><span>DATA_REG${r * 8}</span>${Array.from({ length: 8 }, (_, k) => h(s[R.DATA_REG0 + r * 8 + k])).join(' ')}</div>`).join('');
-  box.innerHTML = `<div class="pio-asm-head">At the marker: ${tmTime(mk / U.pio.res.hz)} (clock ${mk})</div>`
+  box.innerHTML = `<div class="pio-asm-head">At marker A: ${tmTime(mk / U.pio.res.hz)} (clock ${mk})</div>`
     + `<div class="pio-asm-body"><div class="pio-code">${lines.join('')}</div>`
     + `<div class="pio-regs">${regs.map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('')}${data}</div></div>`;
 }
@@ -194,18 +191,6 @@ function pioAsm() {
 {
   const el = document.getElementById('pioc');
   const res = () => U.pio && U.pio.res;
-  const geom = svg => {
-    const r = svg.getBoundingClientRect(), PW = r.width - PIO.LX - PIO.R, [v0, v1] = U.pio.view;
-    return { r, PW, v0, v1, t: x => v0 + (x - r.left - PIO.LX) / PW * (v1 - v0) };
-  };
-  const setView = (a, b) => {
-    const end = res().end, w = Math.min(Math.max(b - a, 20), end);
-    a = Math.min(Math.max(a, 0), end - w);
-    U.pio.view = [a, a + w];
-    pioPlot();
-  };
-  const zoom = (k, at) => { const [a, b] = U.pio.view; at ??= (a + b) / 2; setView(at - (at - a) * k, at + (b - at) * k); };
-  const pan = f => { const [a, b] = U.pio.view; setView(a + (b - a) * f, b + (b - a) * f); };
   // What the pins do under the cursor: level, its width, the period it belongs to.
   const readout = t => {
     const r = res(), hz = r.hz, parts = [`${tmTime(Math.max(t, 0) / hz)} (clock ${Math.round(t)})`];
@@ -217,10 +202,10 @@ function pioAsm() {
       const nx = tr[k + 1], pv = tr[k - 1];
       parts.push(`IO${i} ${tr[k][1] ? 'high' : 'low'}${nx ? ' ' + tmTime((nx[0] - tr[k][0]) / hz) : ''}${nx && pv ? `, period ${tmTime((nx[0] - pv[0]) / hz)}` : ''}`);
     }
-    if (U.pio.mark !== null) parts.push(`Δ marker ${tmTime(Math.abs(t - U.pio.mark) / hz)}`);
-    el.querySelector('.pio-read').textContent = parts.join(' · ');
+    return parts.join(' · ');
   };
-  let drag = null;
+  plotNav({ el, box: '.pio-plot', LX: PIO.LX, R: PIO.R, st: () => res() && U.pio, end: () => res().end, min: () => 20,
+    fit: () => pioFit(res()), draw: pioPlot, sec: t => t / res().hz, step: 1, read: readout, mark: pioAsm });
   // the highlight and line-number layers follow the textarea's text and scroll
   const sync = ta => {
     const hl = el.querySelector('.pio-hl'), ln = el.querySelector('.pio-ln');
@@ -283,49 +268,6 @@ function pioAsm() {
         U.pio.fitted = { id: b.id, hz, rows: f.rows };
       } catch (err) { U.pio.err = err.message; renderPioc(); return; }   // a bad target; the run is unchanged, so the message stays until an edit
       renderAll();
-      return;
     }
-    const z = e.target.closest('[data-pio-z]');
-    if (!z || !res()) return;
-    if (z.dataset.pioZ === 'fit') setView(...pioFit(res())); else zoom(z.dataset.pioZ === 'in' ? 0.5 : 2);
-  });
-  el.addEventListener('wheel', e => {
-    const svg = e.target.closest('.pio-plot svg');
-    if (!svg || !res()) return;
-    e.preventDefault();
-    zoom(e.deltaY < 0 ? 0.8 : 1.25, geom(svg).t(e.clientX));
-  }, { passive: false });
-  el.addEventListener('keydown', e => {
-    if (!e.target.matches('.pio-plot') || !res()) return;
-    const k = { ArrowLeft: () => pan(-0.2), ArrowRight: () => pan(0.2), '+': () => zoom(0.5), '=': () => zoom(0.5), '-': () => zoom(2), Home: () => setView(...pioFit(res())) }[e.key];
-    if (k) { e.preventDefault(); k(); }
-  });
-  el.addEventListener('mousedown', e => {
-    const svg = e.target.closest('.pio-plot svg');
-    if (svg && res() && e.button === 0) { drag = { x: e.clientX, view: U.pio.view, g: geom(svg) }; e.preventDefault(); }
-  });
-  window.addEventListener('mousemove', e => {
-    if (drag) {
-      const { g } = drag, dt = (drag.x - e.clientX) / g.PW * (g.v1 - g.v0);
-      if (Math.abs(drag.x - e.clientX) > 3) { drag.moved = true; setView(drag.view[0] + dt, drag.view[1] + dt); }
-      return;
-    }
-    const svg = e.target.closest && e.target.closest('#pioc .pio-plot svg');
-    const cur = el.querySelector('.pio-cur');
-    if (!svg || !cur || !res()) { if (cur) cur.setAttribute('visibility', 'hidden'); return; }
-    const x = e.clientX - svg.getBoundingClientRect().left;
-    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('visibility', x >= PIO.LX ? 'visible' : 'hidden');
-    readout(geom(svg).t(e.clientX));
-  });
-  window.addEventListener('mouseup', e => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (d.moved) return;
-    const t = Math.round(d.g.t(e.clientX));
-    if (t < 0 || t > res().end) return;
-    U.pio.mark = t;
-    pioPlot();
-    pioAsm();
   });
 }

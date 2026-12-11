@@ -50,7 +50,7 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       window.dispatchEvent(new MouseEvent('mouseup', at));
       return { rows: rows.length, bad: rows.filter(x => x.classList.contains('bad')).map(x => x.textContent),
                paths: svg.querySelectorAll('.tw-sig').length, cur: !!document.querySelector('#pioc .pio-asm .cur'),
-               mark: !!document.querySelector('#pioc .pio-marker') };`);
+               mark: !!document.querySelector('#pioc .plot-mk.a') };`);
     assert.ok(r.rows > 0, 'no checks listed');
     assert.empty(r.bad, 'RGB1W at 100 MHz fails a check');
     assert.equal(r.paths, 2, 'IO0 and IO1 should each draw a waveform');
