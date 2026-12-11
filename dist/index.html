@@ -275,6 +275,8 @@
     flex:1;min-width:0;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   table.params .ed .unit{color:var(--muted);font-size:11px;white-space:nowrap}
   table.params .pnote{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+  table.params .pnote.def{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis}
+  table.params tr:focus-within .pnote.def{-webkit-line-clamp:unset}
   table.params .ro{color:var(--muted)}
   .paramhead{padding:5px 8px;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line-soft)}
   .paramhead code,.mode code{font:11.5px/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong)}
@@ -867,6 +869,7 @@
     --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#e0a000; --ok-ink:#4cc85a; --on-res:#1a1e23;
   }
   :root[data-theme="dark"] .mode label{background:#c9a92b;color:#1a1e23}
+  :root[data-theme="dark"] .mode .checks label{background:none;color:inherit}
   :root[data-theme="dark"] .gen:hover{background:var(--blue)}
   :root[data-theme="dark"] .variants label.on,:root[data-theme="dark"] .item.selected{color:#fff}
   :root[data-theme="dark"] img,:root[data-theme="dark"] .cube{filter:none}
@@ -38295,6 +38298,7 @@ function assignSignal(pin, opt) {
     outer: for (const s of P.settings || []) for (const c of s.choices) {
       if ((c.signals || []).includes(signal)) {
         if (s.type === 'checkboxes') st.settings[s.name].add(c.name); else st.settings[s.name] = c.name;
+        syncAdcMode(periph, s.name);
         break outer;
       }
     }
@@ -38320,6 +38324,7 @@ function resetPin(pin) {
         if (cur && (cur.signals || []).includes(sig)) st.settings[s.name] = neutralChoice(s).name;
       }
     }
+    syncAdcMode(c.who);
   }
 }
 
@@ -38351,6 +38356,21 @@ function setSetting(pid, setting, choice) {
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
   record(`${pid} ${setting}`);
   S.periph[pid].settings[setting] = choice;
+  syncAdcMode(pid, setting);
+}
+
+// An ADC's Mode select and its channel boxes both say "on" (CH32H417, CH32L103), so they
+// move together: a ticked channel lifts Mode off Disable, and Disable or the last unticked
+// channel turns both off. Only ADCs: on QSPI or USB the first other Mode would be a guess.
+function syncAdcMode(pid, changed) {
+  const P = M.peripherals[pid], st = S.periph[pid];
+  const mode = P.adc && (P.settings || []).find(s => s.name === 'Mode' && s.type !== 'checkboxes');
+  const box = mode && P.settings.find(s => s.type === 'checkboxes');
+  if (!box) return;
+  const off = neutralChoice(mode).name, set = st.settings[box.name];
+  if (changed === mode.name) { if (st.settings[mode.name] === off) set.clear(); }
+  else if (!set.size) st.settings[mode.name] = off;
+  else if (st.settings[mode.name] === off) st.settings[mode.name] = mode.choices.find(c => c.name !== off).name;
 }
 
 // A checkbox setting: ADC1 "Channels" IN3 on or off.
@@ -38362,6 +38382,7 @@ function toggleSetting(pid, setting, choice, on) {
   record(`${pid} ${choice}`);
   const set = S.periph[pid].settings[setting];
   if (on === undefined ? set.has(choice) : !on) set.delete(choice); else set.add(choice);
+  syncAdcMode(pid, setting);
 }
 
 // The AFIO remap / pin-location selector.
@@ -46119,6 +46140,9 @@ function paramRowNote(r) {
     : r.sdk_none ? manualNoteText('sdk_none', r) : '';
   return [paramNote(r), manual, r.register ? `register: ${r.register}` : ''].filter(Boolean).join(' — ');
 }
+// A definition note is reference text, often several sentences: two lines show, the rest
+// is in the tooltip and opens while the row has focus.
+const defNote = t => (t ? `<span class="pnote def" title="${attr(t)}">${esc(t)}</span>` : '');
 // options are either ['A','B'] or [{name:'A',value:0}]
 const paramOptions = d => (d.options || []).map(o => (o && typeof o === 'object' ? String(o.name) : String(o)));
 
@@ -46251,7 +46275,7 @@ function paramTableFrom(rows, { owner, head, attrs = { o: 'pp', k: 'pn' }, live 
       // param (`paramTable()`, below) would name the wrong struct entirely.
       const rn = [paramRowNote(r), r.sdk_field ? `DMA_InitTypeDef.${r.sdk_field}` : '']
         .filter(Boolean).join(' — ');
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${rn ? `<span class="pnote">${esc(rn)}</span>` : ''}</td>`
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(rn)}</td>`
         + `<td>${paramEditor(owner, r, live, attrs)}</td></tr>`;
     }
   }
@@ -46342,7 +46366,7 @@ function computedRows(pid) {
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
         if (tr) {
           const [v, u = ''] = tr.hz ? tmHz(tr.hz).split(' ') : ['—'];
-          add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why);
+          add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why, !tr.hz);
         }
         for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
       }
@@ -46519,7 +46543,7 @@ function paramTable(pid) {
       const on = paramActive(pid, r, byName);
       const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : ''].filter(Boolean).join(' ');
       const note = paramRowNote(r);
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>` +
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(note)}</td>` +
         `<td>${paramEditor(pid, r, live && on)}</td></tr>`;
     }
   }
@@ -46535,7 +46559,7 @@ function paramTable(pid) {
       const on = paramActive(pid, r, byInstName);
       const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : ''].filter(Boolean).join(' ');
       const note = paramRowNote(r);
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(note)}</td>`
         + `<td>${paramEditor(pid, r, liveInst && on, { o: 'cp', k: 'cn', extra: ` data-ci="${attr(g.n)}"` })}</td></tr>`;
     }
   }
@@ -46547,7 +46571,7 @@ function paramTable(pid) {
   const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
   const chPin = sig => {
     const sg = ((box && box.choices.find(c => c.name === sig)) || {}).signals || [];
-    return sg.map(x => pins[x]).filter(Boolean).join(', ') || (sg.length ? 'no pin' : 'internal');
+    return sg.map(x => pins[x]).filter(Boolean).join(', ') || (sg.length ? 'no pin' : '');
   };
   for (const r of perCh) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);

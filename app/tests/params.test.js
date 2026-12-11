@@ -415,6 +415,25 @@ test('timer links: a dead OCxREF or CCn, and a loop, each say why', () => {
   assert.ok(e.E.resourceIssues.some(i => i.kind === 'timer' && /TIM1 → ADC1: TIM1 CH1 pulse/.test(i.text)), 'Pinout sees it too');
 });
 
+test('ADC Mode follows the channels: a ticked channel lifts it off Disable, Disable or the last channel turns both off', () => {
+  const e = fresh('CH32L103');
+  const mode = () => e.S.periph.ADC1.settings.Mode, chans = () => [...e.S.periph.ADC1.settings.Channels];
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  assert.equal(mode(), 'Independent');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', false);
+  assert.deepEqual([mode(), e.isEnabled('ADC1')], ['Disable', false]);
+  e.assignSignal('PA1', { periph: 'ADC1', signal: 'IN1', remap: 0 });
+  assert.deepEqual([mode(), chans()], ['Independent', ['IN1']], 'a click on the pin turns the ADC on too');
+  e.compute();
+  e.resetPin('PA1');
+  assert.equal(mode(), 'Disable');
+  e.toggleSetting('ADC1', 'Channels', 'IN2', true);
+  e.setSetting('ADC1', 'Mode', 'Disable');
+  assert.deepEqual([chans(), e.isEnabled('ADC1')], [[], false]);
+  e.undo();
+  assert.deepEqual([mode(), chans()], ['Independent', ['IN2']], 'one undo step brings both back');
+});
+
 test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {
   const e = fresh('CH32H417');
   const box = e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').name;

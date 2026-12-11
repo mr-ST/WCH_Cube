@@ -29,6 +29,9 @@ function paramRowNote(r) {
     : r.sdk_none ? manualNoteText('sdk_none', r) : '';
   return [paramNote(r), manual, r.register ? `register: ${r.register}` : ''].filter(Boolean).join(' — ');
 }
+// A definition note is reference text, often several sentences: two lines show, the rest
+// is in the tooltip and opens while the row has focus.
+const defNote = t => (t ? `<span class="pnote def" title="${attr(t)}">${esc(t)}</span>` : '');
 // options are either ['A','B'] or [{name:'A',value:0}]
 const paramOptions = d => (d.options || []).map(o => (o && typeof o === 'object' ? String(o.name) : String(o)));
 
@@ -161,7 +164,7 @@ function paramTableFrom(rows, { owner, head, attrs = { o: 'pp', k: 'pn' }, live 
       // param (`paramTable()`, below) would name the wrong struct entirely.
       const rn = [paramRowNote(r), r.sdk_field ? `DMA_InitTypeDef.${r.sdk_field}` : '']
         .filter(Boolean).join(' — ');
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${rn ? `<span class="pnote">${esc(rn)}</span>` : ''}</td>`
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(rn)}</td>`
         + `<td>${paramEditor(owner, r, live, attrs)}</td></tr>`;
     }
   }
@@ -252,7 +255,7 @@ function computedRows(pid) {
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
         if (tr) {
           const [v, u = ''] = tr.hz ? tmHz(tr.hz).split(' ') : ['—'];
-          add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why);
+          add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why, !tr.hz);
         }
         for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
       }
@@ -429,7 +432,7 @@ function paramTable(pid) {
       const on = paramActive(pid, r, byName);
       const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : ''].filter(Boolean).join(' ');
       const note = paramRowNote(r);
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>` +
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(note)}</td>` +
         `<td>${paramEditor(pid, r, live && on)}</td></tr>`;
     }
   }
@@ -445,7 +448,7 @@ function paramTable(pid) {
       const on = paramActive(pid, r, byInstName);
       const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : ''].filter(Boolean).join(' ');
       const note = paramRowNote(r);
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(note)}</td>`
         + `<td>${paramEditor(pid, r, liveInst && on, { o: 'cp', k: 'cn', extra: ` data-ci="${attr(g.n)}"` })}</td></tr>`;
     }
   }
@@ -457,7 +460,7 @@ function paramTable(pid) {
   const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
   const chPin = sig => {
     const sg = ((box && box.choices.find(c => c.name === sig)) || {}).signals || [];
-    return sg.map(x => pins[x]).filter(Boolean).join(', ') || (sg.length ? 'no pin' : 'internal');
+    return sg.map(x => pins[x]).filter(Boolean).join(', ') || (sg.length ? 'no pin' : '');
   };
   for (const r of perCh) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);

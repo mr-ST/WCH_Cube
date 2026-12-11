@@ -168,7 +168,7 @@ const CLIPPED = `
     if (!ellipsised && (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.scrollWidth > el.clientWidth + 1) {
       bad.push(name + ': ' + el.scrollWidth + 'px of text in ' + el.clientWidth + 'px — "' + text + '"');
     }
-    if ((cs.overflowY === 'hidden' || cs.overflowY === 'clip') && el.scrollHeight > el.clientHeight + 1) {
+    if (!ellipsised && (cs.overflowY === 'hidden' || cs.overflowY === 'clip') && el.scrollHeight > el.clientHeight + 1) {
       bad.push(name + ': ' + el.scrollHeight + 'px tall in ' + el.clientHeight + 'px — "' + text + '"');
     }
   }
