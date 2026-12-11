@@ -670,6 +670,55 @@ export function solveClock(targets, m = M, s = S) {
   };
 }
 
+/**
+ * The one-field change that brings `name` (an entry of clockCalc().over) back into
+ * specification without putting anything else out of it, or null. It turns one
+ * divider, one PLL multiplier or one PLL pre-divider - never a source, a mux or the
+ * crystal, because those are the user's choice. Among the ones that work it prefers
+ * fewer remaining faults, then fewer other running clocks moved, then the smallest
+ * change of `name` itself. Returns `{ patch, label }`, `patch` for setClock().
+ */
+export function clockFix(name, m = M, s = S) {
+  const c = m && m.clock, k = s && s.clock;
+  if (!c || !k) return null;
+  const cur = clockCalc(m, s);
+  if (!cur.over.includes(name)) return null;
+  const curOver = new Set(cur.over);
+  const p = c.prescalers || {};
+  const tries = [];
+  for (const [t, v] of Object.entries(p)) {
+    const held = (k.pre || {})[t] ?? (v.options || [])[0];
+    for (const d of v.options || []) if (String(d) !== String(held)) tries.push([{ pre: { [t]: d } }, `${t} /${held} \u2192 /${d}`]);
+  }
+  for (const q of pllList(c)) {
+    if (q.def.output_mhz !== undefined) continue;
+    const st = pllState(q, k);
+    for (const [f, list, sign] of [['mul', q.def.multipliers, '\u00d7'], ['pre', q.def.prediv, '\u00f7'], ['div', q.def.dividers, '/']]) {
+      if (q.sys && f === 'div') continue;
+      for (const v of list || []) {
+        if (String(v) === String(st[f])) continue;
+        const patch = q.sys ? { [f === 'mul' ? 'pllMul' : 'pllPre']: v } : { plls: { [q.id]: { [f]: v } } };
+        tries.push([patch, `${q.label} ${sign}${st[f]} \u2192 ${sign}${v}`]);
+      }
+    }
+  }
+  const val = (r, n) => (r[n] !== undefined ? r[n] : r.plls && r.plls[n] ? r.plls[n].out : 0);
+  const moved = r => Object.keys(cur.feeding).filter(id => cur.feeding[id] && id !== name).map(id => id.replace(/^(pre|drv|pll):/, ''))
+    .filter(n => Math.abs(val(r, n) - val(cur, n)) > 1e-9 * Math.max(1, val(cur, n))).length;
+  let best = null;
+  for (const [patch, label] of tries) {
+    const next = { ...k, ...patch, pre: { ...k.pre, ...patch.pre } };
+    const [id, st] = patch.plls ? Object.entries(patch.plls)[0] : [];
+    if (id) next.plls = { ...k.plls, [id]: { ...(k.plls || {})[id], ...st } };
+    const r = clockCalc(m, { ...s, clock: next });
+    if (r.over.includes(name) || r.over.some(o => !curOver.has(o))) continue;
+    const key = [r.over.length, moved(r), Math.abs(val(r, name) - val(cur, name)) / (val(cur, name) || 1)];
+    const i = best ? key.findIndex((x, j) => x !== best.key[j]) : 0;
+    if (!best || (i >= 0 && key[i] < best.key[i])) best = { key, patch, label };
+  }
+  return best && { patch: best.patch, label: best.label };
+}
+
 // ---------------------------------------------------------------------------
 //  Derived numbers a peripheral's parameters imply. These belong with the clock
 //  maths because they all start from "which clock actually feeds this block".

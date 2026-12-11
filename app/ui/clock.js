@@ -331,7 +331,12 @@ function clockHtml(c, r, nodes) {
     const under = new Set(r.under || []);
     const why = n => under.has(n) ? 'below minimum'
       : (((c.prescalers || {})[n] || (c.plls || {})[n] || {}).target_mhz ? 'off target' : 'above maximum');
-    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${why(n)})`).join(', '))}</div>`;
+    // One button per distinct change: one divider often clears several entries at once.
+    const fixes = new Map();
+    for (const n of r.over) { const f = clockFix(n); if (f && !fixes.has(f.label)) fixes.set(f.label, n); }
+    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${why(n)})`).join(', '))}`
+      + [...fixes].map(([label, n]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}">${esc(label)}</button>`).join('')
+      + `</div>`;
   }
   if (c.notes) h += `<div class="cnote">${esc(c.notes)}</div>`;
   if (c.buses) h += `<div class="cnote">Bus assignment \u2014 ` + Object.entries(c.buses)
@@ -568,6 +573,12 @@ function clockSolve(name, mhz) {
   clockApply(res.patch, { name, want: mhz, got: res.got[name], exact: res.exact, changes: res.changes });
 }
 document.getElementById('clock').addEventListener('click', e => {
+  const f = e.target.closest && e.target.closest('button[data-ckfix]');
+  if (f) {
+    const fix = clockFix(f.dataset.ckfix);
+    if (fix) { clockApply(fix.patch); toast(`${f.dataset.ckfix}: ${fix.label}`); }
+    return;
+  }
   const b = e.target.closest && e.target.closest('button[data-target]');
   if (!b) return;
   const name = b.dataset.target, inp = document.createElement('input');

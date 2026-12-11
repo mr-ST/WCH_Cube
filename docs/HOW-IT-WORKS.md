@@ -417,7 +417,10 @@ side panel. The repairs are: Mode on both ADCs of a dual pair, the slave's dual 
 for a started PWM timer, Half Word on both sides of a 16-bit DMA request, the EXTI group
 vector on, a vector off when its peripheral is off, and an ADC trigger-pin row off when the
 trigger is not the pin. A warning with more than one sensible repair (which pin, which
-channel, which master) only gives the text.
+channel, which master) only gives the text. The Clock tab's "Out of specification" line
+gets a button too (`clockFix()`): it turns one divider, PLL multiplier or PLL pre-divider
+so that the clock is in specification and nothing else goes out of it. It never changes a
+source, a mux or the crystal, so a fault that only a source switch can clear has no button.
 
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.
