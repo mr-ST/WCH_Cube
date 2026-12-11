@@ -478,6 +478,27 @@ test('H417 dual ADC: Dual moves both ADCs, one DUALMOD for the pair, and each RM
   assert.deepEqual([modes(), dual(/ADC1 is Dual .* but ADC2 is Independent/)], [[DUAL, 'Independent'], 1], 'a mixed file is reported, not repaired');
 });
 
+test('H417 dual ADC: each one-click fix clears its own warning', () => {
+  const e = fresh('CH32H417');
+  const issue = re => { e.compute(); return e.E.resourceIssues.find(i => i.kind === 'adc' && re.test(i.text)); };
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  e.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  e.applyFix(issue(/add DMA ADC1/).fix);
+  assert.equal(e.dmaParamValue('ADC1', 'psize'), 'Word');
+  assert.equal(issue(/add DMA ADC1|width to Word/), undefined);
+  e.undo();
+  assert.equal(e.dmaRequests().length, 0, 'adding the request and its width is one undo step');
+  e.addDmaRequest('ADC1');
+  e.applyFix(issue(/width to Word/).fix);
+  assert.equal(e.dmaParamValue('ADC1', 'psize'), 'Word');
+  e.setParam('ADC2', 'trig', 'TIM3 TRGO');
+  e.applyFix(issue(/must be Software/).fix);
+  assert.equal(e.paramValue('ADC2', 'trig'), 'Software trigger (SWSTART)');
+  e.addDmaRequest('ADC2');
+  e.applyFix(issue(/only ADC1 has DMA/).fix);
+  assert.equal(e.dmaRequests().some(r => r.owner === 'ADC2'), false);
+});
+
 test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {
   const e = fresh('CH32H417');
   const box = e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').name;

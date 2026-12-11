@@ -105,11 +105,21 @@ function resourceBanner() {
   const line = r => {
     const owners = (r.owners || []).filter(o => M.peripherals[o]);
     const links = owners.map(o => `<a data-goto="${attr(o)}" title="Go to ${attr(o)}">${esc(o)}</a>`).join(' ');
-    return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}</span>`;
+    return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}${fixButton(r)}</span>`;
   };
   return `<div class="resbar" role="status" aria-live="polite">${n} shared-resource issue${n > 1 ? 's' : ''}` +
     ` <span class="note">(EXTI, DMA, NVIC, timer links and parameters, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
 }
+// The one-click repair an issue carries; the index is its place in E.resourceIssues at render time.
+const fixButton = r => (r.fix && typeof applyFix === 'function'
+  ? `<button type="button" class="pfix" data-fix="${E.resourceIssues.indexOf(r)}">${esc(r.fix.label)}</button>` : '');
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-fix]'); if (!b) return;
+  const r = (E.resourceIssues || [])[+b.dataset.fix];
+  if (!r || !r.fix) return;
+  try { applyFix(r.fix); toast(`${r.fix.label}: done`); } catch (err) { toast(err.message); }
+  renderAll();
+});
 // A value the part's data forbids on a pin: a per-pin capability, not a contention and
 // not a pin conflict, so it gets its own strip for the same reason EXTI and DMA do. The
 // GPIO table's row already refuses to OFFER the value; this is where the reason lives
@@ -317,7 +327,7 @@ function renderCentre() {
   for (const m of E.issues[pid] || []) if (!resText.has(m)) h += `<div class="issue">${esc(m)}</div>`;
   for (const r of mine) {
     const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : r.kind === 'timer' ? 'Timer link' : 'Shared resource';
-    h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}</div>`;
+    h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
   }
   if (!(P.settings || []).length) h += `<div class="hint">No modes for this peripheral.</div>`;
   mode.innerHTML = h;

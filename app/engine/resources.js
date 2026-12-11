@@ -24,9 +24,9 @@
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
 import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, adcPair } from './params.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, adcPair, setParam } from './params.js';
 import { isConstParam } from './util.js';
-import { record } from './history.js';
+import { record, batch } from './history.js';
 import { timerLinks, timerMoeWarnings, adcTrigger } from './timeline.js';
 import { adcTiming, clockCalc } from './clock.js';
 
@@ -410,6 +410,18 @@ export function dmaParamValue(id, key) {
   return d ? d.default : undefined;
 }
 
+/** Run the one-click repair a resource issue carries (`issue.fix`), as one undo step. */
+export function applyFix(fix) {
+  batch(fix.label, () => {
+    const [a, b, c] = fix.args;
+    if (fix.op === 'param') setParam(a, b, c);
+    else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
+    else if (fix.op === 'dmaRemove') removeDmaRequest(a);
+    else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
+    else throw new Error(`Unknown fix "${fix.op}"`);
+  });
+}
+
 /** The register encoding behind a chosen option, for codegen. */
 export function dmaParamRegisterValue(id, key) {
   const r = findRequest(id);
@@ -769,7 +781,8 @@ function adcDualWarnings(clock) {
   for (const [master, P] of Object.entries(M.peripherals)) {
     const pair = P.adc && P.adc.dual_slave && adcPair(master);
     if (!pair || !pair.dual) continue;
-    const { slave } = pair, warn = text => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text });
+    const { slave } = pair;
+    const warn = (text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text, ...(fix && { fix }) });
     const modeOf = p => S.periph[p].settings.Mode, mOn = modeOf(master) === pair.dual, sOn = modeOf(slave) === pair.dual;
     if (mOn !== sOn) {
       warn(`${mOn ? master : slave} is ${pair.dual} but ${mOn ? slave : master} is ${modeOf(mOn ? slave : master)} — the pair runs in dual mode only when both Mode rows say so`);
@@ -780,17 +793,26 @@ function adcDualWarnings(clock) {
       warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`);
     }
     if (!/SWSTART/.test(String(paramValue(slave, 'trig')))) {
-      warn(`${slave} is the dual-mode slave, so its trigger must be Software (SWSTART) — ${master}'s trigger starts both and a second one makes ${slave} convert on its own (RM 11.2.7)`);
+      const sw = ((paramDefs(slave).find(d => d.key === 'trig') || {}).options || []).find(o => /SWSTART/.test(o.name));
+      warn(`${slave} is the dual-mode slave, so its trigger must be Software (SWSTART) — ${master}'s trigger starts both and a second one makes ${slave} convert on its own (RM 11.2.7)`,
+        sw && { label: `Set ${slave} trigger to SWSTART`, op: 'param', args: [slave, 'trig', sw.name] });
     }
     const m = pair.mode;
     if (m === 5 || m === 9) continue;   // injected group only: no regular data to move
     const dma = dmaRequests(), mine = dma.find(r => r.owner === master);
-    if (!mine) warn(`${pair.modeName} returns ${slave}'s result in the upper half of ${master}_RDATAR — add DMA ${master} to read both (RM 11.2.7 note 1)`);
-    else if (String(dmaParamValue(mine.id, 'psize')) !== 'Word') {
-      warn(`${master} DMA moves ${dmaParamValue(mine.id, 'psize')}, but dual mode packs ${slave} into bits 31:16 of ${master}_RDATAR — set the peripheral width to Word or ${slave}'s results are lost`);
+    if (!mine) {
+      const req = dmaAddableRequests().find(r => r.owner === master);
+      warn(`${pair.modeName} returns ${slave}'s result in the upper half of ${master}_RDATAR — add DMA ${master} to read both (RM 11.2.7 note 1)`,
+        req && { label: `Add DMA ${req.request} (Word)`, op: 'dmaAddWord', args: [req.request] });
+    } else if (String(dmaParamValue(mine.id, 'psize')) !== 'Word') {
+      warn(`${master} DMA moves ${dmaParamValue(mine.id, 'psize')}, but dual mode packs ${slave} into bits 31:16 of ${master}_RDATAR — set the peripheral width to Word or ${slave}'s results are lost`,
+        { label: `Set ${mine.request} width to Word`, op: 'dmaParam', args: [mine.id, 'psize', 'Word'] });
     }
     const other = dma.find(r => r.owner === slave);
-    if (other) warn(`${other.request} is configured, but in dual mode only ${master} has DMA — ${slave}'s results come through ${master}`);
+    if (other) {
+      warn(`${other.request} is configured, but in dual mode only ${master} has DMA — ${slave}'s results come through ${master}`,
+        { label: `Remove DMA ${other.request}`, op: 'dmaRemove', args: [other.id] });
+    }
     const ch = [selectedChannels(master), selectedChannels(slave)];
     if ([3, 4, 7, 8].includes(m)) {
       const gap = m === 3 || m === 7 ? 7 : 14;
