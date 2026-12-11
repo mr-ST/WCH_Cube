@@ -327,9 +327,9 @@
   .dmaadd select{flex:1;min-width:140px;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .dmaadd button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:3px 12px}
   .dmaadd button:hover{background:var(--blue-pale)}
-  table.params .pfix{display:block;margin-top:3px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:1px 8px;font:inherit;font-size:11px;font-style:normal;cursor:pointer}
-  table.params .pfix:hover{background:var(--blue-pale)}
-  table.params .pfix.clash{border-color:var(--pin-conflict);color:var(--bad)}
+  .pfix{display:block;margin-top:3px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:1px 8px;font:inherit;font-size:11px;font-style:normal;cursor:pointer}
+  .pfix:hover{background:var(--blue-pale)}
+  .pfix.clash{border-color:var(--pin-conflict);color:var(--bad)}
   /* NVIC table. Two shapes: with an Owner column (System Core) and without (a
      peripheral's own tab), so the column widths are set per shape. */
   /* Sized for the VALUES: `DMA1_Channel1_IRQHandler` is 24 characters of monospace, and
@@ -36931,6 +36931,18 @@ function dmaParamValue(id, key) {
   return d ? d.default : undefined;
 }
 
+/** Run the one-click repair a resource issue carries (`issue.fix`), as one undo step. */
+function applyFix(fix) {
+  batch(fix.label, () => {
+    const [a, b, c] = fix.args;
+    if (fix.op === 'param') setParam(a, b, c);
+    else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
+    else if (fix.op === 'dmaRemove') removeDmaRequest(a);
+    else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
+    else throw new Error(`Unknown fix "${fix.op}"`);
+  });
+}
+
 /** The register encoding behind a chosen option, for codegen. */
 function dmaParamRegisterValue(id, key) {
   const r = findRequest(id);
@@ -37290,7 +37302,8 @@ function adcDualWarnings(clock) {
   for (const [master, P] of Object.entries(M.peripherals)) {
     const pair = P.adc && P.adc.dual_slave && adcPair(master);
     if (!pair || !pair.dual) continue;
-    const { slave } = pair, warn = text => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text });
+    const { slave } = pair;
+    const warn = (text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text, ...(fix && { fix }) });
     const modeOf = p => S.periph[p].settings.Mode, mOn = modeOf(master) === pair.dual, sOn = modeOf(slave) === pair.dual;
     if (mOn !== sOn) {
       warn(`${mOn ? master : slave} is ${pair.dual} but ${mOn ? slave : master} is ${modeOf(mOn ? slave : master)} — the pair runs in dual mode only when both Mode rows say so`);
@@ -37301,17 +37314,26 @@ function adcDualWarnings(clock) {
       warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`);
     }
     if (!/SWSTART/.test(String(paramValue(slave, 'trig')))) {
-      warn(`${slave} is the dual-mode slave, so its trigger must be Software (SWSTART) — ${master}'s trigger starts both and a second one makes ${slave} convert on its own (RM 11.2.7)`);
+      const sw = ((paramDefs(slave).find(d => d.key === 'trig') || {}).options || []).find(o => /SWSTART/.test(o.name));
+      warn(`${slave} is the dual-mode slave, so its trigger must be Software (SWSTART) — ${master}'s trigger starts both and a second one makes ${slave} convert on its own (RM 11.2.7)`,
+        sw && { label: `Set ${slave} trigger to SWSTART`, op: 'param', args: [slave, 'trig', sw.name] });
     }
     const m = pair.mode;
     if (m === 5 || m === 9) continue;   // injected group only: no regular data to move
     const dma = dmaRequests(), mine = dma.find(r => r.owner === master);
-    if (!mine) warn(`${pair.modeName} returns ${slave}'s result in the upper half of ${master}_RDATAR — add DMA ${master} to read both (RM 11.2.7 note 1)`);
-    else if (String(dmaParamValue(mine.id, 'psize')) !== 'Word') {
-      warn(`${master} DMA moves ${dmaParamValue(mine.id, 'psize')}, but dual mode packs ${slave} into bits 31:16 of ${master}_RDATAR — set the peripheral width to Word or ${slave}'s results are lost`);
+    if (!mine) {
+      const req = dmaAddableRequests().find(r => r.owner === master);
+      warn(`${pair.modeName} returns ${slave}'s result in the upper half of ${master}_RDATAR — add DMA ${master} to read both (RM 11.2.7 note 1)`,
+        req && { label: `Add DMA ${req.request} (Word)`, op: 'dmaAddWord', args: [req.request] });
+    } else if (String(dmaParamValue(mine.id, 'psize')) !== 'Word') {
+      warn(`${master} DMA moves ${dmaParamValue(mine.id, 'psize')}, but dual mode packs ${slave} into bits 31:16 of ${master}_RDATAR — set the peripheral width to Word or ${slave}'s results are lost`,
+        { label: `Set ${mine.request} width to Word`, op: 'dmaParam', args: [mine.id, 'psize', 'Word'] });
     }
     const other = dma.find(r => r.owner === slave);
-    if (other) warn(`${other.request} is configured, but in dual mode only ${master} has DMA — ${slave}'s results come through ${master}`);
+    if (other) {
+      warn(`${other.request} is configured, but in dual mode only ${master} has DMA — ${slave}'s results come through ${master}`,
+        { label: `Remove DMA ${other.request}`, op: 'dmaRemove', args: [other.id] });
+    }
     const ch = [selectedChannels(master), selectedChannels(slave)];
     if ([3, 4, 7, 8].includes(m)) {
       const gap = m === 3 || m === 7 ? 7 : 14;
@@ -45717,11 +45739,21 @@ function resourceBanner() {
   const line = r => {
     const owners = (r.owners || []).filter(o => M.peripherals[o]);
     const links = owners.map(o => `<a data-goto="${attr(o)}" title="Go to ${attr(o)}">${esc(o)}</a>`).join(' ');
-    return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}</span>`;
+    return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}${fixButton(r)}</span>`;
   };
   return `<div class="resbar" role="status" aria-live="polite">${n} shared-resource issue${n > 1 ? 's' : ''}` +
     ` <span class="note">(EXTI, DMA, NVIC, timer links and parameters, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
 }
+// The one-click repair an issue carries; the index is its place in E.resourceIssues at render time.
+const fixButton = r => (r.fix && typeof applyFix === 'function'
+  ? `<button type="button" class="pfix" data-fix="${E.resourceIssues.indexOf(r)}">${esc(r.fix.label)}</button>` : '');
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-fix]'); if (!b) return;
+  const r = (E.resourceIssues || [])[+b.dataset.fix];
+  if (!r || !r.fix) return;
+  try { applyFix(r.fix); toast(`${r.fix.label}: done`); } catch (err) { toast(err.message); }
+  renderAll();
+});
 // A value the part's data forbids on a pin: a per-pin capability, not a contention and
 // not a pin conflict, so it gets its own strip for the same reason EXTI and DMA do. The
 // GPIO table's row already refuses to OFFER the value; this is where the reason lives
@@ -45929,7 +45961,7 @@ function renderCentre() {
   for (const m of E.issues[pid] || []) if (!resText.has(m)) h += `<div class="issue">${esc(m)}</div>`;
   for (const r of mine) {
     const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : r.kind === 'timer' ? 'Timer link' : 'Shared resource';
-    h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}</div>`;
+    h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
   }
   if (!(P.settings || []).length) h += `<div class="hint">No modes for this peripheral.</div>`;
   mode.innerHTML = h;

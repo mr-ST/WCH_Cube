@@ -315,9 +315,9 @@
   .dmaadd select{flex:1;min-width:140px;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .dmaadd button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:3px 12px}
   .dmaadd button:hover{background:var(--blue-pale)}
-  table.params .pfix{display:block;margin-top:3px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:1px 8px;font:inherit;font-size:11px;font-style:normal;cursor:pointer}
-  table.params .pfix:hover{background:var(--blue-pale)}
-  table.params .pfix.clash{border-color:var(--pin-conflict);color:var(--bad)}
+  .pfix{display:block;margin-top:3px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:1px 8px;font:inherit;font-size:11px;font-style:normal;cursor:pointer}
+  .pfix:hover{background:var(--blue-pale)}
+  .pfix.clash{border-color:var(--pin-conflict);color:var(--bad)}
   /* NVIC table. Two shapes: with an Owner column (System Core) and without (a
      peripheral's own tab), so the column widths are set per shape. */
   /* Sized for the VALUES: `DMA1_Channel1_IRQHandler` is 24 characters of monospace, and

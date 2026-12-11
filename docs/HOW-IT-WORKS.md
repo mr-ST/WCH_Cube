@@ -395,7 +395,10 @@ Modes with a regular group need ADC1 DMA at Word width, because ADC2's result is
 31:16 of ADC1_RDATAR. Only ADC1 has DMA. Interleaved modes need the same single channel on
 both ADCs and sampling under 7 (fast) or 14 (slow) cycles. Simultaneous modes must not use
 one channel at the same rank on both ADCs. Their sequences must be equal, or the trigger
-interval must be longer than the longer sequence.
+interval must be longer than the longer sequence. The trigger, DMA width, missing DMA and
+ADC2 DMA warnings carry a button that makes the change in one undo step (`issue.fix`,
+run by `applyFix()`). The channel and sampling warnings have no button, because the right
+channel or sampling time is the user's choice.
 
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.
