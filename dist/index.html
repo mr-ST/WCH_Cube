@@ -37027,6 +37027,7 @@ function adcLane(pid, sim, W) {
 
 
 
+
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 function extiLineOf(pin) {
   const lines = (M.exti || {}).lines || {};
@@ -37441,6 +37442,9 @@ function applyFix(fix) {
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
     else if (fix.op === 'dmaOn') switchControllerOn(a);
+    else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
+    else if (fix.op === 'nvic') setNvicVector(a, b);
+    else if (fix.op === 'setting') setSetting(a, b, c);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
 }
@@ -37499,6 +37503,7 @@ function dmaCouplingWarnings() {
       kind: 'dma', severity: 'warning', owners: [r.owner, owner && owner.controller].filter(Boolean),
       text: `${r.owner} moves 16-bit data but ${r.request} transfers ${psize} / ${msize}`
         + ' — both widths should be Half Word or the transfer is misaligned',
+      fix: { label: `Set ${r.request} widths to Half Word`, op: 'dmaParams', args: [r.id, { psize: 'Half Word', msize: 'Half Word' }] },
     });
   }
   return out;
@@ -37762,6 +37767,7 @@ function extiVectorWarnings() {
         + ` One vector covers line${row.vector.lines[0] === row.vector.lines[1] ? '' : 's'}`
         + ` ${row.vector.lines[0]}${row.vector.lines[0] === row.vector.lines[1] ? '' : `-${row.vector.lines[1]}`},`
         + ' so enabling it once covers all of them',
+      fix: { label: `Enable ${row.vector.name}`, op: 'nvic', args: [row.vector.name, { enabled: true }] },
     });
   }
   return out;
@@ -37771,9 +37777,12 @@ function extiVectorWarnings() {
 const timerLinkWarnings = () => [
   ...timerLinks().filter(l => l.warn).map(l => ({
     kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
-    text: `${l.from} → ${l.to}: ${l.warn}`,
+    text: `${l.from} → ${l.to}: ${l.warn}`, ...(l.fix && { fix: l.fix }),
   })),
-  ...timerMoeWarnings().map(t => ({ kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn })),
+  ...timerMoeWarnings().map(t => ({
+    kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn,
+    fix: { label: `Set ${t.pid} MOE on`, op: 'param', args: [t.pid, 'moe', 'Yes'] },
+  })),
 ];
 
 /**
@@ -37784,7 +37793,7 @@ const timerLinkWarnings = () => [
  */
 function adcWarnings(clock) {
   const out = [];
-  const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -37807,7 +37816,8 @@ function adcWarnings(clock) {
     const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
     const pinTrig = trig.startsWith('External pin');
     if (pinOn && !pinTrig) {
-      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`);
+      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`,
+        { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
     } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
       warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
     }
@@ -37831,12 +37841,15 @@ function adcDualWarnings(clock) {
     const warn = (text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text, ...(fix && { fix }) });
     const modeOf = p => S.periph[p].settings.Mode, mOn = modeOf(master) === pair.dual, sOn = modeOf(slave) === pair.dual;
     if (mOn !== sOn) {
-      warn(`${mOn ? master : slave} is ${pair.dual} but ${mOn ? slave : master} is ${modeOf(mOn ? slave : master)} — the pair runs in dual mode only when both Mode rows say so`);
+      const off = mOn ? slave : master;
+      warn(`${mOn ? master : slave} is ${pair.dual} but ${off} is ${modeOf(off)} — the pair runs in dual mode only when both Mode rows say so`,
+        { label: `Set ${off} Mode to ${pair.dual}`, op: 'setting', args: [off, 'Mode', pair.dual] });
       continue;
     }
     if (!mOn) continue;
     if (String(paramValue(slave, 'mode_dual')) !== String(pair.modeName)) {
-      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`);
+      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`,
+        { label: `Set ${slave} dual mode to ${pair.modeName}`, op: 'param', args: [slave, 'mode_dual', pair.modeName] });
     }
     if (!/SWSTART/.test(String(paramValue(slave, 'trig')))) {
       const sw = ((paramDefs(slave).find(d => d.key === 'trig') || {}).options || []).find(o => /SWSTART/.test(o.name));
@@ -37893,6 +37906,7 @@ function nvicIssues() {
       kind: 'nvic', severity: 'warning', owners: [v.peripheral].filter(Boolean),
       text: `${v.name} is enabled but ${v.peripheral ? `${v.peripheral} is switched off` : 'nothing raises it'}`
         + ' — the vector will never fire',
+      fix: { label: `Disable ${v.name}`, op: 'nvic', args: [v.name, { enabled: false }] },
     });
   }
   return out;
@@ -46305,6 +46319,10 @@ function resourceBanner() {
 // The one-click repair an issue carries; the index is its place in E.resourceIssues at render time.
 const fixButton = r => (r.fix && typeof applyFix === 'function'
   ? `<button type="button" class="pfix" data-fix="${E.resourceIssues.indexOf(r)}">${esc(r.fix.label)}</button>` : '');
+const RES_KIND = { exti: 'EXTI line', dma: 'DMA channel', timer: 'Timer link', nvic: 'Interrupt', adc: 'ADC', params: 'Parameter' };
+// One shared-resource issue as a panel line, with its fix button when it has one.
+const resIssueRow = r => `<div class="issue res"><b>${esc(RES_KIND[r.kind] || 'Shared resource')}`
+  + `${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-fix]'); if (!b) return;
   const r = (E.resourceIssues || [])[+b.dataset.fix];
@@ -46449,7 +46467,7 @@ function renderCentre() {
     const gres = (E.resourceIssues || []).filter(r => (r.owners || []).includes('GPIO'));
     mode.innerHTML = periphIntro('GPIO')
       + `<div class="hint">GPIO pins set directly on the chip. ${Object.keys(S.manual).length} configured.</div>`
-      + gres.map(r => `<div class="issue res"><b>EXTI line conflict:</b> ${esc(r.text)}</div>`).join('');
+      + gres.map(resIssueRow).join('');
     body.innerHTML = gpioTable(Object.keys(S.manual));
     return;
   }
@@ -46517,10 +46535,7 @@ function renderCentre() {
   const mine = (E.resourceIssues || []).filter(r => (r.owners || []).includes(pid));
   const resText = new Set(mine.map(r => r.text));
   for (const m of E.issues[pid] || []) if (!resText.has(m)) h += `<div class="issue">${esc(m)}</div>`;
-  for (const r of mine) {
-    const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : r.kind === 'timer' ? 'Timer link' : 'Shared resource';
-    h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
-  }
+  h += mine.map(resIssueRow).join('');
   if (!(P.settings || []).length) h += `<div class="hint">No modes for this peripheral.</div>`;
   mode.innerHTML = h;
   // every write goes through the engine so it lands on the undo stack (AGENT-2, 05:12Z)
@@ -46848,7 +46863,8 @@ function renderNvicOverview(mode, body) {
     facts += fact('Priority grouping', esc(groups[0].name));
   }
   mode.innerHTML = `<div class="nvicfacts"><p>${esc(n.controller || 'NVIC')} — ${vectors.length} interrupt vector${vectors.length === 1 ? '' : 's'} on this part,`
-    + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`;
+    + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`
+    + (E.resourceIssues || []).filter(r => r.kind === 'nvic').map(resIssueRow).join('');
   const gs = mode.querySelector('#nvic-group');
   if (gs) gs.onchange = () => {
     // Priorities already set are clamped into the new range by the engine, so re-render
@@ -48590,8 +48606,7 @@ function tmEditor(ov) {
       : `<input type="number" data-tm-param="${key}" min="${d.min}" max="${d.max}" value="${attr(v)}" aria-label="${attr(d.name)}">`;
     h += row(d.name, ctl, key === 'deadtime' && t.deadtimeNs !== null ? `${tmNum(t.deadtimeNs)} ns` : '');
   }
-  const warns = [...ov.links.filter(l => l.warn && (l.from === pid || l.to === pid)).map(l => `${l.from} → ${l.to}: ${l.warn}`), t.moeWarn]
-    .filter(Boolean).map(w => `<div class="issue">⚑ ${esc(w)}</div>`).join('');
+  const warns = (E.resourceIssues || []).filter(r => r.kind === 'timer' && r.owners.includes(pid)).map(resIssueRow).join('');
   return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>${warns}`
     + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button>`;
 }

@@ -411,6 +411,14 @@ ADC2 DMA warnings carry a button that makes the change in one undo step (`issue.
 run by `applyFix()`). The channel and sampling warnings have no button, because the right
 channel or sampling time is the user's choice.
 
+**One-click fixes.** A warning with only one correct repair carries the button wherever it
+shows: the Pinout banner, the peripheral and GPIO panels, the NVIC overview and the timer
+side panel. The repairs are: Mode on both ADCs of a dual pair, the slave's dual mode, MOE on
+for a started PWM timer, Half Word on both sides of a 16-bit DMA request, the EXTI group
+vector on, a vector off when its peripheral is off, and an ADC trigger-pin row off when the
+trigger is not the pin. A warning with more than one sensible repair (which pin, which
+channel, which master) only gives the text.
+
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.
 

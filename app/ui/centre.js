@@ -113,6 +113,10 @@ function resourceBanner() {
 // The one-click repair an issue carries; the index is its place in E.resourceIssues at render time.
 const fixButton = r => (r.fix && typeof applyFix === 'function'
   ? `<button type="button" class="pfix" data-fix="${E.resourceIssues.indexOf(r)}">${esc(r.fix.label)}</button>` : '');
+const RES_KIND = { exti: 'EXTI line', dma: 'DMA channel', timer: 'Timer link', nvic: 'Interrupt', adc: 'ADC', params: 'Parameter' };
+// One shared-resource issue as a panel line, with its fix button when it has one.
+const resIssueRow = r => `<div class="issue res"><b>${esc(RES_KIND[r.kind] || 'Shared resource')}`
+  + `${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-fix]'); if (!b) return;
   const r = (E.resourceIssues || [])[+b.dataset.fix];
@@ -257,7 +261,7 @@ function renderCentre() {
     const gres = (E.resourceIssues || []).filter(r => (r.owners || []).includes('GPIO'));
     mode.innerHTML = periphIntro('GPIO')
       + `<div class="hint">GPIO pins set directly on the chip. ${Object.keys(S.manual).length} configured.</div>`
-      + gres.map(r => `<div class="issue res"><b>EXTI line conflict:</b> ${esc(r.text)}</div>`).join('');
+      + gres.map(resIssueRow).join('');
     body.innerHTML = gpioTable(Object.keys(S.manual));
     return;
   }
@@ -325,10 +329,7 @@ function renderCentre() {
   const mine = (E.resourceIssues || []).filter(r => (r.owners || []).includes(pid));
   const resText = new Set(mine.map(r => r.text));
   for (const m of E.issues[pid] || []) if (!resText.has(m)) h += `<div class="issue">${esc(m)}</div>`;
-  for (const r of mine) {
-    const what = r.kind === 'exti' ? 'EXTI line' : r.kind === 'dma' ? 'DMA channel' : r.kind === 'timer' ? 'Timer link' : 'Shared resource';
-    h += `<div class="issue res"><b>${esc(what)}${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
-  }
+  h += mine.map(resIssueRow).join('');
   if (!(P.settings || []).length) h += `<div class="hint">No modes for this peripheral.</div>`;
   mode.innerHTML = h;
   // every write goes through the engine so it lands on the undo stack (AGENT-2, 05:12Z)

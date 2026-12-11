@@ -611,6 +611,9 @@ test('enabling a vector nothing can raise is a warning, not a silent nothing', (
   assert.ok(issue, 'SPI1 is off, so its vector will never fire');
   assert.match(issue.text, /SPI1 is enabled but SPI1 is switched off/);
   assert.equal(issue.severity, 'warning', 'it is a mistake, not an impossibility');
+  e.applyFix(issue.fix);
+  assert.equal(e.nvicVectors().find(v => v.name === 'SPI1').enabled, false, 'the fix switches the vector off');
+  e.undo();
 
   e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
   e.compute();
@@ -1164,10 +1167,25 @@ nvic:
   assert.equal(e.extiVectorsNeeded().length, 1, 'the group is already on the list');
   assert.equal(e.E.resources.issues.filter(i => i.kind === 'nvic').length, 1);
 
-  e.setNvicVector('EXTI7_0', { enabled: true });
+  e.applyFix(e.E.resources.issues.find(i => i.kind === 'nvic').fix);
   e.compute();
   assert.deepEqual(e.E.resources.issues.filter(i => i.kind === 'nvic'), [],
-    'enabling the group once clears it for every line in it');
+    'the one-click fix enables the group once and clears it for every line in it');
+});
+
+test('a 16-bit SPI on byte-wide DMA has a one-click fix that sets both widths', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  e.setParam('SPI1', 'datasize', '16 bits');
+  e.addDmaRequest('SPI1_TX');
+  e.compute();
+  const issue = e.E.resources.issues.find(i => /moves 16-bit data/.test(i.text));
+  e.applyFix(issue.fix);
+  assert.deepEqual(['psize', 'msize'].map(k => e.dmaParamValue('SPI1_TX', k)), ['Half Word', 'Half Word']);
+  e.compute();
+  assert.equal(e.E.resources.issues.some(i => /moves 16-bit data/.test(i.text)), false);
+  e.undo();
+  assert.equal(e.dmaParamValue('SPI1_TX', 'psize'), 'Byte', 'both widths are one undo step');
 });
 
 // ---------------------------------------------------------------------------
