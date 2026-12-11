@@ -16,7 +16,7 @@ import {
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
-import { dmaRequests, dmaParamValue } from './resources.js';
+import { dmaRequests, dmaParamValue, dmaControllerOn } from './resources.js';
 
 // The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
@@ -465,7 +465,7 @@ const DMA_BYTES = { Byte: 1, 'Half Word': 2, Word: 4, '256-bit': 32 };
  */
 function dmaLanes(adcs, dacs, sim, byId, W) {
   const out = [];
-  for (const r of dmaRequests()) {
+  for (const r of dmaRequests().filter(r => dmaControllerOn(r.channel))) {
     const ch = (/(\d+)$/.exec(r.request) || [])[1];
     const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`)
       || timerDmaSource(r.request, sim, byId);

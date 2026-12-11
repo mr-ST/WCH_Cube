@@ -91,7 +91,7 @@ test('the saved file is readable YAML with the fields a human would expect', () 
   const e = fresh();
   configure(e);
   const obj = jsyaml.load(e.projectSerialize());
-  assert.equal(obj.wchproj, 1);
+  assert.equal(obj.wchproj, e.PROJECT_FORMAT);
   assert.equal(obj.mcu, 'CH32V006');
   assert.equal(obj.package, 'QFN20');
   assert.equal(obj.variant, 'CH32V006F8U7');
@@ -171,6 +171,7 @@ test('migrateProject walks an old file forward one step at a time', () => {
   const current = e.PROJECT_FORMAT;
   // Pretend this build is one format ahead, with a migration for the step.
   const older = { ...e.projectObject(), wchproj: current, legacy_name: 'from the old days' };
+  const saved = { ...e.MIGRATIONS };
   e.MIGRATIONS[current] = obj => ({ ...obj, wchproj: current + 1, name: obj.legacy_name || obj.name });
   try {
     // migrateProject stops at PROJECT_FORMAT, so with no bump it must NOT run the step
@@ -183,7 +184,7 @@ test('migrateProject walks an old file forward one step at a time', () => {
     }
   } finally {
     delete e.MIGRATIONS[current];
-    delete e.MIGRATIONS[current - 1];
+    Object.assign(e.MIGRATIONS, saved);
   }
 });
 
@@ -191,6 +192,21 @@ test('an unmigratable old file says so instead of loading wrong', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   const obj = { ...e.projectObject(), wchproj: 0 };
   assert.throws(() => e.migrateProject(obj), /Not a WCHCube project file/);
+});
+
+test('format 1 generated DMA with the controller off: it opens switched on and says so; format 2 keeps it off', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  e.addDmaRequest('ADC1');
+  e.setSetting('DMA1', 'Mode', 'Disable');
+  const obj = e.projectObject();
+  e.projectApply(obj);
+  assert.equal(e.isEnabled('DMA1'), false, 'a format-2 file means what it says');
+  assert.equal(e.PROJECT.dirty, false);
+  e.projectApply({ ...obj, wchproj: 1 });
+  assert.equal(e.isEnabled('DMA1'), true, 'a format-1 file had the DMA code, and keeps it');
+  assert.ok(e.PROJECT.warnings.some(w => /DMA1 was off with DMA ADC1 configured; switched on/.test(w)), e.PROJECT.warnings.join('\n'));
+  assert.equal(e.PROJECT.dirty, true);
 });
 
 // Round 3 made this a DONE line and it stayed open for two rounds: **regenerating after

@@ -36873,7 +36873,7 @@ const DMA_BYTES = { Byte: 1, 'Half Word': 2, Word: 4, '256-bit': 32 };
  */
 function dmaLanes(adcs, dacs, sim, byId, W) {
   const out = [];
-  for (const r of dmaRequests()) {
+  for (const r of dmaRequests().filter(r => dmaControllerOn(r.channel))) {
     const ch = (/(\d+)$/.exec(r.request) || [])[1];
     const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`)
       || timerDmaSource(r.request, sim, byId);
@@ -37006,9 +37006,8 @@ function adcLane(pid, sim, W) {
 //        external interrupts. That is a hard conflict.
 //
 //  DMA   one channel serves several peripherals, and only one of them at a time.
-//        Nothing in the data says whether a given peripheral is actually using
-//        DMA, so this is reported as a warning about a shared channel, and only
-//        once the DMA controller itself is switched on.
+//        Two requests the user configured on one channel are a hard conflict;
+//        requests on a controller or a peripheral that is off are warnings.
 //
 //  NVIC  which vectors the user switched on, and at what PFIC priority. Not a
 //        conflict so much as the other resource that is not a pin, and it shares
@@ -37141,11 +37140,10 @@ function dmaState() {
     const controller = d.controller && M.peripherals[d.controller] ? d.controller : null;
     const on = !!(controller && isEnabled(controller));
     if (on && controller) enabledControllers.push(controller);
-    // The "hardware wires two peripherals to one channel" soft warning is a
-    // FIXED-TABLE question - a `mux:` controller's channel is a user CHOICE
-    // (dmaConflicts() below already catches two requests explicitly aimed at
-    // the same channel as a hard conflict), so there is nothing to precompute
-    // here for it.
+    // Which switched-on peripherals a fixed-table channel can carry, for the channel
+    // table only. Not an issue: a peripheral raises a request only with its own DMA
+    // enable bit, which the generator sets for configured requests alone, and two of
+    // those on one channel are dmaConflicts()' hard conflict.
     if (!d.requests) continue;
     for (const [ch, requests] of Object.entries(d.requests)) {
       const live = (requests || []).filter(r => {
@@ -37153,14 +37151,6 @@ function dmaState() {
         return M.peripherals[pid] && isEnabled(pid);
       });
       channels[ch] = { requests: requests || [], live };
-      if (!on || live.length < 2) continue;
-      const owners = [...new Set(live.map(requestOwner))];
-      if (owners.length < 2) continue;                  // one peripheral, several of its own events
-      issues.push({
-        kind: 'dma', severity: 'warning', channel: ch,
-        owners: [...new Set([controller, ...owners])],   // the controller carries the warning too
-        text: `${controller} channel ${ch} is shared by ${live.join(', ')} — only one of them can drive it`,
-      });
     }
   }
   // `controller`/`enabled` stay singular for the single-controller case - every
@@ -37342,6 +37332,39 @@ function dmaRequests() {
 
 const findRequest = id => (S.dma.requests || []).find(r => r.id === id);
 
+// The peripheral that switches a channel's controller, or null when the data names none.
+const controllerPid = channel => {
+  const c = dmaControllerFor(channel);
+  return c && c.controller && M.peripherals[c.controller] ? c.controller : null;
+};
+
+/** Is the controller that owns this channel switched on? Only its requests reach the code. */
+const dmaControllerOn = channel => { const c = controllerPid(channel); return !c || isEnabled(c); };
+
+// The first non-neutral choice of the controller's own switch: "Activated" and kin.
+function controllerOnChoice(pid) {
+  const s = (M.peripherals[pid].settings || []).find(x => x.type !== 'checkboxes');
+  const on = s && s.choices.find(c => c !== neutralChoice(s));
+  return on ? [s.name, on.name] : null;
+}
+
+function switchControllerOn(channel) {
+  const pid = controllerPid(channel), on = pid && !isEnabled(pid) && controllerOnChoice(pid);
+  if (on) S.periph[pid].settings[on[0]] = on[1];
+  return on ? pid : null;
+}
+
+/** A format-1 project generated DMA whatever the controller said: switch on each one its
+ * requests need, so it opens to the same code, and say so. */
+function normaliseDmaControllers() {
+  const out = [];
+  for (const r of dmaRequests()) {
+    const pid = switchControllerOn(r.channel);
+    if (pid) out.push(`${pid} was off with DMA ${r.request} configured; switched on, as the generated code already had it`);
+  }
+  return out;
+}
+
 /**
  * Add a request. The channel comes from the hardware map; pass one only when the
  * part offers more than one and the user picked. Throws on a request this part does
@@ -37359,6 +37382,7 @@ function addDmaRequest(request, channel) {
   const ch = channel === undefined ? legal[0] : String(channel);
   if (!legal.includes(ch)) throw new Error(`DMA request ${name} cannot use channel ${ch} — it is wired to ${legal.join(', ')}`);
   record(`Add DMA ${name}`);
+  switchControllerOn(ch);            // asking for a request is asking for its controller
   (S.dma.requests ||= []).push({ id: name, request: name, channel: ch, params: dmaRequestDefaults(name, ch) });
   S.dma.requests.sort(byChannelThenName);
   return name;
@@ -37416,6 +37440,7 @@ function applyFix(fix) {
     else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
+    else if (fix.op === 'dmaOn') switchControllerOn(a);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
 }
@@ -37487,6 +37512,18 @@ function dmaOwnerOffWarnings() {
     owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
     text: `DMA ${r.request} is configured but ${r.owner} is switched off — the channel is set up, and nothing will ever trigger it`,
     fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
+  }));
+}
+
+/** Requests on a controller that is off: kept in the project, left out of the code. */
+function dmaControllerOffWarnings() {
+  const by = {};
+  for (const r of dmaRequests()) if (!dmaControllerOn(r.channel)) (by[controllerPid(r.channel)] ||= []).push(r);
+  return Object.entries(by).map(([pid, rows]) => ({
+    kind: 'dma', severity: 'warning', channel: rows[0].channel,
+    owners: [pid, ...new Set(rows.map(r => r.owner))],
+    text: `${pid} is switched off, so DMA ${rows.map(r => r.request).join(', ')} ${rows.length > 1 ? 'are' : 'is'} not in the generated code`,
+    fix: { label: `Switch ${pid} on`, op: 'dmaOn', args: [rows[0].channel] },
   }));
 }
 
@@ -37896,6 +37933,7 @@ function resourceState() {
     ...hard,
     ...dmaCouplingWarnings(),
     ...dmaOwnerOffWarnings(),
+    ...dmaControllerOffWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),
@@ -39264,13 +39302,15 @@ const PROJECT = { name: 'Untitled', variant: null, dirty: false };
 // The .wchproj format number. Bump it only when an OLD file would be read wrongly
 // by new code, and add the migration in MIGRATIONS at the same time. Adding a key
 // that old files simply lack is not a bump: applying it is already tolerant.
-const PROJECT_FORMAT = 1;
+const PROJECT_FORMAT = 2;
 
 // n -> function that turns a format-n object into a format-(n+1) object.
 // Each one must be pure and must not need M or S: a project is migrated before
 // its MCU is even loaded.
 const MIGRATIONS = {
-  // 1: obj => ({ ...obj, wchproj: 2, ... }),
+  // Format 1 generated DMA whatever the controller switch said. Which controller a
+  // request needs is in M, so projectApply does the work: normaliseDmaControllers().
+  1: obj => ({ ...obj, wchproj: 2 }),
 };
 
 /**
@@ -39576,7 +39616,9 @@ function applyPioc(obj) {
 
 // Restore a project. Throws with a human sentence if the MCU file is not loaded.
 function projectApply(src) {
-  const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
+  const raw = typeof src === 'string' ? yamlLoad(src) : src;
+  const legacyDma = raw && Number(raw.wchproj) === 1;
+  const obj = migrateProject(raw);
   const mcuSrc = MCU_FILES[obj.mcu];
   if (!mcuSrc) throw new Error(`This project is for "${obj.mcu}", which is not loaded. Use "Open MCU file…" to load its YAML first, then open the project again.`);
 
@@ -39587,6 +39629,9 @@ function projectApply(src) {
   applyPackageRemaps();
 
   const dropped = [];
+  // Before the peripherals: adding a request switches its controller on, and the
+  // controller's own saved setting below must have the last word.
+  const dmaDropped = applyDma(obj.dma);
   for (const [pid, st] of Object.entries(obj.peripherals || {})) {
     if (!S.periph[pid]) continue;
     const P = M.peripherals[pid];
@@ -39624,13 +39669,15 @@ function projectApply(src) {
   // above, through the same list. A stale value must never reach the GPIO table or the
   // generated C, where it would compile and not work on the board.
   dropped.push(...normaliseGpioConstraints());
-  dropped.push(...applyDma(obj.dma));
+  dropped.push(...dmaDropped);
+  const dmaFixes = legacyDma ? normaliseDmaControllers() : [];
+  dropped.push(...dmaFixes);
   dropped.push(...applyNvic(obj.nvic));
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
   dropped.push(...applyPioc(obj.pioc));
   clearHistory();            // loadMcu already cleared it; be explicit
-  PROJECT.dirty = adcFixes.length > 0;     // the state now differs from the file
+  PROJECT.dirty = adcFixes.length + dmaFixes.length > 0;     // the state now differs from the file
   // A project saved against an older MCU file may name parameters that no longer
   // exist or values now out of range. Those are dropped, never applied, and listed
   // here so the UI can say so instead of opening a file that silently lost settings.
@@ -39658,11 +39705,12 @@ function projectApply(src) {
  * both the raw mux/PLL/divider choices and what they compute to - the same shape a
  * settings/params/clock diff can walk generically. */
 function snapshotProject(src, label) {
-  const obj = migrateProject(typeof src === 'string' ? yamlLoad(src) : src);
+  const raw = typeof src === 'string' ? yamlLoad(src) : src;
+  const obj = migrateProject(raw);
   if (!MCU_FILES[obj.mcu]) {
     throw new Error(`${label}: "${obj.mcu}" is not loaded — register its MCU file before diffing.`);
   }
-  projectApply(obj);
+  projectApply(raw);
   compute();
 
   const pins = {};
@@ -40840,7 +40888,7 @@ function cSource() {
   }
   // A channel the user booked twice cannot be resolved by generating both and letting
   // the last write win - that is silently wrong silicon. Round-3 P2 asks for #error.
-  for (const c of dmaConflicts()) {
+  for (const c of dmaConflicts().filter(c => dmaControllerOn(c.channel))) {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
@@ -42046,11 +42094,16 @@ function dmaRequestEnable(r) {
 }
 
 function dmaSection() {
-  const rows = dmaRequests();
+  const all = dmaRequests(), rows = all.filter(r => dmaControllerOn(r.channel));
+  const skipped = all.filter(r => !rows.includes(r));
   const L = [];
   L.push(banner('DMA'));
   L.push('void WCHCube_DMA_Init(void)');
   L.push('{');
+  if (skipped.length) {
+    const off = [...new Set(skipped.map(r => dmaControllerFor(r.channel).controller))].join(', ');
+    L.push(`    /* ${off} switched off: ${skipped.map(r => r.request).join(', ')} not generated. */`);
+  }
   if (!rows.length) {
     L.push('    /* No DMA request is configured. */');
     L.push(...user('DMA', '    '));
@@ -42064,8 +42117,10 @@ function dmaSection() {
   // still gets exactly the one line it always has, since `dmaControllers()`
   // there is a one-element list).
   const live = new Set(rows.map(r => (dmaControllerFor(r.channel) || {}).controller).filter(Boolean));
+  const own = new Set(initPeripherals());
   for (const c of dmaControllers()) {
     if (!c.controller || !live.has(c.controller)) continue;
+    if (own.has(c.controller)) continue;   // its own WCHCube_<ctrl>_Init, called before this one, enables it
     const clk = clockBitOf(c.controller);
     if (clk && clk.fn) L.push(...clockEnable(clk));
     else L.push(`    /* TODO: ${c.controller} has no clock enable bit in codegen.periph_clock. */`);
@@ -46549,7 +46604,7 @@ function dmaFixedChannelTable(d) {
   }
   const on = typeof isEnabled === 'function' && d.controller ? isEnabled(d.controller) : true;
   const off = !on
-    ? `<div class="paramhead">${esc(d.controller)} is switched off here, but that only silences the shared-channel warnings: the generated code still enables its clock and sets up every request configured on a peripheral's DMA Settings tab.</div>` : '';
+    ? `<div class="paramhead">${esc(d.controller)} is switched off: the requests configured on its channels stay in the project, but none of them is in the generated code. Adding a request on a peripheral's DMA Settings tab switches it on.</div>` : '';
   return `<div class="paramhead"><b>${esc(d.controller)} channels</b> — what each channel can carry, and what is configured on it.`
     + ` Configure a request on its peripheral's <b>DMA Settings</b> tab. A channel with two configured requests is outlined`
     + ` and names both owners: one channel serves one request, and the generated C says <code>#error</code> rather than picking.</div>${off}`
@@ -46593,7 +46648,7 @@ function dmaMuxChannelTable(d) {
   });
   const on = typeof isEnabled === 'function' && d.controller ? isEnabled(d.controller) : true;
   const off = !on
-    ? `<div class="paramhead">${esc(d.controller)} is switched off here, but that only silences the shared-channel warnings: the generated code still enables its clock and sets up every request configured on a peripheral's DMA Settings tab.</div>` : '';
+    ? `<div class="paramhead">${esc(d.controller)} is switched off: the requests configured on its channels stay in the project, but none of them is in the generated code. Adding a request on a peripheral's DMA Settings tab switches it on.</div>` : '';
   return `<div class="paramhead"><b>${esc(d.controller)} channels</b> — any of ${Object.keys(muxCatalogue_(d)).length || '?'} requests can be routed to`
     + ` any channel through the DMAMUX crossbar, so this shows what each channel ACTUALLY carries: configured, or the crossbar's own`
     + ` power-on default — an unconfigured channel is NOT "no request", it reads as request 1 until something else is routed there`

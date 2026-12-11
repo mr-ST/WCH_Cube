@@ -1,4 +1,4 @@
-wchproj: 1
+wchproj: 2
 name: compile-gate CH32V006 TSSOP20
 saved: fixture
 mcu: CH32V006

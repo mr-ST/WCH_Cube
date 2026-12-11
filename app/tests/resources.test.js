@@ -94,30 +94,14 @@ test('DMA says nothing until the controller is switched on', () => {
   assert.deepEqual(issuesOf(e, 'dma'), []);
 });
 
-test('two peripherals on one DMA channel is a warning, not a conflict', () => {
+test('two switched-on peripherals on one DMA channel are not an issue: only configured requests clash', () => {
   const e = fresh();
   e.setSetting('DMA1', 'Mode', 'Activated (7 channels)');
   e.toggleSetting('ADC1', 'Channels', 'IN1', true);
   e.setSetting('TIM2', 'Channel3', 'PWM Generation CH3');
   e.compute();
-  const [issue] = issuesOf(e, 'dma');
-  assert.ok(issue, 'expected a DMA warning');
-  assert.equal(issue.severity, 'warning');
-  assert.equal(issue.channel, '1');
-  assert.ok(issue.text.includes('channel 1 is shared by ADC1, TIM2_CH3'));
-  assert.deepEqual(issue.owners.sort(), ['ADC1', 'DMA1', 'TIM2']);
-});
-
-test('the warning reaches every peripheral it concerns, including the controller', () => {
-  const e = fresh();
-  e.setSetting('DMA1', 'Mode', 'Activated (7 channels)');
-  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
-  e.setSetting('TIM2', 'Channel3', 'PWM Generation CH3');
-  e.compute();
-  for (const pid of ['DMA1', 'ADC1', 'TIM2']) {
-    assert.ok((e.E.issues[pid] || []).some(m => m.includes('channel 1 is shared')), `${pid} shows it`);
-    assert.equal(e.E.status[pid], 'warn', `${pid} is flagged in the tree`);
-  }
+  assert.deepEqual(e.E.resources.dma.channels['1'].live, ['ADC1', 'TIM2_CH3'], 'the channel table still shows both');
+  assert.deepEqual(issuesOf(e, 'dma'), []);
 });
 
 test('several events of one peripheral on a channel is not a clash', () => {
@@ -292,6 +276,27 @@ test('a DMA request on a peripheral that is off warns, and the fix removes it', 
   e.applyFix(issue.fix);
   e.compute();
   assert.deepEqual(e.dmaRequests(), []);
+  assert.deepEqual(issuesOf(e, 'dma'), []);
+});
+
+test('adding a DMA request switches its controller on; off again, the request leaves the code and the fix brings it back', () => {
+  const e = fresh();
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  e.addDmaRequest('ADC1');
+  assert.equal(e.isEnabled('DMA1'), true, 'asking for a request is asking for its controller');
+  e.undo();
+  assert.equal(e.isEnabled('DMA1'), false, 'one undo step takes back both');
+  e.redo();
+  e.setSetting('DMA1', 'Mode', 'Disable');
+  e.compute();
+  assert.match(e.cSource(), /DMA1 switched off: ADC1 not generated/);
+  assert.doesNotMatch(e.cSource(), /DMA_Init\(DMA1_Channel1/);
+  const [issue] = issuesOf(e, 'dma');
+  assert.ok(issue && /DMA1 is switched off, so DMA ADC1 is not in the generated code/.test(issue.text), JSON.stringify(e.E.resourceIssues));
+  e.applyFix(issue.fix);
+  e.compute();
+  assert.equal(e.isEnabled('DMA1'), true);
+  assert.match(e.cSource(), /DMA_Init\(DMA1_Channel1/);
   assert.deepEqual(issuesOf(e, 'dma'), []);
 });
 

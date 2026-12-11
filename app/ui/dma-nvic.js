@@ -52,7 +52,7 @@ function dmaFixedChannelTable(d) {
   }
   const on = typeof isEnabled === 'function' && d.controller ? isEnabled(d.controller) : true;
   const off = !on
-    ? `<div class="paramhead">${esc(d.controller)} is switched off here, but that only silences the shared-channel warnings: the generated code still enables its clock and sets up every request configured on a peripheral's DMA Settings tab.</div>` : '';
+    ? `<div class="paramhead">${esc(d.controller)} is switched off: the requests configured on its channels stay in the project, but none of them is in the generated code. Adding a request on a peripheral's DMA Settings tab switches it on.</div>` : '';
   return `<div class="paramhead"><b>${esc(d.controller)} channels</b> — what each channel can carry, and what is configured on it.`
     + ` Configure a request on its peripheral's <b>DMA Settings</b> tab. A channel with two configured requests is outlined`
     + ` and names both owners: one channel serves one request, and the generated C says <code>#error</code> rather than picking.</div>${off}`
@@ -96,7 +96,7 @@ function dmaMuxChannelTable(d) {
   });
   const on = typeof isEnabled === 'function' && d.controller ? isEnabled(d.controller) : true;
   const off = !on
-    ? `<div class="paramhead">${esc(d.controller)} is switched off here, but that only silences the shared-channel warnings: the generated code still enables its clock and sets up every request configured on a peripheral's DMA Settings tab.</div>` : '';
+    ? `<div class="paramhead">${esc(d.controller)} is switched off: the requests configured on its channels stay in the project, but none of them is in the generated code. Adding a request on a peripheral's DMA Settings tab switches it on.</div>` : '';
   return `<div class="paramhead"><b>${esc(d.controller)} channels</b> — any of ${Object.keys(muxCatalogue_(d)).length || '?'} requests can be routed to`
     + ` any channel through the DMAMUX crossbar, so this shows what each channel ACTUALLY carries: configured, or the crossbar's own`
     + ` power-on default — an unconfigured channel is NOT "no request", it reads as request 1 until something else is routed there`

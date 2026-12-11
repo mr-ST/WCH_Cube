@@ -1,4 +1,4 @@
-wchproj: 1
+wchproj: 2
 name: compile-gate CH32X035 QFN28
 saved: fixture
 mcu: CH32X035

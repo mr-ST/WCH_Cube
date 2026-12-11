@@ -108,7 +108,7 @@ test('projectObject is the project before it becomes YAML', () => {
   e.toggleSetting('ADC1', 'Channels', 'IN3', true);
   e.setProject({ name: 'Demo', variant: 'CH32V006F8P7' });
   const obj = e.projectObject();
-  assert.equal(obj.wchproj, 1);
+  assert.equal(obj.wchproj, e.PROJECT_FORMAT);
   assert.equal(obj.name, 'Demo');
   assert.equal(obj.mcu, 'CH32V006');
   assert.deepEqual(obj.peripherals.ADC1.settings.Channels, ['IN3'], 'Sets flattened for YAML');
