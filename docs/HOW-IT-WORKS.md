@@ -265,7 +265,10 @@ timer starts at t = 0, so the phase between unlinked timers is not real.
 conversion time (dark). A trigger that arrives while the sequence is still converting is drawn
 as lost (red ✕); the reference manual does not say what happens to it. In continuous mode the
 first trigger starts sequences that run back to back. The delay of a few ADC clocks from the
-trigger to the sampling is not drawn. An ADC with a software start has no lane.
+trigger to the sampling is not drawn. An ADC with a software start has no lane. In a CH32H417
+dual mode with a regular group, ADC2 gets a lane on ADC1's trigger. Fast interleaved starts
+ADC1 7 ADC clocks after ADC2. Slow interleaved starts it 14 clocks after, and each ADC restarts
+every 28 clocks without CONT (RM 11.2.7). The ADC1 lane shows the pair's combined rate.
 
 **DAC lanes.** Under the ADC lanes, each DAC channel that a timer triggers (CH32H417) gets a
 lane. With a triangle wave, the lane draws the counter that each trigger adds to DHR: one
