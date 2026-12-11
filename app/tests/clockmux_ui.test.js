@@ -133,13 +133,15 @@ test('picking a different source moves the engine and every number with it', asy
     assert.match(r.box, /^4\.8/);
     assert.ok(r.red, '4.8 MHz is not the 48 MHz the tap must be: out of specification');
 
-    // …and back, through the divider this time: 48 / 1 off the SYS PLL is also 48.
-    await page.setValue('select[data-pre="USBFS"]', '1');
+    // …and back through the one-click fix, which turns the divider: 48 / 1 off the SYS PLL is also 48.
+    assert.equal(await page.eval(`const b = document.querySelector('.issues button[data-ckfix="USBFS"]'); b.click(); return b.textContent;`),
+      'USBFS /10 \u2192 /1');
     r = await page.eval(`return {
-      usbfs: clockCalc().USBFS,
+      usbfs: clockCalc().USBFS, undo: undoLabel(),
       red: document.querySelector('.cnode[data-id="pre:USBFS"]').classList.contains('over'),
     };`);
     assert.equal(r.usbfs, 48);
+    assert.equal(r.undo, 'Clock', 'one undo step');
     assert.ok(!r.red, 'on target again');
     assert.deepEqual(page.problems(), []);
   });
@@ -173,6 +175,8 @@ test('a second PLL’s multiplier recomputes it, and SYSCLK can be driven from i
     assert.equal(r.sysclk, 360);
     assert.ok(r.red, '360 MHz is far over this part’s 48 MHz ceiling');
     assert.match(r.issues, /SYSCLK \(above maximum\)/);
+    assert.deepEqual(await page.eval(`return [...document.querySelectorAll('.issues button[data-ckfix]')].map(b => b.textContent)`), ['HB /1 \u2192 /8'],
+      'HB and ADC share one fix, so one button; no PLL dial gets 24 MHz × 30 / 2 under 48 MHz for SYSCLK, only a source switch does, and that is the user\u2019s choice');
     assert.deepEqual(page.problems(), []);
   });
 });
