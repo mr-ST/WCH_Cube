@@ -12,7 +12,7 @@
 import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, paramApplies, activeInstances, channelParamDefs,
-  channelParamValue, channelParamRegisterValue, setParam, setChannelParam,
+  channelParamValue, channelParamRegisterValue, setParam, setChannelParam, adcPair,
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
@@ -469,32 +469,47 @@ function dacLanes(sim, W) {
  * triggers that arrive while it is still converting. null for a software-started ADC.
  * shortcut: the trigger-to-sample latency (a few ADC clocks) is drawn as 0, and a trigger
  * during a conversion as lost, which the RM does not state; upgrade with a scope capture.
+ * In a dual mode with a regular group (RM 11.2.7) the slave follows the master's trigger;
+ * interleaved modes start the master 7 (fast) or 14 (slow) ADC clocks after the slave, and
+ * slow interleaved restarts each ADC every 28 clocks without CONT. `dual` names the mode
+ * and `pairHz` is the pair's combined sample rate in an interleaved mode, on the master.
  */
 function adcLane(pid, sim, W) {
-  const tr = adcTrigger(pid);
+  const pair = adcPair(pid);
+  const dm = pair && pair.dual && [pair.master, pair.slave].every(p => S.periph[p].settings.Mode === pair.dual)
+    && ![5, 9].includes(pair.mode) ? pair.mode : null;   // 5, 9: injected group only
+  const tr = adcTrigger(dm ? pair.master : pid);
   if (!tr) return null;
-  const lane = { pid, trigger: tr.label, hz: tr.hz, triggers: [], missed: [], convs: [], ends: [], note: '' };
+  const lane = { pid, trigger: dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr.hz, triggers: [], missed: [], convs: [], ends: [], note: '' };
+  if (dm) lane.dual = pair.modeName;
   const s = sim[tr.timer], t = adcTiming(pid);
   if (!s) { lane.note = tr.why; return lane; }
   if (s.note) { lane.note = `${tr.timer}: ${s.note}`; return lane; }
   if (!t || !t.perChannel.length) { lane.note = t ? 'no channel is ticked' : 'ADC clock unknown'; return lane; }
   const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
   const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
-  const cont = !!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true;
+  const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
+  const cont = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  const off = pid === pair?.master && (slow || fast) ? (slow ? 14 : 7) / hz : 0, period = slow ? 28 / hz : 0;
+  if (pid === pair?.master && (slow || fast)) {
+    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (t.perChannel[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
+  }
   const edges = tr.event === 'TRGO' ? s.trgo.edges : s.ccAt(Number(tr.event.slice(2)));
   let busy = -Infinity;
   for (const e of edges) {
     if (e >= W) break;
     if (e < busy) { lane.missed.push(e); continue; }
     lane.triggers.push(e);
-    let x = e;
+    let x = e + off;
     do {
+      const x0 = x;
       for (const c of t.perChannel) {
         const b = x + c.samplingCycles / hz, d = b + sar / hz;
         lane.convs.push([x, b, d, c.sig]);
         x = d;
       }
       lane.ends.push(x);
+      if (period) x = x0 + period;
       if (lane.convs.length > MAX_PERIODS) { lane.note = `${lane.convs.length}+ conversions in this window`; lane.dense = true; return lane; }
     } while (cont && x < W);
     if (cont) break;                  // it never stops, so later triggers change nothing

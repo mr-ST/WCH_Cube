@@ -54,7 +54,8 @@ export function compute() {
   for (const [pin, cl] of Object.entries(claims)) {
     // one peripheral taking one pin twice (TIM2 CH1 + ETR on PA0) is not a conflict
     const owners = [...new Set(cl.map(c => c.who))];
-    const conflict = owners.length > 1;
+    // ADC1_IN1 and ADC2_IN1 on one pad both only sample it; dual interleaved needs exactly that
+    const conflict = owners.length > 1 && !owners.every(o => M.peripherals[o] && M.peripherals[o].adc);
     const shorted = groupOf(pin).length > 1;
     pins[pin] = { state: conflict ? 'conflict' : 'set', label: cl.map(c => c.signal).join(' / '), claims: cl };
     if (!conflict) continue;

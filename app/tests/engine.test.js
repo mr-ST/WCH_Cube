@@ -218,7 +218,7 @@ test('fuzz: random assignments never throw and keep E consistent', () => {
         for (const [p, v] of Object.entries(E.pins)) {
           const owners = new Set(v.claims.map(c => c.who));
           if (v.state === 'conflict') assert.ok(owners.size >= 2, `${mcu} ${pkg} ${p}: conflict with ${owners.size} owner(s)`);
-          else assert.equal(owners.size, 1, `${mcu} ${pkg} ${p}: set pin with ${owners.size} owners`);
+          else assert.ok(owners.size === 1 || [...owners].every(o => e.M.peripherals[o]?.adc), `${mcu} ${pkg} ${p}: set pin with ${owners.size} non-ADC owners`);
           assert.equal(e.canon(p), p, `${mcu} ${pkg}: ${p} is not a canonical pin name`);
         }
       }

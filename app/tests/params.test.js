@@ -568,6 +568,39 @@ test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is
   assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a software start has no place on this time axis');
 });
 
+test('Dual ADC lanes: ADC2 follows ADC1\'s trigger, interleaved modes offset ADC1 by 7 or 14 ADC clocks', () => {
+  const e = fresh('CH32H417');
+  e.toggleSetting('ADC1', 'Channels', 'IN1', true);
+  e.toggleSetting('ADC2', 'Channels', 'IN1', true);
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  e.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  const lanes = () => Object.fromEntries(e.timerTimeline(0.0035).adcs.map(a => [a.pid, a]));
+  let l = lanes();
+  assert.equal(l.ADC2.trigger, 'TIM3 TRGO via ADC1', 'the SWSTART slave converts on the master trigger');
+  assert.deepEqual(l.ADC2.triggers, l.ADC1.triggers);
+  assert.equal(l.ADC1.convs[0][0], l.ADC2.convs[0][0], 'regular simultaneous: both start together');
+  const clk = e.adcTiming('ADC1').clockMhz * 1e6;
+  e.setParam('ADC1', 'mode_dual', 'Fast interleaved');
+  l = lanes();
+  assert.ok(Math.abs(l.ADC1.convs[0][0] - l.ADC2.convs[0][0] - 7 / clk) < 1e-12, 'ADC1 starts 7 ADC clocks later');
+  assert.equal(l.ADC1.pairHz, 2 * l.ADC1.hz, 'one sample from each ADC per trigger');
+  e.compute();
+  assert.deepEqual(e.E.conflicts, [], 'ADC1_IN1 and ADC2_IN1 share PA1 as inputs, which interleaving needs');
+  e.assignSignal('PA1', { gpio: 'GPIO_Output' });
+  e.compute();
+  assert.equal(e.E.conflicts.length, 1, 'a non-ADC claim on the same pad still conflicts');
+  e.undo();
+  e.setParam('ADC1', 'mode_dual', 'Slow interleaved');
+  l = lanes();
+  assert.ok(Math.abs(l.ADC1.convs[0][0] - l.ADC2.convs[0][0] - 14 / clk) < 1e-12);
+  assert.ok(Math.abs(l.ADC2.convs[1][0] - l.ADC2.convs[0][0] - 28 / clk) < 1e-12, 'each ADC restarts every 28 clocks without CONT');
+  assert.equal(l.ADC1.pairHz, clk / 14);
+  e.setParam('ADC1', 'mode_dual', 'Injected simultaneous');
+  assert.deepEqual(Object.keys(lanes()), ['ADC1'], 'an injected-only mode leaves the regular groups independent');
+});
+
 test('DAC lane: a triangle counter steps once per TRGO, up to the amplitude and back', () => {
   const e = fresh('CH32H417');
   e.setSetting('DAC', 'Channel 1', 'Output on pin');
