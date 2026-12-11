@@ -269,6 +269,7 @@ export function assignSignal(pin, opt) {
     outer: for (const s of P.settings || []) for (const c of s.choices) {
       if ((c.signals || []).includes(signal)) {
         if (s.type === 'checkboxes') st.settings[s.name].add(c.name); else st.settings[s.name] = c.name;
+        syncAdcMode(periph, s.name);
         break outer;
       }
     }
@@ -294,6 +295,7 @@ export function resetPin(pin) {
         if (cur && (cur.signals || []).includes(sig)) st.settings[s.name] = neutralChoice(s).name;
       }
     }
+    syncAdcMode(c.who);
   }
 }
 
@@ -325,6 +327,21 @@ export function setSetting(pid, setting, choice) {
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
   record(`${pid} ${setting}`);
   S.periph[pid].settings[setting] = choice;
+  syncAdcMode(pid, setting);
+}
+
+// An ADC's Mode select and its channel boxes both say "on" (CH32H417, CH32L103), so they
+// move together: a ticked channel lifts Mode off Disable, and Disable or the last unticked
+// channel turns both off. Only ADCs: on QSPI or USB the first other Mode would be a guess.
+function syncAdcMode(pid, changed) {
+  const P = M.peripherals[pid], st = S.periph[pid];
+  const mode = P.adc && (P.settings || []).find(s => s.name === 'Mode' && s.type !== 'checkboxes');
+  const box = mode && P.settings.find(s => s.type === 'checkboxes');
+  if (!box) return;
+  const off = neutralChoice(mode).name, set = st.settings[box.name];
+  if (changed === mode.name) { if (st.settings[mode.name] === off) set.clear(); }
+  else if (!set.size) st.settings[mode.name] = off;
+  else if (st.settings[mode.name] === off) st.settings[mode.name] = mode.choices.find(c => c.name !== off).name;
 }
 
 // A checkbox setting: ADC1 "Channels" IN3 on or off.
@@ -336,6 +353,7 @@ export function toggleSetting(pid, setting, choice, on) {
   record(`${pid} ${choice}`);
   const set = S.periph[pid].settings[setting];
   if (on === undefined ? set.has(choice) : !on) set.delete(choice); else set.add(choice);
+  syncAdcMode(pid, setting);
 }
 
 // The AFIO remap / pin-location selector.

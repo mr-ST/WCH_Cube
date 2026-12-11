@@ -359,9 +359,18 @@ differs from the file's order.
 **Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
 trigger rate from that timer and the time between two triggers. If the sequence takes longer
 than that time, the ADC gets a warning, because it is still converting when the next trigger
-arrives. Each rank row shows the pin of its channel, or "internal" for a channel with no pin.
-When a sequence has more than one channel and no DMA request, the Sequence time row says that
-the code must read each result before the next one replaces it.
+arrives, and the row is red whenever the trigger has no rate. Each rank row shows the pin of
+its channel; an internal channel already says so in its name. When a sequence has more than
+one channel and no DMA request, the Sequence time row says that the code must read each
+result before the next one replaces it.
+
+**ADC Mode and channels.** On a part whose ADC has a Mode select (CH32H417, CH32L103), Mode
+and the channel boxes move together. A ticked channel, from the box or from a pin, moves Mode
+from Disable to its first other choice. Mode Disable clears the channels, and the last
+unticked channel sets Mode back to Disable. Both changes are one undo step.
+
+**Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
+opens while the row has keyboard focus.
 
 ## Verification: how we know any of it is right
 

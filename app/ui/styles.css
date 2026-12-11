@@ -263,6 +263,8 @@
     flex:1;min-width:0;padding:2px 5px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   table.params .ed .unit{color:var(--muted);font-size:11px;white-space:nowrap}
   table.params .pnote{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+  table.params .pnote.def{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis}
+  table.params tr:focus-within .pnote.def{-webkit-line-clamp:unset}
   table.params .ro{color:var(--muted)}
   .paramhead{padding:5px 8px;color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line-soft)}
   .paramhead code,.mode code{font:11.5px/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong)}
@@ -855,6 +857,7 @@
     --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#e0a000; --ok-ink:#4cc85a; --on-res:#1a1e23;
   }
   :root[data-theme="dark"] .mode label{background:#c9a92b;color:#1a1e23}
+  :root[data-theme="dark"] .mode .checks label{background:none;color:inherit}
   :root[data-theme="dark"] .gen:hover{background:var(--blue)}
   :root[data-theme="dark"] .variants label.on,:root[data-theme="dark"] .item.selected{color:#fff}
   :root[data-theme="dark"] img,:root[data-theme="dark"] .cube{filter:none}
