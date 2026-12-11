@@ -640,6 +640,28 @@ test('DAC lane: a triangle counter steps once per TRGO, up to the amplitude and 
   assert.equal(e.timerTimeline(T).dacs.length, 0, 'a software trigger has no lane');
 });
 
+test('DMA lane: a transfer per conversion; Buffer length gives HT and TC, and Normal mode stops at TC', () => {
+  const e = fresh('CH32H417');
+  for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  const id = e.addDmaRequest('ADC1');
+  const T = 1 / e.timerFrequency('TIM3').updateHzExact;
+  const tl = () => e.timerTimeline(10.5 * T);
+  let d = tl().dmas[0];
+  assert.deepEqual(d.xfers, tl().adcs[0].convs.map(c => c[2]), 'one transfer at the end of each of 10 x 2 conversions');
+  assert.deepEqual([d.xfers.length, d.ht.length, d.tc.length], [20, 0, 0], 'no Buffer length, no HT/TC');
+  assert.ok(Math.abs(d.rate * T - 2) < 1e-9, 'two channels per trigger');
+  e.setDmaParam(id, 'count', 8);
+  e.setDmaParam(id, 'mode', 'Circular');
+  d = tl().dmas[0];
+  assert.deepEqual([d.ht, d.tc], [[3, 11, 19].map(i => d.xfers[i]), [7, 15].map(i => d.xfers[i])]);
+  e.setDmaParam(id, 'mode', 'Normal');
+  d = tl().dmas[0];
+  assert.deepEqual([d.xfers.length, d.stop, d.after], [8, d.xfers[7], 12], 'the channel stops; 12 results are not moved');
+});
+
 test('timer start: one end of a link started, or outputs started with MOE off, each warn', () => {
   const e = fresh('CH32H417');
   const timerIssues = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'timer').map(i => i.text); };

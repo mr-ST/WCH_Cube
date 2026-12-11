@@ -140,3 +140,22 @@ test('CH32H417: a TIM6-triggered DAC triangle gets a lane with its wave frequenc
     assert.empty(page.problems(), 'the DAC lane wrote to the console');
   });
 });
+
+test('CH32H417: an ADC DMA request gets a lane with HT/TC marks and the half-buffer time', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES['CH32H417']);
+      for (const c of ['IN0', 'IN1']) toggleSetting('ADC1', 'Channels', c, true);
+      setParam('ADC1', 'trig', 'TIM3 TRGO'); timerEnable('TIM3'); setParam('TIM3', 'trgo', 'Update');
+      const id = addDmaRequest('ADC1'); setDmaParam(id, 'count', 8); setDmaParam(id, 'mode', 'Circular');
+      U.tmWin = { pid: 'TIM3', n: 10 }; return 1;`);
+    await page.click('[data-view="timers"]');
+    const r = await page.eval(`const svg = document.querySelector('#timers .tmplot svg');
+      const texts = [...svg.querySelectorAll('text')].map(t => t.textContent);
+      return { name: texts.includes('ADC1 DMA'), ht: svg.querySelectorAll('.tw-ht').length, tc: svg.querySelectorAll('.tw-tc').length,
+        half: texts.some(t => t.includes('half-buffer ' + tmTime(4 / (2 * timerFrequency('TIM3').updateHzExact)))),
+        note: document.querySelector('#timers .tmnote').textContent.includes('DMA lanes') };`);
+    assert.deep(r, { name: true, ht: 2, tc: 2, half: true, note: true }, '18 transfers in 10 periods: HT at 4 and 12, TC at 8 and 16');
+    assert.empty(page.problems(), 'the DMA lane wrote to the console');
+  });
+});

@@ -16,6 +16,7 @@ import {
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
+import { dmaRequests, dmaParamValue } from './resources.js';
 
 // The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
@@ -421,7 +422,42 @@ export function timerTimeline(W) {
   };
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
-  return { W, links: ov.links, timers, adcs, dacs: dacLanes(sim, W) };
+  const dacs = dacLanes(sim, W);
+  return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, W) };
+}
+
+const DMA_BYTES = { Byte: 1, 'Half Word': 2, Word: 4, '256-bit': 32 };
+
+/**
+ * Each DMA request whose source has a lane, over [0, W]: one transfer per ADC conversion
+ * (at its end) or per DAC trigger. With a buffer length `n`, `ht` and `tc` are the half-
+ * and full-transfer points; in Normal mode the channel stops at the first TC (`stop`)
+ * and `after` counts the source events it no longer moves. `rate` is transfers/s.
+ * shortcut: the bus arbitration delay is drawn as 0; upgrade with a scope capture.
+ */
+function dmaLanes(adcs, dacs, W) {
+  const out = [];
+  for (const r of dmaRequests()) {
+    const ch = (/(\d+)$/.exec(r.request) || [])[1];
+    const src = adcs.find(a => a.pid === r.request) || dacs.find(a => a.pid === `${r.owner} ch${ch}`);
+    if (!src) continue;
+    const n = Number(dmaParamValue(r.id, 'count')) || 0, circ = dmaParamValue(r.id, 'mode') === 'Circular';
+    const lane = { id: r.id, request: r.request, channel: r.channel, src: src.pid, n, circ, rate: src.rate ?? src.hz ?? null,
+      bytes: DMA_BYTES[dmaParamValue(r.id, 'psize')] || null, xfers: [], ht: [], tc: [], stop: null, after: 0, note: '' };
+    if (src.note) lane.note = `${src.pid}: ${src.note}`;
+    else {
+      const ev = (src.convs ? src.convs.map(c => c[2]) : src.triggers).filter(t => t < W);
+      for (const [i, t] of ev.entries()) {
+        const k = i + 1, m = circ && n ? (k - 1) % n + 1 : k;
+        lane.xfers.push(t);
+        if (n >= 2 && m === Math.floor(n / 2)) lane.ht.push(t);
+        if (n && m === n) lane.tc.push(t);
+        if (n && !circ && k === n) { lane.stop = t; lane.after = ev.length - k; break; }
+      }
+    }
+    out.push(lane);
+  }
+  return out;
 }
 
 /**
@@ -494,6 +530,9 @@ function adcLane(pid, sim, W) {
   if (pid === pair?.master && (slow || fast)) {
     lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (t.perChannel[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
   }
+  // Conversions per second by the loop's own rules: a trigger that lands while busy is lost.
+  const n = t.perChannel.length, seq = t.perChannel.reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
+  lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
   const edges = tr.event === 'TRGO' ? s.trgo.edges : s.ccAt(Number(tr.event.slice(2)));
   let busy = -Infinity;
   for (const e of edges) {

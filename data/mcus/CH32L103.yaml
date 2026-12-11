@@ -3243,9 +3243,9 @@ dma:
       MSIZE:   { lsb: 10, bits: 2 }
       PL:      { lsb: 12, bits: 2 }
       MEM2MEM: { lsb: 14, bits: 1 }
-  # Every DMA_InitTypeDef field the user chooses. The addresses and the transfer count
-  # are NOT here on purpose: DMA_PeripheralBaseAddr, DMA_MemoryBaseAddr and
-  # DMA_BufferSize are the application's buffer, not a configuration choice.
+  # Every DMA_InitTypeDef field the user chooses. The addresses are NOT here on purpose:
+  # DMA_PeripheralBaseAddr and DMA_MemoryBaseAddr are the application's buffer, not a
+  # configuration choice. DMA_BufferSize (`count`) is optional: 0 leaves it to the application.
   channel_params:
     - key: dir
       name: Direction
@@ -3334,6 +3334,16 @@ dma:
         - { name: Disable, value: 0, sdk: DMA_M2M_Disable }
         - { name: Enable,  value: 1, sdk: DMA_M2M_Enable }
       help: "Needs no peripheral request. Does NOT support circular mode - RM 11.2.1."
+    - key: count
+      name: Buffer length
+      type: int
+      group: Basic
+      sdk_field: DMA_BufferSize
+      default: 0
+      min: 0
+      max: 65535
+      unit: transfers
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
   # The starting values a request gets when it is added. The DIRECTION is not
   # a preference: a USART data register is 8 bits wide, so a half-word transfer
   # TO it is a bug rather than a choice. Every TX is memory-to-peripheral and
