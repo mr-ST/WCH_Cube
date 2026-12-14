@@ -113,21 +113,21 @@ peripherals:
       msm: Disable
       moe: 'Yes'
       start: 'Yes'
-      deadtime: 0
-      bdtr_break: Disabled
+      deadtime: 20
+      bdtr_break: Enabled
       bdtr_break_pol: Active low
-      bdtr_aoe: Disabled
+      bdtr_aoe: Enabled
       bdtr_lock: 'Off'
       bdtr_ossi: Disabled
       bdtr_ossr: Disabled
-      arpe: false
+      arpe: true
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
-      opm: Repetitive
-      oc1_preload: Disabled
+      opm: Single (One-Pulse)
+      oc1_preload: Enabled
       oc2_preload: Disabled
       oc3_preload: Disabled
       oc4_preload: Disabled
-      it_update: 'No'
+      it_update: 'Yes'
       it_cc1: 'No'
       it_cc2: 'No'
       it_cc3: 'No'
@@ -155,7 +155,7 @@ peripherals:
       smode: Disable
       msm: Disable
       start: 'Yes'
-      arpe: false
+      arpe: true
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
       oc1_preload: Disabled
@@ -163,7 +163,7 @@ peripherals:
       oc3_preload: Disabled
       oc4_preload: Disabled
       it_update: 'No'
-      it_cc1: 'No'
+      it_cc1: 'Yes'
       it_cc2: 'No'
       it_cc3: 'No'
       it_cc4: 'No'
@@ -472,6 +472,10 @@ dma:
 nvic:
   group: 0
   vectors:
+    TIM1_UP:
+      enabled: true
+    TIM2:
+      enabled: true
     DMA1_Channel1:
       enabled: true
       preempt: 1

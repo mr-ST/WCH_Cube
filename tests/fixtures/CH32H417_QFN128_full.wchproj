@@ -97,7 +97,7 @@ peripherals:
   TIM1:
     settings:
       Channel1: PWM Generation CH1 CH1N
-      Channel2: Disable
+      Channel2: Input Capture
       Channel3: Disable
       Channel4: Disable
       Clock Source: Internal Clock
@@ -113,10 +113,10 @@ peripherals:
       arpe: false
       rcr: 0
       deadtime: 0
-      bdtr_break: Disabled
+      bdtr_break: Enabled
       bdtr_break_pol: Active low
-      bdtr_aoe: Disabled
-      bdtr_lock: 'Off'
+      bdtr_aoe: Enabled
+      bdtr_lock: Level 1
       bdtr_ossi: Disabled
       bdtr_ossr: Disabled
       trgo: Reset
@@ -128,18 +128,23 @@ peripherals:
       moe: 'No'
       start: 'No'
       opm: Repetitive
-      oc1_preload: Disabled
+      oc1_preload: Enabled
       oc2_preload: Disabled
       oc3_preload: Disabled
       oc4_preload: Disabled
-      it_update: 'No'
-      it_cc1: 'No'
+      it_update: 'Yes'
+      it_cc1: 'Yes'
       it_cc2: 'No'
       it_cc3: 'No'
       it_cc4: 'No'
       it_trigger: 'No'
       it_break: 'No'
       it_com: 'No'
+    channel_params:
+      '2':
+        ic_polarity: Falling edge
+        ic_prescaler: Every 2nd edge (/2)
+        ic_filter: 4
   TIM2:
     settings:
       Channel1: Disable
@@ -1026,7 +1031,7 @@ peripherals:
       Channel4: Disable
       Break Input: Disable
       ETR: Disable
-      Encoder Mode: Disable
+      Encoder Mode: Encoder CH1/CH2
       Time base: Disable
     remap: 0
     params:
@@ -1286,6 +1291,10 @@ dma:
 nvic:
   group: 1
   vectors:
+    TIM1_UP:
+      enabled: true
+    TIM1_CC:
+      enabled: true
     DMA1_Channel1:
       enabled: true
       preempt: 1

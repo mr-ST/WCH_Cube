@@ -126,7 +126,7 @@ peripherals:
       arpe: false
       rcr: 0
       deadtime: 0
-      bdtr_break: Disabled
+      bdtr_break: Enabled
       bdtr_break_pol: Active low
       bdtr_aoe: Disabled
       bdtr_lock: 'Off'
@@ -140,12 +140,12 @@ peripherals:
       moe: 'No'
       start: 'No'
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
-      opm: Repetitive
-      oc1_preload: Disabled
+      opm: Single (One-Pulse)
+      oc1_preload: Enabled
       oc2_preload: Disabled
       oc3_preload: Disabled
       oc4_preload: Disabled
-      it_update: 'No'
+      it_update: 'Yes'
       it_cc1: 'No'
       it_cc2: 'No'
       it_cc3: 'No'
@@ -261,3 +261,8 @@ clock:
   pre:
     AHB: 1
     ADC: 2
+nvic:
+  group: 0
+  vectors:
+    TIM1UP:
+      enabled: true
