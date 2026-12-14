@@ -125,6 +125,11 @@
   /* centre */
   .centre{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--bg)}
   .ptitle{background:var(--panel);border-bottom:1px solid var(--line);text-align:center;padding:5px;font-size:13.5px}
+  .ptitle-row{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;padding:0 54px}
+  .ptitle-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .preset-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:1px 8px;font:inherit;font-size:11.5px;cursor:pointer}
+  .preset-btn:hover:not(:disabled){background:var(--blue-pale);border-color:var(--blue)}
+  .preset-btn:disabled{opacity:.42;cursor:default}
   .section-h{background:var(--head);color:#fff;text-align:center;font-size:12.5px;padding:3px}
   .mode{background:var(--panel);padding:12px 16px;min-height:100px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center;overflow:auto;max-height:42%}
   .mode label{background:#f6d03d;padding:2px 6px;border-radius:2px;font-weight:500}
@@ -41158,6 +41163,106 @@ function resetPin(pin) {
   }
 }
 
+function defaultPeriphSettings(P) {
+  const settings = {};
+  for (const s of P.settings || []) {
+    const def = s.choices.find(c => c.default);
+    settings[s.name] = s.type === 'checkboxes' ? new Set(def ? [def.name] : []) : (def || s.choices[0]).name;
+  }
+  return settings;
+}
+
+function defaultPeriphRemap(P) {
+  return P.remap_by_package && S.pkg in P.remap_by_package ? P.remap_by_package[S.pkg] : 0;
+}
+
+function vectorIsModified(v) {
+  const st = (S.nvic && S.nvic.vectors || {})[v.name];
+  if (!st) return false;
+  return v.enabled !== !!v.fixed || v.preempt !== 0 || v.sub !== 0 || v.isr_us != null;
+}
+
+// True when `pid` (a peripheral, 'GPIO', or 'NVIC') differs from its default state.
+function peripheralModified(pid) {
+  if (pid === 'GPIO') return Object.keys(S.manual || {}).length > 0;
+  if (pid === 'NVIC') {
+    if ((S.nvic || {}).group !== defaultNvicGroup(M.nvic)) return true;
+    return nvicVectors().some(vectorIsModified);
+  }
+  const P = M.peripherals[pid], st = S.periph[pid];
+  if (!P || !st) return false;
+  const defSet = defaultPeriphSettings(P);
+  for (const s of P.settings || []) {
+    const cur = st.settings[s.name], def = defSet[s.name];
+    if (s.type === 'checkboxes') {
+      if (cur.size !== def.size || [...cur].some(x => !def.has(x))) return true;
+    } else if (cur !== def) return true;
+  }
+  if ((st.remap || 0) !== defaultPeriphRemap(P)) return true;
+  if (Object.keys(st.afPins || {}).length > 0) return true;
+  const defParams = paramDefaults(P);
+  for (const [k, v] of Object.entries(defParams)) {
+    if ((st.params || {})[k] !== v) return true;
+  }
+  if (Object.values(st.channelParams || {}).some(o => o && Object.keys(o).length > 0)) return true;
+  if (Object.values(st.chanValues || {}).some(o => o && Object.keys(o).length > 0)) return true;
+  if ((st.chanOrder && st.chanOrder.length > 0) || (st.injOrder && st.injOrder.length > 0)) return true;
+  if (dmaRequests().some(r => r.owner === pid || (dmaControllerFor(r.channel) || {}).controller === pid)) return true;
+  if (nvicVectors().some(v => v.peripheral === pid && vectorIsModified(v))) return true;
+  return false;
+}
+
+// Put one peripheral (or 'GPIO' / 'NVIC') back to its default configuration in one undo step.
+function resetPeripheral(pid) {
+  if (pid !== 'GPIO' && pid !== 'NVIC' && !M.peripherals[pid]) {
+    throw new Error(`no peripheral "${pid}" on ${M.mcu.name}`);
+  }
+  if (!peripheralModified(pid)) return false;
+  record(`Reset ${pid}`);
+  if (pid === 'GPIO') {
+    for (const pin of Object.keys(S.manual)) {
+      delete S.manual[pin];
+      delete S.gpio[pin];
+    }
+    return true;
+  }
+  if (pid === 'NVIC') {
+    S.nvic = { group: defaultNvicGroup(M.nvic), vectors: {} };
+    return true;
+  }
+  const P = M.peripherals[pid];
+  for (const [canonPin, info] of Object.entries((E && E.pins) || {})) {
+    if (info.claims.length && info.claims.every(c => c.who === pid)) {
+      for (const n of groupOf(canonPin)) {
+        const g = S.gpio[n];
+        if (!g) continue;
+        if (g.label && String(g.label).trim()) S.gpio[n] = { label: g.label };
+        else delete S.gpio[n];
+      }
+    }
+  }
+  S.periph[pid] = {
+    settings: defaultPeriphSettings(P),
+    remap: defaultPeriphRemap(P),
+    afPins: {},
+    params: paramDefaults(P),
+    channelParams: {},
+  };
+  syncAdcMode(pid, 'Mode');
+  const dropDma = new Set(
+    dmaRequests()
+      .filter(r => r.owner === pid || (dmaControllerFor(r.channel) || {}).controller === pid)
+      .map(r => r.id)
+  );
+  if (dropDma.size && S.dma && Array.isArray(S.dma.requests)) {
+    S.dma.requests = S.dma.requests.filter(r => !dropDma.has(r.id));
+  }
+  for (const v of nvicVectors()) {
+    if (v.peripheral === pid && S.nvic && S.nvic.vectors) delete S.nvic.vectors[v.name];
+  }
+  return true;
+}
+
 
 // ---- state writers -----------------------------------------------------------
 // Everything that changes the configuration goes through one of these, so undo
@@ -48498,6 +48603,15 @@ function constraintBanner() {
 }
 
 document.getElementById('ptitle').addEventListener('click', e => {
+  const rb = e.target.closest('button[data-reset-periph]');
+  if (rb) {
+    const pid = rb.dataset.resetPeriph;
+    if (typeof resetPeripheral === 'function' && resetPeripheral(pid)) {
+      toast(`Reset ${pid} to defaults`);
+      renderAll();
+    }
+    return;
+  }
   const a = e.target.closest('a[data-goto]'); if (!a) return;
   selectPeripheral(a.dataset.goto);
 });
@@ -48609,7 +48723,14 @@ document.getElementById('mode').addEventListener('click', e => {
 
 function renderCentre() {
   const pid = S.sel, mode = document.getElementById('mode'), body = document.getElementById('cbody');
-  document.getElementById('ptitle').innerHTML = (pid ? `${pid} Mode and Configuration` : 'Select a peripheral')
+  const canReset = pid && typeof peripheralModified === 'function' && typeof resetPeripheral === 'function';
+  const mod = canReset && peripheralModified(pid);
+  const resetBtn = canReset
+    ? `<button type="button" class="preset-btn" data-reset-periph="${attr(pid)}"${mod ? '' : ' disabled'} title="Reset ${attr(pid)} to default settings">Reset</button>`
+    : '';
+  document.getElementById('ptitle').innerHTML = (pid
+    ? `<div class="ptitle-row"><span class="ptitle-txt">${esc(pid)} Mode and Configuration</span>${resetBtn}</div>`
+    : 'Select a peripheral')
     + conflictBanner() + resourceBanner() + constraintBanner();
   renderCtabs(pid);
   if (!pid) {

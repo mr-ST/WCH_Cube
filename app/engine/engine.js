@@ -20,11 +20,11 @@
 import {
   M, S, canon, pinExists, pinLabel, pinNum, groupOf, sigName,
   requiredSignals, isEnabled, isAvailable, neutralChoice, gpioSpeeds, gpioSpeedFor,
-  signalPins, signalPinOptions, isAfMuxed, signalGroupOf,
+  signalPins, signalPinOptions, isAfMuxed, signalGroupOf, defaultNvicGroup,
 } from './model.js';
 import { record, batch } from './history.js';
-import { resourceState } from './resources.js';
-import { adcPair } from './params.js';
+import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
+import { adcPair, paramDefaults } from './params.js';
 import { hseFeedsSysclk, pllList, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
@@ -299,6 +299,106 @@ export function resetPin(pin) {
     }
     syncAdcMode(c.who);
   }
+}
+
+function defaultPeriphSettings(P) {
+  const settings = {};
+  for (const s of P.settings || []) {
+    const def = s.choices.find(c => c.default);
+    settings[s.name] = s.type === 'checkboxes' ? new Set(def ? [def.name] : []) : (def || s.choices[0]).name;
+  }
+  return settings;
+}
+
+function defaultPeriphRemap(P) {
+  return P.remap_by_package && S.pkg in P.remap_by_package ? P.remap_by_package[S.pkg] : 0;
+}
+
+function vectorIsModified(v) {
+  const st = (S.nvic && S.nvic.vectors || {})[v.name];
+  if (!st) return false;
+  return v.enabled !== !!v.fixed || v.preempt !== 0 || v.sub !== 0 || v.isr_us != null;
+}
+
+// True when `pid` (a peripheral, 'GPIO', or 'NVIC') differs from its default state.
+export function peripheralModified(pid) {
+  if (pid === 'GPIO') return Object.keys(S.manual || {}).length > 0;
+  if (pid === 'NVIC') {
+    if ((S.nvic || {}).group !== defaultNvicGroup(M.nvic)) return true;
+    return nvicVectors().some(vectorIsModified);
+  }
+  const P = M.peripherals[pid], st = S.periph[pid];
+  if (!P || !st) return false;
+  const defSet = defaultPeriphSettings(P);
+  for (const s of P.settings || []) {
+    const cur = st.settings[s.name], def = defSet[s.name];
+    if (s.type === 'checkboxes') {
+      if (cur.size !== def.size || [...cur].some(x => !def.has(x))) return true;
+    } else if (cur !== def) return true;
+  }
+  if ((st.remap || 0) !== defaultPeriphRemap(P)) return true;
+  if (Object.keys(st.afPins || {}).length > 0) return true;
+  const defParams = paramDefaults(P);
+  for (const [k, v] of Object.entries(defParams)) {
+    if ((st.params || {})[k] !== v) return true;
+  }
+  if (Object.values(st.channelParams || {}).some(o => o && Object.keys(o).length > 0)) return true;
+  if (Object.values(st.chanValues || {}).some(o => o && Object.keys(o).length > 0)) return true;
+  if ((st.chanOrder && st.chanOrder.length > 0) || (st.injOrder && st.injOrder.length > 0)) return true;
+  if (dmaRequests().some(r => r.owner === pid || (dmaControllerFor(r.channel) || {}).controller === pid)) return true;
+  if (nvicVectors().some(v => v.peripheral === pid && vectorIsModified(v))) return true;
+  return false;
+}
+
+// Put one peripheral (or 'GPIO' / 'NVIC') back to its default configuration in one undo step.
+export function resetPeripheral(pid) {
+  if (pid !== 'GPIO' && pid !== 'NVIC' && !M.peripherals[pid]) {
+    throw new Error(`no peripheral "${pid}" on ${M.mcu.name}`);
+  }
+  if (!peripheralModified(pid)) return false;
+  record(`Reset ${pid}`);
+  if (pid === 'GPIO') {
+    for (const pin of Object.keys(S.manual)) {
+      delete S.manual[pin];
+      delete S.gpio[pin];
+    }
+    return true;
+  }
+  if (pid === 'NVIC') {
+    S.nvic = { group: defaultNvicGroup(M.nvic), vectors: {} };
+    return true;
+  }
+  const P = M.peripherals[pid];
+  for (const [canonPin, info] of Object.entries((E && E.pins) || {})) {
+    if (info.claims.length && info.claims.every(c => c.who === pid)) {
+      for (const n of groupOf(canonPin)) {
+        const g = S.gpio[n];
+        if (!g) continue;
+        if (g.label && String(g.label).trim()) S.gpio[n] = { label: g.label };
+        else delete S.gpio[n];
+      }
+    }
+  }
+  S.periph[pid] = {
+    settings: defaultPeriphSettings(P),
+    remap: defaultPeriphRemap(P),
+    afPins: {},
+    params: paramDefaults(P),
+    channelParams: {},
+  };
+  syncAdcMode(pid, 'Mode');
+  const dropDma = new Set(
+    dmaRequests()
+      .filter(r => r.owner === pid || (dmaControllerFor(r.channel) || {}).controller === pid)
+      .map(r => r.id)
+  );
+  if (dropDma.size && S.dma && Array.isArray(S.dma.requests)) {
+    S.dma.requests = S.dma.requests.filter(r => !dropDma.has(r.id));
+  }
+  for (const v of nvicVectors()) {
+    if (v.peripheral === pid && S.nvic && S.nvic.vectors) delete S.nvic.vectors[v.name];
+  }
+  return true;
 }
 
 
