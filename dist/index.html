@@ -38221,23 +38221,32 @@ function dacLanes(sim, W) {
  * interleaved modes start the master 7 (fast) or 14 (slow) ADC clocks after the slave, and
  * slow interleaved restarts each ADC every 28 clocks without CONT. `dual` names the mode
  * and `pairHz` is the pair's combined sample rate in an interleaved mode, on the master.
- * shortcut: injected groups are not drawn in a dual mode, and in the injected-only dual
- * modes each ADC is drawn on its own jtrig; model the pair when someone needs it.
+ * The injected group in a dual mode runs on the master's jtrig: injected simultaneous
+ * (1, 3, 4, 5) starts both groups on each trigger, alternate trigger (2, 9) gives the
+ * first to ADC1, the next to ADC2 (one rank each with JDISCEN), and a trigger during
+ * either sequence is ignored (RM 11.2.7 6-8). In mode 2 the other ADC's injected
+ * sequence also stops this regular group, drawn like a reset.
+ * shortcut: the regular-only dual modes (6, 7, 8) draw no injected group, and 3/4, which
+ * the RM does not describe, are drawn like 1; model them if a part documents them.
  */
 function adcLane(pid, sim, W) {
   const pair = adcPair(pid);
-  const dm = pair && pair.dual && [pair.master, pair.slave].every(p => S.periph[p].settings.Mode === pair.dual)
-    && ![5, 9].includes(pair.mode) ? pair.mode : null;   // 5, 9: injected group only
+  const jm = pair && pair.dual && [pair.master, pair.slave].every(p => S.periph[p].settings.Mode === pair.dual) ? pair.mode : null;
+  const dm = [5, 9].includes(jm) ? null : jm;   // 5, 9: injected group only
+  const jAlt = [2, 9].includes(jm), jPair = jAlt || [1, 3, 4, 5].includes(jm);
   const tr = adcTrigger(dm ? pair.master : pid);
-  const on = key => !dm && paramDefs(pid).find(d => d.key === key && paramApplies(pid, d));
-  const jauto = !!on('jauto') && paramValue(pid, 'jauto') === true;
+  const has = (p, key) => paramDefs(p).find(d => d.key === key && paramApplies(p, d));
+  const on = key => !dm && has(pid, key);
+  const jauto = !jm && !!on('jauto') && paramValue(pid, 'jauto') === true;
   // JAUTO needs the injected external trigger off (RM); Validate says so, the drawing follows JAUTO
-  const jtr = !jauto && on('jtrig') ? timerTriggerRate(String(paramValue(pid, 'jtrig'))) : null;
+  const jsrc = jPair ? pair.master : pid;
+  const jtr = !jauto && (jPair ? has(jsrc, 'jtrig') && (jm === 2 || has(pid, 'jtrig')) : on('jtrig')) ? timerTriggerRate(String(paramValue(jsrc, 'jtrig'))) : null;
   if (!tr && !jtr) return null;
-  const lane = { pid, trigger: !tr ? 'software start' : dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr ? tr.hz : null,
+  const via = p => p !== pid ? ` via ${p}` : '';
+  const lane = { pid, trigger: !tr ? 'software start' : tr.label + via(dm ? pair.master : pid), hz: tr ? tr.hz : null,
     triggers: [], missed: [], convs: [], ends: [], note: '',
-    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
-  if (dm) lane.dual = pair.modeName;
+    jtrigger: jtr ? jtr.label + via(jsrc) : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
+  if (jm) lane.dual = pair.modeName;
   const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer], t = adcTiming(pid);
   for (const [x, y] of [[tr, s], [jtr, js]]) {
     if (!x) continue;
@@ -38252,7 +38261,7 @@ function adcLane(pid, sim, W) {
   const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
   const yes = k => !!on(k) && String(paramValue(pid, k)) === 'Yes';
   // DISCEN: each trigger converts the next DISCNUM ranks; JDISCEN: the next injected rank (RM)
-  const disc = yes('disc'), jdisc = !jauto && yes('jdisc');
+  const disc = yes('disc'), jdiscOf = p => !jauto && !!has(p, 'jdisc') && String(paramValue(p, 'jdisc')) === 'Yes', jdisc = jdiscOf(pid);
   const contOn = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
   // shortcut: the RM does not say what CONT does with DISCEN, drawn as triggered only; model it if a part documents it
   const cont = contOn && !disc;
@@ -38267,10 +38276,32 @@ function adcLane(pid, sim, W) {
   if (disc && n) lane.disc = `discontinuous ×${dn}${contOn ? ', CONT not drawn' : ''}`;
   if (jdisc && J.length) lane.jdisc = 'injected discontinuous';
   const edgesOf = (x, y) => !x ? [] : x.event === 'TRGO' ? y.trgo.edges : y.ccAt(Number(x.event.slice(2)));
-  const edges = n ? edgesOf(tr, s) : [], jedges = edgesOf(jtr, js);
+  const edges = n ? edgesOf(tr, s) : [];
+  let jedges = edgesOf(jtr, js);
+  // Alternate trigger: a pre-pass over the pair decides whose turn each trigger is
+  const jPause = new Map();
+  if (jAlt) {
+    const sides = [pair.master, pair.slave].map(p => {
+      const tt = adcTiming(p);
+      return { J: tt && has(p, 'jtrig') ? tt.perInjected : [], hz: tt ? tt.clockMhz * 1e6 : Infinity, sar: M.peripherals[p].adc.sar_cycles, disc: jdiscOf(p), k: 0 };
+    });
+    const me = pid === pair.master ? 0 : 1, mine = [];
+    let turn = 0, until = -Infinity;
+    for (const e of jedges) {
+      if (e >= W) break;
+      if (e < until) { lane.jmissed.push(e); continue; }
+      const sd = sides[turn], i = sd.k++ % sd.J.length, cs = sd.disc ? sd.J.slice(i, i + 1) : sd.J;
+      until = e + cs.reduce((a, c) => a + c.samplingCycles + sd.sar, 0) / sd.hz;
+      if (turn === me) mine.push(e);
+      else if (dm) { mine.push(e); jPause.set(e, until); }
+      turn ^= 1;
+    }
+    jedges = mine;
+  }
   let ji = 0, jBusy = -Infinity, jk = 0, k = 0;
   const jRun = j => {                 // one injected sequence from j, or lost while the last one runs
     if (j < jBusy) { lane.jmissed.push(j); return; }
+    if (jPause.has(j)) { jBusy = jPause.get(j); return; }   // the other ADC's turn stops this regular group too
     if (jtr) lane.jtriggers.push(j);
     let x = j;
     for (const c of jdisc ? [J[jk++ % J.length]] : J) {
@@ -39274,6 +39305,12 @@ function adcDualWarnings(clock) {
         sw && { label: `Set ${slave} trigger to SWSTART`, op: 'param', args: [slave, 'trig', sw.name] });
     }
     const m = pair.mode;
+    const jtrigDef = paramDefs(slave).find(d => d.key === 'jtrig');
+    if (m !== 6 && m !== 7 && m !== 8 && jtrigDef && paramApplies(slave, jtrigDef) && !/JSWSTART/.test(String(paramValue(slave, 'jtrig')))) {
+      const sw = (jtrigDef.options || []).find(o => /JSWSTART/.test(o.name));
+      warn(`${slave} is the dual-mode slave, so its injected trigger must be Software (JSWSTART) — ${master}'s JEXTSEL starts both injected groups (RM 11.2.7)`,
+        sw && { label: `Set ${slave} injected trigger to JSWSTART`, op: 'param', args: [slave, 'jtrig', sw.name] });
+    }
     if (m === 5 || m === 9) continue;   // injected group only: no regular data to move
     const dma = dmaRequests(), mine = dma.find(r => r.owner === master);
     if (!mine) {
@@ -49877,7 +49914,7 @@ function renderTimers() {
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
     + (tl.adcs.some(a => a.jtrigger) ? ' The injected group is amber, on its own trigger (J ←) or after each regular sequence (JAUTO); an injected trigger resets the regular conversion in progress, drawn grey, and that channel is converted again after the injected sequence.' : '')
-    + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
+    + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate. Injected simultaneous starts both injected groups on ADC1\'s injected trigger; alternate trigger gives each injected trigger to ADC1 and ADC2 in turn, and with regular simultaneous the other ADC\'s injected sequence also stops this regular group.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
     + (tl.irqs.length ? ' IRQ lanes: one per enabled vector with an ADC EOC/JEOC (EOCIE/JEOCIE) or DMA HT/TC source above. A tick is a request; with the ISR time from NVIC Settings each green bar is one handler run, a request during a run sets its flag for the next run, and a red ✕ is a request whose flag is still pending, drawn as lost. Other vectors and priority nesting are not drawn. A DMA HT/TC source needs HTIE/TCIE on its request.' : '')
