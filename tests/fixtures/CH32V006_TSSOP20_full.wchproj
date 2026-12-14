@@ -152,6 +152,11 @@ peripherals:
       msm: Disable
       moe: 'Yes'
       start: 'Yes'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -183,6 +188,11 @@ peripherals:
       smode: Trigger
       msm: Disable
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -200,6 +210,7 @@ peripherals:
       ckd: '1'
       arpe: false
       start: 'No'
+      opm: Repetitive
       it_update: 'No'
   USART1:
     settings:

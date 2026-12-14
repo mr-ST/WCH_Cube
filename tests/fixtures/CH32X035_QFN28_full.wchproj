@@ -138,6 +138,11 @@ peripherals:
       msm: Disable
       moe: 'No'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -176,6 +181,11 @@ peripherals:
       bdtr_lock: 'Off'
       bdtr_ossi: Disabled
       bdtr_ossr: Disabled
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -196,6 +206,9 @@ peripherals:
       ckd: '1'
       arpe: false
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'

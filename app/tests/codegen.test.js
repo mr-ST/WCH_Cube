@@ -2098,5 +2098,21 @@ test('full TIM_BDTRInitTypeDef emits all fields on CH32L103 TIM1 and CH32X035 TI
   }
 });
 
+test('TIM One-Pulse Mode and OC Preload emit SDK calls only when enabled', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.compute();
+  assert.doesNotMatch(e.cSource(), /TIM_SelectOnePulseMode|TIM_OC1PreloadConfig/);
+
+  e.setParam('TIM1', 'opm', 'Single (One-Pulse)');
+  e.setParam('TIM1', 'oc1_preload', 'Enabled');
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /TIM_SelectOnePulseMode\(TIM1, TIM_OPMode_Single\);/);
+  assert.match(c, /TIM_OC1PreloadConfig\(TIM1, TIM_OCPreload_Enable\);/);
+  assert.deepEqual(e.cComplaints(), []);
+});
+
+
 
 

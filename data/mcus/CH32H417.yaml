@@ -1399,6 +1399,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -1838,6 +1893,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -2212,6 +2322,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -2573,6 +2738,61 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -10118,6 +10338,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -10509,6 +10784,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -10900,6 +11230,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -11283,6 +11668,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -11531,6 +11971,17 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -11616,6 +12067,17 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -11947,6 +12409,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
@@ -12399,6 +12916,61 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: opm
+        name: One-pulse mode (OPM)
+        sdk_call: TIM_SelectOnePulseMode
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Repetitive
+        options:
+          - { name: Repetitive, value: 0, sdk: TIM_OPMode_Repetitive, sdk_skip: true }
+          - { name: Single (One-Pulse), value: 1, sdk: TIM_OPMode_Single }
+        help: "Counter stops at the next update event when Single (One-Pulse) is selected (TIMx_CTLR1 OPM)."
+      - key: oc1_preload
+        name: Channel 1 OC preload (OC1PE)
+        sdk_call: TIM_OC1PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH1CVR until the next update event (TIMx_CHCTLR OC1PE)."
+      - key: oc2_preload
+        name: Channel 2 OC preload (OC2PE)
+        sdk_call: TIM_OC2PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH2CVR until the next update event (TIMx_CHCTLR OC2PE)."
+      - key: oc3_preload
+        name: Channel 3 OC preload (OC3PE)
+        sdk_call: TIM_OC3PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH3CVR until the next update event (TIMx_CHCTLR OC3PE)."
+      - key: oc4_preload
+        name: Channel 4 OC preload (OC4PE)
+        sdk_call: TIM_OC4PreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        group: Advanced
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OCPreload_Disable, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: TIM_OCPreload_Enable }
+        help: "Buffers writes to TIMx_CH4CVR until the next update event (TIMx_CHCTLR OC4PE)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig

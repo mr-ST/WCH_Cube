@@ -127,6 +127,11 @@ peripherals:
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       moe: 'No'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -158,6 +163,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -187,6 +197,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -215,6 +230,11 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -861,6 +881,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -890,6 +915,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -919,6 +949,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -948,6 +983,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -964,6 +1004,7 @@ peripherals:
       arpe: false
       trgo: Reset
       start: 'No'
+      opm: Repetitive
       it_update: 'No'
   TIM7:
     settings:
@@ -975,6 +1016,7 @@ peripherals:
       arpe: false
       trgo: Reset
       start: 'No'
+      opm: Repetitive
       it_update: 'No'
   TIM8:
     settings:
@@ -1009,6 +1051,11 @@ peripherals:
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       moe: 'No'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
@@ -1040,6 +1087,11 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
