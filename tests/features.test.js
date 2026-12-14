@@ -223,6 +223,31 @@ test('global issues popover lists warnings, jumps to owner, and runs one-click f
   } finally { a.close(); }
 });
 
+test('tree issues-only filter hides clean peripherals and shows only ones with issues', () => {
+  const a = boot();
+  try {
+    const toggle = a.document.getElementById('tree-issues');
+    assert.ok(toggle, 'treebar has #tree-issues toggle button');
+
+    a.window.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+    a.window.setParam('TIM1', 'period', 100);
+    a.window.setChannelParam('TIM1', 1, 'pulse', 150);
+    a.window.renderAll();
+
+    const before = a.document.querySelectorAll('#cats .item').length;
+    assert.ok(before > 5, 'unfiltered tree lists multiple peripherals');
+
+    toggle.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    const filtered = [...a.document.querySelectorAll('#cats .item')].map(el => el.dataset.p);
+    assert.equal(filtered.join(','), 'TIM1', 'issues-only filter keeps only TIM1');
+    assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+
+    toggle.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(a.document.querySelectorAll('#cats .item').length, before, 'toggling off restores all peripherals');
+    assert.empty(a.problems(), 'tree issues filter logged problems');
+  } finally { a.close(); }
+});
+
 test('the engine unit tests reach at least 90% of what the engine exports', () => {
   const dir = path.join(ROOT, 'app', 'engine');
   const testDir = path.join(ROOT, 'app', 'tests');

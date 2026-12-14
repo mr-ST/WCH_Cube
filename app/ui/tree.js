@@ -27,7 +27,7 @@ const byPeripheral = (a, b) => synRank(a) - synRank(b) || periphOrder(a, b);
 // is the "can see the peripherals and not open one" finding this fixes. `rows:` is the
 // flat, ordered list of what is visible right now (built fresh each render) - the
 // keydown handler below walks it instead of re-deriving the same filter twice.
-const TREE = { sort: 'cat', enabledOnly: false, focus: null, rows: [] };
+const TREE = { sort: 'cat', enabledOnly: false, issuesOnly: false, focus: null, rows: [] };
 const isEnabledPeriph = pid => pid === 'GPIO' ? Object.keys(S.manual).length > 0
   // NVIC has no on/off of its own: it is "enabled" while something that owns a vector is.
   : pid === 'NVIC' ? ((M.nvic || {}).vectors || []).some(v => v.peripheral && isEnabledPeriph(v.peripheral))
@@ -54,10 +54,18 @@ function renderTree() {
   for (const c of E.conflictList || []) for (const who of new Set(c.owners)) conf[who] = (conf[who] || 0) + 1;
   const res = {};                     // pid -> shared resources it contends for (EXTI line, DMA channel)
   for (const r of E.resourceIssues || []) for (const who of new Set(r.owners)) res[who] = (res[who] || 0) + 1;
+  const issBtn = document.getElementById('tree-issues');
+  if (issBtn) {
+    const hasAny = Object.keys(conf).length > 0 || Object.keys(res).length > 0;
+    issBtn.classList.toggle('on', TREE.issuesOnly);
+    issBtn.classList.toggle('has-issues', hasAny);
+    issBtn.setAttribute('aria-pressed', String(TREE.issuesOnly));
+  }
   const ST = { ok: '✔', warn: '⚠', na: '⊘', '': '' };
   const shown = pid => (!q || pid.toLowerCase().includes(q) || peripheralLabel(M, pid).toLowerCase().includes(q)
       || peripheralName(M, pid).what.toLowerCase().includes(q) || periphHasSignal(pid, q))
-    && (!TREE.enabledOnly || isEnabledPeriph(pid));
+    && (!TREE.enabledOnly || isEnabledPeriph(pid))
+    && (!TREE.issuesOnly || !!(conf[pid] || res[pid]));
 
   const rows = [];
   if (TREE.sort === 'az') {
@@ -136,6 +144,7 @@ function renderTree() {
 }
 
 function emptyTree(q) {
+  if (TREE.issuesOnly) return `<div class="treenone">No peripherals have issues${q ? ' matching “' + esc(q) + '”' : ''}.<br>Turn off the ⚠ filter to see every peripheral.</div>`;
   if (TREE.enabledOnly) return `<div class="treenone">Nothing is switched on yet${q ? ' that matches “' + esc(q) + '”' : ''}.<br>Turn “Show enabled only” off in ⚙ to see every peripheral.</div>`;
   return `<div class="treenone">No peripheral matches “${esc(q)}”.</div>`;
 }
@@ -171,6 +180,10 @@ document.querySelector('.treebar .seg').addEventListener('click', e => {
   TREE.sort = b.dataset.sort;
   renderTree();
 });
+document.getElementById('tree-issues').addEventListener('click', () => {
+  TREE.issuesOnly = !TREE.issuesOnly;
+  renderTree();
+});
 
 function closeTreeMenu() {
   const m = document.getElementById('treemenu'); if (m) m.remove();
@@ -186,12 +199,15 @@ document.getElementById('tree-gear').addEventListener('click', e => {
     `<div class="mi" data-a="collapse" role="menuitem"><span class="tick"></span>Collapse all</div>` +
     `<div class="sep"></div>` +
     `<div class="mi" data-a="enabled" role="menuitemcheckbox" aria-checked="${TREE.enabledOnly}">` +
-    `<span class="tick">${TREE.enabledOnly ? '✔' : ''}</span>Show enabled only</div>`;
+    `<span class="tick">${TREE.enabledOnly ? '✔' : ''}</span>Show enabled only</div>` +
+    `<div class="mi" data-a="issues" role="menuitemcheckbox" aria-checked="${TREE.issuesOnly}">` +
+    `<span class="tick">${TREE.issuesOnly ? '✔' : ''}</span>Show issues only</div>`;
   d.addEventListener('click', ev => {
     const mi = ev.target.closest('.mi'); if (!mi) return;
     if (mi.dataset.a === 'expand') { collapsed.clear(); TREE.sort = 'cat'; }
     if (mi.dataset.a === 'collapse') { cats.forEach(c => collapsed.add(c)); TREE.sort = 'cat'; }
     if (mi.dataset.a === 'enabled') TREE.enabledOnly = !TREE.enabledOnly;
+    if (mi.dataset.a === 'issues') TREE.issuesOnly = !TREE.issuesOnly;
     closeTreeMenu(); renderTree();
   });
   document.body.appendChild(d);
