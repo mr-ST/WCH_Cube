@@ -11,7 +11,7 @@
 // =============================================================================
 import { M, S, isEnabled } from './model.js';
 import {
-  paramValue, paramDefs, paramApplies, activeInstances, channelParamDefs,
+  paramValue, paramDefs, paramApplies, activeInstances, channelParamBlocks, channelParamDefs,
   channelParamValue, channelParamRegisterValue, setParam, setChannelParam, adcPair,
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
@@ -74,14 +74,25 @@ function timerInfo(pid) {
       npolarity: channelParamValue(pid, r.n, 'ocnpolarity') || 'High',
     };
   });
+  const icBlock = channelParamBlocks(pid).find(b => b.struct === 'TIM_ICInitTypeDef');
+  const icChannels = icBlock ? activeInstances(pid, icBlock).instances.map(r => ({
+    n: r.n,
+    choice: String(st[r.setting] || ''),
+    polarity: channelParamValue(pid, r.n, 'icpolarity', icBlock) || 'Rising',
+    prescaler: channelParamValue(pid, r.n, 'icprescaler', icBlock) || 'DIV1',
+    filter: Number(channelParamValue(pid, r.n, 'icfilter', icBlock) || 0),
+  })) : [];
   const t = {
     pid, bits: timerBits(pid), f: timerFrequency(pid) || {}, trgo: liveParam(pid, 'trgo'),
     // "Start after init" / MOE (undefined when the part lacks them or start does not apply)
     start: liveParam(pid, 'start'), moe: liveParam(pid, 'moe'),
+    opm: /single/i.test(liveParam(pid, 'opm') || ''),
     // an enabled OCx/OCxN pin: the thing MOE gates
     outputs: channels.some(c => !/input/i.test(c.choice) && ((c.main && c.mainOn) || (c.comp && c.compOn))),
     ...slaveOf(pid),
-    encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable', channels, deadtimeNs: timerDeadtimeNs(pid),
+    encoder: st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable' ? String(st['Encoder Mode']) : false,
+    encoderMode: liveParam(pid, 'encoder'),
+    channels, icChannels, deadtimeNs: timerDeadtimeNs(pid),
   };
   t.moeWarn = t.start === 'Yes' && t.moe === 'No' && t.outputs
     ? `${pid} starts after init with MOE off, so its output pins stay idle until your code calls TIM_CtrlPWMOutputs` : '';
@@ -378,6 +389,11 @@ export function timerTimeline(W) {
       else if (t.smode === 'Trigger') r.segs = e.length ? [[e[0], W, 0]] : [];
       else if (t.smode === 'Gated') { let acc = 0; r.segs = m.trgo.high.map(([a, b]) => { const s = [a, b, acc]; acc += b - a; return s; }); }
     }
+    // RM: One-Pulse Mode clears CEN on the first update event, stopping the counter after one update period.
+    if (t.opm) {
+      r.segs = r.segs.map(([a, b, tau0]) => [a, Math.min(b, a + Tu), tau0]);
+      r.opmStop = r.segs.length ? r.segs.at(-1)[1] : 0;
+    }
     r.start = r.segs.length ? r.segs[0][0] : null;
     r.updates = playEvents(r.segs, Tu, 0);
     // RM: a Reset-mode trigger also generates an update event.
@@ -431,7 +447,12 @@ export function timerTimeline(W) {
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
   const dacs = dacLanes(sim, W), dmas = dmaLanes(adcs, dacs, sim, byId, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, timers, W) };
+  const irqs = irqLanes(adcs, dmas, timers, W);
+  const ratedIrqs = irqs.filter(l => l.load !== null);
+  const totalLoad = ratedIrqs.reduce((acc, l) => acc + l.load, 0);
+  const lostCount = irqs.reduce((acc, l) => acc + l.lost.length, 0);
+  const irqSummary = { totalLoad, ratedCount: ratedIrqs.length, lostCount, overloaded: totalLoad >= 1 };
+  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs, irqSummary };
 }
 
 /**

@@ -2127,6 +2127,31 @@ test('TIM Encoder mode emits TIM_EncoderInterfaceConfig across families and CH32
   }
 });
 
+test('Waveforms OPM stops after first UEV, exposes IC/Encoder channels, and computes IRQ CPU load summary', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setSetting('TIM1', 'Channel2', 'Input Capture');
+  e.setParam('TIM1', 'prescaler', 143);
+  e.setParam('TIM1', 'period', 999);
+  e.setChannelParam('TIM1', 1, 'pulse', 500);
+  e.setParam('TIM1', 'opm', 'Single (One-Pulse)');
+  e.setParam('TIM1', 'it_update', 'Yes');
+  e.setNvicVector('TIM1_UP', { enabled: true, isr_us: 1000 });
+  e.setSetting('TIM2', 'Encoder Mode', 'Encoder CH1/CH2');
+  e.compute();
+
+  const tl = e.timerTimeline(0.03);
+  const t1 = tl.timers.find(t => t.pid === 'TIM1');
+  const t2 = tl.timers.find(t => t.pid === 'TIM2');
+  assert.equal(t1.opm, true);
+  assert.ok(t1.sim.opmStop > 0 && t1.sim.opmStop < 0.03, 'OPM stops after one period');
+  assert.equal(t1.sim.updates.length, 1, 'OPM emits exactly one update event');
+  assert.equal(t1.icChannels.length, 1, 'IC channel reported in overview');
+  assert.equal(t1.icChannels[0].n, 2);
+  assert.ok(t2.encoder, 'Encoder reported in overview');
+  assert.ok(tl.irqSummary.ratedCount >= 1 && tl.irqSummary.totalLoad > 0, 'IRQ summary reports CPU load');
+});
+
 
 
 

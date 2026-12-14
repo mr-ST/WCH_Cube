@@ -24,7 +24,7 @@ function renderTimers() {
     ? '<button type="button" data-tm-startall title="Every timer starts at the end of WCHCube_Init, and MOE opens the outputs of each that has some. One undo step">▶ Start all</button>' : '');
   el.innerHTML = `<div class="tmgraph">${bar ? `<div class="tmbar">${bar}</div>` : ''}${tmGraph(ov)}</div>`
     + `<div class="tmbody"><div class="tmedit">${tmEditor(ov)}</div>`
-    + `<div class="tmwaves">${tmWaveHead(ov, win)}<div class="tmplot" tabindex="0" aria-label="Timer waveforms: + and − zoom, arrow keys pan, Home shows all, Esc clears the markers"></div>`
+    + `<div class="tmwaves">${tmWaveHead(ov, win, tl)}<div class="tmplot" tabindex="0" aria-label="Timer waveforms: + and − zoom, arrow keys pan, Home shows all, Esc clears the markers"></div>`
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
@@ -159,7 +159,12 @@ function tmNodeLines(t) {
   const f = t.f;
   const rate = f.hz ? `${tmHz(f.hz)} · PSC ${f.prescaler} · ARR ${f.period}` : (f.clockNote || 'clock unknown');
   const clk = t.smode ? `${t.smode} ← ${t.ts}` : f.clockSrc || (f.clockMhz ? `clock ${tmHz(f.clockMhz * 1e6)}` : 'external clock');
-  const ch = t.channels.map(c => `CH${c.n}${c.comp ? (c.main ? '+N' : 'N') : ''}${c.duty !== null ? ` ${tmNum(c.duty)}%` : ''}`).join(' ');
+  const chParts = [
+    ...t.channels.map(c => `CH${c.n}${c.comp ? (c.main ? '+N' : 'N') : ''}${c.duty !== null ? ` ${tmNum(c.duty)}%` : ''}`),
+    ...(t.icChannels || []).map(c => `IC${c.n}`),
+    ...(t.encoder ? ['ENC'] : []),
+  ];
+  const ch = chParts.join(' ');
   // the pins Pinout gives this timer right now, a clash marked the way Pinout marks it
   const pins = Object.values(E.pins).flatMap(v => v.claims.filter(c => c.who === t.pid)
     .map(c => ({ sig: c.signal.replace(`${t.pid}_`, ''), pin: c.via, bad: v.state === 'conflict' })))
@@ -179,7 +184,7 @@ function tmNodeLines(t) {
   }
   const pinCls = `tm-s tm-pins${bad.length ? ' warn' : ''}`;
   return [
-    [`${t.pid}${t.bits ? ` · ${t.bits.counter}-bit` : ''}`, 'tm-t'],
+    [`${t.pid}${t.bits ? ` · ${t.bits.counter}-bit` : ''}${t.opm ? ' · OPM' : ''}`, 'tm-t'],
     [rate, f.hz ? 'tm-s tm-rate' : 'tm-s', f.hz ? `${rate}\nClick to set a target frequency` : rate],
     [clk, 'tm-s', clk],
     [`TRGO ${t.trgo || '—'}${ch ? ` · ${ch}` : ''}`, 'tm-s'],
@@ -250,12 +255,19 @@ function tmEditor(ov) {
 }
 
 // ---- 3. waveforms ----
-function tmWaveHead(ov, win) {
+function tmWaveHead(ov, win, tl) {
   if (!win.rated.length) return '<div class="tmwhead"><b>Waveforms</b> <span class="tmmeta">no timer has a known rate</span></div>';
   const ns = [1, 2, 3, 5, 10, 20, 50];
+  const sum = tl && tl.irqSummary;
+  const irqBadge = sum && (sum.ratedCount || sum.lostCount)
+    ? `<span class="tm-irq-sum${sum.overloaded || sum.lostCount ? ' bad' : ''}" title="Sum of modelled IRQ handler loads across all enabled IRQ lanes">${[
+      sum.ratedCount ? `IRQ CPU ${tmNum(sum.totalLoad * 100)}%` : '',
+      sum.lostCount ? `${sum.lostCount} lost` : '',
+    ].filter(Boolean).join(' · ')}</span>` : '';
   return `<div class="tmwhead"><b>Waveforms</b><label>Window <select data-tm-win="n">${ns.map(n => `<option${n === win.n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`
     + `<label>× period of <select data-tm-win="pid">${win.rated.map(t => `<option${t.pid === win.pid ? ' selected' : ''}>${esc(t.pid)}</option>`).join('')}</select></label>`
     + `<span class="tmmeta">= ${tmTime(win.W)} · ▲ update event · dashed: slave trigger · shaded: counter stopped</span>`
+    + irqBadge
     + `${plotNavHead(U.tmNav, t => t, 'Wheel or +/− zooms, drag or arrow keys pan, Esc clears the markers.')}</div>`;
 }
 
@@ -317,14 +329,29 @@ function tmWaves(tl, width, nav) {
         y += RH;
       }
     }
-    // the slave's reaction: shaded where its counter stands still, a dashed line per trigger
-    if (t.smode) {
+    for (const ic of t.icChannels || []) {
+      const desc = `input capture (${ic.polarity}, ${ic.prescaler}${ic.filter ? `, filter ${ic.filter}` : ''})`;
+      body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">CH${ic.n} IC</text>`
+        + `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/>`
+        + `<text class="tw-s" x="${LX + 6}" y="${y + 9}">${esc(desc)}</text>`;
+      y += RH;
+    }
+    if (t.encoder) {
+      const desc = `encoder interface (${t.encoderMode || t.encoder})`;
+      body += `<text class="tw-l" x="${LX - 6}" y="${y + 11}" text-anchor="end">ENC</text>`
+        + `<line class="tw-off" x1="${LX}" x2="${LX + PW}" y1="${y + AMP}" y2="${y + AMP}"/>`
+        + `<text class="tw-s" x="${LX + 6}" y="${y + 9}">${esc(desc)}</text>`;
+      y += RH;
+    }
+    // the slave's reaction (and One-Pulse Mode stop): shaded where the counter stands still
+    if (t.smode || t.opm) {
       let prev = 0;
       const stop = [];
       for (const [a, b] of s.segs) { if (a > prev) stop.push([prev, a]); prev = b; }
       if (prev < W) stop.push([prev, W]);
-      const trig = s.segs.map(g => g[0]).filter(a => a > 0 && inV(a));
-      body = stop.filter(over).map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"/>`).join('') + body
+      const trig = t.smode ? s.segs.map(g => g[0]).filter(a => a > 0 && inV(a)) : [];
+      const stopTip = t.opm ? 'One-Pulse Mode: counter stops at the first update event' : 'Counter stopped';
+      body = stop.filter(over).map(([a, b]) => `<rect class="tw-stop" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${y - top - 4}"><title>${stopTip}</title></rect>`).join('') + body
         + (tooDense(trig.length) ? '' : trig.map(a => `<line class="tw-trig" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${y - 4}"/>`).join(''));
     }
     y = Math.max(y, top + 34);                   // room for the name and rate labels

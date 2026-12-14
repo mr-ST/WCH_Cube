@@ -658,6 +658,8 @@
   .tmopen{margin:8px;padding:3px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--link);cursor:pointer}
   .tmwaves{min-width:0;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
   .tmwhead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:5px 9px;background:var(--tab-off);border-bottom:1px solid var(--line);font-size:11.5px}
+  .tm-irq-sum{padding:1px 6px;border-radius:3px;background:var(--panel);border:1px solid var(--line);font-size:11px;font-weight:600;color:var(--ink-strong)}
+  .tm-irq-sum.bad{border-color:var(--bad);color:var(--bad)}
   .tmwhead b{color:var(--ink-strong)}
   .tmwhead select{margin-left:4px;padding:1px 3px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   .tmmeta{color:var(--muted)}
