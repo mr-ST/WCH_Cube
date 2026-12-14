@@ -13819,6 +13819,12 @@ nvic:
       - name: 8 levels of nesting (3 preemption bits)
         preempt: { bits: 3, lsb: 5, min: 0, max: 7 }
         sub:     { bits: 1, lsb: 4, min: 0, max: 1 }
+    # CSR 0x804 (INTSYSCR) bit 1 and bits [3:2], written by the SDK startup, decide how
+    # the core reads each priority byte. The two cores' startups write different values
+    # (PlatformIO framework-wch-noneos-sdk Startup/), so the group fits only one of them.
+    startup:
+      - { core: V5F, file: startup_ch32h417_v5f.S, intsyscr: 0x0F, group: "8 levels of nesting (3 preemption bits)" }
+      - { core: V3F, file: startup_ch32h417_v3f.S, intsyscr: 0x07, group: "2 levels of nesting (1 preemption bit)" }
   vectors:
   - { name: NonMaskableInt, vector: 2, irqn: NonMaskableInt_IRQn, handler: NMI_Handler, system: true }
   - { name: HardFault, vector: 3, irqn: HardFault_IRQn, handler: HardFault_Handler, system: true }
@@ -13974,6 +13980,9 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -18251,6 +18260,11 @@ nvic:
       - name: No nesting (3 sub-priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 3, lsb: 5, min: 0, max: 7 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32l103.S: `li t0, 0x2`.
+    startup:
+      - { file: startup_ch32l103.S, intsyscr: 0x2, group: "2 levels of nesting (1 preemption bit, 2 sub-priority bits)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100 }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -18573,6 +18587,9 @@ gpio:
     - { name: Pull-down, macro: GPIO_Mode_IPD }
 
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -20915,6 +20932,11 @@ nvic:
       - name: No nesting (2 priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 2, lsb: 6, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32v00x.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32v00x.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100, note: "one bit per vector number; IENR2 covers 32-38" }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -21028,6 +21050,9 @@ gpio:
 # -----------------------------------------------------------------------------
 # Code generation — register encodings the generator cannot derive from the model.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -23995,6 +24020,11 @@ nvic:
       - name: No nesting (2 priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 2, lsb: 6, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32v00Xx.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32v00Xx.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100, note: "one bit per vector number; IENR2 covers 32-40" }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -24107,6 +24137,9 @@ gpio:
 # reference manual directly, not copied from the request; the one disagreement that
 # found is called out where it occurs.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -27287,12 +27320,18 @@ nvic:
     max_nesting: 2
     groups:
       - name: No nesting (3 priority bits, no preemption)
-        default: true
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 3, lsb: 5, min: 0, max: 7 }
       - name: 2 levels of nesting (1 preemption bit, 2 sub-priority bits)
+        default: true
         preempt: { bits: 1, lsb: 7, min: 0, max: 1 }
         sub:     { bits: 2, lsb: 5, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects - which is
+    # why the default above is 2 levels, not No nesting.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32x035.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32x035.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 2 sub-priority bits)" }
 
   vectors:
     - { name: NonMaskableInt, vector: 2 , irqn: NonMaskableInt_IRQn, handler: NMI_Handler             , system: true, fixed: true }
@@ -27344,6 +27383,9 @@ nvic:
 # Code generation - the family-level names, every one checked against the X035 EVT
 # headers by tools/verify_sdk_names.py.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -38731,6 +38773,7 @@ function applyFix(fix) {
     else if (fix.op === 'dmaOn') switchControllerOn(a);
     else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
     else if (fix.op === 'nvic') setNvicVector(a, b);
+    else if (fix.op === 'nvicGroup') setNvicGroup(a);
     else if (fix.op === 'setting') setSetting(a, b, c);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
@@ -38852,14 +38895,20 @@ function dmaControllerOffWarnings() {
 //  6.5.2.21), and the maximum nesting depth is 2. `nvic.scheme.groups` carries the
 //  variants; the ranges come from the ACTIVE group, never from a hardcoded 0-15.
 //
-//  Where the nesting depth itself is configured is not in this reference manual, so
-//  the group is a recorded choice with no register write claimed for it. Do not
-//  invent one - AGENT-1's note under `nvic.scheme.notes` says why.
+//  Where the nesting depth itself is configured is CSR 0x804 (INTSYSCR), written by the
+//  SDK startup; `nvic.scheme.startup` records which group that is, nvicIssues() warns
+//  when the active group matches none, and nothing here writes the CSR.
 
 const nvicCfg = () => (M && M.nvic) || {};
 const nvicScheme = () => nvicCfg().scheme || null;
 const nvicGroups = () => ((nvicCfg().scheme || {}).groups || []);
 const nvicGroup = () => nvicGroups()[S.nvic.group] || null;
+/** `scheme.startup` rows (the SDK startup's CSR 0x804) that select a different group from the active one. */
+const nvicStartupMismatch = () => {
+  const g = nvicGroup();
+  return g ? ((nvicScheme() || {}).startup || []).filter(r => r.group !== g.name) : [];
+};
+const intsyscrHex = r => `0x${Number(r.intsyscr).toString(16).toUpperCase()}`;
 
 /** The EXTI lines the configuration has actually claimed, as numbers. */
 function claimedExtiLines() {
@@ -39275,6 +39324,17 @@ function nvicIssues() {
       text: `${v.name} is enabled but ${v.peripheral ? `${v.peripheral} is switched off` : 'nothing raises it'}`
         + ' — the vector will never fire',
       fix: { label: `Disable ${v.name}`, op: 'nvic', args: [v.name, { enabled: false }] },
+    });
+  }
+  // A part with two cores has a startup per core; one of them matching is enough here, codegen names the other.
+  const rows = (nvicScheme() || {}).startup || [], bad = nvicStartupMismatch();
+  if (rows.length && bad.length === rows.length && nvicVectors().some(v => v.enabled && !v.fixed)) {
+    const r = bad[0], i = nvicGroups().findIndex(g => g.name === r.group);
+    out.push({
+      kind: 'nvic', severity: 'warning', owners: [],
+      text: `Priority grouping "${nvicGroup().name}" is not the one ${r.file} selects (CSR 0x804 = ${intsyscrHex(r)}: "${r.group}")`
+        + ' — the core reads every priority byte with the startup\'s layout, so the priorities set here are not the ones it uses',
+      ...(i >= 0 && { fix: { label: `Set grouping to ${r.group}`, op: 'nvicGroup', args: [i] } }),
     });
   }
   return out;
@@ -43631,12 +43691,11 @@ function dmaSection() {
 
 // ---- NVIC --------------------------------------------------------------------
 //  The PFIC is not the Cortex-M scheme: PFIC_IPRIORx gives each vector a byte and
-//  implements TWO of its bits ([5:0] reserved, write-invalid; RM 6.5.2.21), and the
-//  maximum nesting depth is 2.
-//
-//  Where the nesting depth itself is configured is NOT in this reference manual -
-//  `nvic.scheme.notes` says so outright - so the chosen grouping is emitted as a
-//  comment and NO register write is claimed for it. Do not invent one.
+//  implements only its top bits, and how the core splits them into preemption and
+//  sub-priority is CSR 0x804 (INTSYSCR), which the SDK startup writes before main().
+//  So the byte is built from the active group's lsb and written with
+//  codegen.nvic.set_priority; nothing here writes INTSYSCR. A group that differs from
+//  `nvic.scheme.startup` gets a USER ACTION naming the startup file to change.
 
 function nvicSection() {
   const L = [];
@@ -43652,17 +43711,14 @@ function nvicSection() {
     return L.join('\n');
   }
   const g = st.groups[st.group] || null;
-  if (g) {
-    L.push(`    /* Priority grouping: ${g.name} */`);
-    const note = ((st.scheme || {}).notes || '').trim().split('\n')[0];
-    if (note) L.push(`    /* The register that selects it is not in this part's reference manual, so`);
-    if (note) L.push('       nothing is written for the grouping itself — only the per-vector bytes. */');
+  if (g) L.push(`    /* Priority grouping: ${g.name} */`);
+  for (const r of nvicStartupMismatch()) {
+    L.push(`    /* USER ACTION: ${r.core ? `on ${r.core}, ` : ''}${r.file} writes CSR 0x804 (INTSYSCR) = ${intsyscrHex(r)},`
+      + ` which is "${r.group}". Change it there to match this grouping, or the core reads the bytes below with that layout. */`);
   }
   const spec = (cfg().nvic || {});
-  const structName = spec.init_struct || null;
-  const fn = spec.fn || null;
-  if (!structName || !fn) {
-    L.push('    /* TODO: the MCU file has no codegen.nvic.init_struct / .fn, so the');
+  if (!spec.set_priority || !spec.enable) {
+    L.push('    /* TODO: the MCU file has no codegen.nvic.set_priority / .enable, so the');
     L.push('       SDK call that enables a vector cannot be written. The vectors the');
     L.push('       configuration asks for, with their PFIC priorities, are: */');
     for (const v of on) {
@@ -43673,21 +43729,19 @@ function nvicSection() {
     L.push('}');
     return L.join('\n');
   }
-  const varName = structVar(structName);
-  L.push(`    ${structName} ${varName} = {0};`);
   L.push('');
   for (const v of on) {
     if (!v.irqn) {
       L.push(`    /* TODO: vector ${v.name} has no irqn: in the MCU file, so it cannot be named. */`);
       continue;
     }
+    const byte = [['preempt', v.preempt], ['sub', v.sub]]
+      .filter(([k]) => g && g[k] && g[k].bits > 0)
+      .map(([k, n]) => `(${n} << ${g[k].lsb})`).join(' | ') || '0';
     L.push(`    /* ${v.name}${v.description ? ` — ${v.description}` : ''}`
       + `${v.handler ? `   ISR: ${v.handler}()` : ''} */`);
-    L.push(`    ${varName}.${spec.field_channel || 'NVIC_IRQChannel'} = ${v.irqn};`);
-    if (spec.field_preempt) L.push(`    ${varName}.${spec.field_preempt} = ${v.preempt};`);
-    if (spec.field_sub) L.push(`    ${varName}.${spec.field_sub} = ${v.sub};`);
-    if (spec.field_enable) L.push(`    ${varName}.${spec.field_enable} = ENABLE;`);
-    L.push(`    ${fn}(&${varName});`);
+    L.push(`    ${spec.set_priority}(${v.irqn}, ${byte});   /* preempt ${v.preempt}, sub ${v.sub} */`);
+    L.push(`    ${spec.enable}(${v.irqn});`);
     L.push('');
   }
   if (L[L.length - 1] === '') L.pop();
@@ -48254,6 +48308,10 @@ function renderNvicOverview(mode, body) {
   } else if (groups.length === 1) {
     facts += fact('Priority grouping', esc(groups[0].name));
   }
+  if ((sch.startup || []).length) {
+    facts += fact('SDK startup', sch.startup.map(r => `${r.core ? `${esc(r.core)}: ` : ''}<code>${esc(r.file)}</code>`
+      + ` sets CSR 0x804 = 0x${Number(r.intsyscr).toString(16).toUpperCase()} — ${esc(r.group)}`).join('<br>'));
+  }
   mode.innerHTML = `<div class="nvicfacts"><p>${esc(n.controller || 'NVIC')} — ${vectors.length} interrupt vector${vectors.length === 1 ? '' : 's'} on this part,`
     + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`
     + (E.resourceIssues || []).filter(r => r.kind === 'nvic').map(resIssueRow).join('');
@@ -48266,7 +48324,7 @@ function renderNvicOverview(mode, body) {
   };
 
   body.innerHTML = `<div class="paramhead"><b>Two names per vector</b>, because the SDK uses two and they are not`
-    + ` interchangeable: <code>IRQn</code> is what <code>NVIC_IRQChannel</code> takes, and the <b>Handler</b> column is the`
+    + ` interchangeable: <code>IRQn</code> is what <code>NVIC_SetPriority</code> and <code>NVIC_EnableIRQ</code> take, and the <b>Handler</b> column is the`
     + ` symbol in the startup table your ISR must be called to be linked in. A vector whose peripheral is switched off`
     + ` cannot be enabled here — switch the peripheral on first.</div>`
     + nvicTable(vectors, { showOwner: true })

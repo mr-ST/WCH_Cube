@@ -447,6 +447,7 @@ export function applyFix(fix) {
     else if (fix.op === 'dmaOn') switchControllerOn(a);
     else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
     else if (fix.op === 'nvic') setNvicVector(a, b);
+    else if (fix.op === 'nvicGroup') setNvicGroup(a);
     else if (fix.op === 'setting') setSetting(a, b, c);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
@@ -568,14 +569,20 @@ function dmaControllerOffWarnings() {
 //  6.5.2.21), and the maximum nesting depth is 2. `nvic.scheme.groups` carries the
 //  variants; the ranges come from the ACTIVE group, never from a hardcoded 0-15.
 //
-//  Where the nesting depth itself is configured is not in this reference manual, so
-//  the group is a recorded choice with no register write claimed for it. Do not
-//  invent one - AGENT-1's note under `nvic.scheme.notes` says why.
+//  Where the nesting depth itself is configured is CSR 0x804 (INTSYSCR), written by the
+//  SDK startup; `nvic.scheme.startup` records which group that is, nvicIssues() warns
+//  when the active group matches none, and nothing here writes the CSR.
 
 const nvicCfg = () => (M && M.nvic) || {};
 export const nvicScheme = () => nvicCfg().scheme || null;
 export const nvicGroups = () => ((nvicCfg().scheme || {}).groups || []);
 export const nvicGroup = () => nvicGroups()[S.nvic.group] || null;
+/** `scheme.startup` rows (the SDK startup's CSR 0x804) that select a different group from the active one. */
+export const nvicStartupMismatch = () => {
+  const g = nvicGroup();
+  return g ? ((nvicScheme() || {}).startup || []).filter(r => r.group !== g.name) : [];
+};
+export const intsyscrHex = r => `0x${Number(r.intsyscr).toString(16).toUpperCase()}`;
 
 /** The EXTI lines the configuration has actually claimed, as numbers. */
 function claimedExtiLines() {
@@ -991,6 +998,17 @@ function nvicIssues() {
       text: `${v.name} is enabled but ${v.peripheral ? `${v.peripheral} is switched off` : 'nothing raises it'}`
         + ' — the vector will never fire',
       fix: { label: `Disable ${v.name}`, op: 'nvic', args: [v.name, { enabled: false }] },
+    });
+  }
+  // A part with two cores has a startup per core; one of them matching is enough here, codegen names the other.
+  const rows = (nvicScheme() || {}).startup || [], bad = nvicStartupMismatch();
+  if (rows.length && bad.length === rows.length && nvicVectors().some(v => v.enabled && !v.fixed)) {
+    const r = bad[0], i = nvicGroups().findIndex(g => g.name === r.group);
+    out.push({
+      kind: 'nvic', severity: 'warning', owners: [],
+      text: `Priority grouping "${nvicGroup().name}" is not the one ${r.file} selects (CSR 0x804 = ${intsyscrHex(r)}: "${r.group}")`
+        + ' — the core reads every priority byte with the startup\'s layout, so the priorities set here are not the ones it uses',
+      ...(i >= 0 && { fix: { label: `Set grouping to ${r.group}`, op: 'nvicGroup', args: [i] } }),
     });
   }
   return out;

@@ -504,6 +504,8 @@ nvic:
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 2, lsb: 6, min: 0, max: 3 }
     enable: { register: PFIC_IENR1, address: 0xE000E100 }
+    startup:                        # what the SDK startup's CSR 0x804 really selects
+      - { file: startup_ch32v00Xx.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
   vectors:
     - { name: USART1,  vector: 32, irqn: USART1_IRQn,  handler: USART1_IRQHandler,  peripheral: USART1 }
     - { name: EXTI7_0, vector: 20, irqn: EXTI7_0_IRQn, handler: EXTI7_0_IRQHandler, peripheral: EXTI, lines: [0, 7] }
@@ -514,7 +516,7 @@ Four things here are not guessable, and each has caught somebody:
 - **`vector` is the RM's vector-table index**, not an arbitrary id. It is also what the SDK's
   `IRQn` enum uses.
 - **`irqn` and `handler` are two different names, and they are not interchangeable.** `irqn` is
-  the `IRQn_Type` member that `NVIC_InitStructure` takes; `handler` is the symbol the startup
+  the `IRQn_Type` member that `NVIC_SetPriority()` / `NVIC_EnableIRQ()` take; `handler` is the symbol the startup
   table expects your ISR to be called. The vendor is inconsistent between them — vector 29 is
   `ADC_IRQn` in the enum but `ADC1_IRQHandler` in the startup table. This file once claimed
   `ADC1_IRQn`, which exists in **neither**, so generated NVIC code would not have compiled. Take

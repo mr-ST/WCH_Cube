@@ -837,29 +837,54 @@ test('a double-booked DMA channel refuses to compile instead of generating both'
   assert.equal(/#error/.test(e.cSource()), false, 'removing one clears it');
 });
 
-test('NVIC emits the enabled vectors with their PFIC priorities, and claims no nesting register', () => {
+test('NVIC emits NVIC_SetPriority with the group\'s byte layout and NVIC_EnableIRQ, and writes no INTSYSCR', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.setSetting('USART1', 'Mode', 'Asynchronous');
   e.setNvicVector('USART1', { enabled: true, preempt: 1, sub: 1 });
   e.compute();
   const c = e.cSource();
   assert.ok(c.includes('void WCHCube_NVIC_Init(void)'));
-  // the IRQn spelling, not the handler spelling — they are different symbols
-  assert.match(c, /USART1_IRQn/);
-  assert.match(c, /USART1_IRQHandler/, 'and the ISR name the user has to define');
-  assert.match(c, /preempt 1, sub 1|NVIC_IRQChannelPreemptionPriority = 1/);
+  assert.match(c, /USART1_IRQHandler/, 'the ISR name the user has to define');
   assert.match(c, /Priority grouping: 2 levels of nesting/);
-  assert.match(c, /not in this part's reference manual/,
-    'RM 6.5.2.6 is only KEYCODE and RSTSYS; no register write may be claimed for the grouping');
-  // nothing was invented for the grouping switch
-  assert.equal(/PFIC_CFGR\s*=/.test(c), false);
+  // NVIC_Init would silently skip the priority without NVIC_PriorityGroupConfig
+  assert.match(c, /NVIC_SetPriority\(USART1_IRQn, \(1 << 7\) \| \(1 << 6\)\);/);
+  assert.match(c, /NVIC_EnableIRQ\(USART1_IRQn\);/);
+  assert.equal(/\bNVIC_Init\(|0x804/.test(c), false, 'the default group is the startup\'s');
+  assert.equal(e.E.resourceIssues.filter(i => i.kind === 'nvic').length, 0);
+
+  // A group the startup does not select: a Validate warning whose fix restores it, and a USER ACTION in the C.
+  e.setNvicGroup(1);
+  e.compute();
+  assert.match(e.cSource(), /NVIC_SetPriority\(USART1_IRQn, \(1 << 6\)\);/, 'no preemption bits: sub only');
+  assert.match(e.cSource(), /USER ACTION: startup_ch32v00Xx\.S writes CSR 0x804 \(INTSYSCR\) = 0x3/);
+  const w = e.E.resourceIssues.find(i => i.kind === 'nvic' && /startup_ch32v00Xx\.S selects/.test(i.text));
+  assert.ok(w, 'Validate says the grouping is not the startup\'s');
+  e.applyFix(w.fix);
+  e.compute();
+  assert.equal(e.S.nvic.group, 0);
+  assert.equal(e.E.resourceIssues.filter(i => i.kind === 'nvic').length, 0);
+});
+
+test('CH32H417 NVIC: one startup per core, so the group that fits V3F names V5F as a USER ACTION, not a warning', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('USART1', 'Mode', 'Asynchronous');
+  e.setNvicVector('USART1', { enabled: true, preempt: 1, sub: 5 });
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /NVIC_SetPriority\(USART1_IRQn, \(1 << 7\) \| \(5 << 4\)\);/);
+  assert.match(c, /USER ACTION: on V5F, startup_ch32h417_v5f\.S writes CSR 0x804 \(INTSYSCR\) = 0xF/);
+  assert.equal(/on V3F/.test(c), false);
+  assert.equal(e.E.resourceIssues.filter(i => i.kind === 'nvic').length, 0);
+  e.setNvicGroup(2);   // 4 levels: neither core's startup
+  e.compute();
+  assert.ok(e.E.resourceIssues.some(i => i.kind === 'nvic' && /CSR 0x804/.test(i.text)));
 });
 
 test('a vector that is enabled but cannot fire is a warning, and the C still builds', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.setNvicVector('SPI1', { enabled: true });      // SPI1 is off
   e.compute();
-  assert.ok(e.E.resources.issues.some(i => i.kind === 'nvic'));
+  assert.ok(e.E.resourceIssues.some(i => i.kind === 'nvic'));
   assert.equal(/#error/.test(e.cSource()), false, 'a warning is not a refusal to compile');
 });
 

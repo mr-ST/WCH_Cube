@@ -1376,6 +1376,11 @@ def check_nvic(doc: dict, r: Report) -> None:
         if bits is not None and total != int(bits):
             r.error(f"nvic.scheme.groups.{gname}",
                     f"splits into {total} bit(s) but the scheme has {bits}")
+    names = {g.get("name") for g in scheme.get("groups") or [] if isinstance(g, dict)}
+    for i, row in enumerate(scheme.get("startup") or []):
+        if not isinstance(row, dict) or row.get("group") not in names:
+            r.error(f"nvic.scheme.startup[{i}]",
+                    f"group `{(row or {}).get('group')}` is not one of nvic.scheme.groups[].name")
 
 
 def check_codegen(doc: dict, r: Report) -> None:

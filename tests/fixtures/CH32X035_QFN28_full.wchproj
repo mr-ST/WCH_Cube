@@ -299,6 +299,13 @@ clock:
   sys: HSI
   pre:
     HB: 1
+nvic:
+  group: 1
+  vectors:
+    SysTick:
+      enabled: true
+      preempt: 1
+      sub: 3
 pioc:
   example: uart-rx
   generate: true

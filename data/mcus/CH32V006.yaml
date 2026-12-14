@@ -2475,6 +2475,11 @@ nvic:
       - name: No nesting (2 priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 2, lsb: 6, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32v00Xx.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32v00Xx.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100, note: "one bit per vector number; IENR2 covers 32-40" }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -2587,6 +2592,9 @@ gpio:
 # reference manual directly, not copied from the request; the one disagreement that
 # found is called out where it occurs.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.

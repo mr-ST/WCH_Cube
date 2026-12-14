@@ -1231,6 +1231,8 @@ nvic:
         default: true
         preempt: { bits: 1, lsb: 7, min: 0, max: 1 }
         sub:     { bits: 1, lsb: 6, min: 0, max: 1 }
+    startup:
+      - { file: startup_ch32v00Xx.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
   vectors:
     - { name: USART1, vector: 32, irqn: USART1_IRQn, handler: USART1_IRQHandler,
         peripheral: USART1, description: USART1 global interrupt }
@@ -1241,7 +1243,7 @@ nvic:
 ```
 
 **A vector has TWO names and they are not interchangeable.** `irqn` is the `IRQn_Type`
-member — what `NVIC_InitStructure.NVIC_IRQChannel` takes. `handler` is the symbol in the
+member — what `NVIC_SetPriority()` and `NVIC_EnableIRQ()` take. `handler` is the symbol in the
 startup vector table — what the user's ISR must be called to be linked in; it is declared
 `.weak` and defaults to an endless loop, so a misspelled handler silently never runs.
 
@@ -1264,6 +1266,27 @@ CH32V00X gives each vector a byte in `PFIC_IPRIORx` but implements only bits [7:
 range, and with nesting on it splits one and one. A tab offering priorities 0–15 would be
 offering settings the silicon throws away. `validate_mcu.py` checks that each group's
 `max` fits in its `bits` and that the halves add up to `priority_bits`.
+
+**`startup:` says which group is real.** The SDK startup writes CSR 0x804 (INTSYSCR)
+before `main()`, and its bit 1 (plus bits [3:2] on CH32H417) decides how the core
+splits each priority byte. Each row names the startup `file`, the `intsyscr` value it
+writes and the `group` that value selects; `validate_mcu.py` checks that `group` is a
+`groups[].name`. Read the value from the startup PlatformIO builds with
+(`framework-wch-noneos-sdk/Startup/`), not from an RTOS example. A part with one
+startup per core lists one row per core with `core:`. When the active group matches no
+row, Validate warns and offers the startup's group; codegen also writes a USER ACTION
+for every row that differs. Nothing writes INTSYSCR.
+
+```yaml
+codegen:
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+```
+
+Codegen calls `set_priority(IRQn, (preempt << lsb) | (sub << lsb))` with the active
+group's `lsb`s, then `enable(IRQn)`. It does not use `NVIC_Init()`: that writes the
+priority only after `NVIC_PriorityGroupConfig()`, only for preempt 0/1, and CH32H417's
+SDK has no misc.h. `tools/verify_sdk_names.py` checks both names (core_riscv.h inline
+functions count).
 
 ### Grouped vectors (`lines:`)
 

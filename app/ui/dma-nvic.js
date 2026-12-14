@@ -300,6 +300,10 @@ function renderNvicOverview(mode, body) {
   } else if (groups.length === 1) {
     facts += fact('Priority grouping', esc(groups[0].name));
   }
+  if ((sch.startup || []).length) {
+    facts += fact('SDK startup', sch.startup.map(r => `${r.core ? `${esc(r.core)}: ` : ''}<code>${esc(r.file)}</code>`
+      + ` sets CSR 0x804 = 0x${Number(r.intsyscr).toString(16).toUpperCase()} — ${esc(r.group)}`).join('<br>'));
+  }
   mode.innerHTML = `<div class="nvicfacts"><p>${esc(n.controller || 'NVIC')} — ${vectors.length} interrupt vector${vectors.length === 1 ? '' : 's'} on this part,`
     + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`
     + (E.resourceIssues || []).filter(r => r.kind === 'nvic').map(resIssueRow).join('');
@@ -312,7 +316,7 @@ function renderNvicOverview(mode, body) {
   };
 
   body.innerHTML = `<div class="paramhead"><b>Two names per vector</b>, because the SDK uses two and they are not`
-    + ` interchangeable: <code>IRQn</code> is what <code>NVIC_IRQChannel</code> takes, and the <b>Handler</b> column is the`
+    + ` interchangeable: <code>IRQn</code> is what <code>NVIC_SetPriority</code> and <code>NVIC_EnableIRQ</code> take, and the <b>Handler</b> column is the`
     + ` symbol in the startup table your ISR must be called to be linked in. A vector whose peripheral is switched off`
     + ` cannot be enabled here — switch the peripheral on first.</div>`
     + nvicTable(vectors, { showOwner: true })

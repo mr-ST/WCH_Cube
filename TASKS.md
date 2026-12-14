@@ -627,7 +627,9 @@ only while USBFS is on), one mechanism, consumed by the GPIO table per row, the 
 and codegen - with CH32V006/CH32V005 byte-identical as the regression half.
 
 **B - every part generates C with no TODO and no #error**, so `--strict` exits 0. It exits 2
-today, blocked on `codegen.nvic`, `channel_params.channels` and the CH32X035 params gaps.
+today, blocked on `channel_params.channels` and the CH32X035 params gaps. (`codegen.nvic`
+landed: `NVIC_SetPriority` + `NVIC_EnableIRQ` on every part, grouping checked against
+`nvic.scheme.startup`.)
 
 Per-line acceptance list and full detail: `agents/STATUS.md` §2 (round 6) and
 `agents/history/round6-pack/DONE.md` (rounds 1-5, the evidence record).
