@@ -941,6 +941,10 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Enabled (no pins) }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
     # RM: TIM1_RM PCFR1[7:6] + TIM1_RM_H PCFR2[22] = THREE bits, six macros.
     # Value 110 is not documented by the RM (the table goes 101 then 111), and 111
     # "controls LSI inputs only" - a clock function, not a pin route - so neither is
@@ -1170,6 +1174,29 @@ peripherals:
           - { name: Disabled, value: 0, sdk: TIM_OSSRState_Disable }
           - { name: Enabled, value: 1, sdk: TIM_OSSRState_Enable }
         help: "Off-state selection for Run mode when MOE=1 (TIMx_BDTR OSSR)."
+      - key: arpe
+        name: Auto-reload preload
+        sdk_call: TIM_ARRPreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        group: Advanced
+        default: false
+        help: "Buffers writes to the auto-reload register until the next update event (TIMx_CTLR1 ARPE, bit 7)."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig. Both inputs are non-inverted; swap A and B to reverse the count direction."
       - key: opm
         name: One-pulse mode (OPM)
         sdk_call: TIM_SelectOnePulseMode
@@ -1507,6 +1534,10 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Enabled (no pins) }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1_ETR, CH2] }
     # RM: TIM2_RM PCFR1[9:8] + TIM2_RM_H PCFR2[21] = THREE bits. Channel 1 and ETR
     # are one physical pin on every mapping, so they are ONE signal - the same call
     # CH32V006 makes, and for the same reason.
@@ -1637,6 +1668,29 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: arpe
+        name: Auto-reload preload
+        sdk_call: TIM_ARRPreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        group: Advanced
+        default: false
+        help: "Buffers writes to the auto-reload register until the next update event (TIMx_CTLR1 ARPE, bit 7)."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig. Both inputs are non-inverted; swap A and B to reverse the count direction."
       - key: opm
         name: One-pulse mode (OPM)
         sdk_call: TIM_SelectOnePulseMode
@@ -1911,6 +1965,10 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Enabled (no pins) }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
     # RM 10.3.2.2: TIM3_RM PCFR1[10]. One bit. Note CH3/CH4 do not move.
     params:
       - key: prescaler
@@ -2038,6 +2096,29 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: arpe
+        name: Auto-reload preload
+        sdk_call: TIM_ARRPreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        group: Advanced
+        default: false
+        help: "Buffers writes to the auto-reload register until the next update event (TIMx_CTLR1 ARPE, bit 7)."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig. Both inputs are non-inverted; swap A and B to reverse the count direction."
       - key: opm
         name: One-pulse mode (OPM)
         sdk_call: TIM_SelectOnePulseMode
@@ -2246,6 +2327,10 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Enabled (no pins) }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
     # RM 10.3.2.2: TIM4_RM PCFR1[12]. CH3/CH4 do not move.
     params:
       - key: prescaler
@@ -2373,6 +2458,29 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: arpe
+        name: Auto-reload preload
+        sdk_call: TIM_ARRPreloadConfig
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        group: Advanced
+        default: false
+        help: "Buffers writes to the auto-reload register until the next update event (TIMx_CTLR1 ARPE, bit 7)."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig. Both inputs are non-inverted; swap A and B to reverse the count direction."
       - key: opm
         name: One-pulse mode (OPM)
         sdk_call: TIM_SelectOnePulseMode
