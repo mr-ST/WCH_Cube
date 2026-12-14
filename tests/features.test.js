@@ -248,6 +248,35 @@ test('tree issues-only filter hides clean peripherals and shows only ones with i
   } finally { a.close(); }
 });
 
+test('modified parameters show a dot and single-parameter reset button', () => {
+  const a = boot();
+  try {
+    a.window.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+    a.window.selectPeripheral('TIM1');
+
+    assert.equal(a.document.querySelectorAll('#cbody tr.mod').length, 0, 'default params show no modified rows');
+
+    a.window.setParam('TIM1', 'period', 1234);
+    a.window.setChannelParam('TIM1', 1, 'pulse', 567);
+    a.window.renderAll();
+
+    const modRows = a.document.querySelectorAll('#cbody tr.mod');
+    assert.ok(modRows.length >= 2, 'modified regular and channel params get tr.mod');
+    const regReset = a.document.querySelector('#cbody button[data-pr-p="TIM1"][data-pr-k="period"]');
+    const chReset = a.document.querySelector('#cbody button[data-pr-cp="TIM1"][data-pr-ci="1"][data-pr-k="pulse"]');
+    assert.ok(regReset, 'modified regular param renders reset button');
+    assert.ok(chReset, 'modified channel param renders reset button');
+
+    regReset.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(a.document.querySelector('#cbody button[data-pr-p="TIM1"][data-pr-k="period"]'), null, 'clicking reset restores default period');
+
+    const chReset2 = a.document.querySelector('#cbody button[data-pr-cp="TIM1"][data-pr-ci="1"][data-pr-k="pulse"]');
+    chReset2.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(a.document.querySelectorAll('#cbody tr.mod').length, 0, 'resetting both clears all modified indicators');
+    assert.empty(a.problems(), 'single-parameter reset logged problems');
+  } finally { a.close(); }
+});
+
 test('the engine unit tests reach at least 90% of what the engine exports', () => {
   const dir = path.join(ROOT, 'app', 'engine');
   const testDir = path.join(ROOT, 'app', 'tests');

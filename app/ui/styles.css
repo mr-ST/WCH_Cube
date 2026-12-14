@@ -265,6 +265,10 @@
   table.params tr.grp.closed td::before{content:"▸ "}
   table.params tr:not(.grp):hover td{background:var(--blue-pale)}
   table.params tr.off td{color:var(--muted);font-style:italic}
+  table.params tr.mod td:first-child{font-weight:600}
+  .pmod-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin-right:5px;vertical-align:middle}
+  .preset{border:0;background:none;color:var(--muted);font-size:12px;line-height:1;padding:0 4px;margin-right:4px;border-radius:3px;cursor:pointer;vertical-align:middle}
+  .preset:hover{background:var(--blue-pale);color:var(--blue)}
   table.params tr.calc td{font-style:italic;color:var(--muted)}
   table.params tr.calc td .val{font-style:normal;color:var(--ink-strong);font-weight:600}
   table.params button.val.tgt{padding:0;border:0;border-bottom:1px dashed var(--muted);background:none;font:inherit;font-weight:600;cursor:text}

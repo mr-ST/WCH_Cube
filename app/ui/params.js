@@ -12,6 +12,20 @@ const paramsClosed = new Set();          // "PID/Group" bands the user folded aw
 const paramLabel = d => String(d.name !== undefined ? d.name : d.key);
 const paramNote = d => d.help || d.notes || '';
 const paramReadonly = d => !!(d.readonly || d.computed);
+function paramIsModified(r) {
+  if (paramReadonly(r) || r.default === undefined) return false;
+  if (r.type === 'bool') return Boolean(r.value) !== Boolean(r.default);
+  return String(r.value) !== String(r.default);
+}
+function paramModBadge(r, resetAttrs, canReset) {
+  if (!paramIsModified(r)) return '';
+  const defTxt = r.type === 'bool' ? (r.default ? 'Enabled' : 'Disabled') : String(r.default);
+  const dot = `<span class="pmod-dot" title="${attr(`Modified (default: ${defTxt})`)}" aria-label="Modified"></span>`;
+  const btn = canReset
+    ? `<button type="button" class="preset" ${resetAttrs} title="${attr(`Reset to default (${defTxt})`)}" aria-label="${attr(`Reset ${paramLabel(r)} to default`)}">\u21ba</button>`
+    : '';
+  return dot + btn;
+}
 // The note text EVERY parameter row shares: its own `help`/`notes`, plus - when
 // `sdk_manual:`/`sdk_none:` says this value lives outside the generated struct -
 // the SAME actionable text (register, value, `file:line`) the generated C comment
@@ -438,9 +452,11 @@ function paramTable(pid) {
     if (shut) continue;
     for (const r of groups.get(g)) {
       const on = paramActive(pid, r, byName);
-      const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : ''].filter(Boolean).join(' ');
+      const mod = paramIsModified(r);
+      const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : '', mod ? 'mod' : ''].filter(Boolean).join(' ');
       const note = paramRowNote(r);
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(note)}</td>` +
+      const badge = paramModBadge(r, `data-pr-p="${attr(pid)}" data-pr-k="${attr(paramKey(r))}"`, live && on);
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${badge}${esc(paramLabel(r))}${defNote(note)}</td>` +
         `<td>${paramEditor(pid, r, live && on)}</td></tr>`;
     }
   }
@@ -454,9 +470,11 @@ function paramTable(pid) {
     const byInstName = Object.fromEntries(g.rows.map(r => [paramLabel(r), r.value]));
     for (const r of g.rows) {
       const on = paramActive(pid, r, byInstName);
-      const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : ''].filter(Boolean).join(' ');
+      const mod = paramIsModified(r);
+      const cls = [on ? '' : 'off', paramReadonly(r) ? 'calc' : '', mod ? 'mod' : ''].filter(Boolean).join(' ');
       const note = paramRowNote(r);
-      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(paramLabel(r))}${defNote(note)}</td>`
+      const badge = paramModBadge(r, `data-pr-cp="${attr(pid)}" data-pr-ci="${attr(g.n)}" data-pr-k="${attr(paramKey(r))}"`, liveInst && on);
+      h += `<tr${cls ? ` class="${cls}"` : ''}><td>${badge}${esc(paramLabel(r))}${defNote(note)}</td>`
         + `<td>${paramEditor(pid, r, liveInst && on, { o: 'cp', k: 'cn', extra: ` data-ci="${attr(g.n)}"` })}</td></tr>`;
     }
   }
@@ -558,6 +576,27 @@ function openTarget(tb, cancel) {
 }
 
 document.getElementById('cbody').addEventListener('click', e => {
+  const pr = e.target.closest('button[data-pr-p]');
+  if (pr) {
+    const pid = pr.dataset.prP, key = pr.dataset.prK;
+    const row = paramRows(pid).find(r => paramKey(r) === key);
+    if (row && typeof setParam === 'function') {
+      try { setParam(pid, key, row.default); } catch (err) { toast(err.message); }
+      renderAll();
+    }
+    return;
+  }
+  const cpr = e.target.closest('button[data-pr-cp]');
+  if (cpr) {
+    const pid = cpr.dataset.prCp, ci = Number(cpr.dataset.prCi), key = cpr.dataset.prK;
+    const grp = instanceGroups(pid).find(g => g.n === ci);
+    const row = grp && grp.rows.find(r => paramKey(r) === key);
+    if (row && typeof setChannelParam === 'function') {
+      try { setChannelParam(pid, ci, key, row.default); } catch (err) { toast(err.message); }
+      renderAll();
+    }
+    return;
+  }
   const tb = e.target.closest('button[data-tt]');
   if (tb) { openTarget(tb, renderCentre); return; }
   // Add / remove / select a DMA request. Every write is an engine call, so all three
