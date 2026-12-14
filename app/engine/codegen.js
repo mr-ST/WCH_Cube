@@ -2341,10 +2341,13 @@ function dmaSection() {
     L.push(`        ${st} ${varName} = {0};`);
     const sizeDef = defs.find(d => d.sdk_field === 'DMA_BufferSize');
     const sized = !!sizeDef && Number(dmaParamValue(r.id, sizeDef.key)) > 0;
+    const calls = [];
     for (const d of defs) {
       if (d === sizeDef && !sized) continue;   // 0: left to the application, see USER ACTION
       if (d.request_enable) continue;          // not a struct field: emitted after USER CODE DMA
       const value = dmaParamValue(r.id, d.key);
+      // DMA_ITConfig: off is the reset state after DMA_DeInit, so only an "on" is a call
+      if (d.sdk_call) { if (value === true) calls.push(d); continue; }
       let text = null;
       if (d.type === 'bool') text = value ? d.sdk_enabled : d.sdk_disabled;
       else if (d.options) { const hit = d.options.find(o => String(o.name) === String(value)); text = hit && hit.sdk; }
@@ -2375,6 +2378,10 @@ function dmaSection() {
     if (handle && spec.deinit) L.push(`        ${spec.deinit}(${handle});`);
     if (spec.fn && handle) {
       L.push(`        ${spec.fn}(${handle}, &${varName});`);
+      for (const d of calls) {
+        const args = (d.sdk_args || []).map(a => a === '$HANDLE' ? handle : a === '$VALUE' ? d.sdk_enabled : a);
+        L.push(`        ${d.sdk_call}(${args.join(', ')});   /* ${d.name} */`);
+      }
       if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
       if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
         const call = dmaRequestEnable(r);

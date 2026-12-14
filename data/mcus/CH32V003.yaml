@@ -1959,6 +1959,39 @@ dma:
       request_enable: true
       default: false
       help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+    - key: tcie
+      name: Transfer complete interrupt
+      type: bool
+      group: Interrupts
+      field: TCIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: htie
+      name: Half transfer interrupt
+      type: bool
+      group: Interrupts
+      field: HTIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: teie
+      name: Transfer error interrupt
+      type: bool
+      group: Interrupts
+      field: TEIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
     - key: pinc
       name: Increment peripheral address
       type: bool

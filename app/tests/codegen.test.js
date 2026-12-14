@@ -1469,6 +1469,22 @@ test('a user action is not a generator complaint, so DMA does not fail --strict 
   assert.equal(/M1ADDR/.test(c), false, 'no second memory pointer on a single-buffer part');
 });
 
+test('DMA TCIE/HTIE/TEIE: each one on is a DMA_ITConfig call after DMA_Init; off emits nothing', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.setSetting('USART1', 'Mode', 'Asynchronous');
+  const id = e.addDmaRequest('USART1_TX');
+  e.compute();
+  assert.equal(e.cSource().includes('DMA_ITConfig'), false);
+  e.setDmaParam(id, 'tcie', true);
+  e.setDmaParam(id, 'teie', true);
+  e.compute();
+  const c = e.cSource(), init = c.indexOf('DMA_Init(DMA1_Channel');
+  const tc = c.search(/DMA_ITConfig\(DMA1_Channel\d, DMA_IT_TC, ENABLE\);/), te = c.search(/DMA_ITConfig\(DMA1_Channel\d, DMA_IT_TE, ENABLE\);/);
+  assert.ok(init > 0 && tc > init && te > tc, 'after the struct is applied, in row order');
+  assert.equal(c.includes('DMA_IT_HT'), false);
+  assert.deepEqual(e.cComplaints(), []);
+});
+
 // main's finding (board 2026-09-14): the USER ACTION comment above was hardcoded to
 // three field names true of every OTHER shipped part's DMA_InitTypeDef, but CH32H417's
 // own struct (ch32h417_dma.h:23-67) does not have a `DMA_MemoryBaseAddr` field at all -

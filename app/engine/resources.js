@@ -523,17 +523,29 @@ function dmaOwnerOffWarnings() {
   }));
 }
 
-/** Codegen never calls DMA_ITConfig, so a channel vector that is on fires only once user code sets TCIE/HTIE. */
+/** A DMA interrupt needs both halves: the channel's TCIE/HTIE/TEIE and its NVIC vector. */
 function dmaIrqWarnings() {
-  const vectors = nvicVectors();
-  return dmaRequests().filter(r => dmaControllerOn(r.channel)).flatMap(r => {
+  const vectors = nvicVectors(), out = [];
+  const its = r => ['tcie', 'htie', 'teie'].filter(k => dmaParamValue(r.id, k) === true);
+  const owners = r => [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean);
+  const live = dmaRequests().filter(r => dmaControllerOn(r.channel));
+  for (const r of live) {
     const v = dmaVector(r.channel, vectors);
-    return v && v.enabled ? [{
-      kind: 'dma', severity: 'warning', channel: r.channel,
-      owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
-      text: `${v.name} interrupt is on, but the generated code does not call DMA_ITConfig — enable DMA_IT_TC / DMA_IT_HT for ${r.request} in a USER CODE block, or ${v.handler || 'the handler'} never runs`,
-    }] : [];
-  });
+    if (v && !v.enabled && its(r).length) out.push({
+      kind: 'dma', severity: 'warning', channel: r.channel, owners: owners(r),
+      text: `DMA ${r.request} enables ${its(r).map(k => k.toUpperCase()).join('/')} but the ${v.name} vector is off in NVIC Settings — ${v.handler || 'the handler'} never runs`,
+      fix: { label: `Enable ${v.name} interrupt`, op: 'nvic', args: [v.name, { enabled: true }] },
+    });
+  }
+  for (const v of vectors.filter(x => x.enabled)) {
+    const on = live.filter(r => dmaVector(r.channel, vectors)?.name === v.name);
+    if (on.length && !on.some(r => its(r).length)) out.push({
+      kind: 'dma', severity: 'warning', channel: on[0].channel, owners: owners(on[0]),
+      text: `${v.name} interrupt is on but DMA ${on.map(r => r.request).join(', ')} enables no channel interrupt (TC/HT/TE) — ${v.handler || 'the handler'} never runs`,
+      fix: { label: `Enable the transfer complete interrupt of ${on[0].request}`, op: 'dmaParam', args: [on[0].id, 'tcie', true] },
+    });
+  }
+  return out;
 }
 
 /** Requests on a controller that is off: kept in the project, left out of the code. */

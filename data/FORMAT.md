@@ -1209,6 +1209,13 @@ codegen:
     - { match: '^TIM[0-9]+_CH([1-4])$', call: 'TIM_DMACmd($HANDLE, TIM_DMA_CC$1, ENABLE)' }
 ```
 
+A channel interrupt is a bool row with `sdk_call:` and no `sdk_field:` (`tcie`, `htie`,
+`teie`; `sdk_call: DMA_ITConfig`, `sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]`,
+`sdk_enabled: ENABLE`). `$HANDLE` is the channel, not the owner. When the row is on, the
+generator writes the call right after the struct's apply call; off writes nothing, because
+`DMA_DeInit` already clears the bit. The Waveforms IRQ lanes and the NVIC checks in Validate
+read the same keys.
+
 ## `nvic`
 
 ```yaml

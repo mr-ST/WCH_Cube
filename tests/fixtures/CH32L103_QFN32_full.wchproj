@@ -393,3 +393,6 @@ dma:
       m2m: Disable
       count: 0
       start: false
+      tcie: false
+      htie: false
+      teie: false

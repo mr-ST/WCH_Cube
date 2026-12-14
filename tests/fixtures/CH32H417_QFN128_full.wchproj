@@ -1100,6 +1100,9 @@ dma:
       mode: Normal
       count: 0
       start: false
+      tcie: false
+      htie: false
+      teie: false
       pinc: false
       minc: true
       psize: Byte
@@ -1115,6 +1118,9 @@ dma:
       mode: Normal
       count: 0
       start: false
+      tcie: false
+      htie: false
+      teie: false
       pinc: false
       minc: true
       psize: Byte
