@@ -636,6 +636,23 @@ test('ADC lane: an injected trigger resets the regular conversion, JAUTO follows
   e.setParam('ADC1', 'jauto', false);
   a = lane();
   assert.deepEqual([a.jtrigger, a.jconvs.length], [null, 0], 'JSWSTART alone has no place on the time axis');
+
+  e.toggleSetting('ADC1', 'Channels', 'IN3', true);
+  e.setParam('ADC1', 'disc', 'Yes');
+  e.setParam('ADC1', 'discnum', 2);
+  a = lane();
+  assert.deepEqual(a.convs.slice(0, 5).map(c => c[3]), ['IN0', 'IN1', 'IN3', 'IN0', 'IN1'], 'DISCEN: 2 ranks, then the short last subgroup, then over');
+  assert.equal(a.convs[2][0], a.triggers[1], 'each trigger starts the next subgroup');
+  assert.deepEqual(a.ends.slice(0, 2), [a.convs[2][2], a.convs[5][2]], 'EOC only after the last rank');
+  assert.equal(a.disc, 'discontinuous ×2');
+
+  e.setParam('ADC1', 'disc', 'No');
+  e.toggleSetting('ADC1', 'Injected channels', 'IN4', true);
+  e.setParam('ADC1', 'jtrig', 'TIM4 TRGO');
+  e.setParam('ADC1', 'jdisc', 'Yes');
+  a = lane();
+  assert.equal(a.jconvs.length, a.jtriggers.length, 'JDISCEN: one injected rank per trigger');
+  assert.deepEqual(a.jconvs.slice(0, 3).map(c => c[3]), ['IN2', 'IN4', 'IN2']);
 });
 
 test('Dual ADC lanes: ADC2 follows ADC1\'s trigger, interleaved modes offset ADC1 by 7 or 14 ADC clocks', () => {
@@ -1485,4 +1502,48 @@ test('ADC injected group: switches the ADC on, reaches TSVREFE, TIM8 remap, warn
   const pinRow = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected group external trigger');
   e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
   assert.match(adc().join('\n'), /routes an external injected trigger pin but its injected trigger is Software trigger \(JSWSTART\)/);
+});
+
+test('ADC JOFR / DISCEN / JDISCEN / EOCIE: codegen, RM exclusions, NVIC both ways', () => {
+  const e = fresh('CH32V003');
+  const all = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected channels').choices.map(x => x.name);
+  for (const ch of all.slice(0, 2)) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  e.compute();
+  let c = e.cSource();
+  assert.ok(!/DiscMode|ADC_ITConfig/.test(c), 'No is sdk_skip - an untouched ADC gets no extra calls');
+  assert.ok(c.includes('ADC_SetInjectedOffset(ADC1, ADC_InjectedChannel_1, 0);') && c.includes('ADC_SetInjectedOffset(ADC1, ADC_InjectedChannel_2, 0);'), '$RANK inside the macro name');
+  e.setChannelValue('ADC1', 'joffset', all[1], 100);
+  e.setParam('ADC1', 'disc', 'Yes');
+  e.setParam('ADC1', 'discnum', 3);
+  e.setParam('ADC1', 'eocie', 'Yes');
+  e.compute();
+  c = e.cSource();
+  for (const s of ['ADC_SetInjectedOffset(ADC1, ADC_InjectedChannel_2, 100);', 'ADC_DiscModeCmd(ADC1, ENABLE);',
+    'ADC_DiscModeChannelCountConfig(ADC1, 3);', 'ADC_ITConfig(ADC1, ADC_IT_EOC, ENABLE);']) assert.ok(c.includes(s), s);
+  assert.deepEqual(e.projectObject().peripherals.ADC1.channel_values.joffset, { [all[1]]: 100 }, 'the offset is saved per injected channel');
+
+  const adc = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'adc'); };
+  const find = re => adc().find(i => re.test(i.text));
+  e.applyFix(find(/vector is off in NVIC/).fix);
+  assert.equal(e.nvicVectors().find(v => v.name === 'ADC').enabled, true, 'the fix switches the ADC vector on');
+  assert.equal(find(/vector is off in NVIC/), undefined);
+  e.setParam('ADC1', 'eocie', 'No');
+  assert.ok(find(/interrupt is on but no ADC on it sets EOCIE or JEOCIE/), 'a vector nobody raises');
+  e.setParam('ADC1', 'jeocie', 'Yes');
+  assert.equal(find(/no ADC on it sets/), undefined, 'JEOCIE is enough');
+
+  e.setParam('ADC1', 'jdisc', 'Yes');
+  e.applyFix(find(/both DISCEN and JDISCEN/).fix);
+  assert.equal(e.paramValue('ADC1', 'jdisc'), 'No');
+  e.setParam('ADC1', 'jauto', true);
+  e.applyFix(find(/JAUTO\) cannot run with discontinuous/).fix);
+  assert.equal(e.paramValue('ADC1', 'disc'), 'No');
+  assert.equal(find(/discontinuous|DISCEN/), undefined);
+
+  const h = fresh('CH32H417');
+  h.toggleSetting('ADC2', 'Channels', h.M.peripherals.ADC2.settings.find(s => s.name === 'Channels').choices[0].name, true);
+  h.setParam('ADC2', 'eocie', 'Yes');
+  h.compute();
+  const w = h.E.resourceIssues.find(i => /ADC2 raises/.test(i.text));
+  assert.ok(w && /ADC1_2 vector/.test(w.text), 'ADC2 shares the ADC1_2 vector');
 });

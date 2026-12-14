@@ -207,8 +207,14 @@ peripherals:
       output_buffer: Enable
       pga: x1
       sample: 7.5 cycles
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
       jtrig: None
       jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
   IWDG:
     settings:
       Mode: Independent watchdog

@@ -87,8 +87,14 @@ peripherals:
       cont: false
       trig: Software trigger (SWSTART)
       align: Right
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
       jtrig: Software trigger (JSWSTART)
       jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
   OPA1:
     settings:
       Positive input (PSEL): Disable

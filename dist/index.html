@@ -3560,6 +3560,37 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -3609,6 +3640,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -3934,6 +3998,37 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -3983,6 +4078,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -16910,6 +17038,37 @@ peripherals:
           - { name: 71.5 cycles,  value: 6, sdk: ADC_SampleTime_CyclesMode6 }
           - { name: 239.5 cycles, value: 7, sdk: ADC_SampleTime_CyclesMode7 }
         help: "ADC_SAMPTR1/2 SMPx[2:0] (RM 12.2.2 item 5, CH32L103RM.md:7864-7887). Cycle counts shown are the ADC_LP=0 (low-power, reset default) column - ADC_LP=1 changes the first five codes' meaning, and nothing in this file's data ever writes ADC_LP (no struct field, no function - it stays at its reset value)."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -16958,6 +17117,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:
@@ -19226,6 +19418,37 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: "ADC_CTLR2 ALIGN, bit 11. With 10-bit data in a 16-bit register, left alignment puts the MSB at bit 15."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -19272,6 +19495,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 1023
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [9:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:56-62), at the end of
       # WCHCube_Init. `const:` rows: fixed calls, not choices, so the UI does not draw them.
       - key: dma_en
@@ -21907,6 +22163,37 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -21955,6 +22242,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 1023
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [9:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
       # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
       - key: dma_en
@@ -25979,6 +26299,37 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -26027,6 +26378,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-58), at the end of
       # WCHCube_Init. ch32x035_adc.h has no calibration functions, so there is none here.
       - key: dma_en
@@ -35261,13 +35645,13 @@ function resetParams(pid) {
 }
 
 // ---- per-channel values of a peripheral-level param ------------------------------
-//  A param applied by a `sdk_repeat: channels` call whose arguments take `$VALUE`
-//  (ADC_RegularChannelConfig's sample time) is, in the SDK, one value per ticked
-//  channel. The peripheral-level value stays the default; a channel may override it.
+//  A param applied by a `sdk_repeat: channels` (or `injected`) call whose arguments take
+//  its own `$VALUE` (ADC_RegularChannelConfig's sample time, JOFRx) is, in the SDK, one
+//  value per ticked channel. The peripheral-level value stays the default; a channel may override it.
 //  Storage is `S.periph[pid].chanValues[<key>][<signal>]`, overrides only.
 
 /** True when `d` is applied once per ticked channel with its own value. */
-const isPerChannel = d => !!d && d.sdk_repeat === 'channels'
+const isPerChannel = d => !!d && (d.sdk_repeat === 'channels' || d.sdk_repeat === 'injected') && !d.sdk_value_from
   && Array.isArray(d.sdk_args) && d.sdk_args.map(String).includes('$VALUE');
 
 /** The value channel `sig` uses: its override, else the peripheral-level value. */
@@ -37559,22 +37943,30 @@ function adcLane(pid, sim, W) {
   const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
   const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
   const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
-  const cont = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  const yes = k => !!on(k) && String(paramValue(pid, k)) === 'Yes';
+  // DISCEN: each trigger converts the next DISCNUM ranks; JDISCEN: the next injected rank (RM)
+  const disc = yes('disc'), jdisc = !jauto && yes('jdisc');
+  const contOn = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  // shortcut: the RM does not say what CONT does with DISCEN, drawn as triggered only; model it if a part documents it
+  const cont = contOn && !disc;
   const off = pid === pair?.master && (slow || fast) ? (slow ? 14 : 7) / hz : 0, period = slow ? 28 / hz : 0;
   if (pid === pair?.master && (slow || fast)) {
     lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (P[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
   }
   // Conversions per second by the loop's own rules: a trigger that lands while busy is lost.
-  const n = P.length, seq = P.reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
-  if (n) lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
+  const n = P.length, dn = disc ? Math.min(n, Math.max(1, Number(paramValue(pid, 'discnum')) || 1)) : n;
+  const seq = P.slice(0, dn).reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
+  if (n) lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.ceil(n / dn) / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
+  if (disc && n) lane.disc = `discontinuous ×${dn}${contOn ? ', CONT not drawn' : ''}`;
+  if (jdisc && J.length) lane.jdisc = 'injected discontinuous';
   const edgesOf = (x, y) => !x ? [] : x.event === 'TRGO' ? y.trgo.edges : y.ccAt(Number(x.event.slice(2)));
   const edges = n ? edgesOf(tr, s) : [], jedges = edgesOf(jtr, js);
-  let ji = 0, jBusy = -Infinity;
+  let ji = 0, jBusy = -Infinity, jk = 0, k = 0;
   const jRun = j => {                 // one injected sequence from j, or lost while the last one runs
     if (j < jBusy) { lane.jmissed.push(j); return; }
     if (jtr) lane.jtriggers.push(j);
     let x = j;
-    for (const c of J) {
+    for (const c of jdisc ? [J[jk++ % J.length]] : J) {
       const b = x + c.samplingCycles / hz, d = b + sar / hz;
       lane.jconvs.push([x, b, d, c.sig]);
       x = d;
@@ -37592,7 +37984,8 @@ function adcLane(pid, sim, W) {
     jUntil(x);
     do {
       const x0 = x;
-      for (let i = 0; i < n;) {
+      let i = k;
+      for (const stop = Math.min(k + dn, n); i < stop;) {
         const c = P[i], b = x + c.samplingCycles / hz, d = b + sar / hz, j = jedges[ji];
         if (ji < jedges.length && j < d && j < W) {
           ji++;
@@ -37606,13 +37999,15 @@ function adcLane(pid, sim, W) {
         x = d;
         i++;
       }
+      k = i % n;
+      if (k) continue;                // a DISCEN subgroup short of the last rank: no EOC yet
       lane.ends.push(x);
       if (jauto && J.length) { jRun(x); x = jBusy; }
       if (period) x = x0 + period;
       if (lane.convs.length + lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.convs.length + lane.jconvs.length}+ conversions in this window`; lane.dense = true; return lane; }
     } while (cont && x < W);
     if (cont) break;                  // it never stops, so later triggers change nothing
-    busy = lane.ends.at(-1);
+    busy = k ? x : lane.ends.at(-1);
   }
   jUntil(W);
   if (lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.jconvs.length}+ conversions in this window`; lane.dense = true; }
@@ -38419,6 +38814,13 @@ const timerLinkWarnings = () => [
 function adcWarnings(clock) {
   const out = [];
   const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
+  const vectors = nvicVectors();
+  // H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too
+  const adcVector = pid => vectors.find(v => v.peripheral === pid)
+    || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3)));
+  const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
+  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p)?.name === name
+    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -38434,6 +38836,21 @@ function adcWarnings(clock) {
     if (inj.length && jt && ja && paramValue(pid, 'jauto') === true && String(paramValue(pid, 'jtrig')) !== String(jt.default)) {
       warn(pid, `${pid} auto-injection (JAUTO) runs the injected group after every regular sequence, so the injected external trigger must be off (RM: JEXTTRIG=0 in auto-injection mode)`,
         { label: `Set ${pid} injected trigger to ${jt.default}`, op: 'param', args: [pid, 'jtrig', jt.default] });
+    }
+    const yes = k => raw.some(d => d && d.key === k) && String(paramValue(pid, k)) === 'Yes';
+    const disc = yes('disc'), jdisc = inj.length > 0 && yes('jdisc');
+    const off = k => ({ label: `Set ${pid} ${k === 'disc' ? 'DISCEN' : 'JDISCEN'} to No`, op: 'param', args: [pid, k, 'No'] });
+    if (disc && jdisc) warn(pid, `${pid} sets both DISCEN and JDISCEN — the RM allows discontinuous mode on one group only`, off('jdisc'));
+    if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
+      warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
+    }
+    const vec = adcVector(pid);
+    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
+      warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+        { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
+    }
+    if (vec && vec.enabled && vec.peripheral === pid && raw.some(d => d && d.key === 'eocie') && !adcItUsers(vec.name).length) {
+      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE or JEOCIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt (e.g. the analog watchdog)`);
     }
     if (M.peripherals[pid].adc) {
       const t = adcTiming(pid, M, S, clock());
@@ -40387,7 +40804,7 @@ function snapshotProject(src, label) {
       if (d.readonly) continue;               // derived, never a decision - would never differ meaningfully
       params[`${pid}.${d.name}`] = String(paramValue(pid, d.key));
       if (isPerChannel(d)) {
-        for (const sig of sampledChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
+        for (const sig of d.sdk_repeat === 'injected' ? injectedChannels(pid) : sampledChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
       }
     }
   }
@@ -42049,6 +42466,8 @@ function sdkCalls(pid, d, handle) {
       else if (token === '$RANK') { if (!r) missing = '$RANK without sdk_repeat: channels'; else filled.push(String(r.rank)); }
       else if (token === '$INDEX') { if (!r) missing = '$INDEX without sdk_repeat: channels'; else filled.push(String(r.index)); }
       else if (/^[$]/.test(token)) missing = `${token} is not a placeholder this generator knows`;
+      // ADC_InjectedChannel_$RANK: the rank inside a macro name
+      else if (token.includes('$RANK')) { if (!r) missing = '$RANK without sdk_repeat: channels'; else filled.push(token.replaceAll('$RANK', r.rank)); }
       else filled.push(token);                      // a literal argument, written as given
       if (missing) break;
     }
@@ -48009,7 +48428,9 @@ function paramTable(pid) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
     if (shut) continue;
-    sigs.forEach((sig, i) => {
+    // an injected-only value (JOFR) has one row per injected rank and none for the regular ones
+    const injRep = r.sdk_repeat === 'injected';
+    (injRep ? [] : sigs).forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
       const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
@@ -48020,8 +48441,8 @@ function paramTable(pid) {
       h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
     });
-    const inj = injOnly.length ? injectedChannels(pid) : [];
-    for (const sig of injOnly) {
+    const inj = injectedChannels(pid);
+    for (const sig of injRep ? inj : injOnly) {
       const v = channelValue(pid, paramKey(r), sig);
       const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : ''].filter(Boolean).join(' · ');
       h += `<tr><td>Injected ${inj.indexOf(sig) + 1}: ${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
@@ -49398,7 +49819,7 @@ function tmWaves(tl, width, nav) {
       body += labels + a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
         + a.jtriggers.filter(inV).map(e => `<path class="tw-uev j" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"><title>injected trigger at ${esc(tmTime(e))}</title></path>`).join('')
         + lost(a.missed, '') + lost(a.jmissed, 'injected ');
-      const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous'].filter(Boolean);
+      const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous', a.disc, a.jdisc].filter(Boolean);
       if (tags.length) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
     y += h;

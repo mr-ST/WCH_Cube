@@ -15,7 +15,7 @@ import { generatorOptions, setGeneratorOption, pinRows } from './export.js';
 import { normaliseGpioConstraints } from './constraints.js';
 import {
   applyParams, paramsObject, applyChannelParams, channelParamsObject, paramDefs, paramValue,
-  channelValuesObject, applyChannelValues, isPerChannel, channelValue, selectedChannels, sampledChannels,
+  channelValuesObject, applyChannelValues, isPerChannel, channelValue, selectedChannels, sampledChannels, injectedChannels,
   setChannelOrder, channelOrderObject,
 } from './params.js';
 import { clearHistory } from './history.js';
@@ -461,7 +461,7 @@ function snapshotProject(src, label) {
       if (d.readonly) continue;               // derived, never a decision - would never differ meaningfully
       params[`${pid}.${d.name}`] = String(paramValue(pid, d.key));
       if (isPerChannel(d)) {
-        for (const sig of sampledChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
+        for (const sig of d.sdk_repeat === 'injected' ? injectedChannels(pid) : sampledChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
       }
     }
   }

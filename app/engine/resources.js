@@ -796,6 +796,13 @@ const timerLinkWarnings = () => [
 function adcWarnings(clock) {
   const out = [];
   const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
+  const vectors = nvicVectors();
+  // H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too
+  const adcVector = pid => vectors.find(v => v.peripheral === pid)
+    || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3)));
+  const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
+  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p)?.name === name
+    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -811,6 +818,21 @@ function adcWarnings(clock) {
     if (inj.length && jt && ja && paramValue(pid, 'jauto') === true && String(paramValue(pid, 'jtrig')) !== String(jt.default)) {
       warn(pid, `${pid} auto-injection (JAUTO) runs the injected group after every regular sequence, so the injected external trigger must be off (RM: JEXTTRIG=0 in auto-injection mode)`,
         { label: `Set ${pid} injected trigger to ${jt.default}`, op: 'param', args: [pid, 'jtrig', jt.default] });
+    }
+    const yes = k => raw.some(d => d && d.key === k) && String(paramValue(pid, k)) === 'Yes';
+    const disc = yes('disc'), jdisc = inj.length > 0 && yes('jdisc');
+    const off = k => ({ label: `Set ${pid} ${k === 'disc' ? 'DISCEN' : 'JDISCEN'} to No`, op: 'param', args: [pid, k, 'No'] });
+    if (disc && jdisc) warn(pid, `${pid} sets both DISCEN and JDISCEN — the RM allows discontinuous mode on one group only`, off('jdisc'));
+    if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
+      warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
+    }
+    const vec = adcVector(pid);
+    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
+      warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+        { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
+    }
+    if (vec && vec.enabled && vec.peripheral === pid && raw.some(d => d && d.key === 'eocie') && !adcItUsers(vec.name).length) {
+      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE or JEOCIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt (e.g. the analog watchdog)`);
     }
     if (M.peripherals[pid].adc) {
       const t = adcTiming(pid, M, S, clock());

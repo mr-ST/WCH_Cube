@@ -518,7 +518,7 @@ placeholders, and anything that is not a placeholder is passed through literally
 | `$HANDLE` | `codegen.periph_handle[<peripheral>]` — the register block, e.g. `ADC1` |
 | `$VALUE` | the option's `sdk` macro; for a `bool`, `sdk_enabled` / `sdk_disabled` |
 | `$CHANNEL` | `codegen.channel_macros[<peripheral>][<signal>]`, under `sdk_repeat: channels` |
-| `$RANK` | the 1-based position of that channel in the conversion sequence |
+| `$RANK` | the 1-based position of that channel in the conversion sequence; also replaced inside a macro name (`ADC_InjectedChannel_$RANK`) |
 | `$INDEX` | the 0-based loop index |
 
 ```yaml

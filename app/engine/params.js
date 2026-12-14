@@ -563,13 +563,13 @@ export function resetParams(pid) {
 }
 
 // ---- per-channel values of a peripheral-level param ------------------------------
-//  A param applied by a `sdk_repeat: channels` call whose arguments take `$VALUE`
-//  (ADC_RegularChannelConfig's sample time) is, in the SDK, one value per ticked
-//  channel. The peripheral-level value stays the default; a channel may override it.
+//  A param applied by a `sdk_repeat: channels` (or `injected`) call whose arguments take
+//  its own `$VALUE` (ADC_RegularChannelConfig's sample time, JOFRx) is, in the SDK, one
+//  value per ticked channel. The peripheral-level value stays the default; a channel may override it.
 //  Storage is `S.periph[pid].chanValues[<key>][<signal>]`, overrides only.
 
 /** True when `d` is applied once per ticked channel with its own value. */
-export const isPerChannel = d => !!d && d.sdk_repeat === 'channels'
+export const isPerChannel = d => !!d && (d.sdk_repeat === 'channels' || d.sdk_repeat === 'injected') && !d.sdk_value_from
   && Array.isArray(d.sdk_args) && d.sdk_args.map(String).includes('$VALUE');
 
 /** The value channel `sig` uses: its override, else the peripheral-level value. */

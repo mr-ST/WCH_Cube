@@ -575,22 +575,30 @@ function adcLane(pid, sim, W) {
   const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
   const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
   const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
-  const cont = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  const yes = k => !!on(k) && String(paramValue(pid, k)) === 'Yes';
+  // DISCEN: each trigger converts the next DISCNUM ranks; JDISCEN: the next injected rank (RM)
+  const disc = yes('disc'), jdisc = !jauto && yes('jdisc');
+  const contOn = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  // shortcut: the RM does not say what CONT does with DISCEN, drawn as triggered only; model it if a part documents it
+  const cont = contOn && !disc;
   const off = pid === pair?.master && (slow || fast) ? (slow ? 14 : 7) / hz : 0, period = slow ? 28 / hz : 0;
   if (pid === pair?.master && (slow || fast)) {
     lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (P[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
   }
   // Conversions per second by the loop's own rules: a trigger that lands while busy is lost.
-  const n = P.length, seq = P.reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
-  if (n) lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
+  const n = P.length, dn = disc ? Math.min(n, Math.max(1, Number(paramValue(pid, 'discnum')) || 1)) : n;
+  const seq = P.slice(0, dn).reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
+  if (n) lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.ceil(n / dn) / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
+  if (disc && n) lane.disc = `discontinuous ×${dn}${contOn ? ', CONT not drawn' : ''}`;
+  if (jdisc && J.length) lane.jdisc = 'injected discontinuous';
   const edgesOf = (x, y) => !x ? [] : x.event === 'TRGO' ? y.trgo.edges : y.ccAt(Number(x.event.slice(2)));
   const edges = n ? edgesOf(tr, s) : [], jedges = edgesOf(jtr, js);
-  let ji = 0, jBusy = -Infinity;
+  let ji = 0, jBusy = -Infinity, jk = 0, k = 0;
   const jRun = j => {                 // one injected sequence from j, or lost while the last one runs
     if (j < jBusy) { lane.jmissed.push(j); return; }
     if (jtr) lane.jtriggers.push(j);
     let x = j;
-    for (const c of J) {
+    for (const c of jdisc ? [J[jk++ % J.length]] : J) {
       const b = x + c.samplingCycles / hz, d = b + sar / hz;
       lane.jconvs.push([x, b, d, c.sig]);
       x = d;
@@ -608,7 +616,8 @@ function adcLane(pid, sim, W) {
     jUntil(x);
     do {
       const x0 = x;
-      for (let i = 0; i < n;) {
+      let i = k;
+      for (const stop = Math.min(k + dn, n); i < stop;) {
         const c = P[i], b = x + c.samplingCycles / hz, d = b + sar / hz, j = jedges[ji];
         if (ji < jedges.length && j < d && j < W) {
           ji++;
@@ -622,13 +631,15 @@ function adcLane(pid, sim, W) {
         x = d;
         i++;
       }
+      k = i % n;
+      if (k) continue;                // a DISCEN subgroup short of the last rank: no EOC yet
       lane.ends.push(x);
       if (jauto && J.length) { jRun(x); x = jBusy; }
       if (period) x = x0 + period;
       if (lane.convs.length + lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.convs.length + lane.jconvs.length}+ conversions in this window`; lane.dense = true; return lane; }
     } while (cont && x < W);
     if (cont) break;                  // it never stops, so later triggers change nothing
-    busy = lane.ends.at(-1);
+    busy = k ? x : lane.ends.at(-1);
   }
   jUntil(W);
   if (lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.jconvs.length}+ conversions in this window`; lane.dense = true; }

@@ -476,7 +476,9 @@ function paramTable(pid) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
     if (shut) continue;
-    sigs.forEach((sig, i) => {
+    // an injected-only value (JOFR) has one row per injected rank and none for the regular ones
+    const injRep = r.sdk_repeat === 'injected';
+    (injRep ? [] : sigs).forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
       const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
@@ -487,8 +489,8 @@ function paramTable(pid) {
       h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
     });
-    const inj = injOnly.length ? injectedChannels(pid) : [];
-    for (const sig of injOnly) {
+    const inj = injectedChannels(pid);
+    for (const sig of injRep ? inj : injOnly) {
       const v = channelValue(pid, paramKey(r), sig);
       const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : ''].filter(Boolean).join(' · ');
       h += `<tr><td>Injected ${inj.indexOf(sig) + 1}: ${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`

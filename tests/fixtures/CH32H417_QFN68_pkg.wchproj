@@ -198,8 +198,14 @@ peripherals:
       align: Right
       buffer: Disabled
       pga: x1
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
       jtrig: Software trigger (JSWSTART)
       jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
   ADC2:
     settings:
       Mode: Disable
@@ -214,8 +220,14 @@ peripherals:
       align: Right
       buffer: Disabled
       pga: x1
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
       jtrig: Software trigger (JSWSTART)
       jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
   CAN1:
     settings:
       Mode: Disable

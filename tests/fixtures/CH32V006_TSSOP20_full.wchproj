@@ -88,8 +88,14 @@ peripherals:
       cont: true
       trig: Software trigger (SWSTART)
       align: Left
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
       jtrig: Software trigger (JSWSTART)
       jauto: true
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
   TKEY:
     settings:
       Channels: []

@@ -2171,6 +2171,37 @@ peripherals:
           - { name: 71.5 cycles,  value: 6, sdk: ADC_SampleTime_CyclesMode6 }
           - { name: 239.5 cycles, value: 7, sdk: ADC_SampleTime_CyclesMode7 }
         help: "ADC_SAMPTR1/2 SMPx[2:0] (RM 12.2.2 item 5, CH32L103RM.md:7864-7887). Cycle counts shown are the ADC_LP=0 (low-power, reset default) column - ADC_LP=1 changes the first five codes' meaning, and nothing in this file's data ever writes ADC_LP (no struct field, no function - it stays at its reset value)."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
       # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
       # ticked on the Injected channels row. The length call MUST come first:
       # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
@@ -2219,6 +2250,39 @@ peripherals:
         default: false
         depends_on: { injected: true }
         help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:

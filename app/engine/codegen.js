@@ -1556,6 +1556,8 @@ function sdkCalls(pid, d, handle) {
       else if (token === '$RANK') { if (!r) missing = '$RANK without sdk_repeat: channels'; else filled.push(String(r.rank)); }
       else if (token === '$INDEX') { if (!r) missing = '$INDEX without sdk_repeat: channels'; else filled.push(String(r.index)); }
       else if (/^[$]/.test(token)) missing = `${token} is not a placeholder this generator knows`;
+      // ADC_InjectedChannel_$RANK: the rank inside a macro name
+      else if (token.includes('$RANK')) { if (!r) missing = '$RANK without sdk_repeat: channels'; else filled.push(token.replaceAll('$RANK', r.rank)); }
       else filled.push(token);                      // a literal argument, written as given
       if (missing) break;
     }

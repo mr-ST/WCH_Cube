@@ -289,6 +289,10 @@ trigger resets the regular conversion in progress, drawn grey, and that channel 
 again after the injected sequence; a regular trigger during an injected sequence waits for it.
 A reset conversion makes no DMA transfer. An ADC whose only timer trigger is the injected one
 gets a lane too. Injected groups are not drawn in a dual mode.
+With DISCEN each regular trigger converts the next DISCNUM ranks (the last subgroup may be
+shorter) and EOC comes after the last rank; with JDISCEN each injected trigger converts the
+next injected rank. The RM does not say what CONT does with DISCEN, so the lane draws it
+triggered only and says so.
 
 **DAC lanes.** Under the ADC lanes, each DAC channel that a timer triggers (CH32H417) gets a
 lane. With a triangle wave, the lane draws the counter that each trigger adds to DHR: one
@@ -395,6 +399,13 @@ the per-channel group, and the sampling time is shared when a channel is in both
 warning names more than four injected channels, and JAUTO with an external injected trigger
 (the RM requires JEXTTRIG=0 then), with a fix that sets the trigger back to software. The
 Waveforms tab draws the injected group on the ADC lane (see ADC lanes).
+
+**Discontinuous mode, offsets, interrupts.** Parameter Settings also sets regular DISCEN with
+DISCNUM, injected JDISCEN, the per-rank injected data offset (JOFRx, one "Injected k" row per
+injected channel) and the EOC and JEOC interrupt enables. "No" writes no call. The RM forbids
+DISCEN with JDISCEN and either with JAUTO; each gets a warning with a fix. An EOCIE or JEOCIE
+with its NVIC vector off gets a fix that turns the vector on, and a vector on with neither bit
+set gets a warning. On H417, ADC1 and ADC2 share the ADC1_2 vector.
 
 **Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
 trigger rate from that timer and the time between two triggers. If the sequence takes longer

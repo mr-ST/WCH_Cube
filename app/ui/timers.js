@@ -356,7 +356,7 @@ function tmWaves(tl, width, nav) {
       body += labels + a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
         + a.jtriggers.filter(inV).map(e => `<path class="tw-uev j" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"><title>injected trigger at ${esc(tmTime(e))}</title></path>`).join('')
         + lost(a.missed, '') + lost(a.jmissed, 'injected ');
-      const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous'].filter(Boolean);
+      const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous', a.disc, a.jdisc].filter(Boolean);
       if (tags.length) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
     y += h;
