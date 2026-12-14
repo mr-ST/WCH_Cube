@@ -919,6 +919,18 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32V003-specific calibration voltage selection (ch32v00x_adc.h:127-128,168).
+      - key: cal_vol
+        name: Calibration voltage
+        sdk_call: ADC_Calibration_Vol
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Default"
+        options:
+          - { name: "Default", value: 0, sdk_skip: true }
+          - { name: "50% VREF", value: 1, sdk: ADC_CALVOL_50PERCENT }
+          - { name: "75% VREF", value: 2, sdk: ADC_CALVOL_75PERCENT }
+        help: "ADC_Calibration_Vol (ch32v00x_adc.h:127-128,168). Selects the internal reference voltage fraction used during ADC calibration."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:56-62), at the end of
       # WCHCube_Init. `const:` rows: fixed calls, not choices, so the UI does not draw them.
       - key: dma_en

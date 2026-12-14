@@ -1669,3 +1669,43 @@ test('ADC JOFR / DISCEN / JDISCEN / EOCIE: codegen, RM exclusions, NVIC both way
   const w = h.E.resourceIssues.find(i => /ADC2 raises/.test(i.text));
   assert.ok(w && /ADC1_2 vector/.test(w.text), 'ADC2 shares the ADC1_2 vector');
 });
+
+test('family-specific ADC SDK options emit the right calls on H417, V003, V006, and L103', () => {
+  const h = fresh('CH32H417');
+  h.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  h.setParam('ADC1', 'low_power', 'Yes');
+  h.setParam('ADC1', 'to_dfsdm', 'Yes');
+  h.setParam('ADC1', 'sw_pre', 'Yes');
+  h.setParam('ADC1', 'hd_cal', 'Yes');
+  h.compute();
+  for (const s of [
+    'ADC_LowPowerModeCmd(ADC1, ENABLE);',
+    'ADC_TO_DFSDM_Cmd(ADC1, ENABLE);',
+    'ADC_SW_PRE_Cmd(ADC1, ENABLE);',
+    'ADC_HD_CalibrationCmd(ADC1, ENABLE);',
+  ]) assert.ok(h.cSource().includes(s), s);
+
+  const v3 = fresh('CH32V003');
+  v3.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  v3.setParam('ADC1', 'cal_vol', '75% VREF');
+  v3.compute();
+  assert.ok(v3.cSource().includes('ADC_Calibration_Vol(ADC1, ADC_CALVOL_75PERCENT);'));
+
+  const v6 = fresh('CH32V006');
+  v6.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  v6.setParam('ADC1', 'sample_mode', 'Up to 1 Msps');
+  v6.setParam('ADC1', 'duty_delay', 'Yes');
+  v6.compute();
+  assert.ok(v6.cSource().includes('ADC_Sample_ModeConfig(ADC1, ADC_Sample_NoOver_1M_Mode);'));
+  assert.ok(v6.cSource().includes('ADC_DutyDelayCmd(ADC1, ENABLE);'));
+
+  const l1 = fresh('CH32L103');
+  l1.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  l1.setParam('ADC1', 'sample_mode', 'Over 1 Msps');
+  l1.setParam('ADC1', 'duty_delay', 'Yes');
+  l1.setParam('ADC1', 'fifo', 'Yes');
+  l1.compute();
+  assert.ok(l1.cSource().includes('ADC_Sample_ModeConfig(ADC1, ADC_Sample_Over_1M_Mode);'));
+  assert.ok(l1.cSource().includes('ADC_DutyDelayCmd(ADC1, ENABLE);'));
+  assert.ok(l1.cSource().includes('ADC_FIFO_Cmd(ADC1, ENABLE);'));
+});

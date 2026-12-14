@@ -217,6 +217,10 @@ peripherals:
       awd_high: 4095
       awd_low: 0
       awdie: 'No'
+      low_power: 'No'
+      to_dfsdm: 'No'
+      sw_pre: 'No'
+      hd_cal: 'No'
   ADC2:
     settings:
       Mode: Disable
@@ -244,6 +248,10 @@ peripherals:
       awd_high: 4095
       awd_low: 0
       awdie: 'No'
+      low_power: 'No'
+      to_dfsdm: 'No'
+      sw_pre: 'No'
+      hd_cal: 'No'
   CAN1:
     settings:
       Mode: Disable

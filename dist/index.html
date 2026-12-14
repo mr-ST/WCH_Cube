@@ -3749,6 +3749,47 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32H417-specific ADC SDK controls (ch32h417_adc.h:211-216).
+      - key: low_power
+        name: Low-power mode
+        sdk_call: ADC_LowPowerModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_LowPowerModeCmd (ch32h417_adc.h:215). Reduces ADC analog power consumption at lower conversion rates."
+      - key: to_dfsdm
+        name: Route to DFSDM
+        sdk_call: ADC_TO_DFSDM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_TO_DFSDM_Cmd (ch32h417_adc.h:214). Connects the ADC conversion output directly to the DFSDM input."
+      - key: sw_pre
+        name: Switch precharge
+        sdk_call: ADC_SW_PRE_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_SW_PRE_Cmd (ch32h417_adc.h:212). Enables analog switch precharge before sampling."
+      - key: hd_cal
+        name: Hardware calibration
+        sdk_call: ADC_HD_CalibrationCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_HD_CalibrationCmd (ch32h417_adc.h:216). Enables hardware calibration mode."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -4259,6 +4300,47 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32H417-specific ADC SDK controls (ch32h417_adc.h:211-216).
+      - key: low_power
+        name: Low-power mode
+        sdk_call: ADC_LowPowerModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_LowPowerModeCmd (ch32h417_adc.h:215). Reduces ADC analog power consumption at lower conversion rates."
+      - key: to_dfsdm
+        name: Route to DFSDM
+        sdk_call: ADC_TO_DFSDM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_TO_DFSDM_Cmd (ch32h417_adc.h:214). Connects the ADC conversion output directly to the DFSDM input."
+      - key: sw_pre
+        name: Switch precharge
+        sdk_call: ADC_SW_PRE_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_SW_PRE_Cmd (ch32h417_adc.h:212). Enables analog switch precharge before sampling."
+      - key: hd_cal
+        name: Hardware calibration
+        sdk_call: ADC_HD_CalibrationCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_HD_CalibrationCmd (ch32h417_adc.h:216). Enables hardware calibration mode."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -17490,6 +17572,37 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32L103-specific ADC SDK options (ch32l103_adc.h:156-158,201-203).
+      - key: sample_mode
+        name: Sample rate mode
+        sdk_call: ADC_Sample_ModeConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Up to 1 Msps (default)"
+        options:
+          - { name: "Up to 1 Msps (default)", value: 0, sdk_skip: true }
+          - { name: "Over 1 Msps", value: 1, sdk: ADC_Sample_Over_1M_Mode }
+        help: "ADC_Sample_ModeConfig (ch32l103_adc.h:157-158,203). Reset state is Up to 1 Msps; enable Over 1 Msps for higher-rate operation."
+      - key: duty_delay
+        name: Duty delay
+        sdk_call: ADC_DutyDelayCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_DutyDelayCmd (ch32l103_adc.h:201). Enables ADC duty-cycle delay."
+      - key: fifo
+        name: Data FIFO
+        sdk_call: ADC_FIFO_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_FIFO_Cmd (ch32l103_adc.h:202). Enables the ADC conversion result FIFO."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:
@@ -19973,6 +20086,18 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32V003-specific calibration voltage selection (ch32v00x_adc.h:127-128,168).
+      - key: cal_vol
+        name: Calibration voltage
+        sdk_call: ADC_Calibration_Vol
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Default"
+        options:
+          - { name: "Default", value: 0, sdk_skip: true }
+          - { name: "50% VREF", value: 1, sdk: ADC_CALVOL_50PERCENT }
+          - { name: "75% VREF", value: 2, sdk: ADC_CALVOL_75PERCENT }
+        help: "ADC_Calibration_Vol (ch32v00x_adc.h:127-128,168). Selects the internal reference voltage fraction used during ADC calibration."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:56-62), at the end of
       # WCHCube_Init. `const:` rows: fixed calls, not choices, so the UI does not draw them.
       - key: dma_en
@@ -22831,6 +22956,27 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32V006/V005-specific ADC SDK options (ch32v00X_adc.h:140-142,194-195).
+      - key: sample_mode
+        name: Sample rate mode
+        sdk_call: ADC_Sample_ModeConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Over 1 Msps (default)"
+        options:
+          - { name: "Over 1 Msps (default)", value: 0, sdk_skip: true }
+          - { name: "Up to 1 Msps", value: 1, sdk: ADC_Sample_NoOver_1M_Mode }
+        help: "ADC_Sample_ModeConfig (ch32v00X_adc.h:141-142,194). Reset state is Over 1 Msps; switch to Up to 1 Msps for lower-rate operation."
+      - key: duty_delay
+        name: Duty delay
+        sdk_call: ADC_DutyDelayCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_DutyDelayCmd (ch32v00X_adc.h:195). Enables ADC duty-cycle delay."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
       # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
       - key: dma_en

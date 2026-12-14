@@ -961,6 +961,27 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32V006/V005-specific ADC SDK options (ch32v00X_adc.h:140-142,194-195).
+      - key: sample_mode
+        name: Sample rate mode
+        sdk_call: ADC_Sample_ModeConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Over 1 Msps (default)"
+        options:
+          - { name: "Over 1 Msps (default)", value: 0, sdk_skip: true }
+          - { name: "Up to 1 Msps", value: 1, sdk: ADC_Sample_NoOver_1M_Mode }
+        help: "ADC_Sample_ModeConfig (ch32v00X_adc.h:141-142,194). Reset state is Over 1 Msps; switch to Up to 1 Msps for lower-rate operation."
+      - key: duty_delay
+        name: Duty delay
+        sdk_call: ADC_DutyDelayCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_DutyDelayCmd (ch32v00X_adc.h:195). Enables ADC duty-cycle delay."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
       # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
       - key: dma_en

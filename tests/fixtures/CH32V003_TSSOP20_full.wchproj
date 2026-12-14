@@ -98,6 +98,7 @@ peripherals:
       awd_high: 1023
       awd_low: 0
       awdie: 'No'
+      cal_vol: Default
   OPA1:
     settings:
       Mode: Disable
