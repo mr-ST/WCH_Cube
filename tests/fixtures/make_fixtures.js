@@ -224,7 +224,7 @@ export const FIXTURES = [
       // TIM2 time-base + BDTR + OPM + ITConfig so CH32X035 TIM2 BDTR/OPM/IT meet the compile gate.
       eng.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
       eng.setParam('TIM2', 'deadtime', 16);
-      eng.setParam('TIM2', 'bdtr_break', 'Enabled');
+      eng.setParam('TIM2', 'bdtr_aoe', 'Enabled');
       eng.setParam('TIM2', 'opm', 'Single (One-Pulse)');
       eng.setParam('TIM2', 'it_update', 'Yes');
       eng.setNvicVector('TIM2_UP', { enabled: true });
@@ -257,7 +257,7 @@ export const FIXTURES = [
       eng.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
       eng.setParam('TIM1', 'prescaler', 23);
       eng.setParam('TIM1', 'period', 999);
-      eng.setParam('TIM1', 'bdtr_break', 'Enabled');
+      eng.setParam('TIM1', 'bdtr_aoe', 'Enabled');
       eng.setParam('TIM1', 'opm', 'Single (One-Pulse)');
       eng.setParam('TIM1', 'oc1_preload', 'Enabled');
       eng.setParam('TIM1', 'it_update', 'Yes');
@@ -306,6 +306,7 @@ export const FIXTURES = [
       eng.setChannelParam('TIM1', 2, 'ic_polarity', 'Falling edge');
       eng.setChannelParam('TIM1', 2, 'ic_prescaler', 'Every 2nd edge (/2)');
       eng.setChannelParam('TIM1', 2, 'ic_filter', 4);
+      eng.setSetting('TIM1', 'Break Input', 'BKIN');
       eng.setParam('TIM1', 'bdtr_break', 'Enabled');
       eng.setParam('TIM1', 'bdtr_aoe', 'Enabled');
       eng.setParam('TIM1', 'bdtr_lock', 'Level 1');
@@ -537,7 +538,6 @@ export const FIXTURES = [
       eng.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
       eng.setSetting('TIM2', 'Channel1', 'PWM Generation CH1');
       eng.setParam('TIM1', 'deadtime', 20);
-      eng.setParam('TIM1', 'bdtr_break', 'Enabled');
       eng.setParam('TIM1', 'bdtr_aoe', 'Enabled');
       eng.setParam('TIM1', 'arpe', true);
       eng.setParam('TIM1', 'opm', 'Single (One-Pulse)');

@@ -126,9 +126,9 @@ peripherals:
       arpe: false
       rcr: 0
       deadtime: 0
-      bdtr_break: Enabled
+      bdtr_break: Disabled
       bdtr_break_pol: Active low
-      bdtr_aoe: Disabled
+      bdtr_aoe: Enabled
       bdtr_lock: 'Off'
       bdtr_ossi: Disabled
       bdtr_ossr: Disabled

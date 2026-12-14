@@ -1347,3 +1347,34 @@ test('CH32H417 HSADC emits channel config, enable, 11-cycle option, interrupts, 
     'ticking multiple HSADC channels warns about single CHSEL register');
 });
 
+test('timer safety checks catch CCR > ARR, excessive dead-time, and BDTR Break without BKIN pin', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1 CH1N');
+  e.setParam('TIM1', 'prescaler', 0);
+  e.setParam('TIM1', 'period', 100);
+  e.setChannelParam('TIM1', 1, 'pulse', 150);
+  e.compute();
+  const ccrWarn = e.E.resources.issues.find(i => /CH1 pulse \(150\) exceeds period \(100\)/.test(i.text));
+  assert.ok(ccrWarn && ccrWarn.fix, 'CCR > ARR warns with one-click fix');
+  e.applyFix(ccrWarn.fix);
+  e.compute();
+  assert.equal(e.channelParamValue('TIM1', 1, 'pulse'), 50);
+  assert.equal(e.E.resources.issues.some(i => /exceeds period/.test(i.text)), false);
+
+  // Dead time >= shortest output phase on complementary output
+  e.setChannelParam('TIM1', 1, 'outputnstate', 'Enable');
+  e.setParam('TIM1', 'deadtime', 255);
+  e.compute();
+  assert.ok(e.E.resources.issues.some(i => /dead time.*shortest output phase/.test(i.text)),
+    'excessive dead time on complementary channel warns');
+
+  // BDTR Break enabled without BKIN pin
+  e.setParam('TIM1', 'bdtr_break', 'Enabled');
+  e.compute();
+  const brkWarn = e.E.resources.issues.find(i => /TIM_Break_Enable.*no BKIN pin/.test(i.text));
+  assert.ok(brkWarn && brkWarn.fix, 'BDTR Break without BKIN warns with one-click fix');
+  e.applyFix(brkWarn.fix);
+  e.compute();
+  assert.equal(e.E.resources.issues.some(i => /TIM_Break_Enable.*no BKIN pin/.test(i.text)), false);
+});
+
