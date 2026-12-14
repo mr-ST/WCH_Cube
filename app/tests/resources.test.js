@@ -1265,3 +1265,59 @@ test('the inapplicable half of a dependent pair is counted once, not once per al
   assert.equal(e.paramApplies('OPAR', e.paramDefs('OPAR').find(d => d.key === 'loop_int')), false,
     'setup: and paramApplies agrees it is not offered');
 });
+
+// ---- ADC Analog Watchdog ($PARAM.<key> codegen + threshold / NVIC checks) ----
+
+test('ADC analog watchdog emits mode, single-channel, paired thresholds, and AWDIE calls', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  e.compute();
+  let c = e.cSource();
+  assert.doesNotMatch(c, /ADC_AnalogWatchdog/, 'disabled by default emits no watchdog calls');
+  assert.doesNotMatch(c, /ADC_IT_AWD/, 'disabled watchdog emits no AWD interrupt');
+
+  e.setParam('ADC1', 'awd', 'Single regular');
+  e.setParam('ADC1', 'awd_ch', 'IN1');
+  e.setParam('ADC1', 'awd_high', 3000);
+  e.setParam('ADC1', 'awd_low', 500);
+  e.setParam('ADC1', 'awdie', 'Yes');
+  e.compute();
+  c = e.cSource();
+  assert.match(c, /ADC_AnalogWatchdogCmd\(ADC1, ADC_AnalogWatchdog_SingleRegEnable\);/);
+  assert.match(c, /ADC_AnalogWatchdogSingleChannelConfig\(ADC1, ADC_Channel_1\);/);
+  assert.match(c, /ADC_AnalogWatchdogThresholdsConfig\(ADC1, 3000, 500\);/);
+  assert.match(c, /ADC_ITConfig\(ADC1, ADC_IT_AWD, ENABLE\);/);
+  assert.doesNotMatch(c, /awd_low.*neither struct/, 'awd_low is consumed via $PARAM.awd_low and must not produce an unhandled-param note');
+
+  e.setParam('ADC1', 'awd', 'All regular');
+  e.compute();
+  c = e.cSource();
+  assert.match(c, /ADC_AnalogWatchdogCmd\(ADC1, ADC_AnalogWatchdog_AllRegEnable\);/);
+  assert.doesNotMatch(c, /ADC_AnalogWatchdogSingleChannelConfig/, 'all-channel mode must not emit single-channel config');
+});
+
+test('ADC analog watchdog warns on inverted thresholds and missing NVIC vector for AWDIE', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  e.setParam('ADC1', 'awd', 'All regular');
+  e.setParam('ADC1', 'awd_high', 400);
+  e.setParam('ADC1', 'awd_low', 900);
+  e.setParam('ADC1', 'awdie', 'Yes');
+  e.compute();
+
+  const thresh = e.E.resources.issues.find(i => /low threshold \(900\) is above high threshold \(400\)/.test(i.text));
+  assert.ok(thresh, 'inverted thresholds must produce a warning');
+  e.applyFix(thresh.fix);
+  assert.equal(e.paramValue('ADC1', 'awd_low'), 400);
+  assert.equal(e.paramValue('ADC1', 'awd_high'), 400);
+
+  const nvic = e.E.resources.issues.find(i => /EOCIE\/JEOCIE\/AWDIE.*vector is off in NVIC Settings/.test(i.text));
+  assert.ok(nvic, 'AWDIE without ADC NVIC vector must produce a warning');
+  e.applyFix(nvic.fix);
+  e.compute();
+  assert.equal(e.E.resources.issues.some(i => /low threshold/.test(i.text)), false);
+  assert.equal(e.E.resources.issues.some(i => /vector is off in NVIC Settings/.test(i.text)), false);
+  assert.equal(e.E.resources.issues.some(i => /no ADC on it sets EOCIE, JEOCIE or AWDIE/.test(i.text)), false,
+    'AWDIE keeps the ADC NVIC vector from being flagged as idle');
+});
+

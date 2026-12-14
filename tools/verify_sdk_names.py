@@ -637,7 +637,8 @@ def check_periph_clock(doc: dict, idx: Index, r: Report) -> None:
 
 def check_params(doc: dict, idx: Index, r: Report) -> None:
     """`struct:` / `sdk_field:` / option `sdk:` on peripheral params and DMA channel params."""
-    def one(where: str, p: dict, default_struct: str | None = None) -> None:
+    def one(where: str, p: dict, default_struct: str | None = None,
+            sibling_keys: set[str] | None = None) -> None:
         struct = p.get("struct") or default_struct
         if p.get("struct"):
             want(r, idx, f"{where}.struct", struct, idx.types, "a type the SDK defines")
@@ -666,11 +667,17 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
         # literal text. Anything not starting with $ is passed through as a literal.
         known = {"$HANDLE", "$VALUE", "$CHANNEL", "$RANK", "$INDEX"}
         for a in (p.get("sdk_args") or []):
-            if str(a).startswith("$") and str(a) not in known:
+            s = str(a)
+            if s.startswith("$PARAM."):
+                ref = s[7:]
+                if sibling_keys is not None and ref not in sibling_keys:
+                    r.error(f"{where}.sdk_args",
+                            f"`{s}` names parameter `{ref}`, which does not exist on this peripheral")
+            elif s.startswith("$") and s not in known:
                 r.error(f"{where}.sdk_args",
                         f"`{a}` is not a placeholder the generator defines "
-                        f"(known: {', '.join(sorted(known))})"
-                        + idx.suggest(str(a), known))
+                        f"(known: {', '.join(sorted(known))} or $PARAM.<key>)"
+                        + idx.suggest(s, known))
         if p.get("sdk_args") and not p.get("sdk_call"):
             r.warn(f"{where}.sdk_args",
                    "an argument list with no `sdk_call:` names no function to pass it to")
@@ -741,9 +748,11 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
                          idx.macros_or_enums, "a defined macro or enum member")
 
     for pid, P in (doc.get("peripherals") or {}).items():
-        for i, p in enumerate((P or {}).get("params") or []):
+        plist = (P or {}).get("params") or []
+        pkeys = {str(x.get("key")) for x in plist if isinstance(x, dict) and x.get("key") is not None}
+        for i, p in enumerate(plist):
             if isinstance(p, dict):
-                one(f"peripherals.{pid}.params[{i}] ({p.get('key', i)})", p)
+                one(f"peripherals.{pid}.params[{i}] ({p.get('key', i)})", p, sibling_keys=pkeys)
 
         # Per-channel init structs (TIM_OCInitTypeDef): one struct, and a DIFFERENT
         # apply function per channel, so the call table is checked entry by entry.

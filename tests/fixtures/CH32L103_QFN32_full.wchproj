@@ -215,6 +215,11 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      awd: Disabled
+      awd_ch: IN0
+      awd_high: 4095
+      awd_low: 0
+      awdie: 'No'
   IWDG:
     settings:
       Mode: Independent watchdog
