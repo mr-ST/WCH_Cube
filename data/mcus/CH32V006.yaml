@@ -1214,6 +1214,10 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: Enabled (no pins) }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
     # RM Table 7-8, TIM1_RM[3:0] — index == register value
     # OUTPUT COMPARE, per channel. AGENT-2 asked for the shape (BOARD 16:30Z) and this is
     # it: `channel_params` is a MAP carrying the struct and the call table, and its
@@ -1642,6 +1646,19 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig. Both inputs are non-inverted; swap A and B to reverse the count direction."
       - key: opm
         name: One-pulse mode (OPM)
         sdk_call: TIM_SelectOnePulseMode
@@ -2133,6 +2150,19 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig. Both inputs are non-inverted; swap A and B to reverse the count direction."
       - key: opm
         name: One-pulse mode (OPM)
         sdk_call: TIM_SelectOnePulseMode

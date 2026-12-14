@@ -2113,6 +2113,21 @@ test('TIM One-Pulse Mode and OC Preload emit SDK calls only when enabled', () =>
   assert.deepEqual(e.cComplaints(), []);
 });
 
+test('TIM Encoder mode emits TIM_EncoderInterfaceConfig across families and CH32L103 emits TIM_ARRPreloadConfig', () => {
+  for (const [mcu, pid] of [['CH32V003', 'TIM2'], ['CH32V006', 'TIM1'], ['CH32X035', 'TIM3'], ['CH32L103', 'TIM2']]) {
+    const e = fresh(mcu);
+    e.setSetting(pid, 'Encoder Mode', 'Encoder CH1/CH2');
+    e.setParam(pid, 'encoder', 'Mode 1: TI1 edges (x2)');
+    if (mcu === 'CH32L103') e.setParam(pid, 'arpe', true);
+    e.compute();
+    const c = e.cSource();
+    assert.match(c, new RegExp(`TIM_EncoderInterfaceConfig\\(${pid}, TIM_EncoderMode_TI1, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising\\);`), `${mcu} ${pid}`);
+    if (mcu === 'CH32L103') assert.match(c, /TIM_ARRPreloadConfig\(TIM2, ENABLE\);/);
+    assert.deepEqual(e.cComplaints(), [], `${mcu} ${pid} complaints`);
+  }
+});
+
+
 
 
 

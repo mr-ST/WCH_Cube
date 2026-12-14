@@ -116,6 +116,7 @@ peripherals:
       Clock Source: Internal Clock
       Break Input: Disable
       Time base: Disable
+      Encoder Mode: Disable
     remap: 0
     params:
       prescaler: 0
@@ -138,6 +139,7 @@ peripherals:
       msm: Disable
       moe: 'No'
       start: 'No'
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
       oc1_preload: Disabled
       oc2_preload: Disabled
@@ -160,6 +162,7 @@ peripherals:
       Clock Source: Internal Clock
       Break Input: Disable
       Time base: Disable
+      Encoder Mode: Disable
     remap: 0
     params:
       prescaler: 0
@@ -181,6 +184,7 @@ peripherals:
       bdtr_lock: 'Off'
       bdtr_ossi: Disabled
       bdtr_ossr: Disabled
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
       oc1_preload: Disabled
       oc2_preload: Disabled
@@ -198,6 +202,7 @@ peripherals:
     settings:
       Channel1: Disable
       Channel2: Disable
+      Encoder Mode: Disable
     remap: 0
     params:
       prescaler: 0
@@ -206,6 +211,7 @@ peripherals:
       ckd: '1'
       arpe: false
       start: 'No'
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
       oc1_preload: Disabled
       oc2_preload: Disabled

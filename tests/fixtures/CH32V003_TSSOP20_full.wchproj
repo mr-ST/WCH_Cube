@@ -116,6 +116,7 @@ peripherals:
       Break Input: Disable
       Channel 1 input source: CH1 pin (TIM1_IREMAP = 0)
       Time base: Disable
+      Encoder Mode: Disable
     remap: 0
     params:
       prescaler: 23
@@ -138,6 +139,7 @@ peripherals:
       msm: Disable
       moe: 'No'
       start: 'No'
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
       oc1_preload: Disabled
       oc2_preload: Disabled
@@ -173,6 +175,7 @@ peripherals:
       smode: Disable
       msm: Disable
       start: 'No'
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
       oc1_preload: Disabled
       oc2_preload: Disabled
