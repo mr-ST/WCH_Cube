@@ -197,6 +197,8 @@
   .treebar .ic{border:0;background:none;color:var(--link);font-size:14px;padding:1px 5px;border-radius:3px}
   .treebar .ic:hover{background:var(--blue-pale)}
   .treebar .ic.on{background:var(--blue-pale)}
+  #tree-issues.has-issues{color:#b4690e}
+  #tree-issues.on{background:#b4690e;color:#fff}
   .azlist{padding:4px 0 8px}
   .azlist .item{padding-left:10px}
   .treemenu{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:4px;
