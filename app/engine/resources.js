@@ -1180,11 +1180,25 @@ function timerSafetyWarnings() {
  *  - I2C PCLK below the RM minimum (2 MHz for Standard mode, 4 MHz for Fast mode);
  *  - SPI SCK above datasheet maximum (with one-click prescaler fix) or HSCR Mode 2 below 120 MHz.
  */
+let busTimingCacheModel = null;
+let busTimingCacheKey = '';
+let busTimingCacheIssues = [];
 function busTimingWarnings(clock) {
+  const candidates = Object.entries(M.peripherals)
+    .map(([pid, P]) => ({ pid, P, type: /^(U?S?ART|I2C|SPI)\d+$/.exec(pid)?.[1] }))
+    .filter(x => x.type);
+  const key = JSON.stringify([
+    M.mcu && M.mcu.name,
+    S.clock,
+    candidates.map(({ pid }) => {
+      const state = S.periph[pid] || {};
+      return [pid, state.settings || {}, state.params || {}];
+    }),
+  ], (_key, value) => value instanceof Set ? [...value].sort() : value);
+  if (busTimingCacheModel === M.peripherals && busTimingCacheKey === key) return busTimingCacheIssues;
+
   const out = [];
-  for (const [pid, P] of Object.entries(M.peripherals)) {
-    const type = /^(U?S?ART|I2C|SPI)\d+$/.exec(pid)?.[1];
-    if (!type) continue;
+  for (const { pid, P, type } of candidates) {
     if (type === 'USART' || type === 'UART') {
       if (!(P.params || []).some(d => d && d.key === 'baud') || !isEnabled(pid)) continue;
       const b = usartBaud(pid, M, S, clock());
@@ -1232,7 +1246,10 @@ function busTimingWarnings(clock) {
       }
     }
   }
-  return out;
+  busTimingCacheModel = M.peripherals;
+  busTimingCacheKey = key;
+  busTimingCacheIssues = out;
+  return busTimingCacheIssues;
 }
 
 // Everything above, plus the flat issue list compute() folds into E.
