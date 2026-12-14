@@ -1187,7 +1187,7 @@ function busTimingWarnings(clock) {
     if (!type) continue;
     if (type === 'USART' || type === 'UART') {
       if (!(P.params || []).some(d => d && d.key === 'baud') || !isEnabled(pid)) continue;
-      const b = usartBaud(pid);
+      const b = usartBaud(pid, M, S, clock());
       if (b && (b.brr === null || b.brr > 0xFFFF || Math.abs(b.errorPct) > 3)) {
         const detail = b.brr === null ? b.note
           : b.brr > 0xFFFF ? `BRR ${b.brr} exceeds 16-bit maximum (65535)`
@@ -1218,7 +1218,7 @@ function busTimingWarnings(clock) {
       const defs = P.params || [];
       if ((typeof P.max_sck_mhz !== 'number' && !defs.some(d => d && d.key === 'high_speed'))
         || !isEnabled(pid)) continue;
-      const sp = spiClock(pid);
+      const sp = spiClock(pid, M, S, clock(), true);
       if (sp && sp.warnings && sp.warnings.length) {
         const safe = sp.over ? sp.options.find(o => !o.over) : null;
         for (const w of sp.warnings) {

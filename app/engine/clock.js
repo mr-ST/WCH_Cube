@@ -768,10 +768,10 @@ export function periphClockMhz(pid, m = M, s = S, r) {
  * family) and its bus clock (`clock.buses`). Returns `[]` when the file declares
  * neither — never guesses HCLK for a block not on a documented bus.
  */
-export function periphClocks(pid, m = M, s = S) {
+export function periphClocks(pid, m = M, s = S, clockResult) {
   const c = m && m.clock;
   if (!c || !pid) return [];
-  const k = s.clock, r = clockCalc(m, s);
+  const k = s.clock, r = clockResult || clockCalc(m, s);
   const p = c.prescalers || {}, fp = firstPre(c), hk = hclkTap(c);
   const plls = pllList(c), byOut = {};
   for (const q of plls) byOut[q.output] = q;
@@ -894,10 +894,10 @@ export function periphClocks(pid, m = M, s = S) {
  * and a 4-bit sixteenth, so the register value is simply round(fCK / baud) and the
  * achievable rate is fCK / that. Returns null when the part has no such parameter.
  */
-export function usartBaud(pid, m = M, s = S) {
+export function usartBaud(pid, m = M, s = S, clockResult) {
   const want = paramValue(pid, 'baud');
   if (want === undefined || want === null) return null;
-  const mhz = periphClockMhz(pid, m, s);
+  const mhz = periphClockMhz(pid, m, s, clockResult);
   if (!mhz) return null;
   const fck = mhz * 1e6;
   const requested = Number(want);
@@ -1190,16 +1190,25 @@ function fmtSpiTime(ns) {
  * Detected structurally (`prescaler` + `cpol` + `cpha`) so no part or peripheral
  * name appears here.
  */
-export function spiClock(pid, m = M, s = S) {
+function spiWarningSummary(clockMhz, maxSckMhz, hsMode2, isSlave, picked) {
+  const over = !isSlave && picked.over;
+  const warnings = [];
+  if (over) warnings.push(`${picked.sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`);
+  if (hsMode2 && clockMhz < 120 - 1e-9) {
+    warnings.push(`HSCR Mode 2 requires SPI PCLK \u2265 120 MHz (currently ${Number(clockMhz.toFixed(4))} MHz)`);
+  }
+  return { over, warnings };
+}
+
+export function spiClock(pid, m = M, s = S, clockResult, warningsOnly = false) {
   const P = m && m.peripherals && m.peripherals[pid];
   if (!P || !Array.isArray(P.params)) return null;
   const defs = normaliseParamDefs(P.params);
   const byKey = Object.fromEntries(defs.map(d => [d.key, d]));
   const pscDef = byKey.prescaler;
   if (!pscDef || !pscDef.options || !byKey.cpol || !byKey.cpha) return null;
-  const clockMhz = periphClockMhz(pid, m, s);
+  const clockMhz = periphClockMhz(pid, m, s, clockResult);
   if (!clockMhz) return null;
-  const clks = periphClocks(pid, m, s);
 
   const stRec = (s && s.periph && s.periph[pid]) || {};
   const savedP = stRec.params || {};
@@ -1218,6 +1227,32 @@ export function spiClock(pid, m = M, s = S) {
   const isSlave = /slave/i.test(modeSetting)
     || (!/master/i.test(modeSetting) && /slave/i.test(paramMode));
   const role = isSlave ? 'slave' : 'master';
+  const maxSckMhz = typeof P.max_sck_mhz === 'number' ? P.max_sck_mhz : null;
+  const hsRaw = valOf('high_speed');
+  const hsActive = hsRaw !== undefined && !/^disabled$/i.test(String(hsRaw));
+  const hsMode2 = hsActive && /mode\s*2|hsrxen2/i.test(String(hsRaw));
+
+  if (warningsOnly) {
+    const options = pscDef.options.map(o => {
+      const div = hsActive && o.hs_div
+        ? Number(o.hs_div)
+        : Number(o.div || String(o.name).replace(/^\//, ''));
+      const sckMhz = Number.isFinite(div) && div > 0 ? clockMhz / div : null;
+      return {
+        name: o.name, div, sckMhz,
+        over: !!(maxSckMhz && sckMhz !== null && sckMhz > maxSckMhz + 1e-9),
+      };
+    });
+    const curRaw = String(valOf('prescaler'));
+    const picked = options.find(o => String(o.name) === curRaw)
+      || options.find((_, i) => pscDef.options[i] && String(pscDef.options[i].legacy) === curRaw)
+      || options[0];
+    return { ...spiWarningSummary(clockMhz, maxSckMhz, hsMode2, isSlave, {
+      ...picked, sckLabel: picked.sckMhz !== null ? fmtSpiFreq(picked.sckMhz) : '\u2014',
+    }), options };
+  }
+
+  const clks = periphClocks(pid, m, s, clockResult);
 
   const modeGroup = (P.settings || []).find(g => g.name === 'Mode');
   const modeChoice = enabled && modeGroup && modeGroup.choices
@@ -1250,11 +1285,6 @@ export function spiClock(pid, m = M, s = S) {
     : /^hardware$/i.test(paramNss) ? { kind: 'hw', label: 'NSS (HW)', dashed: false }
     : { kind: 'soft', label: 'NSS (soft)', dashed: true };
 
-  const maxSckMhz = typeof P.max_sck_mhz === 'number' ? P.max_sck_mhz : null;
-  const hsRaw = valOf('high_speed');
-  const hsActive = hsRaw !== undefined && !/^disabled$/i.test(String(hsRaw));
-  const hsMode2 = hsActive && /mode\s*2|hsrxen2/i.test(String(hsRaw));
-
   const options = pscDef.options.map(o => {
     const div = hsActive && o.hs_div
       ? Number(o.hs_div)
@@ -1284,14 +1314,7 @@ export function spiClock(pid, m = M, s = S) {
   const sckMhz = isSlave ? null : picked.sckMhz;
   const periodNs = sckMhz ? 1000 / sckMhz : null;
   const frameNs = periodNs ? periodNs * bits : null;
-  const over = !isSlave && picked.over;
-  const warnings = [];
-  if (over) {
-    warnings.push(`${picked.sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`);
-  }
-  if (hsMode2 && clockMhz < 120 - 1e-9) {
-    warnings.push(`HSCR Mode 2 requires SPI PCLK \u2265 120 MHz (currently ${Number(clockMhz.toFixed(4))} MHz)`);
-  }
+  const { over, warnings } = spiWarningSummary(clockMhz, maxSckMhz, hsMode2, isSlave, picked);
 
   return {
     clockMhz, source: clks[0] ? clks[0].label : null, maxSckMhz, enabled, role, isSlave,
