@@ -3330,10 +3330,6 @@ peripherals:
   # =========================================================================
   ADC1:
     category: Analog
-    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
-    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
-    # RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.
-    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1", dual_slave: ADC2 }
     settings:
       - name: Mode
         choices:
@@ -3361,7 +3357,7 @@ peripherals:
           - { name: IN15, signals: [IN15] }
           - { name: "IN16 (temperature sensor, internal)" }
           - { name: "IN17 (internal reference voltage, internal)" }
-      - name: Injected channels
+      - name: "Injected channels"
         group: injected
         type: checkboxes
         choices:
@@ -3400,6 +3396,10 @@ peripherals:
       IN7: [{ pin: PA7 }]
       IN8: [{ pin: PB0 }]
       IN9: [{ pin: PB1 }]
+    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
+    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
+    # RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1", dual_slave: ADC2 }
     params:
       # PER CHANNEL, not per peripheral: ADC_InitTypeDef has no sample-time member at all.
       # Sample time is the fourth argument of ADC_RegularChannelConfig(ADCx, channel, rank,
@@ -3770,8 +3770,6 @@ peripherals:
         depends_on: { param: jtrig, equals: TIM8 CC4 }
   ADC2:
     category: Analog
-    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
-
     settings:
       - name: Mode
         choices:
@@ -3799,7 +3797,7 @@ peripherals:
           - { name: IN15, signals: [IN15] }
           - { name: "IN16 (temperature sensor, internal)" }
           - { name: "IN17 (internal reference voltage, internal)" }
-      - name: Injected channels
+      - name: "Injected channels"
         group: injected
         type: checkboxes
         choices:
@@ -3838,6 +3836,8 @@ peripherals:
       IN7: [{ pin: PA7 }]
       IN8: [{ pin: PB0 }]
       IN9: [{ pin: PB1 }]
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
+
     params:
       # PER CHANNEL, not per peripheral: ADC_InitTypeDef has no sample-time member at all.
       # Sample time is the fourth argument of ADC_RegularChannelConfig(ADCx, channel, rank,
@@ -8487,11 +8487,6 @@ peripherals:
     # NEC, Single-Wire, UART) - not by filling an init struct this generator could emit.
     # `params:` is deliberately empty rather than filled with register-address rows no
     # `codegen.init_structs` entry could ever apply. TASKS.md carries the finding.
-    # examples: the shipped programs the PIOC tab runs on its emulator (piocbench.js);
-    # their host constants are timed for HCLK `mhz`.
-    examples:
-      mhz: 100
-      header: ch32h417_pioc.h
     settings:
       - name: Mode
         choices:
@@ -8500,6 +8495,11 @@ peripherals:
     signal_pins:
       IO0: [{ pin: PC1, af: 7 }, { pin: PA0, af: 5 }, { pin: PE3, af: 5 }, { pin: PF12, af: 3 }, { pin: PB8, af: 5 }]
       IO1: [{ pin: PC0, af: 5 }, { pin: PC2, af: 8 }, { pin: PF14, af: 5 }, { pin: PE4, af: 4 }, { pin: PF13, af: 5 }, { pin: PB9, af: 7 }]
+    # examples: the shipped programs the PIOC tab runs on its emulator (piocbench.js);
+    # their host constants are timed for HCLK `mhz`.
+    examples:
+      mhz: 100
+      header: ch32h417_pioc.h
   PWR:
     category: System Core
     settings:
@@ -9908,7 +9908,6 @@ peripherals:
       init-time analogue and are not modelled here.
   SPI3:
     category: Connectivity
-    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -9929,6 +9928,7 @@ peripherals:
       MOSI: [{ pin: PA13, af: 1 }, { pin: PC12, af: 6 }, { pin: PD6, af: 5 }, { pin: PB2, af: 7 }, { pin: PB5, af: 7 }]
       NSS: [{ pin: PA15, af: 6 }, { pin: PA4, af: 6 }]
       SCK: [{ pin: PA14, af: 1 }, { pin: PC10, af: 6 }, { pin: PB3, af: 6 }]
+    max_sck_mhz: 75
     # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
     # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
     # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
@@ -10002,7 +10002,6 @@ peripherals:
         help: "SPI_CTLR1 LSBFIRST, bit 7 (ch32h417_spi.h:116-117)."
   SPI4:
     category: Connectivity
-    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -10023,6 +10022,7 @@ peripherals:
       MOSI: [{ pin: PE14, af: 5 }, { pin: PE6, af: 5 }]
       NSS: [{ pin: PE11, af: 5 }, { pin: PE4, af: 5 }]
       SCK: [{ pin: PE12, af: 5 }, { pin: PE2, af: 5 }]
+    max_sck_mhz: 75
     # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
     # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
     # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
@@ -10199,16 +10199,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PA6, af: 9 }, { pin: PB6, af: 0 }, { pin: PF8, af: 9 }]
       CH2: [{ pin: PA7, af: 9 }, { pin: PB7, af: 0 }, { pin: PF9, af: 9 }]
@@ -10473,16 +10473,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PD3, af: 2 }, { pin: PE0, af: 13 }, { pin: PF6, af: 13 }]
       CH2: [{ pin: PD4, af: 2 }, { pin: PE1, af: 13 }, { pin: PF7, af: 13 }]
@@ -10747,16 +10747,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PB1, af: 5 }, { pin: PE3, af: 3 }]
       CH2: [{ pin: PE13, af: 2 }, { pin: PE4, af: 3 }, { pin: PB2, af: 5 }]
@@ -11021,16 +11021,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PC1, af: 2 }, { pin: PD12, af: 6 }, { pin: PA0, af: 2 }]
       CH2: [{ pin: PC2, af: 2 }, { pin: PD13, af: 6 }, { pin: PA1, af: 2 }]
@@ -11442,16 +11442,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       BKIN: [{ pin: PB12, af: 2 }, { pin: PC0, af: 0 }, { pin: PA6, af: 3 }]
       BKIN2: [{ pin: PB13, af: 2 }, { pin: PA8, af: 3 }]
@@ -11783,16 +11783,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PB14, af: 2 }, { pin: PC9, af: 6 }, { pin: PA0, af: 6 }]
       CH2: [{ pin: PB10, af: 2 }, { pin: PC10, af: 2 }, { pin: PA1, af: 6 }, { pin: PB15, af: 2 }]

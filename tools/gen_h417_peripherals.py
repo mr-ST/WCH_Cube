@@ -367,6 +367,18 @@ CATEGORY = {
 # The mode/choice structure, per peripheral TYPE. Only the choices the reference manual
 # names; a peripheral with no entry gets `signal_pins` and nothing else, which the UI
 # renders as a pin grid with no mode row rather than as a peripheral that looks broken.
+# Encoder mode and a pinless "Time base" row, the same rows the hand-written TIM1-TIM4
+# blocks carry, so a timer used only as a TRGO master can be switched on.
+TIM_MODE_ROWS = [{
+    "name": "Encoder Mode",
+    "choices": [{"name": "Disable"}, {"name": "Encoder CH1/CH2", "signals": ["CH1", "CH2"]}],
+}, {
+    "comment": "A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,\n"
+               "so without this nothing would mark it enabled and it would not be generated.",
+    "name": "Time base",
+    "choices": [{"name": "Disable"}, {"name": "Enabled (no pins)"}],
+}]
+
 SETTINGS: dict[str, list[dict]] = {
     # ---- serial, same shape as the USART1-3 already in the file
     "USART": [{
@@ -474,7 +486,7 @@ SETTINGS: dict[str, list[dict]] = {
             {"name": "Disable"},
             {"name": "External clock mode 2", "signals": ["ETR"]},
         ],
-    }],
+    }, *TIM_MODE_ROWS],
     "TIM_GP": [{
         "name": "Channel1",
         "choices": [
@@ -513,7 +525,7 @@ SETTINGS: dict[str, list[dict]] = {
             {"name": "Disable"},
             {"name": "External clock mode 2", "signals": ["ETR"]},
         ],
-    }],
+    }, *TIM_MODE_ROWS],
     "CAN": [{
         "name": "Mode",
         "choices": [
@@ -883,6 +895,14 @@ SETTINGS["ADC"] = [{
     # gives no pad for ("Temperature sensor" and "Internal reference voltage"), so they
     # carry no `signals:`; CH32V006 writes its own internal channel that way.
     "name": "Channels",
+    "type": "checkboxes",
+    "choices": ([{"name": f"IN{i}", "signals": [f"IN{i}"]} for i in range(16)]
+                + [{"name": "IN16 (temperature sensor, internal)"},
+                   {"name": "IN17 (internal reference voltage, internal)"}]),
+}, {
+    # The injected group (RM 11.2.6): a second checkbox set over the same channels.
+    "name": "Injected channels",
+    "group": "injected",
     "type": "checkboxes",
     "choices": ([{"name": f"IN{i}", "signals": [f"IN{i}"]} for i in range(16)]
                 + [{"name": "IN16 (temperature sensor, internal)"},
@@ -1325,7 +1345,7 @@ def _load_extras() -> dict[str, dict[str, str]]:
         return {}
     import yaml as _yaml
     doc = _yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {str(pid): {str(k): str(v) for k, v in (e or {}).items()}
+    return {str(pid): {str(k): (v if k == "replace" else str(v)) for k, v in (e or {}).items()}
             for pid, e in (doc.get("extras") or {}).items()}
 
 
@@ -1390,7 +1410,11 @@ def emit_peripheral(pid: str, sigs: dict[str, list[tuple[str, int, str | None]]]
     if "settings" not in extra_keys:
         out("    settings:")
     for s in (settings if "settings" not in extra_keys else []):
+        for line in (s.get("comment") or "").splitlines():
+            out(f"      # {line}".rstrip())
         out(f"      - name: {yaml_scalar(s['name'])}")
+        if s.get("group"):
+            out(f"        group: {yaml_scalar(s['group'])}")
         # `type: checkboxes` was DROPPED here, and dropping it is not a cosmetic loss: a
         # checkbox row became a single-choice row, so the engine's default moved from
         # "nothing ticked" to `choices[0]` - which for a channel list is a real pin. The
@@ -1454,12 +1478,19 @@ def emit_peripheral(pid: str, sigs: dict[str, list[tuple[str, int, str | None]]]
         if "notes" not in extra_keys:
             out("    notes: This peripheral holds no pin on any package; it is configured")
             out("      through its own registers and the clock tree only.")
-    for line in (extra.get("yaml") or "").rstrip("\n").splitlines():
+    # `replace: [[old, new], ...]` lets one instance differ from a shared template (its own
+    # ITRx masters, its own remap macro) without a second copy of the whole fragment.
+    frag = extra.get("yaml") or ""
+    for old, new in extra.get("replace") or []:
+        if old not in frag:
+            raise SystemExit(f"{pid}: `replace` target is not in its yaml fragment: {old[:80]!r}")
+        frag = frag.replace(old, new)
+    for line in frag.rstrip("\n").splitlines():
         out(("    " + line).rstrip())
 
 
 def splice(add: list[str], *, dry_run: bool = False, refresh: bool = False,
-           allow_loss: bool = False) -> int:
+           allow_loss: bool = False, check: bool = False) -> int:
     """Insert the generated blocks into the MCU file, keeping the hand-written ones.
 
     Text surgery rather than a YAML round-trip, deliberately: `PyYAML` would drop every
@@ -1516,6 +1547,17 @@ def splice(add: list[str], *, dry_run: bool = False, refresh: bool = False,
     else:
         head = text[:pend]
     new = head + banner + "".join(add) + text[pend:]
+    if check:
+        if new == text:
+            print(f"{MCU.name}: the generated section matches the generator")
+            return 0
+        import difflib
+        d = list(difflib.unified_diff(text.splitlines(), new.splitlines(), "file", "generator", n=0, lineterm=""))
+        print(f"{MCU.name}: a refresh would change {len(d)} diff line(s). Something was edited in "
+              "the generated section instead of in the generator or "
+              "data/sources/H417/peripheral_extras.yaml:", file=sys.stderr)
+        print("\n".join(d[:40]), file=sys.stderr)
+        return 1
     lost = _losses(text, new)
     if lost and not allow_loss:
         print("REFUSING to write: the new peripherals block DROPS facts the file already "
@@ -1648,6 +1690,8 @@ def main() -> int:
     ap.add_argument("--refresh", action="store_true",
                     help="with --splice: REPLACE the generated section instead of adding to it")
     ap.add_argument("--dry-run", action="store_true", help="with --splice: show, do not write")
+    ap.add_argument("--check", action="store_true",
+                    help="with --splice --refresh: exit 1 if a refresh would change the file")
     a = ap.parse_args()
 
     groups = af_map()
@@ -1751,7 +1795,7 @@ def main() -> int:
             print(f"refresh: rewriting {len(add)} generated peripheral(s); "
                   f"{len(hand)} hand-written block(s) kept: {', '.join(sorted(hand))}")
             return splice(add, dry_run=a.dry_run, refresh=True,
-                          allow_loss=a.allow_loss)
+                          allow_loss=a.allow_loss, check=a.check)
         add = []
         for pid in sorted(merged):
             if pid in own:
