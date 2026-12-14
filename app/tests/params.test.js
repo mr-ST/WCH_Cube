@@ -790,13 +790,23 @@ test('IRQ lane: EOC, JEOC and DMA HT/TC on their vectors; the ISR time gives run
   e.setDmaParam(id, 'mode', 'Circular');
   const ch = e.dmaRequests()[0].channel, v = e.dmaVector(ch);
   assert.equal(e.dmaVector('9').name, 'DMA2_Channel1', 'global mux channel 9 is DMA2 channel 1');
-  const dmaIt = () => { e.compute(); return e.E.resourceIssues.some(i => i.kind === 'dma' && /does not call DMA_ITConfig/.test(i.text)); };
-  assert.equal(dmaIt(), false);
+  const dmaIt = re => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'dma' && re.test(i.text)); };
   e.setNvicVector(v.name, { enabled: true });
+  assert.equal(irq(v.name), undefined, 'no TCIE/HTIE: the vector has no source');
+  const [none] = dmaIt(/enables no channel interrupt/);
+  e.applyFix(none.fix);
+  assert.equal(e.dmaParamValue(id, 'tcie'), true, 'the fix turns TCIE on');
+  e.setDmaParam(id, 'htie', true);
   q = irq(v.name);
   const d = e.timerTimeline(W).dmas[0];
   assert.deepEqual([q.src, q.events.length], [['ADC1 HT', 'ADC1 TC'], d.ht.length + d.tc.length]);
-  assert.equal(dmaIt(), true, 'the generated code leaves TCIE/HTIE to the user');
+  e.setDmaParam(id, 'htie', false);
+  assert.deepEqual(irq(v.name).src, ['ADC1 TC'], 'HT only with HTIE');
+  assert.deepEqual(dmaIt(/./), []);
+  e.setNvicVector(v.name, { enabled: false });
+  const [off] = dmaIt(/enables TCIE but the .* vector is off/);
+  e.applyFix(off.fix);
+  assert.equal(e.nvicVectors().find(x => x.name === v.name).enabled, true, 'the fix turns the vector on');
 });
 
 test('DMA lane from a timer: TIMx_UP moves on each update, TIMx_CHn on each CCn match (or update with CCDS); CCR above ARR says why it is empty', () => {

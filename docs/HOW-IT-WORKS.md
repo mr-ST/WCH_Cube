@@ -307,8 +307,10 @@ has a Buffer length. A tick marks each request. Set "ISR, µs" in NVIC Settings 
 estimate of the handler's run time, and the lane draws each run as a green bar with the CPU
 load. A request that arrives during a run sets its flag, and the next run serves all pending
 flags. A request whose flag is still pending is lost and drawn as a red ✕. Other vectors and
-nesting by priority are not modelled. The generated code does not call `DMA_ITConfig`, so a
-DMA channel vector that is on gets a Validate warning to enable HT/TC in a USER CODE block.
+nesting by priority are not modelled. A DMA source counts only when its request turns on the
+interrupt: HT needs "Half transfer interrupt" (HTIE), TC needs "Transfer complete interrupt"
+(TCIE). Validate warns when a DMA request enables an interrupt but its channel vector is off,
+and when a DMA channel vector is on but no request on it enables an interrupt.
 
 **Start.** By default the generated code configures a timer but does not start it. "Start
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)

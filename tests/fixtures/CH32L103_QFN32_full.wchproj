@@ -393,3 +393,13 @@ dma:
       m2m: Disable
       count: 0
       start: false
+      tcie: true
+      htie: false
+      teie: false
+nvic:
+  group: 0
+  vectors:
+    DMA1_Channel1:
+      enabled: true
+      preempt: 1
+      sub: 2

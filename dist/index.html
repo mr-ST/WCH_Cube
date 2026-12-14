@@ -13095,6 +13095,39 @@ dma:
         request_enable: true
         default: false
         help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+      - key: tcie
+        name: Transfer complete interrupt
+        type: bool
+        group: Interrupts
+        field: TCIE
+        sdk_call: DMA_ITConfig
+        sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+        default: false
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+      - key: htie
+        name: Half transfer interrupt
+        type: bool
+        group: Interrupts
+        field: HTIE
+        sdk_call: DMA_ITConfig
+        sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+        default: false
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+      - key: teie
+        name: Transfer error interrupt
+        type: bool
+        group: Interrupts
+        field: TEIE
+        sdk_call: DMA_ITConfig
+        sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+        default: false
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
       - key: pinc
         name: Increment peripheral address
         type: bool
@@ -13538,6 +13571,39 @@ dma:
         request_enable: true
         default: false
         help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+      - key: tcie
+        name: Transfer complete interrupt
+        type: bool
+        group: Interrupts
+        field: TCIE
+        sdk_call: DMA_ITConfig
+        sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+        default: false
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+      - key: htie
+        name: Half transfer interrupt
+        type: bool
+        group: Interrupts
+        field: HTIE
+        sdk_call: DMA_ITConfig
+        sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+        default: false
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+      - key: teie
+        name: Transfer error interrupt
+        type: bool
+        group: Interrupts
+        field: TEIE
+        sdk_call: DMA_ITConfig
+        sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+        default: false
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
       - key: pinc
         name: Increment peripheral address
         type: bool
@@ -13753,6 +13819,12 @@ nvic:
       - name: 8 levels of nesting (3 preemption bits)
         preempt: { bits: 3, lsb: 5, min: 0, max: 7 }
         sub:     { bits: 1, lsb: 4, min: 0, max: 1 }
+    # CSR 0x804 (INTSYSCR) bit 1 and bits [3:2], written by the SDK startup, decide how
+    # the core reads each priority byte. The two cores' startups write different values
+    # (PlatformIO framework-wch-noneos-sdk Startup/), so the group fits only one of them.
+    startup:
+      - { core: V5F, file: startup_ch32h417_v5f.S, intsyscr: 0x0F, group: "8 levels of nesting (3 preemption bits)" }
+      - { core: V3F, file: startup_ch32h417_v3f.S, intsyscr: 0x07, group: "2 levels of nesting (1 preemption bit)" }
   vectors:
   - { name: NonMaskableInt, vector: 2, irqn: NonMaskableInt_IRQn, handler: NMI_Handler, system: true }
   - { name: HardFault, vector: 3, irqn: HardFault_IRQn, handler: HardFault_Handler, system: true }
@@ -13908,6 +13980,9 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -18185,6 +18260,11 @@ nvic:
       - name: No nesting (3 sub-priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 3, lsb: 5, min: 0, max: 7 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32l103.S: `li t0, 0x2`.
+    startup:
+      - { file: startup_ch32l103.S, intsyscr: 0x2, group: "2 levels of nesting (1 preemption bit, 2 sub-priority bits)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100 }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -18402,6 +18482,39 @@ dma:
       request_enable: true
       default: false
       help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+    - key: tcie
+      name: Transfer complete interrupt
+      type: bool
+      group: Interrupts
+      field: TCIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: htie
+      name: Half transfer interrupt
+      type: bool
+      group: Interrupts
+      field: HTIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: teie
+      name: Transfer error interrupt
+      type: bool
+      group: Interrupts
+      field: TEIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
   # The starting values a request gets when it is added. The DIRECTION is not
   # a preference: a USART data register is 8 bits wide, so a half-word transfer
   # TO it is a bug rather than a choice. Every TX is memory-to-peripheral and
@@ -18474,6 +18587,9 @@ gpio:
     - { name: Pull-down, macro: GPIO_Mode_IPD }
 
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -20636,6 +20752,39 @@ dma:
       request_enable: true
       default: false
       help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+    - key: tcie
+      name: Transfer complete interrupt
+      type: bool
+      group: Interrupts
+      field: TCIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: htie
+      name: Half transfer interrupt
+      type: bool
+      group: Interrupts
+      field: HTIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: teie
+      name: Transfer error interrupt
+      type: bool
+      group: Interrupts
+      field: TEIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -20783,6 +20932,11 @@ nvic:
       - name: No nesting (2 priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 2, lsb: 6, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32v00x.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32v00x.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100, note: "one bit per vector number; IENR2 covers 32-38" }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -20896,6 +21050,9 @@ gpio:
 # -----------------------------------------------------------------------------
 # Code generation — register encodings the generator cannot derive from the model.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -23658,6 +23815,39 @@ dma:
       request_enable: true
       default: false
       help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+    - key: tcie
+      name: Transfer complete interrupt
+      type: bool
+      group: Interrupts
+      field: TCIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: htie
+      name: Half transfer interrupt
+      type: bool
+      group: Interrupts
+      field: HTIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: teie
+      name: Transfer error interrupt
+      type: bool
+      group: Interrupts
+      field: TEIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -23830,6 +24020,11 @@ nvic:
       - name: No nesting (2 priority bits, no preemption)
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 2, lsb: 6, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32v00Xx.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32v00Xx.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 1 sub-priority bit)" }
     enable:  { register: PFIC_IENR1, address: 0xE000E100, note: "one bit per vector number; IENR2 covers 32-40" }
     disable: { register: PFIC_IRER1, address: 0xE000E180 }
     notes: >
@@ -23942,6 +24137,9 @@ gpio:
 # reference manual directly, not copied from the request; the one disagreement that
 # found is called out where it occurs.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -26938,6 +27136,39 @@ dma:
       request_enable: true
       default: false
       help: "Off: WCHCube_DMA_Init enables the channel but leaves the peripheral's own DMA request (USART_DMACmd, TIM_DMACmd, ...) to the application. On: it also enables that request, after USER CODE DMA. Write the channel's PADDR/MADDR there first, or the transfers start at address 0. An ADC request is already enabled by the ADC's own init. A request this part's data names no call for gets a USER ACTION instead."
+    - key: tcie
+      name: Transfer complete interrupt
+      type: bool
+      group: Interrupts
+      field: TCIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TC, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TCIE, bit 1 (DMA_IT_TC in the SDK header): the channel raises its interrupt after the last transfer of the buffer. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TC, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: htie
+      name: Half transfer interrupt
+      type: bool
+      group: Interrupts
+      field: HTIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_HT, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx HTIE, bit 2 (DMA_IT_HT in the SDK header): the channel raises its interrupt when half of the buffer is done, for double-buffering in circular mode. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_HT, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
+    - key: teie
+      name: Transfer error interrupt
+      type: bool
+      group: Interrupts
+      field: TEIE
+      sdk_call: DMA_ITConfig
+      sdk_args: [$HANDLE, DMA_IT_TE, $VALUE]
+      default: false
+      sdk_enabled: ENABLE
+      sdk_disabled: DISABLE
+      help: "DMA_CFGRx TEIE, bit 3 (DMA_IT_TE in the SDK header): the channel raises its interrupt on a bus error; the channel stops. On: WCHCube_DMA_Init calls DMA_ITConfig(channel, DMA_IT_TE, ENABLE). The channel vector must be on in NVIC Settings too, or the handler never runs."
     - key: pinc
       name: Increment peripheral address
       type: bool
@@ -27089,12 +27320,18 @@ nvic:
     max_nesting: 2
     groups:
       - name: No nesting (3 priority bits, no preemption)
-        default: true
         preempt: { bits: 0, min: 0, max: 0 }
         sub:     { bits: 3, lsb: 5, min: 0, max: 7 }
       - name: 2 levels of nesting (1 preemption bit, 2 sub-priority bits)
+        default: true
         preempt: { bits: 1, lsb: 7, min: 0, max: 1 }
         sub:     { bits: 2, lsb: 5, min: 0, max: 3 }
+    # CSR 0x804 (INTSYSCR) bit 1, written by the SDK startup, decides how the core reads
+    # each priority byte, so the group must be the one the startup selects - which is
+    # why the default above is 2 levels, not No nesting.
+    # PlatformIO framework-wch-noneos-sdk Startup/startup_ch32x035.S: `li t0, 0x3`.
+    startup:
+      - { file: startup_ch32x035.S, intsyscr: 0x3, group: "2 levels of nesting (1 preemption bit, 2 sub-priority bits)" }
 
   vectors:
     - { name: NonMaskableInt, vector: 2 , irqn: NonMaskableInt_IRQn, handler: NMI_Handler             , system: true, fixed: true }
@@ -27146,6 +27383,9 @@ nvic:
 # Code generation - the family-level names, every one checked against the X035 EVT
 # headers by tools/verify_sdk_names.py.
 codegen:
+  # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
+  # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -37844,8 +38084,8 @@ function irqLanes(adcs, dmas, W) {
     }
     for (const d of dmas) {
       if (d.note || !d.n || dmaVector(d.channel, vectors)?.name !== v.name) continue;
-      if (d.n >= 2) add(`${d.request} HT`, d.ht);
-      add(`${d.request} TC`, d.tc);
+      if (d.n >= 2 && dmaParamValue(d.id, 'htie') === true) add(`${d.request} HT`, d.ht);
+      if (dmaParamValue(d.id, 'tcie') === true) add(`${d.request} TC`, d.tc);
     }
     if (!src.length) continue;
     events.sort((a, b) => a[0] - b[0]);
@@ -38533,6 +38773,7 @@ function applyFix(fix) {
     else if (fix.op === 'dmaOn') switchControllerOn(a);
     else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
     else if (fix.op === 'nvic') setNvicVector(a, b);
+    else if (fix.op === 'nvicGroup') setNvicGroup(a);
     else if (fix.op === 'setting') setSetting(a, b, c);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
@@ -38609,17 +38850,29 @@ function dmaOwnerOffWarnings() {
   }));
 }
 
-/** Codegen never calls DMA_ITConfig, so a channel vector that is on fires only once user code sets TCIE/HTIE. */
+/** A DMA interrupt needs both halves: the channel's TCIE/HTIE/TEIE and its NVIC vector. */
 function dmaIrqWarnings() {
-  const vectors = nvicVectors();
-  return dmaRequests().filter(r => dmaControllerOn(r.channel)).flatMap(r => {
+  const vectors = nvicVectors(), out = [];
+  const its = r => ['tcie', 'htie', 'teie'].filter(k => dmaParamValue(r.id, k) === true);
+  const owners = r => [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean);
+  const live = dmaRequests().filter(r => dmaControllerOn(r.channel));
+  for (const r of live) {
     const v = dmaVector(r.channel, vectors);
-    return v && v.enabled ? [{
-      kind: 'dma', severity: 'warning', channel: r.channel,
-      owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
-      text: `${v.name} interrupt is on, but the generated code does not call DMA_ITConfig — enable DMA_IT_TC / DMA_IT_HT for ${r.request} in a USER CODE block, or ${v.handler || 'the handler'} never runs`,
-    }] : [];
-  });
+    if (v && !v.enabled && its(r).length) out.push({
+      kind: 'dma', severity: 'warning', channel: r.channel, owners: owners(r),
+      text: `DMA ${r.request} enables ${its(r).map(k => k.toUpperCase()).join('/')} but the ${v.name} vector is off in NVIC Settings — ${v.handler || 'the handler'} never runs`,
+      fix: { label: `Enable ${v.name} interrupt`, op: 'nvic', args: [v.name, { enabled: true }] },
+    });
+  }
+  for (const v of vectors.filter(x => x.enabled)) {
+    const on = live.filter(r => dmaVector(r.channel, vectors)?.name === v.name);
+    if (on.length && !on.some(r => its(r).length)) out.push({
+      kind: 'dma', severity: 'warning', channel: on[0].channel, owners: owners(on[0]),
+      text: `${v.name} interrupt is on but DMA ${on.map(r => r.request).join(', ')} enables no channel interrupt (TC/HT/TE) — ${v.handler || 'the handler'} never runs`,
+      fix: { label: `Enable the transfer complete interrupt of ${on[0].request}`, op: 'dmaParam', args: [on[0].id, 'tcie', true] },
+    });
+  }
+  return out;
 }
 
 /** Requests on a controller that is off: kept in the project, left out of the code. */
@@ -38642,14 +38895,20 @@ function dmaControllerOffWarnings() {
 //  6.5.2.21), and the maximum nesting depth is 2. `nvic.scheme.groups` carries the
 //  variants; the ranges come from the ACTIVE group, never from a hardcoded 0-15.
 //
-//  Where the nesting depth itself is configured is not in this reference manual, so
-//  the group is a recorded choice with no register write claimed for it. Do not
-//  invent one - AGENT-1's note under `nvic.scheme.notes` says why.
+//  Where the nesting depth itself is configured is CSR 0x804 (INTSYSCR), written by the
+//  SDK startup; `nvic.scheme.startup` records which group that is, nvicIssues() warns
+//  when the active group matches none, and nothing here writes the CSR.
 
 const nvicCfg = () => (M && M.nvic) || {};
 const nvicScheme = () => nvicCfg().scheme || null;
 const nvicGroups = () => ((nvicCfg().scheme || {}).groups || []);
 const nvicGroup = () => nvicGroups()[S.nvic.group] || null;
+/** `scheme.startup` rows (the SDK startup's CSR 0x804) that select a different group from the active one. */
+const nvicStartupMismatch = () => {
+  const g = nvicGroup();
+  return g ? ((nvicScheme() || {}).startup || []).filter(r => r.group !== g.name) : [];
+};
+const intsyscrHex = r => `0x${Number(r.intsyscr).toString(16).toUpperCase()}`;
 
 /** The EXTI lines the configuration has actually claimed, as numbers. */
 function claimedExtiLines() {
@@ -39065,6 +39324,17 @@ function nvicIssues() {
       text: `${v.name} is enabled but ${v.peripheral ? `${v.peripheral} is switched off` : 'nothing raises it'}`
         + ' — the vector will never fire',
       fix: { label: `Disable ${v.name}`, op: 'nvic', args: [v.name, { enabled: false }] },
+    });
+  }
+  // A part with two cores has a startup per core; one of them matching is enough here, codegen names the other.
+  const rows = (nvicScheme() || {}).startup || [], bad = nvicStartupMismatch();
+  if (rows.length && bad.length === rows.length && nvicVectors().some(v => v.enabled && !v.fixed)) {
+    const r = bad[0], i = nvicGroups().findIndex(g => g.name === r.group);
+    out.push({
+      kind: 'nvic', severity: 'warning', owners: [],
+      text: `Priority grouping "${nvicGroup().name}" is not the one ${r.file} selects (CSR 0x804 = ${intsyscrHex(r)}: "${r.group}")`
+        + ' — the core reads every priority byte with the startup\'s layout, so the priorities set here are not the ones it uses',
+      ...(i >= 0 && { fix: { label: `Set grouping to ${r.group}`, op: 'nvicGroup', args: [i] } }),
     });
   }
   return out;
@@ -43356,10 +43626,13 @@ function dmaSection() {
     L.push(`        ${st} ${varName} = {0};`);
     const sizeDef = defs.find(d => d.sdk_field === 'DMA_BufferSize');
     const sized = !!sizeDef && Number(dmaParamValue(r.id, sizeDef.key)) > 0;
+    const calls = [];
     for (const d of defs) {
       if (d === sizeDef && !sized) continue;   // 0: left to the application, see USER ACTION
       if (d.request_enable) continue;          // not a struct field: emitted after USER CODE DMA
       const value = dmaParamValue(r.id, d.key);
+      // DMA_ITConfig: off is the reset state after DMA_DeInit, so only an "on" is a call
+      if (d.sdk_call) { if (value === true) calls.push(d); continue; }
       let text = null;
       if (d.type === 'bool') text = value ? d.sdk_enabled : d.sdk_disabled;
       else if (d.options) { const hit = d.options.find(o => String(o.name) === String(value)); text = hit && hit.sdk; }
@@ -43390,6 +43663,10 @@ function dmaSection() {
     if (handle && spec.deinit) L.push(`        ${spec.deinit}(${handle});`);
     if (spec.fn && handle) {
       L.push(`        ${spec.fn}(${handle}, &${varName});`);
+      for (const d of calls) {
+        const args = (d.sdk_args || []).map(a => a === '$HANDLE' ? handle : a === '$VALUE' ? d.sdk_enabled : a);
+        L.push(`        ${d.sdk_call}(${args.join(', ')});   /* ${d.name} */`);
+      }
       if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
       if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
         const call = dmaRequestEnable(r);
@@ -43414,12 +43691,11 @@ function dmaSection() {
 
 // ---- NVIC --------------------------------------------------------------------
 //  The PFIC is not the Cortex-M scheme: PFIC_IPRIORx gives each vector a byte and
-//  implements TWO of its bits ([5:0] reserved, write-invalid; RM 6.5.2.21), and the
-//  maximum nesting depth is 2.
-//
-//  Where the nesting depth itself is configured is NOT in this reference manual -
-//  `nvic.scheme.notes` says so outright - so the chosen grouping is emitted as a
-//  comment and NO register write is claimed for it. Do not invent one.
+//  implements only its top bits, and how the core splits them into preemption and
+//  sub-priority is CSR 0x804 (INTSYSCR), which the SDK startup writes before main().
+//  So the byte is built from the active group's lsb and written with
+//  codegen.nvic.set_priority; nothing here writes INTSYSCR. A group that differs from
+//  `nvic.scheme.startup` gets a USER ACTION naming the startup file to change.
 
 function nvicSection() {
   const L = [];
@@ -43435,17 +43711,14 @@ function nvicSection() {
     return L.join('\n');
   }
   const g = st.groups[st.group] || null;
-  if (g) {
-    L.push(`    /* Priority grouping: ${g.name} */`);
-    const note = ((st.scheme || {}).notes || '').trim().split('\n')[0];
-    if (note) L.push(`    /* The register that selects it is not in this part's reference manual, so`);
-    if (note) L.push('       nothing is written for the grouping itself — only the per-vector bytes. */');
+  if (g) L.push(`    /* Priority grouping: ${g.name} */`);
+  for (const r of nvicStartupMismatch()) {
+    L.push(`    /* USER ACTION: ${r.core ? `on ${r.core}, ` : ''}${r.file} writes CSR 0x804 (INTSYSCR) = ${intsyscrHex(r)},`
+      + ` which is "${r.group}". Change it there to match this grouping, or the core reads the bytes below with that layout. */`);
   }
   const spec = (cfg().nvic || {});
-  const structName = spec.init_struct || null;
-  const fn = spec.fn || null;
-  if (!structName || !fn) {
-    L.push('    /* TODO: the MCU file has no codegen.nvic.init_struct / .fn, so the');
+  if (!spec.set_priority || !spec.enable) {
+    L.push('    /* TODO: the MCU file has no codegen.nvic.set_priority / .enable, so the');
     L.push('       SDK call that enables a vector cannot be written. The vectors the');
     L.push('       configuration asks for, with their PFIC priorities, are: */');
     for (const v of on) {
@@ -43456,21 +43729,19 @@ function nvicSection() {
     L.push('}');
     return L.join('\n');
   }
-  const varName = structVar(structName);
-  L.push(`    ${structName} ${varName} = {0};`);
   L.push('');
   for (const v of on) {
     if (!v.irqn) {
       L.push(`    /* TODO: vector ${v.name} has no irqn: in the MCU file, so it cannot be named. */`);
       continue;
     }
+    const byte = [['preempt', v.preempt], ['sub', v.sub]]
+      .filter(([k]) => g && g[k] && g[k].bits > 0)
+      .map(([k, n]) => `(${n} << ${g[k].lsb})`).join(' | ') || '0';
     L.push(`    /* ${v.name}${v.description ? ` — ${v.description}` : ''}`
       + `${v.handler ? `   ISR: ${v.handler}()` : ''} */`);
-    L.push(`    ${varName}.${spec.field_channel || 'NVIC_IRQChannel'} = ${v.irqn};`);
-    if (spec.field_preempt) L.push(`    ${varName}.${spec.field_preempt} = ${v.preempt};`);
-    if (spec.field_sub) L.push(`    ${varName}.${spec.field_sub} = ${v.sub};`);
-    if (spec.field_enable) L.push(`    ${varName}.${spec.field_enable} = ENABLE;`);
-    L.push(`    ${fn}(&${varName});`);
+    L.push(`    ${spec.set_priority}(${v.irqn}, ${byte});   /* preempt ${v.preempt}, sub ${v.sub} */`);
+    L.push(`    ${spec.enable}(${v.irqn});`);
     L.push('');
   }
   if (L[L.length - 1] === '') L.pop();
@@ -48037,6 +48308,10 @@ function renderNvicOverview(mode, body) {
   } else if (groups.length === 1) {
     facts += fact('Priority grouping', esc(groups[0].name));
   }
+  if ((sch.startup || []).length) {
+    facts += fact('SDK startup', sch.startup.map(r => `${r.core ? `${esc(r.core)}: ` : ''}<code>${esc(r.file)}</code>`
+      + ` sets CSR 0x804 = 0x${Number(r.intsyscr).toString(16).toUpperCase()} — ${esc(r.group)}`).join('<br>'));
+  }
   mode.innerHTML = `<div class="nvicfacts"><p>${esc(n.controller || 'NVIC')} — ${vectors.length} interrupt vector${vectors.length === 1 ? '' : 's'} on this part,`
     + ` ${on} enabled.</p>` + (facts ? `<dl>${facts}</dl>` : '') + `</div>`
     + (E.resourceIssues || []).filter(r => r.kind === 'nvic').map(resIssueRow).join('');
@@ -48049,7 +48324,7 @@ function renderNvicOverview(mode, body) {
   };
 
   body.innerHTML = `<div class="paramhead"><b>Two names per vector</b>, because the SDK uses two and they are not`
-    + ` interchangeable: <code>IRQn</code> is what <code>NVIC_IRQChannel</code> takes, and the <b>Handler</b> column is the`
+    + ` interchangeable: <code>IRQn</code> is what <code>NVIC_SetPriority</code> and <code>NVIC_EnableIRQ</code> take, and the <b>Handler</b> column is the`
     + ` symbol in the startup table your ISR must be called to be linked in. A vector whose peripheral is switched off`
     + ` cannot be enabled here — switch the peripheral on first.</div>`
     + nvicTable(vectors, { showOwner: true })
@@ -49605,7 +49880,7 @@ function renderTimers() {
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
-    + (tl.irqs.length ? ' IRQ lanes: one per enabled vector with an ADC EOC/JEOC (EOCIE/JEOCIE) or DMA HT/TC source above. A tick is a request; with the ISR time from NVIC Settings each green bar is one handler run, a request during a run sets its flag for the next run, and a red ✕ is a request whose flag is still pending, drawn as lost. Other vectors and priority nesting are not drawn. The generated code does not call DMA_ITConfig, so enable HT/TC in your code.' : '')
+    + (tl.irqs.length ? ' IRQ lanes: one per enabled vector with an ADC EOC/JEOC (EOCIE/JEOCIE) or DMA HT/TC source above. A tick is a request; with the ISR time from NVIC Settings each green bar is one handler run, a request during a run sets its flag for the next run, and a red ✕ is a request whose flag is still pending, drawn as lost. Other vectors and priority nesting are not drawn. A DMA HT/TC source needs HTIE/TCIE on its request.' : '')
     + '</p></div></div>';
   tmDraw();
 }

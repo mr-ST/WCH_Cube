@@ -1100,6 +1100,9 @@ dma:
       mode: Normal
       count: 0
       start: false
+      tcie: true
+      htie: false
+      teie: false
       pinc: false
       minc: true
       psize: Byte
@@ -1115,6 +1118,9 @@ dma:
       mode: Normal
       count: 0
       start: false
+      tcie: false
+      htie: false
+      teie: false
       pinc: false
       minc: true
       psize: Byte
@@ -1122,6 +1128,16 @@ dma:
       m2m: false
       buffer_mode: false
       double_buffer_start: Memory 0
+nvic:
+  group: 1
+  vectors:
+    DMA1_Channel1:
+      enabled: true
+      preempt: 1
+      sub: 3
+    USART1:
+      enabled: true
+      sub: 7
 pioc:
   example: nec
   generate: true

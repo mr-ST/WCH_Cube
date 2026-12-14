@@ -248,3 +248,10 @@ clock:
   pre:
     HB: 1
     ADC: 1
+nvic:
+  group: 0
+  vectors:
+    USART1:
+      enabled: true
+      preempt: 1
+      sub: 1

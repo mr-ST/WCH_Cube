@@ -40,7 +40,7 @@ import {
   selectedChannels, injectedChannels, channelValue,
 } from './params.js';
 import {
-  dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState,
+  dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
   dmaControllers, dmaControllerFor, dmaControllerOn,
 } from './resources.js';
 import { E, compute } from './engine.js';
@@ -2341,10 +2341,13 @@ function dmaSection() {
     L.push(`        ${st} ${varName} = {0};`);
     const sizeDef = defs.find(d => d.sdk_field === 'DMA_BufferSize');
     const sized = !!sizeDef && Number(dmaParamValue(r.id, sizeDef.key)) > 0;
+    const calls = [];
     for (const d of defs) {
       if (d === sizeDef && !sized) continue;   // 0: left to the application, see USER ACTION
       if (d.request_enable) continue;          // not a struct field: emitted after USER CODE DMA
       const value = dmaParamValue(r.id, d.key);
+      // DMA_ITConfig: off is the reset state after DMA_DeInit, so only an "on" is a call
+      if (d.sdk_call) { if (value === true) calls.push(d); continue; }
       let text = null;
       if (d.type === 'bool') text = value ? d.sdk_enabled : d.sdk_disabled;
       else if (d.options) { const hit = d.options.find(o => String(o.name) === String(value)); text = hit && hit.sdk; }
@@ -2375,6 +2378,10 @@ function dmaSection() {
     if (handle && spec.deinit) L.push(`        ${spec.deinit}(${handle});`);
     if (spec.fn && handle) {
       L.push(`        ${spec.fn}(${handle}, &${varName});`);
+      for (const d of calls) {
+        const args = (d.sdk_args || []).map(a => a === '$HANDLE' ? handle : a === '$VALUE' ? d.sdk_enabled : a);
+        L.push(`        ${d.sdk_call}(${args.join(', ')});   /* ${d.name} */`);
+      }
       if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
       if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
         const call = dmaRequestEnable(r);
@@ -2399,12 +2406,11 @@ function dmaSection() {
 
 // ---- NVIC --------------------------------------------------------------------
 //  The PFIC is not the Cortex-M scheme: PFIC_IPRIORx gives each vector a byte and
-//  implements TWO of its bits ([5:0] reserved, write-invalid; RM 6.5.2.21), and the
-//  maximum nesting depth is 2.
-//
-//  Where the nesting depth itself is configured is NOT in this reference manual -
-//  `nvic.scheme.notes` says so outright - so the chosen grouping is emitted as a
-//  comment and NO register write is claimed for it. Do not invent one.
+//  implements only its top bits, and how the core splits them into preemption and
+//  sub-priority is CSR 0x804 (INTSYSCR), which the SDK startup writes before main().
+//  So the byte is built from the active group's lsb and written with
+//  codegen.nvic.set_priority; nothing here writes INTSYSCR. A group that differs from
+//  `nvic.scheme.startup` gets a USER ACTION naming the startup file to change.
 
 function nvicSection() {
   const L = [];
@@ -2420,17 +2426,14 @@ function nvicSection() {
     return L.join('\n');
   }
   const g = st.groups[st.group] || null;
-  if (g) {
-    L.push(`    /* Priority grouping: ${g.name} */`);
-    const note = ((st.scheme || {}).notes || '').trim().split('\n')[0];
-    if (note) L.push(`    /* The register that selects it is not in this part's reference manual, so`);
-    if (note) L.push('       nothing is written for the grouping itself — only the per-vector bytes. */');
+  if (g) L.push(`    /* Priority grouping: ${g.name} */`);
+  for (const r of nvicStartupMismatch()) {
+    L.push(`    /* USER ACTION: ${r.core ? `on ${r.core}, ` : ''}${r.file} writes CSR 0x804 (INTSYSCR) = ${intsyscrHex(r)},`
+      + ` which is "${r.group}". Change it there to match this grouping, or the core reads the bytes below with that layout. */`);
   }
   const spec = (cfg().nvic || {});
-  const structName = spec.init_struct || null;
-  const fn = spec.fn || null;
-  if (!structName || !fn) {
-    L.push('    /* TODO: the MCU file has no codegen.nvic.init_struct / .fn, so the');
+  if (!spec.set_priority || !spec.enable) {
+    L.push('    /* TODO: the MCU file has no codegen.nvic.set_priority / .enable, so the');
     L.push('       SDK call that enables a vector cannot be written. The vectors the');
     L.push('       configuration asks for, with their PFIC priorities, are: */');
     for (const v of on) {
@@ -2441,21 +2444,19 @@ function nvicSection() {
     L.push('}');
     return L.join('\n');
   }
-  const varName = structVar(structName);
-  L.push(`    ${structName} ${varName} = {0};`);
   L.push('');
   for (const v of on) {
     if (!v.irqn) {
       L.push(`    /* TODO: vector ${v.name} has no irqn: in the MCU file, so it cannot be named. */`);
       continue;
     }
+    const byte = [['preempt', v.preempt], ['sub', v.sub]]
+      .filter(([k]) => g && g[k] && g[k].bits > 0)
+      .map(([k, n]) => `(${n} << ${g[k].lsb})`).join(' | ') || '0';
     L.push(`    /* ${v.name}${v.description ? ` — ${v.description}` : ''}`
       + `${v.handler ? `   ISR: ${v.handler}()` : ''} */`);
-    L.push(`    ${varName}.${spec.field_channel || 'NVIC_IRQChannel'} = ${v.irqn};`);
-    if (spec.field_preempt) L.push(`    ${varName}.${spec.field_preempt} = ${v.preempt};`);
-    if (spec.field_sub) L.push(`    ${varName}.${spec.field_sub} = ${v.sub};`);
-    if (spec.field_enable) L.push(`    ${varName}.${spec.field_enable} = ENABLE;`);
-    L.push(`    ${fn}(&${varName});`);
+    L.push(`    ${spec.set_priority}(${v.irqn}, ${byte});   /* preempt ${v.preempt}, sub ${v.sub} */`);
+    L.push(`    ${spec.enable}(${v.irqn});`);
     L.push('');
   }
   if (L[L.length - 1] === '') L.pop();

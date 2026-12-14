@@ -38,6 +38,8 @@ What it checks, per part
   codegen.periph_handle     each peripheral's register block is a defined macro
   codegen.dma_request_enable  each .call's function is declared and its macro
                             arguments are defined, for every value $1 can take
+  codegen.nvic              .set_priority / .enable are declared functions (core_riscv.h
+                            inline ones count)
   dma.channel_params        .sdk_field is a field of DMA_InitTypeDef; every option's
                             .sdk is a defined macro or enum member
   peripherals.*.params      .struct is a known type, .sdk_field is one of its members,
@@ -127,6 +129,8 @@ FUNC_RE = re.compile(
     r"^[ \t]*(?:extern[ \t]+)?[A-Za-z_][\w \t\*]*?\b([A-Za-z_]\w*)[ \t]*\([^;{]*\)[ \t]*;",
     re.M,
 )
+# core_riscv.h has no prototypes for NVIC_SetPriority & co, only inline definitions.
+INLINE_FUNC_RE = re.compile(r"\bRV_STATIC_INLINE\b[\w \t\*]*?\b([A-Za-z_]\w*)[ \t]*\(")
 # The THIRD indexing mode, for a name no header anywhere declares - `codegen.sdk.driver_c:`
 # below, ETH_RegInit's own case. A DEFINITION, not a prototype: it ends in `{`, not `;`,
 # and the vendor's own brace style puts that `{` on the NEXT line
@@ -186,6 +190,7 @@ class Index:
         text = strip_comments(raw)
         self.macros.update(DEFINE_RE.findall(text))
         self.functions.update(FUNC_RE.findall(text))
+        self.functions.update(INLINE_FUNC_RE.findall(text))
         for body, tail in ENUM_RE.findall(text):
             body = CPP_LINE_RE.sub("", body)
             members = set()
@@ -762,6 +767,9 @@ def check_nvic(doc: dict, idx: Index, r: Report) -> None:
     the ADC vector is `ADC_IRQn` in the enum but `ADC1_IRQHandler` in the startup
     table, and NMI has no enum member under that name at all."""
     pool = (idx.enums.get("IRQn_Type") or set()) | idx.asm_symbols | idx.macros
+    for key in ("set_priority", "enable"):
+        want(r, idx, f"codegen.nvic.{key}", ((doc.get("codegen") or {}).get("nvic") or {}).get(key),
+             idx.functions, "a declared function")
     for i, v in enumerate((doc.get("nvic") or {}).get("vectors") or []):
         if not isinstance(v, dict) or not v.get("irqn"):
             continue

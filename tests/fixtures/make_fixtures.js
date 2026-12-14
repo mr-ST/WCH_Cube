@@ -53,6 +53,7 @@ export const FIXTURES = [
       eng.setParam('USART1', 'word', '9 bits');
       eng.setParam('USART1', 'parity', 'Even');
       eng.setParam('USART1', 'stop', '2');
+      eng.setNvicVector('USART1', { enabled: true, preempt: 1, sub: 1 });   // NVIC_SetPriority + NVIC_EnableIRQ
 
       // --- SPI on port C, software NSS so the NSS pin stays free
       eng.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
@@ -203,6 +204,8 @@ export const FIXTURES = [
       eng.setSetting('SYS', 'Debug interface', 'Disable');
       eng.setSetting('PIOC', 'Mode', 'Activated');
       eng.setPiocBench('uart-rx');
+      // X035's default grouping is the startup's 2 levels (CSR 0x804 = 0x3); a system vector compiles it.
+      eng.setNvicVector('SysTick', { enabled: true, preempt: 1, sub: 3 });
     },
   },
   {
@@ -345,8 +348,12 @@ export const FIXTURES = [
       // DMA_InitTypeDef`, plus wiring `DMA_Cmd`); the moment it lands, this fixture goes
       // green with no further edit here, because a `.wchproj` only encodes settings - the
       // generated C it is checked against is produced fresh, from CURRENT data, every run.
-      eng.addDmaRequest('USART1_TX', '1');
+      const usartTx = eng.addDmaRequest('USART1_TX', '1');
       eng.addDmaRequest('USART2_RX', '9');
+      // DMA_ITConfig plus the vector it raises, and a second vector with only a sub-priority.
+      eng.setDmaParam(usartTx, 'tcie', true);
+      eng.setNvicVector('DMA1_Channel1', { enabled: true, preempt: 1, sub: 3 });
+      eng.setNvicVector('USART1', { enabled: true, sub: 7 });
 
       // PIOC, so the program array, `#include "ch32h417_pioc.h"`, the memcpy into
       // PIOC_SRAM_BASE and the NEC host driver meet the real SDK and compiler (the UART
@@ -501,7 +508,8 @@ export const FIXTURES = [
       eng.toggleSetting('ADC1', 'Channels', 'IN16 (temperature sensor, internal)', true);
       eng.setParam('ADC1', 'output_buffer', 'Enable');
       eng.setParam('ADC1', 'trigger', 'TIM1_CC1');
-      eng.addDmaRequest('ADC1');
+      eng.setDmaParam(eng.addDmaRequest('ADC1'), 'tcie', true);
+      eng.setNvicVector('DMA1_Channel1', { enabled: true, preempt: 1, sub: 2 });
       eng.toggleSetting('ADC1', 'Injected channels', 'IN4', true);   // injected sequence on a pad already routed
       // The DS floor for ADCCLK is 14 MHz, and HSI 8 MHz / 2 is 4: run the PLL (48 MHz,
       // ADC 24 MHz) so --strict stays clean with the ADC on.

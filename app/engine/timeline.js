@@ -454,8 +454,8 @@ function irqLanes(adcs, dmas, W) {
     }
     for (const d of dmas) {
       if (d.note || !d.n || dmaVector(d.channel, vectors)?.name !== v.name) continue;
-      if (d.n >= 2) add(`${d.request} HT`, d.ht);
-      add(`${d.request} TC`, d.tc);
+      if (d.n >= 2 && dmaParamValue(d.id, 'htie') === true) add(`${d.request} HT`, d.ht);
+      if (dmaParamValue(d.id, 'tcie') === true) add(`${d.request} TC`, d.tc);
     }
     if (!src.length) continue;
     events.sort((a, b) => a[0] - b[0]);
