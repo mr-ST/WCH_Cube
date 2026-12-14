@@ -39,8 +39,10 @@
     <span class="crumb" id="crumb-mcu">MCU</span>
     <span class="crumb" id="crumb-proj">Untitled.wchproj - Pinout &amp; Configuration</span>
     <div class="spacer"></div>
+    <button type="button" class="issues-btn" id="issues-btn" hidden aria-expanded="false" aria-controls="issues-pop"></button>
     <button class="gen" title="Generate the whole PlatformIO project — one .zip in a browser, a folder on the desktop">GENERATE PROJECT</button>
   </div>
+  <div class="issues-pop" id="issues-pop" role="region" aria-label="Configuration issues" hidden></div>
 
   <div class="tabs" role="tablist" aria-label="Views">
     <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
