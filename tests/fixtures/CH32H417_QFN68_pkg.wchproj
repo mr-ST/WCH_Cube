@@ -115,6 +115,14 @@ peripherals:
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       moe: 'No'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
   TIM2:
     settings:
       Channel1: Disable
@@ -138,6 +146,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM3:
     settings:
       Channel1: PWM Generation CH1
@@ -161,6 +175,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM4:
     settings:
       Channel1: Disable
@@ -183,6 +203,12 @@ peripherals:
       smode: Disable
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
       start: 'No'
   ADC1:
     settings:
@@ -819,6 +845,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM11:
     settings:
       Channel1: Disable
@@ -842,6 +874,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM12:
     settings:
       Channel1: Disable
@@ -865,6 +903,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM5:
     settings:
       Channel1: Disable
@@ -888,6 +932,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM6:
     settings:
       Mode: Disable
@@ -898,6 +948,7 @@ peripherals:
       arpe: false
       trgo: Reset
       start: 'No'
+      it_update: 'No'
   TIM7:
     settings:
       Mode: Disable
@@ -908,6 +959,7 @@ peripherals:
       arpe: false
       trgo: Reset
       start: 'No'
+      it_update: 'No'
   TIM8:
     settings:
       Channel1: Disable
@@ -935,6 +987,14 @@ peripherals:
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       moe: 'No'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
   TIM9:
     settings:
       Channel1: Disable
@@ -958,6 +1018,12 @@ peripherals:
       msm: Disable
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TKEY:
     settings:
       Mode: Disable
