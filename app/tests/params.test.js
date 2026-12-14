@@ -502,6 +502,26 @@ test('H417 dual ADC: each one-click fix clears its own warning', () => {
   assert.equal(e.dmaRequests().some(r => r.owner === 'ADC2'), false);
 });
 
+test('ADC SCAN without DMA: EOC per sequence loses all but the last rank, the fix adds the request', () => {
+  const e = fresh('CH32V003');
+  const scan = () => { e.compute(); return e.E.resourceIssues.find(i => i.kind === 'adc' && /has no DMA — EOC comes once per sequence/.test(i.text)); };
+  const ch = e.M.peripherals.ADC1.settings.find(s => s.name === 'Channels').choices.map(x => x.name);
+  e.toggleSetting('ADC1', 'Channels', ch[0], true);
+  assert.equal(scan(), undefined, 'one channel: RDATAR is not overwritten');
+  e.toggleSetting('ADC1', 'Channels', ch[1], true);
+  const w = scan();
+  assert.match(w.text, /scans 2 regular channels/);
+  e.applyFix(w.fix);
+  assert.deepEqual([e.dmaRequests().map(r => r.owner), scan()], [['ADC1'], undefined]);
+
+  const h = fresh('CH32H417');
+  const hs = pid => { h.compute(); return h.E.resourceIssues.some(i => i.owners.includes(pid) && /has no DMA — EOC/.test(i.text)); };
+  for (const p of ['ADC1', 'ADC2']) for (const c of ['IN1', 'IN2']) h.toggleSetting(p, 'Channels', c, true);
+  assert.deepEqual([hs('ADC1'), hs('ADC2')], [true, true]);
+  h.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  assert.deepEqual([hs('ADC1'), hs('ADC2')], [false, false], 'a dual pair reads through the master DMA - adcDualWarnings owns that');
+});
+
 test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {
   const e = fresh('CH32H417');
   const box = e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').name;

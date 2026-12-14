@@ -405,7 +405,11 @@ DISCNUM, injected JDISCEN, the per-rank injected data offset (JOFRx, one "Inject
 injected channel) and the EOC and JEOC interrupt enables. "No" writes no call. The RM forbids
 DISCEN with JDISCEN and either with JAUTO; each gets a warning with a fix. An EOCIE or JEOCIE
 with its NVIC vector off gets a fix that turns the vector on, and a vector on with neither bit
-set gets a warning. On H417, ADC1 and ADC2 share the ADC1_2 vector.
+set gets a warning. On H417, ADC1 and ADC2 share the ADC1_2 vector. The RM sets EOC at the end
+of the regular group, so an ADC that scans two or more regular channels without a DMA request
+gets a warning: the code can read only the last rank, because each conversion overwrites
+RDATAR. Its fix adds the ADC DMA request. A dual pair skips this check, because the dual-mode
+DMA warning covers it.
 
 **Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
 trigger rate from that timer and the time between two triggers. If the sequence takes longer

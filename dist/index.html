@@ -38478,6 +38478,7 @@ function applyFix(fix) {
     if (fix.op === 'param') setParam(a, b, c);
     else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
+    else if (fix.op === 'dmaAdd') addDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
     else if (fix.op === 'dmaOn') switchControllerOn(a);
     else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
@@ -38869,6 +38870,14 @@ function adcWarnings(clock) {
     }
     if (vec && vec.enabled && vec.peripheral === pid && raw.some(d => d && d.key === 'eocie') && !adcItUsers(vec.name).length) {
       warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE or JEOCIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt (e.g. the analog watchdog)`);
+    }
+    // ADC_STATR EOC is set when the regular GROUP ends (every RM), so with SCAN and no DMA
+    // RDATAR holds only the last rank. A dual pair reads through the master: adcDualWarnings.
+    const reg = selectedChannels(pid).length, pr = adcPair(pid);
+    if (reg > 1 && !(pr && pr.dual && S.periph[pid].settings.Mode === pr.dual) && !dmaRequests().some(r => r.owner === pid)) {
+      const req = dmaAddableRequests().find(r => r.owner === pid);
+      warn(pid, `${pid} scans ${reg} regular channels but has no DMA — EOC comes once per sequence, so your code reads only the last channel and the others are overwritten in RDATAR`,
+        req && { label: `Add DMA ${req.request}`, op: 'dmaAdd', args: [req.request] });
     }
     if (M.peripherals[pid].adc) {
       const t = adcTiming(pid, M, S, clock());
