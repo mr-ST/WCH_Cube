@@ -767,3 +767,30 @@ test('solveClock on CH32V006: the root tap is HCLK itself', () => {
   eng.setClock(res.patch);
   assert.equal(eng.clockCalc().HCLK, 48);
 });
+
+test('clockFix turns the one dial that brings a clock back into specification', () => {
+  const e = fresh('CH32H417');
+  e.setClock({ pre: { USBFS: 2 } });
+  assert.ok(e.clockCalc().over.includes('USBFS'), 'USBFS must be 48 MHz');
+  const fix = e.clockFix('USBFS');
+  assert.equal(fix.label, 'USBFS /2 \u2192 /10', 'its own divider, not a clock other blocks share');
+  e.setClock(fix.patch);
+  assert.deepEqual(e.clockCalc().over, []);
+
+  const v = fresh('CH32V006');
+  v.setClock({ pre: { HB: 2 } });
+  assert.deepEqual(v.clockCalc().over, ['ADC'], 'ADC needs 16 MHz and HCLK is 12');
+  assert.equal(v.clockFix('ADC').label, 'HB /2 \u2192 /1', 'no ADC divider reaches 16 MHz from 12, so HB moves');
+  v.setClock({ hse: 1 });
+  assert.equal(v.clockFix('HSE'), null, 'the crystal is the board, not a setting');
+  assert.equal(v.clockFix('SYSCLK'), null, 'only an entry of over has a fix');
+
+  const w = fresh('CH32V006');
+  w.setClock({ pre: { HB: 16, ADC: 8 } });
+  assert.equal(w.clockFix('ADC'), null, 'HB /1 still leaves ADC /8 at 3 MHz; ADC /1 alone gives 1.5 MHz');
+  const fix2 = w.clockFix('ADC', w.M, w.S, true);
+  assert.equal(fix2.label, 'HB /16 \u2192 /1, ADC /8 \u2192 /1');
+  w.setClock(fix2.patch);
+  assert.deepEqual(w.clockCalc().over, []);
+  assert.deepEqual(Object.keys(fix2.patch), ['pre'], 'no empty pll keys leak into the project');
+});

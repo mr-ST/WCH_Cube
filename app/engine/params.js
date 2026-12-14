@@ -59,8 +59,11 @@ function normDeps(d) {
       // A DMA request named after this peripheral is booked on the DMA tab (ADC_DMACmd).
       out.push({ kind: 'dma', name: 'DMA request', op: 'equals', value: !!dep.dma });
     } else if (dep.channels_any !== undefined) {
-      // At least one of these `checkboxes` choices is ticked (TSVREFE for IN16/IN17).
+      // At least one of these `checkboxes` choices is ticked, in either group (TSVREFE for IN16/IN17).
       out.push({ kind: 'channels', name: 'Channels', op: 'in', value: [].concat(dep.channels_any).map(String) });
+    } else if (dep.injected !== undefined) {
+      // A `group: injected` checkbox setting has (true) or has not (false) a ticked channel.
+      out.push({ kind: 'injected', name: 'Injected channels', op: 'equals', value: !!dep.injected });
     } else if (dep.param !== undefined) {
       out.push({ kind: 'param', name: String(dep.param), ...comparison(dep) });
     } else if (dep.setting !== undefined) {
@@ -118,6 +121,8 @@ function normaliseUncached(raw) {
     struct: d.struct, field: d.field, sdk_field: d.sdk_field,
     sdk_enabled: d.sdk_enabled, sdk_disabled: d.sdk_disabled,
     sdk_call: d.sdk_call, sdk_args: d.sdk_args, sdk_repeat: d.sdk_repeat, sdk_wait: d.sdk_wait,
+    // `$VALUE` comes from another param's per-channel value (injected sample time = SAMPTR, shared with regular)
+    sdk_value_from: d.sdk_value_from,
     // Default emission order is "every struct block, then every sdk_call:" - correct for
     // an ordinary, order-independent call. `before_structs` says this ONE call is a
     // PRECONDITION a struct write in this same peripheral depends on (CH32H417 LPTIM:
@@ -279,9 +284,10 @@ function compare(have, op, want) {
  * number that compiles and configures the wrong op-amp, the exact defect class
  * `CMP_NUM` already cost a round to find.
  */
-export function paramApplies(pid, def, instanceN) {
+export function paramApplies(pid, def, instanceN, seen = new Set()) {
   const deps = def.deps || [];
   if (!deps.length) return true;
+  seen.add(def.key);
   const st = (S.periph[pid] && S.periph[pid].settings) || {};
   const ps = (S.periph[pid] && S.periph[pid].params) || {};
   return deps.every(dep => {
@@ -296,9 +302,17 @@ export function paramApplies(pid, def, instanceN) {
     } else if (dep.kind === 'dma') {
       return ((S.dma && S.dma.requests) || []).some(r => r.request === pid) === dep.value;
     } else if (dep.kind === 'channels') {
-      return selectedChannels(pid).some(c => dep.value.includes(c));
+      return sampledChannels(pid).some(c => dep.value.includes(c));
+    } else if (dep.kind === 'injected') {
+      return (injectedChannels(pid).length > 0) === dep.value;
     } else if (dep.kind === 'setting') have = st[dep.name];
-    else if (dep.kind === 'param') have = ps[dep.name];
+    else if (dep.kind === 'param') {
+      // A param that does not apply holds no value worth testing: the injected EXTTRIG enable
+      // keys on the injected trigger, which itself applies only with an injected channel ticked.
+      const t = defOf(pid, dep.name);
+      if (t && !seen.has(t.key) && !paramApplies(pid, t, instanceN, seen)) return false;
+      have = ps[dep.name];
+    }
     else have = dep.name in ps ? ps[dep.name] : st[dep.name];
     if (have === undefined) return true;
     return compare(have, dep.op || 'equals', dep.value !== undefined ? dep.value : dep.equals);
@@ -339,6 +353,12 @@ export function depProblems(pid, def) {
   const out = [];
   for (const dep of def.deps || []) {
     if (dep.kind === 'dma') continue;
+    if (dep.kind === 'injected') {
+      if (!settings.some(s => s.type === 'checkboxes' && s.group === 'injected')) {
+        out.push(`${def.name}: depends_on injected, but ${pid} has no \`group: injected\` checkboxes setting`);
+      }
+      continue;
+    }
     if (dep.kind === 'channels') {
       const known = settings.filter(s => s.type === 'checkboxes').flatMap(s => s.choices.map(c => String(c.name)));
       for (const v of dep.value) {
@@ -438,17 +458,26 @@ export function selectedChannels(pid) {
   return out.map((s, i) => [s, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
 
-function fileOrderChannels(pid) {
+function fileOrderChannels(pid, injected = false) {
   const P = M.peripherals[pid] || {};
   const st = (S.periph[pid] || {}).settings || {};
   const out = [];
   for (const s of P.settings || []) {
-    if (s.type !== 'checkboxes') continue;
+    if (s.type !== 'checkboxes' || (s.group === 'injected') !== injected) continue;
     const v = st[s.name];
     if (!(v instanceof Set)) continue;
     for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
   }
   return out;
+}
+
+/** The ticked channels of the injected group (`group: injected`), in JSQ rank order = file order. */
+export const injectedChannels = pid => fileOrderChannels(pid, true);
+
+/** Every channel either group samples: the regular sequence, then injected-only ones. */
+export function sampledChannels(pid) {
+  const reg = selectedChannels(pid);
+  return [...reg, ...injectedChannels(pid).filter(s => !reg.includes(s))];
 }
 
 /**
@@ -459,7 +488,7 @@ function fileOrderChannels(pid) {
 export function setChannelOrder(pid, sigs) {
   if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
   if (!Array.isArray(sigs)) throw new Error(`${pid} channel order must be a list`);
-  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes')
+  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes' && s.group !== 'injected')
     .flatMap(s => s.choices.map(c => c.name));
   for (const s of sigs) if (!known.includes(s)) throw new Error(`${pid} has no channel ${s}`);
   if (new Set(sigs).size !== sigs.length) throw new Error(`${pid} channel order names a channel twice`);
@@ -479,13 +508,16 @@ export function channelOrderObject(pid) {
 
 // `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is
 // never below 1; an unknown name gives undefined, which codegen turns into a TODO.
+// SCAN also covers the injected group: without it only one injected rank converts.
 const DERIVE = {
-  channel_count: n => Math.max(1, n),
-  multi_channel: n => n > 1,
+  channel_count: pid => Math.max(1, selectedChannels(pid).length),
+  multi_channel: pid => selectedChannels(pid).length > 1 || injectedChannels(pid).length > 1,
+  injected_count: pid => injectedChannels(pid).length,
+  injected_list: pid => injectedChannels(pid).join(', '),
 };
 export function derivedValue(pid, how) {
   const f = DERIVE[how];
-  return f ? f(selectedChannels(pid).length) : undefined;
+  return f ? f(pid) : undefined;
 }
 
 export function paramValue(pid, key) {
@@ -531,13 +563,13 @@ export function resetParams(pid) {
 }
 
 // ---- per-channel values of a peripheral-level param ------------------------------
-//  A param applied by a `sdk_repeat: channels` call whose arguments take `$VALUE`
-//  (ADC_RegularChannelConfig's sample time) is, in the SDK, one value per ticked
-//  channel. The peripheral-level value stays the default; a channel may override it.
+//  A param applied by a `sdk_repeat: channels` (or `injected`) call whose arguments take
+//  its own `$VALUE` (ADC_RegularChannelConfig's sample time, JOFRx) is, in the SDK, one
+//  value per ticked channel. The peripheral-level value stays the default; a channel may override it.
 //  Storage is `S.periph[pid].chanValues[<key>][<signal>]`, overrides only.
 
 /** True when `d` is applied once per ticked channel with its own value. */
-export const isPerChannel = d => !!d && d.sdk_repeat === 'channels'
+export const isPerChannel = d => !!d && (d.sdk_repeat === 'channels' || d.sdk_repeat === 'injected') && !d.sdk_value_from
   && Array.isArray(d.sdk_args) && d.sdk_args.map(String).includes('$VALUE');
 
 /** The value channel `sig` uses: its override, else the peripheral-level value. */
@@ -561,10 +593,10 @@ export function setChannelValue(pid, key, sig, value) {
   return v;
 }
 
-/** Serialisable overrides for .wchproj - ticked channels only. */
+/** Serialisable overrides for .wchproj - ticked channels only, either group. */
 export function channelValuesObject(pid) {
   const store = (S.periph[pid] || {}).chanValues || {};
-  const on = new Set(selectedChannels(pid));
+  const on = new Set(sampledChannels(pid));
   const out = {};
   for (const [key, m] of Object.entries(store)) {
     const keep = Object.entries(m || {}).filter(([sig]) => on.has(sig));

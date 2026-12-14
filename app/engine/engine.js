@@ -338,11 +338,13 @@ export function setSetting(pid, setting, choice) {
 function syncAdcMode(pid, changed) {
   const P = M.peripherals[pid], st = S.periph[pid];
   const mode = P.adc && (P.settings || []).find(s => s.name === 'Mode' && s.type !== 'checkboxes');
-  const box = mode && P.settings.find(s => s.type === 'checkboxes');
-  if (!box) return;
-  const off = neutralChoice(mode).name, set = st.settings[box.name];
-  if (changed === mode.name) { if (st.settings[mode.name] === off) set.clear(); }
-  else if (!set.size) st.settings[mode.name] = off;
+  // regular Channels and the injected group both count as "a channel is ticked"
+  const boxes = mode ? P.settings.filter(s => s.type === 'checkboxes') : [];
+  if (!boxes.length) return;
+  const ticked = sets => boxes.some(b => sets[b.name].size);
+  const off = neutralChoice(mode).name;
+  if (changed === mode.name) { if (st.settings[mode.name] === off) for (const b of boxes) st.settings[b.name].clear(); }
+  else if (!ticked(st.settings)) st.settings[mode.name] = off;
   else if (st.settings[mode.name] === off) st.settings[mode.name] = mode.choices.find(c => c.name !== off).name;
   // Dual is a state of the pair (DUALMOD is in the master only), so the other ADC follows a
   // user's step into or out of it. Not on load: there a mismatch is reported, not repaired.
@@ -351,7 +353,7 @@ function syncAdcMode(pid, changed) {
   const os = S.periph[pid === pair.master ? pair.slave : pair.master].settings;
   const on = st.settings[mode.name] === pair.dual;
   if (on === (os[mode.name] === pair.dual)) return;
-  os[mode.name] = on ? pair.dual : os[box.name].size ? mode.choices.find(c => c.name !== off).name : off;
+  os[mode.name] = on ? pair.dual : ticked(os) ? mode.choices.find(c => c.name !== off).name : off;
 }
 
 /** A project saved before Mode followed the channels can hold Mode Disable with channels

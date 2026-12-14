@@ -1,5 +1,5 @@
 // =============================================================================
-//  timeline.js — the Timers tab's maths, no DOM. Which enabled timers drive what
+//  timeline.js — the Waveforms tab's maths, no DOM. Which enabled timers drive what
 //  (TRGO -> another timer's ITR, TRGO / CCx -> an ADC or DAC trigger) and what each
 //  output pin does over a time window, worked out from PSC, ARR, CCR, the counter
 //  mode, the slave mode and the dead time. app/ui/timers.js draws what this returns.
@@ -16,9 +16,9 @@ import {
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
-import { dmaRequests, dmaParamValue, dmaControllerOn } from './resources.js';
+import { dmaRequests, dmaParamValue, dmaControllerOn, nvicVectors, adcVector, dmaVector } from './resources.js';
 
-// The rate a timer gets when the Timers tab switches it on with PSC and ARR untouched.
+// The rate a timer gets when the Waveforms tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
 
 const isTimer = pid => /^TIM\d+$/.test(pid);
@@ -158,7 +158,8 @@ export function timerLinks(byId = {}) {
  */
 export function adcTrigger(pid) {
   for (const d of paramDefs(pid)) {
-    if (!d.options || !paramApplies(pid, d)) continue;
+    // The injected group's own trigger (jtrig) does not start the regular sequence.
+    if (!d.options || d.deps.some(x => x.kind === 'injected') || !paramApplies(pid, d)) continue;
     const out = timerTriggerRate(String(paramValue(pid, d.key)));
     if (out) return { key: d.key, ...out };
   }
@@ -180,7 +181,7 @@ function timerTriggerRate(label) {
   return out;
 }
 
-// ---- writers for the Timers tab: each is one undo step ----
+// ---- writers for the Waveforms tab: each is one undo step ----
 
 // The pin-free choice that switches a timer on: "Time base: Enabled (no pins)", or
 // TIM6/7's "Mode: Enabled". null on parts whose timers only come on with a channel.
@@ -429,8 +430,53 @@ export function timerTimeline(W) {
   };
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
-  const dacs = dacLanes(sim, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, sim, byId, W) };
+  const dacs = dacLanes(sim, W), dmas = dmaLanes(adcs, dacs, sim, byId, W);
+  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, W) };
+}
+
+/**
+ * Each enabled vector with a source drawn above: ADC EOC / JEOC (EOCIE / JEOCIE on) and DMA
+ * HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
+ * that long; requests that arrive while it runs set their flag, and the next run serves every
+ * pending flag. A request whose flag is still pending is lost. `load` is the CPU share.
+ * shortcut: other vectors and nesting by priority are not modelled; upgrade with a CPU-time model.
+ */
+function irqLanes(adcs, dmas, W) {
+  const out = [], vectors = nvicVectors();
+  const yes = (pid, k) => String(paramValue(pid, k)) === 'Yes';
+  for (const v of vectors.filter(x => x.enabled)) {
+    const src = [], events = [];
+    const add = (label, ts) => { src.push(label); for (const t of ts) events.push([t, label]); };
+    for (const a of adcs) {
+      if (a.note || adcVector(a.pid, vectors)?.name !== v.name) continue;
+      if (yes(a.pid, 'eocie')) add(`${a.pid} EOC`, a.ends);
+      if (a.jtrigger && yes(a.pid, 'jeocie')) add(`${a.pid} JEOC`, a.jends);
+    }
+    for (const d of dmas) {
+      if (d.note || !d.n || dmaVector(d.channel, vectors)?.name !== v.name) continue;
+      if (d.n >= 2) add(`${d.request} HT`, d.ht);
+      add(`${d.request} TC`, d.tc);
+    }
+    if (!src.length) continue;
+    events.sort((a, b) => a[0] - b[0]);
+    const isr = v.isr_us ? v.isr_us * 1e-6 : null;
+    const lane = { name: v.name, handler: v.handler, src, events, isr, runs: [], lost: [], load: null, note: '' };
+    if (events.length > MAX_PERIODS) { lane.note = `${events.length} interrupt requests in this window`; lane.dense = true; }
+    else if (isr) {
+      let end = -Infinity;
+      const pend = new Set(), run = t => { lane.runs.push([t, t + isr]); end = t + isr; pend.clear(); };
+      for (const [t, s] of events) {
+        while (pend.size && end <= t) run(end);
+        if (t >= end) run(t);
+        else if (pend.has(s)) lane.lost.push([t, s]);
+        else pend.add(s);
+      }
+      if (pend.size) run(end);
+      lane.load = lane.runs.reduce((acc, [a, b]) => acc + Math.max(0, Math.min(b, W) - a), 0) / W;
+    }
+    out.push(lane);
+  }
+  return out;
 }
 
 // A TIMx_UP / TIMx_CHn DMA request as a lane source: update events, or CCn compare matches
@@ -475,7 +521,7 @@ function dmaLanes(adcs, dacs, sim, byId, W) {
       bytes: DMA_BYTES[dmaParamValue(r.id, 'psize')] || null, xfers: [], ht: [], tc: [], stop: null, after: 0, note: '' };
     if (src.note) lane.note = `${src.pid}: ${src.note}`;
     else {
-      const ev = (src.convs ? src.convs.map(c => c[2]) : src.triggers || src.events).filter(t => t < W);
+      const ev = (src.convs ? src.convs.filter(c => !c[4]).map(c => c[2]) : src.triggers || src.events).filter(t => t < W);
       for (const [i, t] of ev.entries()) {
         const k = i + 1, m = circ && n ? (k - 1) % n + 1 : k;
         lane.xfers.push(t);
@@ -531,58 +577,118 @@ function dacLanes(sim, W) {
 /**
  * What a timer-triggered ADC does over [0, W]: each conversion as [start, end of sampling,
  * end of conversion, channel], `ends` where a sequence finishes (EOC with scan), and `missed`
- * triggers that arrive while it is still converting. null for a software-started ADC.
- * shortcut: the trigger-to-sample latency (a few ADC clocks) is drawn as 0, and a trigger
- * during a conversion as lost, which the RM does not state; upgrade with a scope capture.
+ * triggers that arrive while it is still converting. null when neither group has a timer
+ * trigger. The injected group is drawn in `jconvs`/`jtriggers`/`jmissed`, started by its own
+ * timer (jtrig) or, with JAUTO, after each regular sequence. Per the RM (ADC "Trigger
+ * injection"), an injected trigger resets the regular conversion in progress, kept in `convs`
+ * cut short with a 5th element true, and that channel is converted again after the injected
+ * sequence; a regular trigger during an injected sequence waits for it.
+ * shortcut: the trigger-to-sample latency (a few ADC clocks) and the 1-2 ADC clocks JAUTO
+ * inserts between groups are drawn as 0, a trigger during its own group's conversion as
+ * lost, which the RM does not state, and `rate` ignores time taken by injected sequences;
+ * upgrade with a scope capture.
  * In a dual mode with a regular group (RM 11.2.7) the slave follows the master's trigger;
  * interleaved modes start the master 7 (fast) or 14 (slow) ADC clocks after the slave, and
  * slow interleaved restarts each ADC every 28 clocks without CONT. `dual` names the mode
  * and `pairHz` is the pair's combined sample rate in an interleaved mode, on the master.
+ * shortcut: injected groups are not drawn in a dual mode, and in the injected-only dual
+ * modes each ADC is drawn on its own jtrig; model the pair when someone needs it.
  */
 function adcLane(pid, sim, W) {
   const pair = adcPair(pid);
   const dm = pair && pair.dual && [pair.master, pair.slave].every(p => S.periph[p].settings.Mode === pair.dual)
     && ![5, 9].includes(pair.mode) ? pair.mode : null;   // 5, 9: injected group only
   const tr = adcTrigger(dm ? pair.master : pid);
-  if (!tr) return null;
-  const lane = { pid, trigger: dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr.hz, triggers: [], missed: [], convs: [], ends: [], note: '' };
+  const on = key => !dm && paramDefs(pid).find(d => d.key === key && paramApplies(pid, d));
+  const jauto = !!on('jauto') && paramValue(pid, 'jauto') === true;
+  // JAUTO needs the injected external trigger off (RM); Validate says so, the drawing follows JAUTO
+  const jtr = !jauto && on('jtrig') ? timerTriggerRate(String(paramValue(pid, 'jtrig'))) : null;
+  if (!tr && !jtr) return null;
+  const lane = { pid, trigger: !tr ? 'software start' : dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr ? tr.hz : null,
+    triggers: [], missed: [], convs: [], ends: [], note: '',
+    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
   if (dm) lane.dual = pair.modeName;
-  const s = sim[tr.timer], t = adcTiming(pid);
-  if (!s) { lane.note = tr.why; return lane; }
-  if (s.note) { lane.note = `${tr.timer}: ${s.note}`; return lane; }
-  if (!t || !t.perChannel.length) { lane.note = t ? 'no channel is ticked' : 'ADC clock unknown'; return lane; }
+  const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer], t = adcTiming(pid);
+  for (const [x, y] of [[tr, s], [jtr, js]]) {
+    if (!x) continue;
+    if (!y) { lane.note = x.why; return lane; }
+    if (y.note) { lane.note = `${x.timer}: ${y.note}`; return lane; }
+  }
+  if (!t) { lane.note = 'ADC clock unknown'; return lane; }
+  const P = tr ? t.perChannel : [], J = jtr || jauto ? t.perInjected : [];
+  if (!P.length && !(jtr && J.length)) { lane.note = 'no channel is ticked'; return lane; }
   const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
   const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
   const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
-  const cont = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  const yes = k => !!on(k) && String(paramValue(pid, k)) === 'Yes';
+  // DISCEN: each trigger converts the next DISCNUM ranks; JDISCEN: the next injected rank (RM)
+  const disc = yes('disc'), jdisc = !jauto && yes('jdisc');
+  const contOn = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
+  // shortcut: the RM does not say what CONT does with DISCEN, drawn as triggered only; model it if a part documents it
+  const cont = contOn && !disc;
   const off = pid === pair?.master && (slow || fast) ? (slow ? 14 : 7) / hz : 0, period = slow ? 28 / hz : 0;
   if (pid === pair?.master && (slow || fast)) {
-    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (t.perChannel[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
+    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (P[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
   }
   // Conversions per second by the loop's own rules: a trigger that lands while busy is lost.
-  const n = t.perChannel.length, seq = t.perChannel.reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
-  lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
-  const edges = tr.event === 'TRGO' ? s.trgo.edges : s.ccAt(Number(tr.event.slice(2)));
+  const n = P.length, dn = disc ? Math.min(n, Math.max(1, Number(paramValue(pid, 'discnum')) || 1)) : n;
+  const seq = P.slice(0, dn).reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
+  if (n) lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.ceil(n / dn) / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
+  if (disc && n) lane.disc = `discontinuous ×${dn}${contOn ? ', CONT not drawn' : ''}`;
+  if (jdisc && J.length) lane.jdisc = 'injected discontinuous';
+  const edgesOf = (x, y) => !x ? [] : x.event === 'TRGO' ? y.trgo.edges : y.ccAt(Number(x.event.slice(2)));
+  const edges = n ? edgesOf(tr, s) : [], jedges = edgesOf(jtr, js);
+  let ji = 0, jBusy = -Infinity, jk = 0, k = 0;
+  const jRun = j => {                 // one injected sequence from j, or lost while the last one runs
+    if (j < jBusy) { lane.jmissed.push(j); return; }
+    if (jtr) lane.jtriggers.push(j);
+    let x = j;
+    for (const c of jdisc ? [J[jk++ % J.length]] : J) {
+      const b = x + c.samplingCycles / hz, d = b + sar / hz;
+      lane.jconvs.push([x, b, d, c.sig]);
+      x = d;
+    }
+    if (J.length && (!jdisc || jk % J.length === 0)) lane.jends.push(x);   // JEOC: the whole injected group
+    jBusy = x;
+  };
+  const jUntil = u => { while (ji < jedges.length && jedges[ji] < Math.min(u, W)) jRun(jedges[ji++]); };
   let busy = -Infinity;
   for (const e of edges) {
     if (e >= W) break;
     if (e < busy) { lane.missed.push(e); continue; }
+    jUntil(e);
     lane.triggers.push(e);
-    let x = e + off;
+    let x = Math.max(e + off, jBusy);
+    jUntil(x);
     do {
       const x0 = x;
-      for (const c of t.perChannel) {
-        const b = x + c.samplingCycles / hz, d = b + sar / hz;
+      let i = k;
+      for (const stop = Math.min(k + dn, n); i < stop;) {
+        const c = P[i], b = x + c.samplingCycles / hz, d = b + sar / hz, j = jedges[ji];
+        if (ji < jedges.length && j < d && j < W) {
+          ji++;
+          if (j > x) lane.convs.push([x, Math.min(b, j), j, c.sig, true]);
+          jRun(j);
+          x = jBusy;
+          jUntil(x);
+          continue;
+        }
         lane.convs.push([x, b, d, c.sig]);
         x = d;
+        i++;
       }
+      k = i % n;
+      if (k) continue;                // a DISCEN subgroup short of the last rank: no EOC yet
       lane.ends.push(x);
+      if (jauto && J.length) { jRun(x); x = jBusy; }
       if (period) x = x0 + period;
-      if (lane.convs.length > MAX_PERIODS) { lane.note = `${lane.convs.length}+ conversions in this window`; lane.dense = true; return lane; }
+      if (lane.convs.length + lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.convs.length + lane.jconvs.length}+ conversions in this window`; lane.dense = true; return lane; }
     } while (cont && x < W);
     if (cont) break;                  // it never stops, so later triggers change nothing
-    busy = x;
+    busy = k ? x : lane.ends.at(-1);
   }
+  jUntil(W);
+  if (lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.jconvs.length}+ conversions in this window`; lane.dense = true; }
   lane.cont = cont;
   return lane;
 }

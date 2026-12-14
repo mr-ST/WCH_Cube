@@ -331,7 +331,20 @@ function clockHtml(c, r, nodes) {
     const under = new Set(r.under || []);
     const why = n => under.has(n) ? 'below minimum'
       : (((c.prescalers || {})[n] || (c.plls || {})[n] || {}).target_mhz ? 'off target' : 'above maximum');
-    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${why(n)})`).join(', '))}</div>`;
+    // One button per distinct change: one divider often clears several entries at once.
+    // A fault no single dial clears gets a search over two, run on click: it can take
+    // half a second on a big tree. A search that found nothing hides its button until
+    // the clock changes.
+    const fixes = new Map(), state = JSON.stringify(S.clock);
+    if (U.ckNoFix && U.ckNoFix.state !== state) U.ckNoFix = null;
+    for (const n of r.over) {
+      const f = clockFix(n);
+      if (f) { if (!fixes.has(f.label)) fixes.set(f.label, [n, '']); }
+      else if (!(U.ckNoFix && U.ckNoFix.names.includes(n))) fixes.set(`Search two dials for ${n}`, [n, '2']);
+    }
+    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${why(n)})`).join(', '))}`
+      + [...fixes].map(([label, [n, two]]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}"${two ? ' data-two' : ''}>${esc(label)}</button>`).join('')
+      + `</div>`;
   }
   if (c.notes) h += `<div class="cnote">${esc(c.notes)}</div>`;
   if (c.buses) h += `<div class="cnote">Bus assignment \u2014 ` + Object.entries(c.buses)
@@ -568,6 +581,16 @@ function clockSolve(name, mhz) {
   clockApply(res.patch, { name, want: mhz, got: res.got[name], exact: res.exact, changes: res.changes });
 }
 document.getElementById('clock').addEventListener('click', e => {
+  const f = e.target.closest && e.target.closest('button[data-ckfix]');
+  if (f) {
+    const n = f.dataset.ckfix, fix = clockFix(n, M, S, 'two' in f.dataset);
+    if (fix) { clockApply(fix.patch); toast(`${n}: ${fix.label}`); return; }
+    const state = JSON.stringify(S.clock), was = U.ckNoFix && U.ckNoFix.state === state ? U.ckNoFix.names : [];
+    U.ckNoFix = { state, names: [...was, n] };
+    toast(`\u26a0 No change of one or two dials brings ${n} into specification without a new fault \u2014 try another source`);
+    renderClock();
+    return;
+  }
   const b = e.target.closest && e.target.closest('button[data-target]');
   if (!b) return;
   const name = b.dataset.target, inp = document.createElement('input');

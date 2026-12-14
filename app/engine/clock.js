@@ -16,7 +16,7 @@ import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
   channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
-  selectedChannels, paramApplies, channelValue,
+  selectedChannels, injectedChannels, paramApplies, channelValue,
 } from './params.js';
 import { batch } from './history.js';
 
@@ -670,6 +670,79 @@ export function solveClock(targets, m = M, s = S) {
   };
 }
 
+/**
+ * The change that brings `name` (an entry of clockCalc().over) back into specification
+ * without putting anything else out of it, or null. It turns dials only - a divider, a
+ * PLL multiplier, pre-divider or post-divider - never a source, a mux or the crystal,
+ * because those are the user's choice. `two` also tries every pair of dials on the path
+ * that feeds `name`, for a PLL that needs ×mul and /div together. Among the changes that
+ * work it prefers fewer dials, fewer remaining faults, fewer other running clocks moved,
+ * then the smallest change of `name` itself. Returns `{ patch, label }` for setClock().
+ */
+export function clockFix(name, m = M, s = S, two = false) {
+  const c = m && m.clock, k = s && s.clock;
+  if (!c || !k) return null;
+  const cur = clockCalc(m, s);
+  if (!cur.over.includes(name)) return null;
+  const curOver = new Set(cur.over);
+  const p = c.prescalers || {}, fp = firstPre(c), plls = pllList(c);
+  // Each dial: its node and every other setting it offers as [patch, label].
+  const dials = [];
+  for (const [t, v] of Object.entries(p)) {
+    const held = (k.pre || {})[t] ?? (v.options || [])[0];
+    dials.push({ node: t, opts: (v.options || []).filter(d => String(d) !== String(held)).map(d => [{ pre: { [t]: d } }, `${t} /${held} \u2192 /${d}`]) });
+  }
+  for (const q of plls) {
+    if (q.def.output_mhz !== undefined) continue;
+    const st = pllState(q, k);
+    for (const [f, list, sign] of [['mul', q.def.multipliers, '\u00d7'], ['pre', q.def.prediv, '\u00f7'], ['div', q.def.dividers, '/']]) {
+      if (q.sys && f === 'div') continue;
+      dials.push({ node: q.id, opts: (list || []).filter(v => String(v) !== String(st[f])).map(v => [
+        q.sys ? { [f === 'mul' ? 'pllMul' : 'pllPre']: v } : { plls: { [q.id]: { [f]: v } } },
+        `${q.label} ${sign}${st[f]} \u2192 ${sign}${v}`]) });
+    }
+  }
+  const merge = (a, b) => {
+    const o = { ...a, ...b };
+    if (a.pre || b.pre) o.pre = { ...a.pre, ...b.pre };
+    if (a.plls || b.plls) {
+      o.plls = { ...a.plls };
+      for (const [id, st] of Object.entries(b.plls || {})) o.plls[id] = { ...o.plls[id], ...st };
+    }
+    return o;
+  };
+  const tries = dials.flatMap(d => d.opts.map(([patch, label]) => [patch, label, 1]));
+  if (two) {
+    // The nodes upstream of `name`, walked the way clockCalc() resolves them.
+    const up = new Set();
+    for (let n = name, guard = 0; n && guard < 64; guard++) {
+      up.add(n);
+      const q = plls.find(x => x.id === n || x.output === n);
+      if (q) { up.add(q.id); const inp = (q.def.inputs || [])[pllState(q, k).in || 0]; n = inp && inp.source; }
+      else if (n === 'SYSCLK') n = k.sys;
+      else if (n === fp) n = 'SYSCLK';
+      else if (p[n]) { const src = tapSource(p[n], n, k); n = !src || src === fp ? fp : src; }
+      else n = null;
+    }
+    const near = dials.filter(d => up.has(d.node) && d.opts.length);
+    for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+      for (const [pa, la] of near[i].opts) for (const [pb, lb] of near[j].opts) tries.push([merge(pa, pb), `${la}, ${lb}`, 2]);
+    }
+  }
+  const val = (r, n) => (r[n] !== undefined ? r[n] : r.plls && r.plls[n] ? r.plls[n].out : 0);
+  const moved = r => Object.keys(cur.feeding).filter(id => cur.feeding[id] && id !== name).map(id => id.replace(/^(pre|drv|pll):/, ''))
+    .filter(n => Math.abs(val(r, n) - val(cur, n)) > 1e-9 * Math.max(1, val(cur, n))).length;
+  let best = null;
+  for (const [patch, label, n] of tries) {
+    if (n === 2 && best) break;   // singles come first, and one dial always beats two
+    const r = clockCalc(m, { ...s, clock: merge(k, patch) });
+    if (r.over.includes(name) || r.over.some(o => !curOver.has(o))) continue;
+    const key = [n, r.over.length, moved(r), Math.abs(val(r, name) - val(cur, name)) / (val(cur, name) || 1)];
+    const i = best ? key.findIndex((x, j) => x !== best.key[j]) : 0;
+    if (!best || (i >= 0 && key[i] < best.key[i])) best = { key, patch, label };
+  }
+  return best && { patch: best.patch, label: best.label };
+}
 // ---------------------------------------------------------------------------
 //  Derived numbers a peripheral's parameters imply. These belong with the clock
 //  maths because they all start from "which clock actually feeds this block".
@@ -1051,10 +1124,11 @@ export function adcTiming(pid, m = M, s = S, r) {
   const us = total / mhz;                       // cycles / MHz = microseconds
   const ksps = 1000 / us;
   const r3 = x => Math.round(x * 1000) / 1000;
-  const perChannel = selectedChannels(pid).map(sig => {
+  const per = sig => {
     const c = cyclesOf(channelValue(pid, 'sample', sig));
     return { sig, samplingCycles: c, us: r3((c + a.sar_cycles) / mhz), own: c !== cycles };
-  });
+  };
+  const perChannel = selectedChannels(pid).map(per);
   const channels = Math.max(1, perChannel.length);
   const seqUs = perChannel.length ? perChannel.reduce((t, c) => t + (c.samplingCycles + a.sar_cycles) / mhz, 0) : us;
   // the datasheet rate limits the fastest conversion in the sequence
@@ -1088,6 +1162,7 @@ export function adcTiming(pid, m = M, s = S, r) {
     maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
     channels,
     perChannel,
+    perInjected: injectedChannels(pid).map(per),
     fastKsps: Math.round(fastKsps * 100) / 100,
     sequenceUs: r3(seqUs),
     sequenceKhz: Math.round((1000 / seqUs) * 100) / 100,

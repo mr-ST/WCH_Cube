@@ -214,7 +214,7 @@ knowing:
 |---|---|
 | **Pinout & Configuration** | The peripheral tree, the mode/configuration panel, and the chip |
 | **Clock Configuration** | The clock tree, drawn from the part's `clock:` block |
-| **Timers** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC and DAC lanes |
+| **Waveforms** | How the enabled timers link (TRGO → ITR, ADC/DAC triggers), an editor for one timer, and its waveforms with the ADC and DAC lanes |
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
@@ -225,7 +225,10 @@ with no HSE simply has no HSE box — no placeholder, no greyed control.
 
 ![The clock tree for CH32V006](images/app-clock.png)
 
-### Timers
+### Waveforms
+
+The tab was called Timers; it shows the whole timing chain (timers, the ADC conversions they
+trigger, DMA), so it is named for what you see. Internally the view id is still `timers`.
 
 The tab has three parts: a graph of the enabled timers and their links, an editor for the
 selected timer, and the waveforms. The maths is in `app/engine/timeline.js`; the UI only draws.
@@ -280,6 +283,16 @@ trigger to the sampling is not drawn. An ADC with a software start has no lane. 
 dual mode with a regular group, ADC2 gets a lane on ADC1's trigger. Fast interleaved starts
 ADC1 7 ADC clocks after ADC2. Slow interleaved starts it 14 clocks after, and each ADC restarts
 every 28 clocks without CONT (RM 11.2.7). The ADC1 lane shows the pair's combined rate.
+The injected group is drawn in amber on the same lane, on its own timer trigger (J ←) or,
+with JAUTO, after each regular sequence. As the RM says ("Trigger injection"), an injected
+trigger resets the regular conversion in progress, drawn grey, and that channel is converted
+again after the injected sequence; a regular trigger during an injected sequence waits for it.
+A reset conversion makes no DMA transfer. An ADC whose only timer trigger is the injected one
+gets a lane too. Injected groups are not drawn in a dual mode.
+With DISCEN each regular trigger converts the next DISCNUM ranks (the last subgroup may be
+shorter) and EOC comes after the last rank; with JDISCEN each injected trigger converts the
+next injected rank. The RM does not say what CONT does with DISCEN, so the lane draws it
+triggered only and says so.
 
 **DAC lanes.** Under the ADC lanes, each DAC channel that a timer triggers (CH32H417) gets a
 lane. With a triangle wave, the lane draws the counter that each trigger adds to DHR: one
@@ -287,6 +300,15 @@ step up per trigger to the amplitude, then down to 0, so one wave is twice the a
 triggers. The wave frequency shows at the right of the lane. With no wave or a noise wave, the
 lane shows a ▼ per trigger; the noise values are not drawn. The 3 HB clocks from the trigger
 to the output are not drawn. A channel with a software or EXTI trigger has no lane.
+
+**IRQ lanes.** Under the DMA lanes, each enabled NVIC vector gets a lane when a source drawn
+above raises it: ADC EOC with EOCIE, ADC JEOC with JEOCIE, and DMA HT and TC when the request
+has a Buffer length. A tick marks each request. Set "ISR, µs" in NVIC Settings to your
+estimate of the handler's run time, and the lane draws each run as a green bar with the CPU
+load. A request that arrives during a run sets its flag, and the next run serves all pending
+flags. A request whose flag is still pending is lost and drawn as a red ✕. Other vectors and
+nesting by priority are not modelled. The generated code does not call `DMA_ITConfig`, so a
+DMA channel vector that is on gets a Validate warning to enable HT/TC in a USER CODE block.
 
 **Start.** By default the generated code configures a timer but does not start it. "Start
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)
@@ -377,6 +399,27 @@ rank. Until you move one, the rank is the order the MCU file lists the channels;
 newly ticked channel is converted last. The order is saved as `channel_order` only when it
 differs from the file's order.
 
+**Injected group.** "Injected channels" is a second set of channel boxes, as in CubeMX. Its
+channels form a separate sequence of up to four ranks (`ADC_InjectedChannelConfig`, after
+`ADC_InjectedSequencerLengthConfig`), and they do not change the regular sequence or its
+length. While one is ticked, Parameter Settings shows the injected length, sequence, trigger
+and auto-injection (JAUTO). A channel only in the injected group gets an "Injected k" row in
+the per-channel group, and the sampling time is shared when a channel is in both groups. A
+warning names more than four injected channels, and JAUTO with an external injected trigger
+(the RM requires JEXTTRIG=0 then), with a fix that sets the trigger back to software. The
+Waveforms tab draws the injected group on the ADC lane (see ADC lanes).
+
+**Discontinuous mode, offsets, interrupts.** Parameter Settings also sets regular DISCEN with
+DISCNUM, injected JDISCEN, the per-rank injected data offset (JOFRx, one "Injected k" row per
+injected channel) and the EOC and JEOC interrupt enables. "No" writes no call. The RM forbids
+DISCEN with JDISCEN and either with JAUTO; each gets a warning with a fix. An EOCIE or JEOCIE
+with its NVIC vector off gets a fix that turns the vector on, and a vector on with neither bit
+set gets a warning. On H417, ADC1 and ADC2 share the ADC1_2 vector. The RM sets EOC at the end
+of the regular group, so an ADC that scans two or more regular channels without a DMA request
+gets a warning: the code can read only the last rank, because each conversion overwrites
+RDATAR. Its fix adds the ADC DMA request. A dual pair skips this check, because the dual-mode
+DMA warning covers it.
+
 **Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
 trigger rate from that timer and the time between two triggers. If the sequence takes longer
 than that time, the ADC gets a warning, because it is still converting when the next trigger
@@ -410,6 +453,21 @@ interval must be longer than the longer sequence. The trigger, DMA width, missin
 ADC2 DMA warnings carry a button that makes the change in one undo step (`issue.fix`,
 run by `applyFix()`). The channel and sampling warnings have no button, because the right
 channel or sampling time is the user's choice.
+
+**One-click fixes.** A warning with only one correct repair carries the button wherever it
+shows: the Pinout banner, the peripheral and GPIO panels, the NVIC overview and the timer
+side panel. The repairs are: Mode on both ADCs of a dual pair, the slave's dual mode, MOE on
+for a started PWM timer, Half Word on both sides of a 16-bit DMA request, the EXTI group
+vector on, a vector off when its peripheral is off, and an ADC trigger-pin row off when the
+trigger is not the pin. A warning with more than one sensible repair (which pin, which
+channel, which master) only gives the text. The Clock tab's "Out of specification" line
+gets a button too (`clockFix()`): it turns one divider, PLL multiplier or PLL pre-divider
+so that the clock is in specification and nothing else goes out of it. When no single dial
+is enough, the button reads "Search two dials" and, on click, tries every pair of dials on
+the path that feeds the clock (a PLL that needs ×mul and /div together, or HB and the ADC
+divider). The search runs on click because it can take half a second on CH32H417; when it
+finds nothing, the button goes away until the clock changes. It never changes a
+source, a mux or the crystal, so a fault that only a source switch can clear has no fix.
 
 **Long notes.** A parameter note shows two lines. The full text is in its tooltip, and it
 opens while the row has keyboard focus.

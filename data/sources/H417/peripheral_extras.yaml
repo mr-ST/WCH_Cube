@@ -17,6 +17,13 @@
 #   yaml:     a YAML fragment emitted verbatim (indented) at the end of the block. Any
 #             top-level key it defines suppresses the generator's own version of that key
 #             - which is how PWR's `pins:` replaces the plain `pins: { none: true }`.
+#   replace:  a list of [old, new] text pairs applied to `yaml:` before it is emitted, so
+#             one shared template serves instances that differ in a few lines (ADC2's
+#             remap macros, TIM10-12's ITR sources). Each `old` must occur in the fragment,
+#             or the generator stops.
+#
+# Edit here, never in the generated section: `python tools/gen_h417_peripherals.py
+# --splice --refresh --check` (run by tests/h417_dedicated.test.js) fails on any drift.
 #
 # Every statement here cites the datasheet or the reference manual, same rule as anywhere
 # else in data/: a citation is a file:line or a table number, never a family.
@@ -94,30 +101,38 @@ _params:
         help: "USART_CTLR2 STOP[13:12], in register order: 00 = 1, 01 = 0.5, 10 = 2, 11 = 1.5 (ch32h417_usart.h:78-81)."
 
   spi: &spi_params |
-    # THE PRESCALER MACROS ARE NOT THE CH32V00x SET EITHER. ch32h417_spi.h:106-113 names
-    # them SPI_BaudRatePrescaler_Mode0..Mode7, not _2 / _4 / ... / _256. Which divider each
-    # Mode selects depends on the SPI clock tree, which is not modelled here, so the options
-    # carry the header's own names rather than a division this file cannot yet prove.
-    # Copying CH32V006's list would fail verify_sdk_names.py. Same block as SPI1/SPI2:
-    # ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`, and SPI_Init()
-    # (ch32h417_spi.h:198) takes either.
+    max_sck_mhz: 75
+    # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
+    # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
+    # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
     params:
       - key: prescaler
         name: Baud rate prescaler
         struct: SPI_InitTypeDef
         sdk_field: SPI_BaudRatePrescaler
         type: enum
-        default: Mode 3
+        default: "/16 (HS /5)"
         options:
-          - { name: Mode 0, value: 0, sdk: SPI_BaudRatePrescaler_Mode0 }
-          - { name: Mode 1, value: 1, sdk: SPI_BaudRatePrescaler_Mode1 }
-          - { name: Mode 2, value: 2, sdk: SPI_BaudRatePrescaler_Mode2 }
-          - { name: Mode 3, value: 3, sdk: SPI_BaudRatePrescaler_Mode3 }
-          - { name: Mode 4, value: 4, sdk: SPI_BaudRatePrescaler_Mode4 }
-          - { name: Mode 5, value: 5, sdk: SPI_BaudRatePrescaler_Mode5 }
-          - { name: Mode 6, value: 6, sdk: SPI_BaudRatePrescaler_Mode6 }
-          - { name: Mode 7, value: 7, sdk: SPI_BaudRatePrescaler_Mode7 }
-        help: "SPI_CTLR1 BR[5:3], codes 000..111. The header names these Mode0..Mode7 rather than by divider (ch32h417_spi.h:106-113)."
+          - { name: "/2",           legacy: Mode 0, value: 0, div: 2,   hs_div: 2, sdk: SPI_BaudRatePrescaler_Mode0 }
+          - { name: "/4 (HS /3)",   legacy: Mode 1, value: 1, div: 4,   hs_div: 3, sdk: SPI_BaudRatePrescaler_Mode1 }
+          - { name: "/8 (HS /4)",   legacy: Mode 2, value: 2, div: 8,   hs_div: 4, sdk: SPI_BaudRatePrescaler_Mode2 }
+          - { name: "/16 (HS /5)",  legacy: Mode 3, value: 3, div: 16,  hs_div: 5, sdk: SPI_BaudRatePrescaler_Mode3 }
+          - { name: "/32 (HS /6)",  legacy: Mode 4, value: 4, div: 32,  hs_div: 6, sdk: SPI_BaudRatePrescaler_Mode4 }
+          - { name: "/64 (HS /7)",  legacy: Mode 5, value: 5, div: 64,  hs_div: 7, sdk: SPI_BaudRatePrescaler_Mode5 }
+          - { name: "/128 (HS /8)", legacy: Mode 6, value: 6, div: 128, hs_div: 8, sdk: SPI_BaudRatePrescaler_Mode6 }
+          - { name: "/256 (HS /9)", legacy: Mode 7, value: 7, div: 256, hs_div: 9, sdk: SPI_BaudRatePrescaler_Mode7 }
+        help: "SPI_CTLR1 BR[5:3], codes 000..111 (RM 23.4.1): /2../256 normally, or linear /2../9 when HSCR high-speed mode is enabled."
+      - key: high_speed
+        name: High-speed mode (HSCR)
+        sdk_call: SPI_HighSpeedMode_Config
+        sdk_args: [$HANDLE, $VALUE, ENABLE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: "Mode 1 (HSRXEN)", value: 1, sdk: SPI_HIGH_SPEED_MODE1 }
+          - { name: "Mode 2 (HSRXEN + HSRXEN2)", value: 5, sdk: SPI_HIGH_SPEED_MODE2 }
+        help: "SPIx_HSCR (RM 23.4.10). Switches BR[2:0] to linear /2../9; Mode 2 requires SPI PCLK >= 120 MHz."
       - key: cpol
         name: Clock polarity (CPOL)
         struct: SPI_InitTypeDef
@@ -291,6 +306,166 @@ _params:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:17007, 19308). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM2 TRGO)"
+        options:
+          - { name: "ITR0 (TIM2 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM2 }
+          - { name: "ITR1 (TIM3 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM3 }
+          - { name: "ITR2 (TIM4 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM4 }
+          - { name: "ITR3 (TIM8 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM8 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+    # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
+    # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
+    # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
+    # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
+    channel_params:
+      struct: TIM_OCInitTypeDef
+      applies_per: channel
+      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+      channels:
+        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+      params:
+        - key: ocmode
+          name: Output compare mode
+          sdk_field: TIM_OCMode
+          type: enum
+          group: Basic
+          default: PWM mode 1
+          options:
+            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+        - key: pulse
+          name: Pulse (compare value)
+          sdk_field: TIM_Pulse
+          type: int
+          group: Basic
+          default: 0
+          min: 0
+          max: 65535
+          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+        - key: ocpolarity
+          name: Output polarity
+          sdk_field: TIM_OCPolarity
+          type: enum
+          group: Basic
+          default: High
+          options:
+            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+        - key: outputstate
+          name: Output state
+          sdk_field: TIM_OutputState
+          type: enum
+          group: Basic
+          default: Enable
+          options:
+            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
 
   tim_adv: &tim_adv_params |
     # Advanced-control time base, identical to TIM1's. TIM8 is the other instance
@@ -359,6 +534,229 @@ _params:
         min: 0
         max: 255
         help: "TIM8_RPTCR. An update event happens every (value + 1) counter cycles. Advanced timer only: TIM_TimeBaseInit() writes RPTCR for TIM1 and TIM8 and no other instance, so it is ABSENT from TIM2-TIM12 rather than offered and ignored."
+      - key: deadtime
+        name: Dead time (DTG)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_DeadTime
+        sdk_note: "A DIFFERENT struct from the time base: dead time lives in TIM_BDTRInitTypeDef and is applied by TIM_BDTRConfig (ch32h417_tim.h:472), not TIM_TimeBaseInit."
+        type: int
+        default: 0
+        min: 0
+        max: 255
+        help: "TIMx_BDTR DTG[7:0], the gap between a channel and its complementary output. 0xx: DTG x tDTS, 10x: (64 + DTG[5:0]) x 2 tDTS, 110: (32 + DTG[4:0]) x 8 tDTS, 111: (32 + DTG[4:0]) x 16 tDTS; tDTS = CKD / timer clock (RM TIMx_BDTR)."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:17007, 19308). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM4 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM4 }
+          - { name: "ITR3 (TIM5 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM5 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: moe
+        name: Main output enable (MOE)
+        group: Start
+        sdk_call: TIM_CtrlPWMOutputs
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_BDTR MOE. Without it this advanced timer drives no output pin, whatever the channel settings say. Runs at the end of WCHCube_Init, before the counter starts."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+    # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
+    # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
+    # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
+    # TIM8. Functions: ch32h417_tim.h:466-469.
+    # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
+    channel_params:
+      struct: TIM_OCInitTypeDef
+      applies_per: channel
+      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+      channels:
+        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "PWM Generation CH1 CH1N", "Output Compare CH1"] }
+        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "PWM Generation CH2 CH2N", "Output Compare CH2"] }
+        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "PWM Generation CH3 CH3N", "Output Compare CH3"] }
+        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+      params:
+        - key: ocmode
+          name: Output compare mode
+          sdk_field: TIM_OCMode
+          type: enum
+          group: Basic
+          default: PWM mode 1
+          options:
+            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+        - key: pulse
+          name: Pulse (compare value)
+          sdk_field: TIM_Pulse
+          type: int
+          group: Basic
+          default: 0
+          min: 0
+          max: 65535
+          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+        - key: ocpolarity
+          name: Output polarity
+          sdk_field: TIM_OCPolarity
+          type: enum
+          group: Basic
+          default: High
+          options:
+            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+        - key: outputstate
+          name: Output state
+          sdk_field: TIM_OutputState
+          type: enum
+          group: Basic
+          default: Enable
+          options:
+            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+        - key: outputnstate
+          name: Complementary output state
+          sdk_field: TIM_OutputNState
+          type: enum
+          group: Advanced
+          default: Disable
+          options:
+            - { name: Disable, value: 0, sdk: TIM_OutputNState_Disable }
+            - { name: Enable,  value: 1, sdk: TIM_OutputNState_Enable }
+          help: "TIMx_CCER CCxNE (ch32h417_tim.h:203-204). ch32h417_tim.h:59 marks it valid only for TIM1 and TIM8."
+        - key: ocnpolarity
+          name: Complementary output polarity
+          sdk_field: TIM_OCNPolarity
+          type: enum
+          group: Advanced
+          default: High
+          options:
+            - { name: High, value: 0, sdk: TIM_OCNPolarity_High }
+            - { name: Low,  value: 1, sdk: TIM_OCNPolarity_Low }
+          help: "TIMx_CCER CCxNP (ch32h417_tim.h:195-196). TIM1 and TIM8 only."
+        - key: ocidlestate
+          name: Idle state
+          sdk_field: TIM_OCIdleState
+          type: enum
+          group: Advanced
+          default: Reset
+          options:
+            - { name: Reset, value: 0, sdk: TIM_OCIdleState_Reset }
+            - { name: Set,   value: 1, sdk: TIM_OCIdleState_Set }
+          help: "TIMx_CTLR2 OISx (ch32h417_tim.h:241-242) - the pin level while the outputs are off by break or MOE. TIM1 and TIM8 only."
+        - key: ocnidlestate
+          name: Complementary idle state
+          sdk_field: TIM_OCNIdleState
+          type: enum
+          group: Advanced
+          default: Reset
+          options:
+            - { name: Reset, value: 0, sdk: TIM_OCNIdleState_Reset }
+            - { name: Set,   value: 1, sdk: TIM_OCNIdleState_Set }
+          help: "TIMx_CTLR2 OISxN (ch32h417_tim.h:245-246). TIM1 and TIM8 only."
 
   tim_basic: &tim_basic_params |
     # BASIC TIMER - A PRESCALER, AN AUTO-RELOAD AND NOTHING ELSE, and the three rows the
@@ -399,6 +797,32 @@ _params:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7 (RM 16.4.1, CH32H417RM.md:20474)."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
 
   tim_gp32: &tim_gp32_params |
     # 32-BIT GENERAL-PURPOSE TIME BASE, WITH ITS OWN STRUCT AND ITS OWN INIT CALL.
@@ -466,6 +890,168 @@ _params:
         type: bool
         default: false
         help: "TIMx_CTLR1 ARPE, bit 7."
+      # MASTER/SLAVE - RM 14.3.10 / 15.3.8, ch32h417_tim.h:333-410. Every reset-state option is
+      # sdk_skip, so a project that leaves these alone generates exactly what it did before.
+      - key: trgo
+        name: Trigger output (TRGO)
+        group: Master/Slave
+        sdk_call: TIM_SelectOutputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Reset
+        options:
+          - { name: Reset,  value: 0, sdk: TIM_TRGOSource_Reset, sdk_skip: true }
+          - { name: Enable, value: 1, sdk: TIM_TRGOSource_Enable }
+          - { name: Update, value: 2, sdk: TIM_TRGOSource_Update }
+          - { name: Compare pulse,  value: 3, sdk: TIM_TRGOSource_OC1 }
+          - { name: OC1REF,         value: 4, sdk: TIM_TRGOSource_OC1Ref }
+          - { name: OC2REF,         value: 5, sdk: TIM_TRGOSource_OC2Ref }
+          - { name: OC3REF,         value: 6, sdk: TIM_TRGOSource_OC3Ref }
+          - { name: OC4REF,         value: 7, sdk: TIM_TRGOSource_OC4Ref }
+        help: "TIMx_CTLR2 MMS[6:4]. What this timer sends to the ITRx input of other timers and to ADC/DAC trigger inputs. Update = one pulse per update event, so a slave in external clock mode 1 counts this timer's update rate."
+      - key: ccds
+        name: CCx DMA request on
+        group: DMA
+        sdk_call: TIM_SelectCCDMA
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: CCx event
+        options:
+          - { name: CCx event,    value: 0, sdk: DISABLE, sdk_skip: true }
+          - { name: Update event, value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR2 CCDS, bit 3 (RM:17007, 19308). When a TIMx_CHn DMA request fires: at the CCn compare match or capture (0, reset), or at the update event (1)."
+      - key: ts
+        name: Trigger input (TS)
+        group: Master/Slave
+        sdk_call: TIM_SelectInputTrigger
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: "ITR0 (TIM1 TRGO)"
+        options:
+          - { name: "ITR0 (TIM1 TRGO)", value: 0, sdk: TIM_TS_ITR0, master: TIM1 }
+          - { name: "ITR1 (TIM2 TRGO)", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }
+          - { name: "ITR2 (TIM10 TRGO)", value: 2, sdk: TIM_TS_ITR2, master: TIM10 }
+          - { name: "ITR3 (TIM11 TRGO)", value: 3, sdk: TIM_TS_ITR3, master: TIM11 }
+          - { name: "TI1F_ED (CH1 both edges)", value: 4, sdk: TIM_TS_TI1F_ED }
+          - { name: "TI1FP1 (CH1)",             value: 5, sdk: TIM_TS_TI1FP1 }
+          - { name: "TI2FP2 (CH2)",             value: 6, sdk: TIM_TS_TI2FP2 }
+          - { name: "ETRF (ETR pin)",           value: 7, sdk: TIM_TS_ETRF }
+        help: "TIMx_SMCFGR TS[6:4]. ITRx is another timer's TRGO (RM Table 14-2 / 15-2). Emitted before the slave mode because the RM allows TS to change only while SMS = 000."
+      - key: smode
+        name: Slave mode (SMS)
+        group: Master/Slave
+        sdk_call: TIM_SelectSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable,               value: 0, sdk_skip: true }
+          - { name: Reset,                 value: 4, sdk: TIM_SlaveMode_Reset }
+          - { name: Gated,                 value: 5, sdk: TIM_SlaveMode_Gated }
+          - { name: Trigger,               value: 6, sdk: TIM_SlaveMode_Trigger }
+          - { name: External clock mode 1, value: 7, sdk: TIM_SlaveMode_External1 }
+        help: "TIMx_SMCFGR SMS[2:0]. Reset restarts the counter on each trigger, Gated counts while the trigger is high, Trigger starts the counter, External clock mode 1 counts trigger edges instead of the bus clock."
+      - key: msm
+        name: Master/slave mode (MSM)
+        group: Master/Slave
+        sdk_call: TIM_SelectMasterSlaveMode
+        sdk_args: [$HANDLE, $VALUE]
+        when: { "Encoder Mode": Disable }
+        depends_on: { param: smode, ne: Disable }
+        type: enum
+        default: Disable
+        options:
+          - { name: Disable, value: 0, sdk: TIM_MasterSlaveMode_Disable, sdk_skip: true }
+          - { name: Enable,  value: 1, sdk: TIM_MasterSlaveMode_Enable }
+        help: "TIMx_SMCFGR MSM, bit 7. Delays the trigger input so this timer and the timers it drives through TRGO start on the same clock."
+      - key: encoder
+        name: Encoder mode
+        group: Master/Slave
+        when: { "Encoder Mode": Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          - { name: "Mode 1: TI1 edges (x2)",         value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+        help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: start
+        name: Start after init
+        group: Start
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: smode, ne: Trigger }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No",  value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+    # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
+    # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
+    # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
+    # declare TIM9_12_OC1Init..OC4Init, which write CHnCVR_32. TIM_OC1Init would
+    # truncate the compare value to 16 bits, as the time base would its period.
+    # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
+    channel_params:
+      struct: TIM9_12_OCInitTypeDef
+      applies_per: channel
+      sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
+      channels:
+        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+      params:
+        - key: ocmode
+          name: Output compare mode
+          sdk_field: TIM_OCMode
+          type: enum
+          group: Basic
+          default: PWM mode 1
+          options:
+            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+        - key: pulse
+          name: Pulse (compare value)
+          sdk_field: TIM_Pulse
+          type: int
+          group: Basic
+          default: 0
+          min: 0
+          max: 4294967295
+          help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+        - key: ocpolarity
+          name: Output polarity
+          sdk_field: TIM_OCPolarity
+          type: enum
+          group: Basic
+          default: High
+          options:
+            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+        - key: outputstate
+          name: Output state
+          sdk_field: TIM_OutputState
+          type: enum
+          group: Basic
+          default: Enable
+          options:
+            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
 
   # THE SAMPLING TIMES ARE NOT THE CH32V00x SET, and this is the third time on this part
   # that copying a sibling's list would have shipped eight wrong numbers. RM 11.3.5
@@ -481,6 +1067,10 @@ _params:
   # or call for it), so the labels below are the ADC_SMP_SELx = 0 reading and the other one
   # is stated in the help rather than averaged into it.
   adc: &adc_params |
+    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
+    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
+    # RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1", dual_slave: ADC2 }
     params:
       # PER CHANNEL, not per peripheral: ADC_InitTypeDef has no sample-time member at all.
       # Sample time is the fourth argument of ADC_RegularChannelConfig(ADCx, channel, rank,
@@ -553,8 +1143,8 @@ _params:
         sdk_enabled: ENABLE
         sdk_disabled: DISABLE
         type: bool
-        default: false
-        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - turn it on whenever more than one channel is ticked."
+        derive: multi_channel
+        help: "ADCx_CTLR1 SCAN, bit 8. Converts the whole regular sequence rather than only its first channel - on whenever more than one channel is ticked."
       - key: cont
         name: Continuous conversion
         struct: ADC_InitTypeDef
@@ -569,14 +1159,11 @@ _params:
         struct: ADC_InitTypeDef
         sdk_field: ADC_NbrOfChannel
         type: int
-        default: 1
-        min: 1
-        max: 16
+        derive: channel_count
         help: >
-          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence. Set it to the number of
-          channels you ticked on the Channels row: ADC_Init() writes
-          (ADC_NbrOfChannel - 1) into the field (ch32h417_adc.c), so this is a count and not
-          an index, and leaving it at 0 would write 0xFF - 1 rather than "no channels".
+          ADCx_RSQR1 L[23:20], the LENGTH of the regular sequence: the number of channels
+          ticked on the Channels row. ADC_Init() writes (ADC_NbrOfChannel - 1) into the
+          field (ch32h417_adc.c), so 0 would wrap to 0xFF rather than mean "no channels".
       - key: trig
         name: External trigger
         struct: ADC_InitTypeDef
@@ -595,8 +1182,8 @@ _params:
           - { name: Software trigger (SWSTART), value: 7, sdk: ADC_ExternalTrigConv_None }
         help: >
           ADCx_CTLR2 EXTSEL[19:17], codes 000..111 (RM 11.3.3, CH32H417RM.md:14768).
-          EXTSEL=6 selects EXTI11 at reset or TIM8 TRGO with the corresponding ADC
-          regular trigger AFIO remap (RM Tables 9-28 and 9-30).
+          EXTSEL=6 selects EXTI11 at reset; TIM8 TRGO additionally requires the
+          ADC1 regular trigger AFIO remap (RM Table 9-28).
           NOTE THE LAST ONE'S TWO NAMES, recorded rather than reconciled: the SPL macro is
           spelled ADC_ExternalTrigConv_None (ch32h417_adc.h:78) and the reference manual
           calls code 111 "SWSTART software trigger". They are the same encoding; the label
@@ -644,6 +1231,214 @@ _params:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
+      # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
+      # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
+      # input buffer off (it is switched back on afterwards when the row above enables it),
+      # and before TSVREFE, which forces the buffer on. `const:` rows are fixed calls, not
+      # choices, so the UI does not draw them.
+      - key: dma_en
+        name: DMA request enable
+        const: ENABLE
+        sdk_call: ADC_DMACmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { dma: true }
+      - key: adon
+        name: ADC power-on (ADON)
+        const: ENABLE
+        sdk_call: ADC_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+      - key: cal_buf_off
+        name: Input buffer off for calibration
+        const: DISABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: cal_reset
+        name: Calibration reset (RSTCAL)
+        const: RSTCAL
+        sdk_call: ADC_ResetCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetResetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal
+        name: Calibration (CAL)
+        const: CAL
+        sdk_call: ADC_StartCalibration
+        sdk_args: [$HANDLE]
+        sdk_wait: ADC_GetCalibrationStatus
+        sdk_call_order: after_init
+      - key: cal_buf_on
+        name: Input buffer back on
+        const: ENABLE
+        sdk_call: ADC_BufferCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: buffer, equals: Enabled }
+      - key: tsvref
+        name: Temperature sensor / Vrefint enable (TSVREFE)
+        const: ENABLE
+        sdk_call: ADC_TempSensorVrefintCmd
+        sdk_args: [$VALUE]
+        sdk_call_order: after_init
+        depends_on: { channels_any: ["IN16 (temperature sensor, internal)", "IN17 (internal reference voltage, internal)"] }
+      - key: trig_afio_clock
+        name: AFIO clock for TIM8 trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: trig, equals: TIM8 TRGO }
+      - key: trig_remap
+        name: ADC1 regular trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC1_ETRGREG, $VALUE] # ch32h417_gpio.h:84
+        sdk_call_order: before_structs
+        depends_on: { param: trig, equals: TIM8 TRGO }
+      - key: exttrig
+        name: External trigger enable (EXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC1 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC1_ETRGINJ, $VALUE] # ch32h417_gpio.h:85
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
 
   # CAN1/CAN2/CAN3 share ONE struct, ONE init function, same shape as the usart/spi/i2c
   # templates above - ch32h417.h:1743-1747 casts all three CAN_TypeDef* bases identically
@@ -2792,12 +3587,29 @@ extras:
   TIM7:  { yaml: *tim_basic_params }
   TIM8:  { yaml: *tim_adv_params }
   TIM9:  { yaml: *tim_gp32_params }
-  TIM10: { yaml: *tim_gp32_params }
-  TIM11: { yaml: *tim_gp32_params }
-  TIM12: { yaml: *tim_gp32_params }
+  TIM10:
+    yaml: *tim_gp32_params
+    replace:
+      - ["      - { name: \"ITR1 (TIM2 TRGO)\", value: 1, sdk: TIM_TS_ITR1, master: TIM2 }\n      - { name: \"ITR2 (TIM10 TRGO)\", value: 2, sdk: TIM_TS_ITR2, master: TIM10 }\n      - { name: \"ITR3 (TIM11 TRGO)\", value: 3, sdk: TIM_TS_ITR3, master: TIM11 }", "      - { name: \"ITR1 (TIM8 TRGO)\", value: 1, sdk: TIM_TS_ITR1, master: TIM8 }\n      - { name: \"ITR2 (TIM2 TRGO)\", value: 2, sdk: TIM_TS_ITR2, master: TIM2 }\n      - { name: \"ITR3 (TIM9 TRGO)\", value: 3, sdk: TIM_TS_ITR3, master: TIM9 }"]
+  TIM11:
+    yaml: *tim_gp32_params
+    replace:
+      - ["      - { name: \"ITR2 (TIM10 TRGO)\", value: 2, sdk: TIM_TS_ITR2, master: TIM10 }\n      - { name: \"ITR3 (TIM11 TRGO)\", value: 3, sdk: TIM_TS_ITR3, master: TIM11 }", "      - { name: \"ITR2 (TIM9 TRGO)\", value: 2, sdk: TIM_TS_ITR2, master: TIM9 }\n      - { name: \"ITR3 (TIM12 TRGO)\", value: 3, sdk: TIM_TS_ITR3, master: TIM12 }"]
+  TIM12:
+    yaml: *tim_gp32_params
+    replace:
+      - ["      - { name: \"ITR2 (TIM10 TRGO)\", value: 2, sdk: TIM_TS_ITR2, master: TIM10 }", "      - { name: \"ITR2 (TIM9 TRGO)\", value: 2, sdk: TIM_TS_ITR2, master: TIM9 }"]
 
   ADC1: { yaml: *adc_params }
-  ADC2: { yaml: *adc_params }
+  ADC2:
+    yaml: *adc_params
+    replace:
+      - ["# RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs\n# channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).\n# RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.\nadc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: \"x1\", dual_slave: ADC2 }", "adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: \"x1\" }\n"]
+      - ["      ADC1 regular trigger AFIO remap (RM Table 9-28).", "      ADC2 regular trigger AFIO remap (RM Table 9-30 and AFIO_PCFR1 bit 3)."]
+      - ["    name: ADC1 regular trigger remap to TIM8", "    name: ADC2 regular trigger remap to TIM8"]
+      - ["    sdk_args: [GPIO_Remap_ADC1_ETRGREG, $VALUE] # ch32h417_gpio.h:84", "    sdk_args: [GPIO_Remap_ADC2_ETRGREG, $VALUE] # ch32h417_gpio.h:86"]
+      - ["    name: ADC1 injected trigger remap to TIM8", "    name: ADC2 injected trigger remap to TIM8"]
+      - ["    sdk_args: [GPIO_Remap_ADC1_ETRGINJ, $VALUE] # ch32h417_gpio.h:85", "    sdk_args: [GPIO_Remap_ADC2_ETRGINJ, $VALUE] # ch32h417_gpio.h:87"]
 
   CAN1: { yaml: *can_params }
   CAN2: { yaml: *can_params }
@@ -5370,6 +6182,13 @@ extras:
       NEC, Single-Wire, UART) - not by filling an init struct this generator could emit.
       `params:` is deliberately empty rather than filled with register-address rows no
       `codegen.init_structs` entry could ever apply. TASKS.md carries the finding.
+    yaml: |
+      # examples: the shipped programs the PIOC tab runs on its emulator (piocbench.js);
+      # their host constants are timed for HCLK `mhz`.
+      examples:
+        mhz: 100
+        header: ch32h417_pioc.h
+
 
   # ECDC - RM ch.41 "Encryption Module". `ECDC_Init(ECDC_InitTypeDef*)`
   # (ch32h417_ecdc.h:115) takes the struct alone - one engine on this part - `no_handle:

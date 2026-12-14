@@ -477,6 +477,8 @@ test('H417 dual ADC: Dual moves both ADCs, one DUALMOD for the pair, and each RM
   obj.peripherals.ADC2.settings.Mode = 'Independent';
   e.projectApply(e.yamlDump(obj));
   assert.deepEqual([modes(), dual(/ADC1 is Dual .* but ADC2 is Independent/)], [[DUAL, 'Independent'], 1], 'a mixed file is reported, not repaired');
+  e.applyFix(e.E.resourceIssues.find(i => /but ADC2 is Independent/.test(i.text)).fix);
+  assert.deepEqual(modes(), [DUAL, DUAL], 'until the user clicks its fix');
 });
 
 test('H417 dual ADC: each one-click fix clears its own warning', () => {
@@ -498,6 +500,26 @@ test('H417 dual ADC: each one-click fix clears its own warning', () => {
   e.addDmaRequest('ADC2');
   e.applyFix(issue(/only ADC1 has DMA/).fix);
   assert.equal(e.dmaRequests().some(r => r.owner === 'ADC2'), false);
+});
+
+test('ADC SCAN without DMA: EOC per sequence loses all but the last rank, the fix adds the request', () => {
+  const e = fresh('CH32V003');
+  const scan = () => { e.compute(); return e.E.resourceIssues.find(i => i.kind === 'adc' && /has no DMA — EOC comes once per sequence/.test(i.text)); };
+  const ch = e.M.peripherals.ADC1.settings.find(s => s.name === 'Channels').choices.map(x => x.name);
+  e.toggleSetting('ADC1', 'Channels', ch[0], true);
+  assert.equal(scan(), undefined, 'one channel: RDATAR is not overwritten');
+  e.toggleSetting('ADC1', 'Channels', ch[1], true);
+  const w = scan();
+  assert.match(w.text, /scans 2 regular channels/);
+  e.applyFix(w.fix);
+  assert.deepEqual([e.dmaRequests().map(r => r.owner), scan()], [['ADC1'], undefined]);
+
+  const h = fresh('CH32H417');
+  const hs = pid => { h.compute(); return h.E.resourceIssues.some(i => i.owners.includes(pid) && /has no DMA — EOC/.test(i.text)); };
+  for (const p of ['ADC1', 'ADC2']) for (const c of ['IN1', 'IN2']) h.toggleSetting(p, 'Channels', c, true);
+  assert.deepEqual([hs('ADC1'), hs('ADC2')], [true, true]);
+  h.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  assert.deepEqual([hs('ADC1'), hs('ADC2')], [false, false], 'a dual pair reads through the master DMA - adcDualWarnings owns that');
 });
 
 test('ADC trigger: its rate comes from the timer, and a sequence longer than the gap between triggers warns', () => {
@@ -590,6 +612,69 @@ test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is
   assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a software start has no place on this time axis');
 });
 
+test('ADC lane: an injected trigger resets the regular conversion, JAUTO follows each sequence', () => {
+  const e = fresh('CH32H417');
+  for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
+  e.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('ADC1', 'cont', true);
+  for (const t of ['TIM3', 'TIM4']) { e.timerEnable(t); e.setParam(t, 'trgo', 'Update'); e.setParam(t, 'prescaler', 0); }
+  e.setParam('ADC1', 'jtrig', 'TIM4 TRGO');
+  const seq = e.adcTiming('ADC1').sequenceUs * 1e-6, clk = e.timerFrequency('TIM4').clockMhz * 1e6;
+  e.setParam('TIM4', 'period', Math.round(seq * 2.3 * clk));
+  e.setParam('TIM3', 'period', Math.round(seq * clk));
+  const lane = () => e.timerTimeline(20 * seq).adcs.find(a => a.pid === 'ADC1');
+  let a = lane();
+  assert.equal(a.jtrigger, 'TIM4 TRGO');
+  assert.ok(a.jtriggers.length >= 5 && a.jconvs.length === a.jtriggers.length, 'one IN2 conversion per injected trigger');
+  assert.ok(a.jconvs.every(c => c[3] === 'IN2'));
+  const cuts = a.convs.filter(c => c[4]);
+  assert.ok(cuts.length >= 4, 'continuous regular: injected triggers land mid-conversion');
+  for (const c of cuts) {
+    const j = a.jconvs.find(x => x[0] === c[2]);
+    assert.ok(j, 'the cut ends where the injected sequence starts');
+    assert.equal(a.convs.find(x => x[0] === j[2])[3], c[3], 'the reset channel is converted again after it');
+  }
+  const ok = a.convs.filter(c => !c[4]);
+  assert.ok(a.jconvs.every(j => ok.every(c => c[2] <= j[0] || c[0] >= j[2])), 'the groups never overlap');
+  e.addDmaRequest('ADC1');
+  assert.deepEqual(e.timerTimeline(20 * seq).dmas[0].xfers, ok.map(c => c[2]).filter(t => t < 20 * seq), 'a reset conversion transfers nothing');
+
+  e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
+  a = lane();
+  assert.deepEqual([a.trigger, a.convs.length, a.jconvs.length > 0], ['software start', 0, true], 'an injected-only lane');
+
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('ADC1', 'cont', false);
+  e.setParam('ADC1', 'jtrig', 'Software trigger (JSWSTART)');
+  e.setParam('ADC1', 'jauto', true);
+  e.setParam('TIM3', 'period', Math.round(seq * 3 * e.timerFrequency('TIM3').clockMhz * 1e6));
+  a = lane();
+  assert.deepEqual([a.jtrigger, a.jtriggers.length, a.convs.some(c => c[4])], ['JAUTO', 0, false]);
+  assert.deepEqual(a.jconvs.map(c => c[0]), a.ends, 'JAUTO: the injected sequence starts as each regular sequence ends');
+
+  e.setParam('ADC1', 'jauto', false);
+  a = lane();
+  assert.deepEqual([a.jtrigger, a.jconvs.length], [null, 0], 'JSWSTART alone has no place on the time axis');
+
+  e.toggleSetting('ADC1', 'Channels', 'IN3', true);
+  e.setParam('ADC1', 'disc', 'Yes');
+  e.setParam('ADC1', 'discnum', 2);
+  a = lane();
+  assert.deepEqual(a.convs.slice(0, 5).map(c => c[3]), ['IN0', 'IN1', 'IN3', 'IN0', 'IN1'], 'DISCEN: 2 ranks, then the short last subgroup, then over');
+  assert.equal(a.convs[2][0], a.triggers[1], 'each trigger starts the next subgroup');
+  assert.deepEqual(a.ends.slice(0, 2), [a.convs[2][2], a.convs[5][2]], 'EOC only after the last rank');
+  assert.equal(a.disc, 'discontinuous ×2');
+
+  e.setParam('ADC1', 'disc', 'No');
+  e.toggleSetting('ADC1', 'Injected channels', 'IN4', true);
+  e.setParam('ADC1', 'jtrig', 'TIM4 TRGO');
+  e.setParam('ADC1', 'jdisc', 'Yes');
+  a = lane();
+  assert.equal(a.jconvs.length, a.jtriggers.length, 'JDISCEN: one injected rank per trigger');
+  assert.deepEqual(a.jconvs.slice(0, 3).map(c => c[3]), ['IN2', 'IN4', 'IN2']);
+});
+
 test('Dual ADC lanes: ADC2 follows ADC1\'s trigger, interleaved modes offset ADC1 by 7 or 14 ADC clocks', () => {
   const e = fresh('CH32H417');
   e.toggleSetting('ADC1', 'Channels', 'IN1', true);
@@ -663,6 +748,57 @@ test('DMA lane: a transfer per conversion; Buffer length gives HT and TC, and No
   assert.deepEqual([d.xfers.length, d.stop, d.after], [8, d.xfers[7], 12], 'the channel stops; 12 results are not moved');
 });
 
+test('IRQ lane: EOC, JEOC and DMA HT/TC on their vectors; the ISR time gives runs, load and lost requests', () => {
+  const e = fresh('CH32H417');
+  for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
+  e.toggleSetting('ADC2', 'Channels', 'IN0', true);
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  for (const p of ['ADC1', 'ADC2']) { e.setParam(p, 'trig', 'TIM3 TRGO'); e.setParam(p, 'eocie', 'Yes'); }
+  const T = 1 / e.timerFrequency('TIM3').updateHzExact, W = 10.5 * T;
+  const irq = name => e.timerTimeline(W).irqs.find(q => q.name === name);
+  assert.deepEqual(e.timerTimeline(W).irqs, [], 'a vector that is off has no lane');
+  e.setNvicVector('ADC1_2', { enabled: true });
+  let q = irq('ADC1_2');
+  assert.deepEqual([q.src, q.events.length, q.isr, q.runs.length], [['ADC1 EOC', 'ADC2 EOC'], 20, null, 0], 'one shared vector; requests only until the ISR time is set');
+  e.setNvicVector('ADC1_2', { isr_us: 0.1 * T * 1e6 });
+  q = irq('ADC1_2');
+  assert.deepEqual([q.runs.length, q.lost.length], [20, 0]);
+  assert.equal(q.runs[1][0], q.runs[0][1], 'ADC1 EOC arrives while the ADC2 run is on, so it runs right after');
+  assert.ok(Math.abs(q.load - 20 * 0.1 * T / W) < 1e-9);
+  e.setNvicVector('ADC1_2', { isr_us: 2.5 * T * 1e6 });
+  q = irq('ADC1_2');
+  assert.ok(q.lost.length > 0 && q.load > 0.9, 'a handler longer than the trigger period loses requests');
+  assert.ok(q.lost.every(([t]) => q.runs.some(([a, b]) => a <= t && t < b)), 'only a request during a run is lost');
+  assert.ok(q.runs.every((r, i) => !i || r[0] >= q.runs[i - 1][1]), 'runs never overlap');
+  assert.throws(() => e.setNvicVector('ADC1_2', { isr_us: -1 }), /must be a positive number/);
+  const obj = e.projectObject();
+  assert.equal(obj.nvic.vectors.ADC1_2.isr_us, 2.5 * T * 1e6, 'the ISR time is saved');
+  e.projectApply(e.projectSerialize());
+  assert.equal(e.nvicVectors().find(v => v.name === 'ADC1_2').isr_us, 2.5 * T * 1e6, 'and loaded back');
+  e.setNvicVector('ADC1_2', { isr_us: null });
+
+  e.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+  e.setParam('ADC1', 'jauto', true);
+  e.setParam('ADC1', 'jeocie', 'Yes');
+  const a = e.timerTimeline(W).adcs.find(x => x.pid === 'ADC1');
+  assert.deepEqual(a.jends, a.jconvs.map(c => c[2]), 'JEOC after each injected sequence');
+  assert.ok(irq('ADC1_2').src.includes('ADC1 JEOC'));
+
+  const id = e.addDmaRequest('ADC1');
+  e.setDmaParam(id, 'count', 8);
+  e.setDmaParam(id, 'mode', 'Circular');
+  const ch = e.dmaRequests()[0].channel, v = e.dmaVector(ch);
+  assert.equal(e.dmaVector('9').name, 'DMA2_Channel1', 'global mux channel 9 is DMA2 channel 1');
+  const dmaIt = () => { e.compute(); return e.E.resourceIssues.some(i => i.kind === 'dma' && /does not call DMA_ITConfig/.test(i.text)); };
+  assert.equal(dmaIt(), false);
+  e.setNvicVector(v.name, { enabled: true });
+  q = irq(v.name);
+  const d = e.timerTimeline(W).dmas[0];
+  assert.deepEqual([q.src, q.events.length], [['ADC1 HT', 'ADC1 TC'], d.ht.length + d.tc.length]);
+  assert.equal(dmaIt(), true, 'the generated code leaves TCIE/HTIE to the user');
+});
+
 test('DMA lane from a timer: TIMx_UP moves on each update, TIMx_CHn on each CCn match (or update with CCDS); CCR above ARR says why it is empty', () => {
   const e = fresh('CH32H417');
   e.timerEnable('TIM3');
@@ -700,8 +836,8 @@ test('timer start: one end of a link started, or outputs started with MOE off, e
 
   e.setParam('TIM1', 'start', 'Yes');
   assert.deepEqual(timerIssues(), ['TIM1 starts after init with MOE off, so its output pins stay idle until your code calls TIM_CtrlPWMOutputs']);
-  e.setParam('TIM1', 'moe', 'Yes');
-  assert.deepEqual(timerIssues(), []);
+  e.applyFix(e.E.resourceIssues.find(i => i.kind === 'timer').fix);
+  assert.deepEqual([e.paramValue('TIM1', 'moe'), timerIssues()], ['Yes', []]);
   e.setParam('TIM1', 'moe', 'No');
   e.setSetting('TIM1', 'Channel1', 'Input Capture');
   assert.deepEqual(timerIssues(), [], 'an input needs no MOE');
@@ -753,7 +889,7 @@ test('the shipped CH32V006 exposes its parameters through the engine', () => {
   for (const pid of withParams) {
     for (const p of e.getParams(pid)) {
       assert.ok(p.key, `${pid}: a parameter with no key`);
-      assert.ok(['int', 'number', 'enum', 'bool'].includes(p.type), `${pid}.${p.key}: odd type ${p.type}`);
+      assert.ok(['int', 'number', 'enum', 'bool', 'text'].includes(p.type), `${pid}.${p.key}: odd type ${p.type}`);
       assert.notEqual(p.value, undefined, `${pid}.${p.key} has no value`);
       if (p.type === 'enum') {
         assert.ok(p.options && p.options.length, `${pid}.${p.key} is an enum with no options`);
@@ -1301,7 +1437,7 @@ test('input capture is not an output compare, so its channel is not live', () =>
     + 'output compare would configure the wrong unit');
 });
 
-// A PWM choice outside channel_params emits no TIM_OCxInit and the Timers tab shows no
+// A PWM choice outside channel_params emits no TIM_OCxInit and the Waveforms tab shows no
 // channel for it - L103 TIM1-4 shipped like that.
 // LPTIM is left out: it has no TIM_OCxInit. WCH-DUMMY32-C8 is a test-only part.
 test('every TIMx PWM Generation choice on a real part is an output_choice of its timer', () => {
@@ -1367,9 +1503,118 @@ test('ADC warnings: no channel ticked, trigger pin vs trigger source', () => {
   e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
   assert.deepEqual(adc(), ['ADC1 is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose',
     'ADC1 routes an external trigger pin but its trigger is Software trigger (SWSTART) — the pin starts nothing']);
+  e.applyFix(e.E.resourceIssues.find(i => /routes an external trigger pin/.test(i.text)).fix);
+  assert.equal(e.S.periph.ADC1.settings[pinRow.name], 'Disable', 'the fix switches the unused pin row off');
+  e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
   e.toggleSetting('ADC1', 'Channels', e.M.peripherals.ADC1.settings.find(s => s.type === 'checkboxes').choices[0].name);
   e.setParam('ADC1', 'trig', 'External pin (Regular group external trigger row)');
   assert.deepEqual(adc(), []);
   e.setSetting('ADC1', pinRow.name, 'Disable');
   assert.match(adc()[0], /waits for the external trigger pin/);
+});
+
+test('ADC injected group: its own sequence, length first, sample time from the channel', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  for (const ch of ['IN3', 'IN5']) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  e.setParam('ADC1', 'sample', '55.5 cycles');
+  e.setChannelValue('ADC1', 'sample', 'IN5', '239.5 cycles');
+  e.compute();
+  const c = e.cSource();
+  const calls = re => [...c.matchAll(re)].map(m => m[1]);
+  assert.deepEqual(calls(/ADC_RegularChannelConfig\((.*?)\);/g), ['ADC1, ADC_Channel_0, 1, ADC_SampleTime_CyclesMode5'], 'injected channels stay out of the regular sequence');
+  assert.deepEqual(calls(/ADC_InjectedChannelConfig\((.*?)\);/g), [
+    'ADC1, ADC_Channel_3, 1, ADC_SampleTime_CyclesMode5',
+    'ADC1, ADC_Channel_5, 2, ADC_SampleTime_CyclesMode7',
+  ]);
+  assert.ok(c.indexOf('ADC_InjectedSequencerLengthConfig(ADC1, 2);') < c.indexOf('ADC_InjectedChannelConfig('), 'JL is written before the channels that read it');
+  assert.match(c, /ADC_NbrOfChannel = 1;/);
+  assert.match(c, /ADC_ScanConvMode = ENABLE;/, 'two injected channels need SCAN too');
+  assert.ok(c.includes('ADC_ExternalTrigInjectedConvConfig(ADC1, ADC_ExternalTrigInjecConv_None);'));
+  assert.ok(c.includes('ADC_AutoInjectedConvCmd(ADC1, DISABLE);'));
+  assert.ok(!c.includes('ADC_ExternalTrigInjectedConvCmd'), 'JSWSTART needs no JEXTTRIG');
+  assert.deepEqual(e.projectObject().peripherals.ADC1.channel_values, { sample: { IN5: '239.5 cycles' } }, 'an injected-only override is saved');
+
+  e.setParam('ADC1', 'jtrig', 'TIM1 CC4');
+  e.compute();
+  assert.ok(e.cSource().includes('ADC_ExternalTrigInjectedConvCmd(ADC1, ENABLE);'));
+  assert.equal(e.adcTrigger('ADC1'), null, 'the injected trigger does not start the regular sequence');
+
+  for (const ch of ['IN3', 'IN5']) e.toggleSetting('ADC1', 'Injected channels', ch, false);
+  e.compute();
+  assert.ok(!/Injected/.test(e.cSource()), 'no injected channel, no injected call - JEXTTRIG follows jtrig, which follows the group');
+});
+
+test('ADC injected group: switches the ADC on, reaches TSVREFE, TIM8 remap, warnings', () => {
+  const h = fresh('CH32H417');
+  h.toggleSetting('ADC1', 'Injected channels', 'IN16 (temperature sensor, internal)', true);
+  assert.equal(h.S.periph.ADC1.settings.Mode, 'Independent', 'one injected channel is enough to turn the ADC on');
+  h.setParam('ADC1', 'jtrig', 'TIM8 CC4');
+  h.compute();
+  const c = h.cSource();
+  assert.ok(c.includes('ADC_TempSensorVrefintCmd(ENABLE);'), 'channels_any looks at both groups');
+  assert.ok(c.includes('GPIO_PinRemapConfig(GPIO_Remap_ADC1_ETRGINJ, ENABLE);'));
+  assert.ok(!h.E.resourceIssues.some(i => /no channel is ticked/.test(i.text)));
+
+  const e = fresh('CH32V003');
+  const adc = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'adc').map(i => i.text); };
+  const all = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected channels').choices.map(x => x.name);
+  for (const ch of all.slice(0, 5)) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  assert.match(adc().join('\n'), /5 injected channels ticked, but the injected sequence holds 4/);
+  e.toggleSetting('ADC1', 'Injected channels', all[4], false);
+  e.setParam('ADC1', 'jtrig', 'TIM1 CC4');
+  e.setParam('ADC1', 'jauto', true);
+  const ja = () => e.E.resourceIssues.find(i => /auto-injection/.test(i.text));
+  adc();
+  e.applyFix(ja().fix);
+  assert.equal(e.paramValue('ADC1', 'jtrig'), 'Software trigger (JSWSTART)', 'the fix puts the injected trigger back to software');
+  adc();
+  assert.equal(ja(), undefined);
+  const pinRow = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected group external trigger');
+  e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
+  assert.match(adc().join('\n'), /routes an external injected trigger pin but its injected trigger is Software trigger \(JSWSTART\)/);
+});
+
+test('ADC JOFR / DISCEN / JDISCEN / EOCIE: codegen, RM exclusions, NVIC both ways', () => {
+  const e = fresh('CH32V003');
+  const all = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected channels').choices.map(x => x.name);
+  for (const ch of all.slice(0, 2)) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  e.compute();
+  let c = e.cSource();
+  assert.ok(!/DiscMode|ADC_ITConfig/.test(c), 'No is sdk_skip - an untouched ADC gets no extra calls');
+  assert.ok(c.includes('ADC_SetInjectedOffset(ADC1, ADC_InjectedChannel_1, 0);') && c.includes('ADC_SetInjectedOffset(ADC1, ADC_InjectedChannel_2, 0);'), '$RANK inside the macro name');
+  e.setChannelValue('ADC1', 'joffset', all[1], 100);
+  e.setParam('ADC1', 'disc', 'Yes');
+  e.setParam('ADC1', 'discnum', 3);
+  e.setParam('ADC1', 'eocie', 'Yes');
+  e.compute();
+  c = e.cSource();
+  for (const s of ['ADC_SetInjectedOffset(ADC1, ADC_InjectedChannel_2, 100);', 'ADC_DiscModeCmd(ADC1, ENABLE);',
+    'ADC_DiscModeChannelCountConfig(ADC1, 3);', 'ADC_ITConfig(ADC1, ADC_IT_EOC, ENABLE);']) assert.ok(c.includes(s), s);
+  assert.deepEqual(e.projectObject().peripherals.ADC1.channel_values.joffset, { [all[1]]: 100 }, 'the offset is saved per injected channel');
+
+  const adc = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'adc'); };
+  const find = re => adc().find(i => re.test(i.text));
+  e.applyFix(find(/vector is off in NVIC/).fix);
+  assert.equal(e.nvicVectors().find(v => v.name === 'ADC').enabled, true, 'the fix switches the ADC vector on');
+  assert.equal(find(/vector is off in NVIC/), undefined);
+  e.setParam('ADC1', 'eocie', 'No');
+  assert.ok(find(/interrupt is on but no ADC on it sets EOCIE or JEOCIE/), 'a vector nobody raises');
+  e.setParam('ADC1', 'jeocie', 'Yes');
+  assert.equal(find(/no ADC on it sets/), undefined, 'JEOCIE is enough');
+
+  e.setParam('ADC1', 'jdisc', 'Yes');
+  e.applyFix(find(/both DISCEN and JDISCEN/).fix);
+  assert.equal(e.paramValue('ADC1', 'jdisc'), 'No');
+  e.setParam('ADC1', 'jauto', true);
+  e.applyFix(find(/JAUTO\) cannot run with discontinuous/).fix);
+  assert.equal(e.paramValue('ADC1', 'disc'), 'No');
+  assert.equal(find(/discontinuous|DISCEN/), undefined);
+
+  const h = fresh('CH32H417');
+  h.toggleSetting('ADC2', 'Channels', h.M.peripherals.ADC2.settings.find(s => s.name === 'Channels').choices[0].name, true);
+  h.setParam('ADC2', 'eocie', 'Yes');
+  h.compute();
+  const w = h.E.resourceIssues.find(i => /ADC2 raises/.test(i.text));
+  assert.ok(w && /ADC1_2 vector/.test(w.text), 'ADC2 shares the ADC1_2 vector');
 });

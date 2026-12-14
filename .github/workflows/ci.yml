@@ -7,6 +7,7 @@ name: CI
 #             job runs `node tests/run.js`, which leaves out the PlatformIO builds
 #             (slowTest), so this job runs `--full` to make those checks run for real.
 #   desktop   ubuntu + Rust — the Tauri shell builds and its unit tests pass.
+#             Manual only (workflow_dispatch); it does not run on PRs.
 #
 # The `test` job runs on LINUX, and that is load-bearing rather than incidental.
 # This repo is developed on Windows, where the filesystem is case-insensitive, so
@@ -357,6 +358,8 @@ jobs:
   # ---------------------------------------------------------------------------
   desktop:
     name: tauri shell (linux)
+    # Off on PRs: 10+ minutes for a shell that rarely changes. Run it by hand (Actions → CI → Run workflow).
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

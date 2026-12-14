@@ -1,4 +1,4 @@
-// ---------- timers tab (drawing only; the maths is app/engine/timeline.js) ----
+// ---------- waveforms tab (drawing only; the maths is app/engine/timeline.js) ----
 // A graph of the enabled timers and what their TRGO feeds, an editor for the selected
 // timer, and every output's waveform on one shared time axis. Rendered only while the
 // tab is visible, because the plot is sized to the panel; the tab click redraws it.
@@ -28,9 +28,11 @@ function renderTimers() {
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
+    + (tl.adcs.some(a => a.jtrigger) ? ' The injected group is amber, on its own trigger (J ←) or after each regular sequence (JAUTO); an injected trigger resets the regular conversion in progress, drawn grey, and that channel is converted again after the injected sequence.' : '')
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
+    + (tl.irqs.length ? ' IRQ lanes: one per enabled vector with an ADC EOC/JEOC (EOCIE/JEOCIE) or DMA HT/TC source above. A tick is a request; with the ISR time from NVIC Settings each green bar is one handler run, a request during a run sets its flag for the next run, and a red ✕ is a request whose flag is still pending, drawn as lost. Other vectors and priority nesting are not drawn. The generated code does not call DMA_ITConfig, so enable HT/TC in your code.' : '')
     + '</p></div></div>';
   tmDraw();
 }
@@ -242,8 +244,7 @@ function tmEditor(ov) {
       : `<input type="number" data-tm-param="${key}" min="${d.min}" max="${d.max}" value="${attr(v)}" aria-label="${attr(d.name)}">`;
     h += row(d.name, ctl, key === 'deadtime' && t.deadtimeNs !== null ? `${tmNum(t.deadtimeNs)} ns` : '');
   }
-  const warns = [...ov.links.filter(l => l.warn && (l.from === pid || l.to === pid)).map(l => `${l.from} → ${l.to}: ${l.warn}`), t.moeWarn]
-    .filter(Boolean).map(w => `<div class="issue">⚑ ${esc(w)}</div>`).join('');
+  const warns = (E.resourceIssues || []).filter(r => r.kind === 'timer' && r.owners.includes(pid)).map(resIssueRow).join('');
   return `<table class="params tmtab"><thead><tr><th>${esc(pid)}${t.bits ? ` · ${t.bits.counter}-bit` : ''}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>${warns}`
     + `<button type="button" class="tmopen" data-tm-open="${attr(pid)}">Open ${esc(pid)} in Pinout &amp; Configuration</button>`;
 }
@@ -329,28 +330,37 @@ function tmWaves(tl, width, nav) {
     y = Math.max(y, top + 34);                   // room for the name and rate labels
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
-  // ADC lanes: light = sampling, dark = conversion, ▼ trigger, red ✕ a trigger it is too busy for
+  // ADC lanes: light = sampling, dark = conversion, ▼ trigger, red ✕ a trigger it is too busy for;
+  // the injected group in amber on the same row, a regular conversion it resets in grey
   for (const a of tl.adcs || []) {
+    const h = a.jtrigger ? 44 : 34, all = [...a.convs, ...a.jconvs].filter(c => over([c[0], c[2]]));
     body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
-      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`
+      + (a.jtrigger ? `<text class="tw-s" x="6" y="${y + 34}">${esc(tmCut(`J ← ${a.jtrigger}`, 22))}</text>` : '');
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
-    else if (tooDense(a.convs.filter(c => over([c[0], c[2]])).length)) body += band(y + 8, `${a.convs.filter(c => over([c[0], c[2]])).length} conversions, narrow the window`);
+    else if (tooDense(all.length)) body += band(y + 8, `${all.length} conversions, narrow the window`);
     else {
       const yy = y + 8;
       let labels = '';
-      lanes.push({ y: yy + 11, at: x => { const c = a.convs.find(c => c[0] <= x && x < c[2]); return c ? `${c[3]} ${x < c[1] ? 'sampling' : 'converting'}` : 'idle'; } });
-      for (const [s, b, d, sig] of a.convs.filter(c => over([c[0], c[2]]))) {
-        const w = X(d) - X(s);
-        body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
-          + `<rect class="tw-ac" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${sig}: conversion ${tmTime(d - b)}`)}</title></rect>`;
+      lanes.push({ y: yy + 11, at: x => {
+        const j = a.jconvs.find(c => c[0] <= x && x < c[2]), c = j || a.convs.find(c => c[0] <= x && x < c[2]);
+        return c ? `${j ? 'injected ' : ''}${c[3]} ${c[4] ? 'reset by injected' : x < c[1] ? 'sampling' : 'converting'}` : 'idle';
+      } });
+      for (const c of all) {
+        const [s, b, d, sig, cut] = c, k = cut ? ' cut' : a.jconvs.includes(c) ? ' j' : '', w = X(d) - X(s);
+        const what = `${k === ' j' ? 'injected ' : ''}${sig}`;
+        body += `<rect class="tw-as${k}" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${what}: sampling ${tmTime(b - s)}${cut ? ', reset by an injected trigger' : ''}`)}</title></rect>`
+          + (d > b ? `<rect class="tw-ac${k}" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${what}: ${cut ? 'conversion reset by an injected trigger after' : 'conversion'} ${tmTime(d - b)}`)}</title></rect>` : '');
         if (w > sig.length * 6 + 4) labels += `<text class="tw-s" x="${X(s) + 2}" y="${yy + 10}">${esc(sig)}</text>`;
       }
+      const lost = (list, g) => list.filter(inV).map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>${g}trigger at ${esc(tmTime(e))} arrives during a${g ? 'n injected sequence' : ' conversion'}, drawn as lost</title></path>`).join('');
       body += labels + a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
-        + a.missed.filter(inV).map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
-      const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous'].filter(Boolean);
+        + a.jtriggers.filter(inV).map(e => `<path class="tw-uev j" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"><title>injected trigger at ${esc(tmTime(e))}</title></path>`).join('')
+        + lost(a.missed, '') + lost(a.jmissed, 'injected ');
+      const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous', a.disc, a.jdisc].filter(Boolean);
       if (tags.length) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
-    y += 34;
+    y += h;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
   // DAC lanes: ▼ per trigger; a triangle wave as the counter added to DHR (0 at the bottom)
@@ -400,6 +410,26 @@ function tmWaves(tl, width, nav) {
         a.circ ? 'circular' : 'normal'].filter(Boolean);
       body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
+    y += 34;
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // IRQ lanes: a tick per request, a bar per handler run (ISR time from NVIC Settings), red ✕ a lost request
+  for (const a of tl.irqs || []) {
+    const yy = y + 8, yl = yy + AMP;
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(`${a.name} IRQ`)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}"><title>${esc(a.src.join(', '))}</title>${esc(tmCut(`← ${a.src.join(', ')}`, 22))}</text>`;
+    const ev = a.events.filter(e => inV(e[0])), runs = a.runs.filter(over);
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else if (tooDense(ev.length)) body += band(yy, `${ev.length} interrupt requests, narrow the window`);
+    else {
+      lanes.push({ y: yy + 11, at: x => a.runs.some(([s, e]) => s <= x && x < e) ? `${a.handler || a.name} running` : 'idle' });
+      body += runs.map(([s, e]) => `<rect class="tw-isr" x="${X(s)}" y="${yy}" width="${Math.max(X(e) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${a.handler || a.name} ${tmTime(e - s)}`)}</title></rect>`).join('')
+        + ev.map(([t, s]) => `<path class="tw-sig t" d="M${X(t)} ${yl} v-5"><title>${esc(`${s} at ${tmTime(t)}`)}</title></path>`).join('')
+        + a.lost.filter(e => inV(e[0])).map(([t, s]) => `<path class="tw-miss" d="M${X(t) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>${esc(`${s} at ${tmTime(t)}: its flag is still pending, so this request is lost`)}</title></path>`).join('');
+    }
+    const tags = a.isr ? [`ISR ${tmTime(a.isr)}`, `load ${tmNum(a.load * 100)}%`, a.lost.length && `${a.lost.length} lost`].filter(Boolean)
+      : ['set the ISR time in NVIC Settings'];
+    body += `<text class="tw-s${a.lost.length || a.load >= 1 ? ' bad' : ''}" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }

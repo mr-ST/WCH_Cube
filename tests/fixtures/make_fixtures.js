@@ -80,6 +80,8 @@ export const FIXTURES = [
       eng.setParam('ADC1', 'sample', '55.5 cycles');
       eng.setParam('ADC1', 'cont', true);
       eng.setParam('ADC1', 'align', 'Left');
+      eng.toggleSetting('ADC1', 'Injected channels', 'IN2', true);   // the injected calls; same pad as regular IN2
+      eng.setParam('ADC1', 'jauto', true);
 
       // --- plain GPIO on three different ports, so the per-port grouping and
       //     the port clock enables are all exercised
@@ -500,6 +502,7 @@ export const FIXTURES = [
       eng.setParam('ADC1', 'output_buffer', 'Enable');
       eng.setParam('ADC1', 'trigger', 'TIM1_CC1');
       eng.addDmaRequest('ADC1');
+      eng.toggleSetting('ADC1', 'Injected channels', 'IN4', true);   // injected sequence on a pad already routed
       // The DS floor for ADCCLK is 14 MHz, and HSI 8 MHz / 2 is 4: run the PLL (48 MHz,
       // ADC 24 MHz) so --strict stays clean with the ADC on.
       eng.setClock({ sys: 'PLLCLK' });

@@ -23,9 +23,10 @@
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
 import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, adcPair, setParam } from './params.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
+import { setSetting } from './engine.js';
 import { timerLinks, timerMoeWarnings, adcTrigger } from './timeline.js';
 import { adcTiming, clockCalc } from './clock.js';
 
@@ -441,8 +442,12 @@ export function applyFix(fix) {
     if (fix.op === 'param') setParam(a, b, c);
     else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
+    else if (fix.op === 'dmaAdd') addDmaRequest(a);
     else if (fix.op === 'dmaAddWord') setDmaParam(addDmaRequest(a), 'psize', 'Word');
     else if (fix.op === 'dmaOn') switchControllerOn(a);
+    else if (fix.op === 'dmaParams') for (const [k, v] of Object.entries(b)) setDmaParam(a, k, v);
+    else if (fix.op === 'nvic') setNvicVector(a, b);
+    else if (fix.op === 'setting') setSetting(a, b, c);
     else throw new Error(`Unknown fix "${fix.op}"`);
   });
 }
@@ -501,6 +506,7 @@ function dmaCouplingWarnings() {
       kind: 'dma', severity: 'warning', owners: [r.owner, owner && owner.controller].filter(Boolean),
       text: `${r.owner} moves 16-bit data but ${r.request} transfers ${psize} / ${msize}`
         + ' — both widths should be Half Word or the transfer is misaligned',
+      fix: { label: `Set ${r.request} widths to Half Word`, op: 'dmaParams', args: [r.id, { psize: 'Half Word', msize: 'Half Word' }] },
     });
   }
   return out;
@@ -515,6 +521,19 @@ function dmaOwnerOffWarnings() {
     text: `DMA ${r.request} is configured but ${r.owner} is switched off — the channel is set up, and nothing will ever trigger it`,
     fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
   }));
+}
+
+/** Codegen never calls DMA_ITConfig, so a channel vector that is on fires only once user code sets TCIE/HTIE. */
+function dmaIrqWarnings() {
+  const vectors = nvicVectors();
+  return dmaRequests().filter(r => dmaControllerOn(r.channel)).flatMap(r => {
+    const v = dmaVector(r.channel, vectors);
+    return v && v.enabled ? [{
+      kind: 'dma', severity: 'warning', channel: r.channel,
+      owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
+      text: `${v.name} interrupt is on, but the generated code does not call DMA_ITConfig — enable DMA_IT_TC / DMA_IT_HT for ${r.request} in a USER CODE block, or ${v.handler || 'the handler'} never runs`,
+    }] : [];
+  });
 }
 
 /** Requests on a controller that is off: kept in the project, left out of the code. */
@@ -604,11 +623,23 @@ export function nvicVectors() {
       enabled: v.fixed ? true : !!st.enabled,
       preempt: st.preempt === undefined ? (nvicRange('preempt') || { min: 0 }).min : st.preempt,
       sub: st.sub === undefined ? (nvicRange('sub') || { min: 0 }).min : st.sub,
+      isr_us: st.isr_us ?? null,     // the user's estimate of the handler's run time, for the Waveforms IRQ lanes
     };
   });
 }
 
 const vectorDef = name => (nvicCfg().vectors || []).find(v => String(v.name) === String(name));
+
+/** The vector an ADC raises EOC/JEOC on. H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too. */
+export const adcVector = (pid, vectors = nvicVectors()) => vectors.find(v => v.peripheral === pid)
+  || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3))) || null;
+
+/** The vector of a (global) DMA channel: its controller's name and LOCAL channel number. */
+export function dmaVector(channel, vectors = nvicVectors()) {
+  const c = dmaControllerFor(channel);
+  const local = c && c.mux ? Number(channel) - (c.mux.base || 0) : Number(channel);
+  return (c && vectors.find(v => v.peripheral === c.controller && Number(v.channel) === local)) || null;
+}
 
 /**
  * The vector an EXTI line raises. Looked up line -> vector, which is the direction
@@ -664,11 +695,16 @@ export function setNvicVector(name, patch) {
         + ` for "${(nvicGroup() || {}).name || 'the active grouping'}"`);
     }
   }
+  if (p.isr_us != null && !(Number(p.isr_us) > 0 && Number.isFinite(Number(p.isr_us)))) {
+    throw new Error(`${name}: ISR time ${p.isr_us} µs must be a positive number`);
+  }
   record(`${name} interrupt`);
   const st = ((S.nvic.vectors ||= {})[name] ||= {});
   if (p.enabled !== undefined) st.enabled = !!p.enabled;
   if (p.preempt !== undefined) st.preempt = Number(p.preempt);
   if (p.sub !== undefined) st.sub = Number(p.sub);
+  if (p.isr_us === null) delete st.isr_us;
+  else if (p.isr_us !== undefined) st.isr_us = Number(p.isr_us);
   return st;
 }
 
@@ -764,18 +800,22 @@ function extiVectorWarnings() {
         + ` One vector covers line${row.vector.lines[0] === row.vector.lines[1] ? '' : 's'}`
         + ` ${row.vector.lines[0]}${row.vector.lines[0] === row.vector.lines[1] ? '' : `-${row.vector.lines[1]}`},`
         + ' so enabling it once covers all of them',
+      fix: { label: `Enable ${row.vector.name}`, op: 'nvic', args: [row.vector.name, { enabled: true }] },
     });
   }
   return out;
 }
 
-/** Timer warnings the Timers tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
+/** Timer warnings the Waveforms tab shows (a link that carries nothing, outputs held off by MOE), here so Pinout shows them too. */
 const timerLinkWarnings = () => [
   ...timerLinks().filter(l => l.warn).map(l => ({
     kind: 'timer', severity: 'warning', owners: [...new Set([l.pid || l.to, l.from])],
-    text: `${l.from} → ${l.to}: ${l.warn}`,
+    text: `${l.from} → ${l.to}: ${l.warn}`, ...(l.fix && { fix: l.fix }),
   })),
-  ...timerMoeWarnings().map(t => ({ kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn })),
+  ...timerMoeWarnings().map(t => ({
+    kind: 'timer', severity: 'warning', owners: [t.pid], text: t.moeWarn,
+    fix: { label: `Set ${t.pid} MOE on`, op: 'param', args: [t.pid, 'moe', 'Yes'] },
+  })),
 ];
 
 /**
@@ -786,13 +826,49 @@ const timerLinkWarnings = () => [
  */
 function adcWarnings(clock) {
   const out = [];
-  const warn = (pid, text) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text });
+  const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
+  const vectors = nvicVectors();
+  const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
+  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p, vectors)?.name === name
+    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
     if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
-    if (!selectedChannels(pid).length) {
+    if (!selectedChannels(pid).length && !injectedChannels(pid).length) {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    const inj = injectedChannels(pid);
+    if (inj.length > 4) {
+      warn(pid, `${pid} has ${inj.length} injected channels ticked, but the injected sequence holds 4 (JSQ1..JSQ4) — untick ${inj.length - 4}`);
+    }
+    const jt = raw.find(d => d && d.key === 'jtrig'), ja = raw.find(d => d && d.key === 'jauto');
+    if (inj.length && jt && ja && paramValue(pid, 'jauto') === true && String(paramValue(pid, 'jtrig')) !== String(jt.default)) {
+      warn(pid, `${pid} auto-injection (JAUTO) runs the injected group after every regular sequence, so the injected external trigger must be off (RM: JEXTTRIG=0 in auto-injection mode)`,
+        { label: `Set ${pid} injected trigger to ${jt.default}`, op: 'param', args: [pid, 'jtrig', jt.default] });
+    }
+    const yes = k => raw.some(d => d && d.key === k) && String(paramValue(pid, k)) === 'Yes';
+    const disc = yes('disc'), jdisc = inj.length > 0 && yes('jdisc');
+    const off = k => ({ label: `Set ${pid} ${k === 'disc' ? 'DISCEN' : 'JDISCEN'} to No`, op: 'param', args: [pid, k, 'No'] });
+    if (disc && jdisc) warn(pid, `${pid} sets both DISCEN and JDISCEN — the RM allows discontinuous mode on one group only`, off('jdisc'));
+    if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
+      warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
+    }
+    const vec = adcVector(pid, vectors);
+    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
+      warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+        { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
+    }
+    if (vec && vec.enabled && vec.peripheral === pid && raw.some(d => d && d.key === 'eocie') && !adcItUsers(vec.name).length) {
+      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE or JEOCIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt (e.g. the analog watchdog)`);
+    }
+    // ADC_STATR EOC is set when the regular GROUP ends (every RM), so with SCAN and no DMA
+    // RDATAR holds only the last rank. A dual pair reads through the master: adcDualWarnings.
+    const reg = selectedChannels(pid).length, pr = adcPair(pid);
+    if (reg > 1 && !(pr && pr.dual && S.periph[pid].settings.Mode === pr.dual) && !dmaRequests().some(r => r.owner === pid)) {
+      const req = dmaAddableRequests().find(r => r.owner === pid);
+      warn(pid, `${pid} scans ${reg} regular channels but has no DMA — EOC comes once per sequence, so your code reads only the last channel and the others are overwritten in RDATAR`,
+        req && { label: `Add DMA ${req.request}`, op: 'dmaAdd', args: [req.request] });
     }
     if (M.peripherals[pid].adc) {
       const t = adcTiming(pid, M, S, clock());
@@ -803,15 +879,19 @@ function adcWarnings(clock) {
           + ` ${tr.timer} ${tr.event} triggers — the ADC is still converting when the next one arrives`);
       }
     }
-    const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
-    if (!row || !raw.some(d => d && d.key === 'trig')) continue;
-    const trig = String(paramValue(pid, 'trig'));
-    const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
-    const pinTrig = trig.startsWith('External pin');
-    if (pinOn && !pinTrig) {
-      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`);
-    } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
-      warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
+    // The injected pair is checked only while injected channels are ticked: jtrig applies only then.
+    for (const [name, key, what] of [['Regular group external trigger', 'trig', 'trigger'], ['Injected group external trigger', 'jtrig', 'injected trigger']]) {
+      const row = (M.peripherals[pid].settings || []).find(s => s.name === name);
+      if (!row || !raw.some(d => d && d.key === key) || (key === 'jtrig' && !inj.length)) continue;
+      const trig = String(paramValue(pid, key));
+      const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
+      const pinTrig = trig.startsWith('External pin');
+      if (pinOn && !pinTrig) {
+        warn(pid, `${pid} routes an external ${what} pin but its ${what} is ${trig} — the pin starts nothing`,
+          { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
+      } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
+        warn(pid, `${pid} waits for the external ${what} pin but the ${name} row is Disable — nothing starts a conversion`);
+      }
     }
   }
   return out;
@@ -833,12 +913,15 @@ function adcDualWarnings(clock) {
     const warn = (text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [master, slave], text, ...(fix && { fix }) });
     const modeOf = p => S.periph[p].settings.Mode, mOn = modeOf(master) === pair.dual, sOn = modeOf(slave) === pair.dual;
     if (mOn !== sOn) {
-      warn(`${mOn ? master : slave} is ${pair.dual} but ${mOn ? slave : master} is ${modeOf(mOn ? slave : master)} — the pair runs in dual mode only when both Mode rows say so`);
+      const off = mOn ? slave : master;
+      warn(`${mOn ? master : slave} is ${pair.dual} but ${off} is ${modeOf(off)} — the pair runs in dual mode only when both Mode rows say so`,
+        { label: `Set ${off} Mode to ${pair.dual}`, op: 'setting', args: [off, 'Mode', pair.dual] });
       continue;
     }
     if (!mOn) continue;
     if (String(paramValue(slave, 'mode_dual')) !== String(pair.modeName)) {
-      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`);
+      warn(`${slave} dual mode is ${paramValue(slave, 'mode_dual')} but ${master} says ${pair.modeName} — ${master}'s DUALMOD decides, the ${slave} bits are reserved`,
+        { label: `Set ${slave} dual mode to ${pair.modeName}`, op: 'param', args: [slave, 'mode_dual', pair.modeName] });
     }
     if (!/SWSTART/.test(String(paramValue(slave, 'trig')))) {
       const sw = ((paramDefs(slave).find(d => d.key === 'trig') || {}).options || []).find(o => /SWSTART/.test(o.name));
@@ -895,6 +978,7 @@ function nvicIssues() {
       kind: 'nvic', severity: 'warning', owners: [v.peripheral].filter(Boolean),
       text: `${v.name} is enabled but ${v.peripheral ? `${v.peripheral} is switched off` : 'nothing raises it'}`
         + ' — the vector will never fire',
+      fix: { label: `Disable ${v.name}`, op: 'nvic', args: [v.name, { enabled: false }] },
     });
   }
   return out;
@@ -936,6 +1020,7 @@ export function resourceState() {
     ...dmaCouplingWarnings(),
     ...dmaOwnerOffWarnings(),
     ...dmaControllerOffWarnings(),
+    ...dmaIrqWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),

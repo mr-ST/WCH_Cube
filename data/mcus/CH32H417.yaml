@@ -2234,10 +2234,6 @@ peripherals:
   # =========================================================================
   ADC1:
     category: Analog
-    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
-    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
-    # RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.
-    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1", dual_slave: ADC2 }
     settings:
       - name: Mode
         choices:
@@ -2245,6 +2241,28 @@ peripherals:
           - { name: Independent }
           - { name: "Dual (with the other ADC)" }
       - name: Channels
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: IN14, signals: [IN14] }
+          - { name: IN15, signals: [IN15] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (internal reference voltage, internal)" }
+      - name: "Injected channels"
+        group: injected
         type: checkboxes
         choices:
           - { name: IN0, signals: [IN0] }
@@ -2282,6 +2300,10 @@ peripherals:
       IN7: [{ pin: PA7 }]
       IN8: [{ pin: PB0 }]
       IN9: [{ pin: PB1 }]
+    # RM (CH32H417RM.md:13521-13534): TCONV = sampling + 12.5 ADC clocks, and calibration needs
+    # channel gain x1. DS 13044-13047: ADC clock 14..80 MHz, 5 MSPS (floor here, see CH32L103).
+    # RM 11.2.7: ADC1 is the dual-mode master, ADC2 the slave; DUALMOD lives in ADC1 only.
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1", dual_slave: ADC2 }
     params:
       # PER CHANNEL, not per peripheral: ADC_InitTypeDef has no sample-time member at all.
       # Sample time is the fourth argument of ADC_RegularChannelConfig(ADCx, channel, rank,
@@ -2442,6 +2464,119 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -2516,10 +2651,29 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC1 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC1_ETRGINJ, $VALUE] # ch32h417_gpio.h:85
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
   ADC2:
     category: Analog
-    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
-
     settings:
       - name: Mode
         choices:
@@ -2527,6 +2681,28 @@ peripherals:
           - { name: Independent }
           - { name: "Dual (with the other ADC)" }
       - name: Channels
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: IN14, signals: [IN14] }
+          - { name: IN15, signals: [IN15] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (internal reference voltage, internal)" }
+      - name: "Injected channels"
+        group: injected
         type: checkboxes
         choices:
           - { name: IN0, signals: [IN0] }
@@ -2564,6 +2740,8 @@ peripherals:
       IN7: [{ pin: PA7 }]
       IN8: [{ pin: PB0 }]
       IN9: [{ pin: PB1 }]
+    adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
+
     params:
       # PER CHANNEL, not per peripheral: ADC_InitTypeDef has no sample-time member at all.
       # Sample time is the fourth argument of ADC_RegularChannelConfig(ADCx, channel, rank,
@@ -2724,6 +2902,119 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -2798,6 +3089,27 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC2 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC2_ETRGINJ, $VALUE] # ch32h417_gpio.h:87
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
   CAN1:
     category: Connectivity
     settings:
@@ -7079,11 +7391,6 @@ peripherals:
     # NEC, Single-Wire, UART) - not by filling an init struct this generator could emit.
     # `params:` is deliberately empty rather than filled with register-address rows no
     # `codegen.init_structs` entry could ever apply. TASKS.md carries the finding.
-    # examples: the shipped programs the PIOC tab runs on its emulator (piocbench.js);
-    # their host constants are timed for HCLK `mhz`.
-    examples:
-      mhz: 100
-      header: ch32h417_pioc.h
     settings:
       - name: Mode
         choices:
@@ -7092,6 +7399,11 @@ peripherals:
     signal_pins:
       IO0: [{ pin: PC1, af: 7 }, { pin: PA0, af: 5 }, { pin: PE3, af: 5 }, { pin: PF12, af: 3 }, { pin: PB8, af: 5 }]
       IO1: [{ pin: PC0, af: 5 }, { pin: PC2, af: 8 }, { pin: PF14, af: 5 }, { pin: PE4, af: 4 }, { pin: PF13, af: 5 }, { pin: PB9, af: 7 }]
+    # examples: the shipped programs the PIOC tab runs on its emulator (piocbench.js);
+    # their host constants are timed for HCLK `mhz`.
+    examples:
+      mhz: 100
+      header: ch32h417_pioc.h
   PWR:
     category: System Core
     settings:
@@ -8500,7 +8812,6 @@ peripherals:
       init-time analogue and are not modelled here.
   SPI3:
     category: Connectivity
-    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -8521,6 +8832,7 @@ peripherals:
       MOSI: [{ pin: PA13, af: 1 }, { pin: PC12, af: 6 }, { pin: PD6, af: 5 }, { pin: PB2, af: 7 }, { pin: PB5, af: 7 }]
       NSS: [{ pin: PA15, af: 6 }, { pin: PA4, af: 6 }]
       SCK: [{ pin: PA14, af: 1 }, { pin: PC10, af: 6 }, { pin: PB3, af: 6 }]
+    max_sck_mhz: 75
     # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
     # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
     # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
@@ -8594,7 +8906,6 @@ peripherals:
         help: "SPI_CTLR1 LSBFIRST, bit 7 (ch32h417_spi.h:116-117)."
   SPI4:
     category: Connectivity
-    max_sck_mhz: 75
     settings:
       - name: Mode
         choices:
@@ -8615,6 +8926,7 @@ peripherals:
       MOSI: [{ pin: PE14, af: 5 }, { pin: PE6, af: 5 }]
       NSS: [{ pin: PE11, af: 5 }, { pin: PE4, af: 5 }]
       SCK: [{ pin: PE12, af: 5 }, { pin: PE2, af: 5 }]
+    max_sck_mhz: 75
     # ch32h417_spi.h:106-113 names BR[2:0] codes 0..7 SPI_BaudRatePrescaler_Mode0..Mode7
     # because the actual divider depends on SPIx_HSCR.HSRXEN (RM 23.4.1 & 23.4.10).
     # Same block as SPI1/SPI2: ch32h417.h:1734-1735 casts SPI3 and SPI4 to `SPI_TypeDef *`.
@@ -8791,16 +9103,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PA6, af: 9 }, { pin: PB6, af: 0 }, { pin: PF8, af: 9 }]
       CH2: [{ pin: PA7, af: 9 }, { pin: PB7, af: 0 }, { pin: PF9, af: 9 }]
@@ -9065,16 +9377,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PD3, af: 2 }, { pin: PE0, af: 13 }, { pin: PF6, af: 13 }]
       CH2: [{ pin: PD4, af: 2 }, { pin: PE1, af: 13 }, { pin: PF7, af: 13 }]
@@ -9339,16 +9651,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PB1, af: 5 }, { pin: PE3, af: 3 }]
       CH2: [{ pin: PE13, af: 2 }, { pin: PE4, af: 3 }, { pin: PB2, af: 5 }]
@@ -9613,16 +9925,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PC1, af: 2 }, { pin: PD12, af: 6 }, { pin: PA0, af: 2 }]
       CH2: [{ pin: PC2, af: 2 }, { pin: PD13, af: 6 }, { pin: PA1, af: 2 }]
@@ -10034,16 +10346,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       BKIN: [{ pin: PB12, af: 2 }, { pin: PC0, af: 0 }, { pin: PA6, af: 3 }]
       BKIN2: [{ pin: PB13, af: 2 }, { pin: PA8, af: 3 }]
@@ -10375,16 +10687,16 @@ peripherals:
         choices:
           - { name: Disable }
           - { name: "External clock mode 2", signals: [ETR] }
-      - name: Encoder Mode
+      - name: "Encoder Mode"
         choices:
           - { name: Disable }
-          - { name: Encoder CH1/CH2, signals: [CH1, CH2] }
+          - { name: "Encoder CH1/CH2", signals: [CH1, CH2] }
       # A timer used only as a master (TRGO to another timer, ADC or DAC) holds no pin,
       # so without this nothing would mark it enabled and it would not be generated.
-      - name: Time base
+      - name: "Time base"
         choices:
           - { name: Disable }
-          - { name: Enabled (no pins) }
+          - { name: "Enabled (no pins)" }
     signal_pins:
       CH1: [{ pin: PB14, af: 2 }, { pin: PC9, af: 6 }, { pin: PA0, af: 6 }]
       CH2: [{ pin: PB10, af: 2 }, { pin: PC10, af: 2 }, { pin: PA1, af: 6 }, { pin: PB15, af: 2 }]
@@ -11675,7 +11987,7 @@ dma:
         min: 0
         max: 65535
         unit: transfers
-        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
       - key: start
         name: Start request after init
         type: bool
@@ -12118,7 +12430,7 @@ dma:
         min: 0
         max: 65535
         unit: transfers
-        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+        help: "DMA_CNTRx NDT[15:0] (RM:13066-13069): transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
       - key: start
         name: Start request after init
         type: bool

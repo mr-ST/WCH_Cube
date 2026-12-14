@@ -463,7 +463,9 @@ function paramTable(pid) {
   // A value the SDK applies once per ticked channel (ADC sample time): one editor per
   // channel, which follows the peripheral-level row until it is set to something else.
   const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
-  const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
+  // injected-only channels: same SAMPTR, so the same per-channel value, but no regular rank
+  const injOnly = typeof setChannelValue === 'function' ? sampledChannels(pid).slice(sigs.length) : [];
+  const perCh = sigs.length || injOnly.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
   const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
   const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
   const chPin = sig => {
@@ -474,7 +476,9 @@ function paramTable(pid) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
     if (shut) continue;
-    sigs.forEach((sig, i) => {
+    // an injected-only value (JOFR) has one row per injected rank and none for the regular ones
+    const injRep = r.sdk_repeat === 'injected';
+    (injRep ? [] : sigs).forEach((sig, i) => {
       const v = channelValue(pid, paramKey(r), sig);
       const pc = tm && paramKey(r) === 'sample' ? tm.perChannel.find(c => c.sig === sig) : null;
       const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : '', pc ? `${pc.us} µs` : ''].filter(Boolean).join(' · ');
@@ -485,6 +489,13 @@ function paramTable(pid) {
       h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
     });
+    const inj = injectedChannels(pid);
+    for (const sig of injRep ? inj : injOnly) {
+      const v = channelValue(pid, paramKey(r), sig);
+      const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : ''].filter(Boolean).join(' · ');
+      h += `<tr><td>Injected ${inj.indexOf(sig) + 1}: ${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+        + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
+    }
   }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;
@@ -526,7 +537,7 @@ function timerTarget(b, v) {
 
 // A calculated value's button becomes a number input; Enter applies it through
 // timerTarget(), Escape or leaving the field calls `cancel` to redraw. Shared with
-// the Timers tab.
+// the Waveforms tab.
 function openTarget(tb, cancel) {
   const inp = document.createElement('input');
   Object.assign(inp, { type: 'number', step: 'any', min: '0', className: 'tgtin', value: tb.dataset.tv });

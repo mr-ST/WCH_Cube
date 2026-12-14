@@ -170,6 +170,7 @@ peripherals:
   ADC1:
     settings:
       Channels: []
+      Injected channels: []
     remap: 0
     params:
       sample: 11 cycles
@@ -178,6 +179,14 @@ peripherals:
       cont: false
       trig: Software trigger (SWSTART)
       align: Right
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
+      jtrig: Software trigger (JSWSTART)
+      jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
   CMP1:
     settings:
       Positive input: Disable

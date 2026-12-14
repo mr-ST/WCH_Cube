@@ -1948,6 +1948,25 @@ peripherals:
           - { name: IN12, signals: [IN12] }
           - { name: IN13, signals: [IN13] }
           - { name: "IN15 (Vrefint, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: "IN15 (Vrefint, internal)" }
     params:
       # CH32V006's macro names DO NOT EXIST HERE, and neither do its cycle counts. That
       # part spells them ADC_SampleTime_CyclesMode0..7 and means 3.5 .. 239.5 cycles;
@@ -2059,6 +2078,118 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Regular discontinuous mode and the end-of-conversion interrupt (ADC_CTLR1).
+      - key: disc
+        name: Discontinuous mode (DISCEN)
+        sdk_call: ADC_DiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 DISCEN, bit 11. Each regular trigger converts the next DISCNUM channels of the sequence; EOC is set after the last subgroup. Not with JDISCEN and not with JAUTO (RM)."
+      - key: discnum
+        name: Discontinuous channel count (DISCNUM)
+        sdk_call: ADC_DiscModeChannelCountConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        default: 1
+        min: 1
+        max: 8
+        depends_on: { param: disc, equals: "Yes" }
+        help: "ADC_CTLR1 DISCNUM[15:13]: channels per regular trigger, 1 to 8. The SDK writes Number - 1."
+      - key: eocie
+        name: End-of-conversion interrupt (EOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_EOC, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 EOCIE, bit 5. Raises the ADC interrupt at each regular end of conversion (end of the sequence with SCAN). The ADC vector must be on in NVIC Settings too."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 CC3, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_CC3 }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 CC3, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_CC3 }
+          - { name: TIM2 CC4, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC4 }
+          - { name: TIM2 CC2, value: 4, sdk: ADC_ExternalTrigInjecConv_T2_CC2 }
+          - { name: TIM3 CC2, value: 5, sdk: ADC_ExternalTrigInjecConv_T3_CC2 }
+          - { name: "EXTI line 15", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32x035_adc.h:103-110. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
+      - key: joffset
+        name: Injected data offset
+        sdk_call: ADC_SetInjectedOffset
+        sdk_args: [$HANDLE, ADC_InjectedChannel_$RANK, $VALUE]
+        sdk_repeat: injected
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        depends_on: { injected: true }
+        help: "ADC_IOFR1..4 [11:0], one per injected rank: the hardware subtracts it from that rank's result, so ADC_IDATARx can be negative. Set per channel in the injected rows below."
+      - key: jdisc
+        name: Injected discontinuous mode (JDISCEN)
+        sdk_call: ADC_InjectedDiscModeCmd
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JDISCEN, bit 12. Each injected trigger converts the next channel of the injected sequence; JEOC is set after the last one. Not with DISCEN and not with JAUTO (RM)."
+      - key: jeocie
+        name: Injected end-of-conversion interrupt (JEOCIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_JEOC, $VALUE]
+        depends_on: { injected: true }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-58), at the end of
       # WCHCube_Init. ch32x035_adc.h has no calibration functions, so there is none here.
       - key: dma_en
@@ -2081,6 +2212,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
     remaps:
       - name: No remap
         pins: { IN0: PA0, IN1: PA1, IN10: PC0, IN11: PC1, IN12: PC2, IN13: PC3, IN2: PA2, IN3: PA3, IN4: PA4, IN5: PA5, IN6: PA6, IN7: PA7, IN8: PB0, IN9: PB1 }
@@ -2561,7 +2699,7 @@ dma:
       min: 0
       max: 65535
       unit: transfers
-      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Timers tab draws the half- and full-transfer points."
+      help: "DMA_CNTRx NDT[15:0]: transfers per buffer, counted in peripheral-width units. 0 leaves .DMA_BufferSize to the application. Set, it is generated, and the Waveforms tab draws the half- and full-transfer points."
     - key: start
       name: Start request after init
       type: bool

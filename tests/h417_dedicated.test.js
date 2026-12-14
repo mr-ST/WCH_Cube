@@ -220,3 +220,21 @@ test('the audit can fail: a torn signal name is caught', () => {
     'the success line moved — the assertion above would pass on a red run');
 });
 
+// The generated section of CH32H417.yaml is the generator's output. A hand edit there (a new
+// ADC param, a timer row) is lost on the next `--refresh`, and the refresh's own loss guard
+// does not see a shorter `params:` list. So the file must equal what the generator writes.
+test('CH32H417.yaml generated section: a --splice --refresh would change nothing', () => {
+  const GEN = path.join(ROOT, 'tools', 'gen_h417_peripherals.py');
+  if (!fs.existsSync(DS)) skip('the CH32H417 datasheet is not in data/sources/ — nothing to generate from');
+  let res = null;
+  for (const exe of ['python', 'python3']) {
+    res = spawnSync(exe, [GEN, '--splice', '--refresh', '--check'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    if (!res.error) break;
+  }
+  if (res.error) skip('no python interpreter on PATH');
+  const out = (res.stdout || '') + (res.stderr || '');
+  if (/No module named 'yaml'|PyYAML is required/.test(out)) skip('PyYAML is not installed — pip install pyyaml');
+  assert.equal(res.status, 0, 'edit tools/gen_h417_peripherals.py or data/sources/H417/peripheral_extras.yaml, '
+    + 'not the generated section, then run python tools/gen_h417_peripherals.py --splice --refresh\n' + out.slice(-4000));
+  assert.match(out, /the generated section matches the generator/);
+});

@@ -103,7 +103,7 @@ SETTING_TYPES = {"choice", "checkboxes"}
 # the same string silently collapse into one. An unknown key is the only reliable tell.
 # `fn` + `macro` (always together): the call `fn(macro, ENABLE)` the choice needs.
 CHOICE_KEYS = {"name", "signals", "default", "fn", "macro"}
-SETTING_KEYS = {"name", "type", "choices", "notes"}
+SETTING_KEYS = {"name", "type", "choices", "notes", "group"}
 PIN_ENTRY_KEYS = {"type", "analog", "notes", "five_volt_tolerant", "drive"}
 # One entry of `signal_pins:` - a pin this signal may use, and the AF code that pin's
 # GPIOx_AFRy field must hold to carry it. Checked for stray keys like everything else
@@ -621,6 +621,9 @@ def check_peripherals(doc: dict, r: Report) -> None:
             if stray:
                 r.error(sw, f"unknown key(s) {stray} - almost always an unquoted comma "
                             f"inside {{ }}, which truncates the value before it")
+            # `group: injected` moves a checkboxes row out of the regular sequence (params.js)
+            if "group" in s and (s["group"] != "injected" or stype != "checkboxes"):
+                r.error(sw, "`group` is only `injected`, on a `type: checkboxes` setting")
             seen_choices: dict[str, int] = {}
             for k, c in enumerate(choices):
                 if not isinstance(c, dict) or not c.get("name"):
@@ -1131,9 +1134,12 @@ def check_param_list(defs, where, r: Report) -> dict:
         # A `derive:` row is computed by the engine (DERIVE in app/engine/params.js) from
         # other choices, so a default would never be read.
         derive = d.get("derive")
-        if derive is not None and derive not in ("channel_count", "multi_channel"):
-            r.error(at, f"derive `{derive}` is not one the engine computes "
-                        "(channel_count, multi_channel)")
+        derives = ("channel_count", "multi_channel", "injected_count", "injected_list")
+        if derive is not None and derive not in derives:
+            r.error(at, f"derive `{derive}` is not one the engine computes ({', '.join(derives)})")
+        vf = d.get("sdk_value_from")
+        if vf is not None and not any(isinstance(x, dict) and x.get("key") == vf for x in defs):
+            r.error(at, f"sdk_value_from `{vf}` is not a key of this params list")
         if derive is not None and (has_const or default is not None):
             r.error(at, "`derive` with `const` or `default` - a computed value has no other source")
         if has_const and default is not None:
@@ -1498,7 +1504,7 @@ def check_codegen(doc: dict, r: Report) -> None:
         if not isinstance(P, dict):
             continue
         repeats = [p for p in (P.get("params") or [])
-                   if isinstance(p, dict) and p.get("sdk_repeat") == "channels"]
+                   if isinstance(p, dict) and p.get("sdk_repeat") in ("channels", "injected")]
         if not repeats:
             continue
         where = f"codegen.channel_macros.{pid}"
@@ -1553,7 +1559,7 @@ def check_codegen(doc: dict, r: Report) -> None:
         if not channel_like:
             continue
         repeats = [p for p in (P.get("params") or [])
-                   if isinstance(p, dict) and p.get("sdk_repeat") == "channels"]
+                   if isinstance(p, dict) and p.get("sdk_repeat") in ("channels", "injected")]
         if repeats:
             continue        # already covered, and already correct, by the ERROR case above
         r.warn(f"peripherals.{pid}", f"offers {len(channel_like)} `IN<n>`-named checkbox "
@@ -1831,8 +1837,8 @@ def check_constraints(doc: dict, r: Report) -> None:
 #     maps merge key by key and the child wins
 #     lists REPLACE wholesale, never concatenate (a remaps[] index is the AFIO_PCFR1
 #         field value, so appending would silently re-number every mapping)
-#     scalars replace; mcu.variants replaces; mcu.remove takes dotted paths and it is
-#         an error for one to match nothing
+#     scalars replace; mcu.variants replaces; mcu.remove takes dotted paths into the
+#         PARENT, applied before the merge, and it is an error for one to match nothing
 def _deep_merge(base, over):
     if not isinstance(base, dict) or not isinstance(over, dict):
         return copy.deepcopy(over)
@@ -1847,14 +1853,28 @@ def _deep_merge(base, over):
     return out
 
 
+def _pick(lst, p):
+    """inherit.js `pick`: the element whose `key` or `name` is p, or the string p itself."""
+    for i, v in enumerate(lst):
+        if v == p or (isinstance(v, dict) and p in (v.get("key"), v.get("name"))):
+            return i
+    return -1
+
+
 def _remove_path(obj, path):
     parts = str(path).split(".")
     node = obj
     for p in parts[:-1]:
-        if not isinstance(node, dict) or p not in node:
+        if isinstance(node, list) and _pick(node, p) >= 0:
+            node = node[_pick(node, p)]
+        elif isinstance(node, dict) and p in node:
+            node = node[p]
+        else:
             return False
-        node = node[p]
     last = parts[-1]
+    if isinstance(node, list) and _pick(node, last) >= 0:
+        del node[_pick(node, last)]
+        return True
     if isinstance(node, dict) and last in node:
         del node[last]
         return True
@@ -1888,13 +1908,15 @@ def resolve_inherits(doc, folder, r, seen=None):
     if parent_name not in parents:
         r.error("mcu.inherits", f"`{parent_name}` is not an MCU file in {folder.name}/")
         return doc
-    base = resolve_inherits(parents[parent_name], folder, r, seen + [me])
+    base = copy.deepcopy(resolve_inherits(parents[parent_name], folder, r, seen + [me]))
+    # inherit.js order: remove from the PARENT, then merge, so a path the child removes
+    # AND redefines keeps the child's version, and removing a child-only path is an error.
+    for path in (doc.get("mcu") or {}).get("remove", []) or []:
+        if not _remove_path(base, path):
+            r.error("mcu.remove", f"`{path}` matches nothing in {parent_name}")
     merged = _deep_merge(base, doc)
     if (doc.get("mcu") or {}).get("variants"):
         merged["mcu"]["variants"] = copy.deepcopy(doc["mcu"]["variants"])   # never inherit part numbers
-    for path in (doc.get("mcu") or {}).get("remove", []) or []:
-        if not _remove_path(merged, path):
-            r.error("mcu.remove", f"`{path}` matches nothing in the merged document")
     merged.get("mcu", {}).pop("inherits", None)
     merged.get("mcu", {}).pop("remove", None)
     return merged
