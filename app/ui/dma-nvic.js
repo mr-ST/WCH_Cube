@@ -242,6 +242,9 @@ function nvicTable(rows, { showOwner }) {
   const pre = g && g.preempt ? { min: g.preempt.min || 0, max: g.preempt.max || 0, bits: g.preempt.bits || 0 } : null;
   const sub = g && g.sub ? { min: g.sub.min || 0, max: g.sub.max || 0, bits: g.sub.bits || 0 } : null;
   if (!rows.length) return '<div class="empty">No interrupt vector belongs to this peripheral.</div>';
+  const isr = v => v.system ? '<span class="ro">—</span>'
+    : `<input type="number" min="0" step="any" data-nv="${attr(v.name)}" data-nk="isr_us" value="${v.isr_us ?? ''}" placeholder="—"`
+      + ` aria-label="${attr(`${v.name} handler run time in microseconds`)}">`;
   const body = rows.map(v => {
     const who = v.system ? '<span class="ro">core</span>'
       : M.peripherals[v.peripheral] ? `<a data-goto="${attr(v.peripheral)}" title="Go to ${attr(v.peripheral)}">${esc(v.peripheral)}</a>`
@@ -250,12 +253,13 @@ function nvicTable(rows, { showOwner }) {
       + `<td>${v.vector}</td><td>${esc(v.name)}<br><code>${esc(v.irqn || '')}</code></td>`
       + (showOwner ? `<td>${who}</td>` : '')
       + `<td>${nvicEnableCell(v)}</td><td>${nvicPriorityCell(v, 'preempt', pre)}</td><td>${nvicPriorityCell(v, 'sub', sub)}</td>`
-      + `<td><code>${esc(v.handler || '')}</code></td></tr>`;
+      + `<td><code>${esc(v.handler || '')}</code></td><td>${isr(v)}</td></tr>`;
   }).join('');
   return `<table class="nvictab${showOwner ? '' : ' noowner'}"><thead><tr><th>No.</th><th>Interrupt</th>`
     + (showOwner ? '<th>Owner</th>' : '')
     + `<th>Enabled</th><th>Preemption priority</th><th>Sub priority</th>`
-    + `<th title="the symbol in the startup vector table your ISR must be called to be linked in">Handler</th></tr></thead>`
+    + `<th title="the symbol in the startup vector table your ISR must be called to be linked in">Handler</th>`
+    + `<th title="your estimate of how long the handler runs; the Waveforms tab draws each run, the CPU load and the requests it loses">ISR, µs</th></tr></thead>`
     + `<tbody>${body}</tbody></table>`;
 }
 
@@ -263,7 +267,8 @@ function nvicTable(rows, { showOwner }) {
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target; if (!el.dataset.nv) return;
   try {
-    setNvicVector(el.dataset.nv, { [el.dataset.nk]: el.type === 'checkbox' ? el.checked : Number(el.value) });
+    const k = el.dataset.nk;
+    setNvicVector(el.dataset.nv, { [k]: el.type === 'checkbox' ? el.checked : k === 'isr_us' && el.value === '' ? null : Number(el.value) });
   } catch (err) { toast(err.message); }
   renderAll();
 });

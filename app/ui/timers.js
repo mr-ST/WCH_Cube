@@ -32,6 +32,7 @@ function renderTimers() {
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
+    + (tl.irqs.length ? ' IRQ lanes: one per enabled vector with an ADC EOC/JEOC (EOCIE/JEOCIE) or DMA HT/TC source above. A tick is a request; with the ISR time from NVIC Settings each green bar is one handler run, a request during a run sets its flag for the next run, and a red ✕ is a request whose flag is still pending, drawn as lost. Other vectors and priority nesting are not drawn. The generated code does not call DMA_ITConfig, so enable HT/TC in your code.' : '')
     + '</p></div></div>';
   tmDraw();
 }
@@ -409,6 +410,26 @@ function tmWaves(tl, width, nav) {
         a.circ ? 'circular' : 'normal'].filter(Boolean);
       body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
+    y += 34;
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // IRQ lanes: a tick per request, a bar per handler run (ISR time from NVIC Settings), red ✕ a lost request
+  for (const a of tl.irqs || []) {
+    const yy = y + 8, yl = yy + AMP;
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(`${a.name} IRQ`)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}"><title>${esc(a.src.join(', '))}</title>${esc(tmCut(`← ${a.src.join(', ')}`, 22))}</text>`;
+    const ev = a.events.filter(e => inV(e[0])), runs = a.runs.filter(over);
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else if (tooDense(ev.length)) body += band(yy, `${ev.length} interrupt requests, narrow the window`);
+    else {
+      lanes.push({ y: yy + 11, at: x => a.runs.some(([s, e]) => s <= x && x < e) ? `${a.handler || a.name} running` : 'idle' });
+      body += runs.map(([s, e]) => `<rect class="tw-isr" x="${X(s)}" y="${yy}" width="${Math.max(X(e) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${a.handler || a.name} ${tmTime(e - s)}`)}</title></rect>`).join('')
+        + ev.map(([t, s]) => `<path class="tw-sig t" d="M${X(t)} ${yl} v-5"><title>${esc(`${s} at ${tmTime(t)}`)}</title></path>`).join('')
+        + a.lost.filter(e => inV(e[0])).map(([t, s]) => `<path class="tw-miss" d="M${X(t) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>${esc(`${s} at ${tmTime(t)}: its flag is still pending, so this request is lost`)}</title></path>`).join('');
+    }
+    const tags = a.isr ? [`ISR ${tmTime(a.isr)}`, `load ${tmNum(a.load * 100)}%`, a.lost.length && `${a.lost.length} lost`].filter(Boolean)
+      : ['set the ISR time in NVIC Settings'];
+    body += `<text class="tw-s${a.lost.length || a.load >= 1 ? ' bad' : ''}" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }

@@ -138,8 +138,8 @@ function nvicObject() {
   const n = S.nvic || {};
   const vectors = {};
   for (const [name, st] of Object.entries(n.vectors || {})) {
-    if (!st || (!st.enabled && st.preempt === undefined && st.sub === undefined)) continue;
-    vectors[name] = { enabled: !!st.enabled, preempt: st.preempt, sub: st.sub };
+    if (!st || (!st.enabled && st.preempt === undefined && st.sub === undefined && st.isr_us === undefined)) continue;
+    vectors[name] = { enabled: !!st.enabled, preempt: st.preempt, sub: st.sub, ...(st.isr_us !== undefined && { isr_us: st.isr_us }) };
   }
   const groupChanged = n.group !== undefined && n.group !== defaultNvicGroup(M.nvic);
   if (!Object.keys(vectors).length && !groupChanged) return {};
@@ -313,7 +313,7 @@ function applyNvic(obj) {
   for (const [name, st] of Object.entries(obj.vectors || {})) {
     if (!st || typeof st !== 'object') continue;
     const patch = {};
-    for (const k of ['enabled', 'preempt', 'sub']) if (st[k] !== undefined) patch[k] = st[k];
+    for (const k of ['enabled', 'preempt', 'sub', 'isr_us']) if (st[k] !== undefined) patch[k] = st[k];
     if (!Object.keys(patch).length) continue;
     try { setNvicVector(name, patch); }
     catch (e) {

@@ -16,7 +16,7 @@ import {
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
-import { dmaRequests, dmaParamValue, dmaControllerOn } from './resources.js';
+import { dmaRequests, dmaParamValue, dmaControllerOn, nvicVectors, adcVector, dmaVector } from './resources.js';
 
 // The rate a timer gets when the Waveforms tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
@@ -430,8 +430,53 @@ export function timerTimeline(W) {
   };
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
-  const dacs = dacLanes(sim, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, sim, byId, W) };
+  const dacs = dacLanes(sim, W), dmas = dmaLanes(adcs, dacs, sim, byId, W);
+  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, W) };
+}
+
+/**
+ * Each enabled vector with a source drawn above: ADC EOC / JEOC (EOCIE / JEOCIE on) and DMA
+ * HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
+ * that long; requests that arrive while it runs set their flag, and the next run serves every
+ * pending flag. A request whose flag is still pending is lost. `load` is the CPU share.
+ * shortcut: other vectors and nesting by priority are not modelled; upgrade with a CPU-time model.
+ */
+function irqLanes(adcs, dmas, W) {
+  const out = [], vectors = nvicVectors();
+  const yes = (pid, k) => String(paramValue(pid, k)) === 'Yes';
+  for (const v of vectors.filter(x => x.enabled)) {
+    const src = [], events = [];
+    const add = (label, ts) => { src.push(label); for (const t of ts) events.push([t, label]); };
+    for (const a of adcs) {
+      if (a.note || adcVector(a.pid, vectors)?.name !== v.name) continue;
+      if (yes(a.pid, 'eocie')) add(`${a.pid} EOC`, a.ends);
+      if (a.jtrigger && yes(a.pid, 'jeocie')) add(`${a.pid} JEOC`, a.jends);
+    }
+    for (const d of dmas) {
+      if (d.note || !d.n || dmaVector(d.channel, vectors)?.name !== v.name) continue;
+      if (d.n >= 2) add(`${d.request} HT`, d.ht);
+      add(`${d.request} TC`, d.tc);
+    }
+    if (!src.length) continue;
+    events.sort((a, b) => a[0] - b[0]);
+    const isr = v.isr_us ? v.isr_us * 1e-6 : null;
+    const lane = { name: v.name, handler: v.handler, src, events, isr, runs: [], lost: [], load: null, note: '' };
+    if (events.length > MAX_PERIODS) { lane.note = `${events.length} interrupt requests in this window`; lane.dense = true; }
+    else if (isr) {
+      let end = -Infinity;
+      const pend = new Set(), run = t => { lane.runs.push([t, t + isr]); end = t + isr; pend.clear(); };
+      for (const [t, s] of events) {
+        while (pend.size && end <= t) run(end);
+        if (t >= end) run(t);
+        else if (pend.has(s)) lane.lost.push([t, s]);
+        else pend.add(s);
+      }
+      if (pend.size) run(end);
+      lane.load = lane.runs.reduce((acc, [a, b]) => acc + Math.max(0, Math.min(b, W) - a), 0) / W;
+    }
+    out.push(lane);
+  }
+  return out;
 }
 
 // A TIMx_UP / TIMx_CHn DMA request as a lane source: update events, or CCn compare matches
@@ -561,7 +606,7 @@ function adcLane(pid, sim, W) {
   if (!tr && !jtr) return null;
   const lane = { pid, trigger: !tr ? 'software start' : dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr ? tr.hz : null,
     triggers: [], missed: [], convs: [], ends: [], note: '',
-    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [] };
+    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
   if (dm) lane.dual = pair.modeName;
   const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer], t = adcTiming(pid);
   for (const [x, y] of [[tr, s], [jtr, js]]) {
@@ -603,6 +648,7 @@ function adcLane(pid, sim, W) {
       lane.jconvs.push([x, b, d, c.sig]);
       x = d;
     }
+    if (J.length && (!jdisc || jk % J.length === 0)) lane.jends.push(x);   // JEOC: the whole injected group
     jBusy = x;
   };
   const jUntil = u => { while (ji < jedges.length && jedges[ji] < Math.min(u, W)) jRun(jedges[ji++]); };

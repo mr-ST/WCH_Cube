@@ -336,7 +336,7 @@
      it is the one string in this table the user has to copy exactly. The header is one
      word so the column is not the one that gets squeezed; what it means is spelled out
      above the table and in its title=. */
-  table.nvictab{min-width:676px}
+  table.nvictab{min-width:746px}
   table.nvictab th:nth-child(1),table.nvictab td:nth-child(1){width:44px}
   table.nvictab th:nth-child(2),table.nvictab td:nth-child(2){width:150px}
   table.nvictab th:nth-child(3),table.nvictab td:nth-child(3){width:74px}
@@ -344,14 +344,16 @@
   table.nvictab th:nth-child(5),table.nvictab td:nth-child(5){width:108px}
   table.nvictab th:nth-child(6),table.nvictab td:nth-child(6){width:80px}
   table.nvictab th:nth-child(7),table.nvictab td:nth-child(7){width:150px}
-  table.nvictab.noowner{min-width:602px}
+  table.nvictab th:nth-child(8),table.nvictab td:nth-child(8){width:70px}
+  table.nvictab.noowner{min-width:672px}
   table.nvictab.noowner th:nth-child(3),table.nvictab.noowner td:nth-child(3){width:70px}
   table.nvictab.noowner th:nth-child(4),table.nvictab.noowner td:nth-child(4){width:108px}
   table.nvictab.noowner th:nth-child(5),table.nvictab.noowner td:nth-child(5){width:80px}
   table.nvictab.noowner th:nth-child(6),table.nvictab.noowner td:nth-child(6){width:150px}
+  table.nvictab.noowner th:nth-child(7),table.nvictab.noowner td:nth-child(7){width:70px}
   table.nvictab td code{font:11px/1.3 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--ink-strong);
                         display:block;overflow:hidden;text-overflow:ellipsis}
-  table.nvictab select{width:100%;padding:1px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
+  table.nvictab select,table.nvictab input[type=number]{width:100%;padding:1px 2px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}
   table.nvictab tr.on td{background:var(--blue-pale)}
   table.nvictab tr.on:hover td{background:var(--blue-pale)}
   table.nvictab tr.off td{color:var(--muted)}
@@ -687,6 +689,8 @@
   .tw-miss{stroke:var(--bad);stroke-width:1.8;fill:none}
   .tw-ht{stroke:var(--warn-ink);stroke-width:1.4}
   .tw-tc{stroke:var(--bad);stroke-width:1.6}
+  .tw-isr{fill:var(--ok-ink);opacity:.6}
+  .tw-s.bad{fill:var(--bad)!important}
   .tw-grid{stroke:var(--line-soft)}
   .tw-axis{stroke:var(--line)}
   /* ---- ADC: one card per ADC, its settings above its conversion sequence ---- */
@@ -37816,8 +37820,53 @@ function timerTimeline(W) {
   };
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
-  const dacs = dacLanes(sim, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas: dmaLanes(adcs, dacs, sim, byId, W) };
+  const dacs = dacLanes(sim, W), dmas = dmaLanes(adcs, dacs, sim, byId, W);
+  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, W) };
+}
+
+/**
+ * Each enabled vector with a source drawn above: ADC EOC / JEOC (EOCIE / JEOCIE on) and DMA
+ * HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
+ * that long; requests that arrive while it runs set their flag, and the next run serves every
+ * pending flag. A request whose flag is still pending is lost. `load` is the CPU share.
+ * shortcut: other vectors and nesting by priority are not modelled; upgrade with a CPU-time model.
+ */
+function irqLanes(adcs, dmas, W) {
+  const out = [], vectors = nvicVectors();
+  const yes = (pid, k) => String(paramValue(pid, k)) === 'Yes';
+  for (const v of vectors.filter(x => x.enabled)) {
+    const src = [], events = [];
+    const add = (label, ts) => { src.push(label); for (const t of ts) events.push([t, label]); };
+    for (const a of adcs) {
+      if (a.note || adcVector(a.pid, vectors)?.name !== v.name) continue;
+      if (yes(a.pid, 'eocie')) add(`${a.pid} EOC`, a.ends);
+      if (a.jtrigger && yes(a.pid, 'jeocie')) add(`${a.pid} JEOC`, a.jends);
+    }
+    for (const d of dmas) {
+      if (d.note || !d.n || dmaVector(d.channel, vectors)?.name !== v.name) continue;
+      if (d.n >= 2) add(`${d.request} HT`, d.ht);
+      add(`${d.request} TC`, d.tc);
+    }
+    if (!src.length) continue;
+    events.sort((a, b) => a[0] - b[0]);
+    const isr = v.isr_us ? v.isr_us * 1e-6 : null;
+    const lane = { name: v.name, handler: v.handler, src, events, isr, runs: [], lost: [], load: null, note: '' };
+    if (events.length > MAX_PERIODS) { lane.note = `${events.length} interrupt requests in this window`; lane.dense = true; }
+    else if (isr) {
+      let end = -Infinity;
+      const pend = new Set(), run = t => { lane.runs.push([t, t + isr]); end = t + isr; pend.clear(); };
+      for (const [t, s] of events) {
+        while (pend.size && end <= t) run(end);
+        if (t >= end) run(t);
+        else if (pend.has(s)) lane.lost.push([t, s]);
+        else pend.add(s);
+      }
+      if (pend.size) run(end);
+      lane.load = lane.runs.reduce((acc, [a, b]) => acc + Math.max(0, Math.min(b, W) - a), 0) / W;
+    }
+    out.push(lane);
+  }
+  return out;
 }
 
 // A TIMx_UP / TIMx_CHn DMA request as a lane source: update events, or CCn compare matches
@@ -37947,7 +37996,7 @@ function adcLane(pid, sim, W) {
   if (!tr && !jtr) return null;
   const lane = { pid, trigger: !tr ? 'software start' : dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr ? tr.hz : null,
     triggers: [], missed: [], convs: [], ends: [], note: '',
-    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [] };
+    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
   if (dm) lane.dual = pair.modeName;
   const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer], t = adcTiming(pid);
   for (const [x, y] of [[tr, s], [jtr, js]]) {
@@ -37989,6 +38038,7 @@ function adcLane(pid, sim, W) {
       lane.jconvs.push([x, b, d, c.sig]);
       x = d;
     }
+    if (J.length && (!jdisc || jk % J.length === 0)) lane.jends.push(x);   // JEOC: the whole injected group
     jBusy = x;
   };
   const jUntil = u => { while (ji < jedges.length && jedges[ji] < Math.min(u, W)) jRun(jedges[ji++]); };
@@ -38559,6 +38609,19 @@ function dmaOwnerOffWarnings() {
   }));
 }
 
+/** Codegen never calls DMA_ITConfig, so a channel vector that is on fires only once user code sets TCIE/HTIE. */
+function dmaIrqWarnings() {
+  const vectors = nvicVectors();
+  return dmaRequests().filter(r => dmaControllerOn(r.channel)).flatMap(r => {
+    const v = dmaVector(r.channel, vectors);
+    return v && v.enabled ? [{
+      kind: 'dma', severity: 'warning', channel: r.channel,
+      owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
+      text: `${v.name} interrupt is on, but the generated code does not call DMA_ITConfig — enable DMA_IT_TC / DMA_IT_HT for ${r.request} in a USER CODE block, or ${v.handler || 'the handler'} never runs`,
+    }] : [];
+  });
+}
+
 /** Requests on a controller that is off: kept in the project, left out of the code. */
 function dmaControllerOffWarnings() {
   const by = {};
@@ -38646,11 +38709,23 @@ function nvicVectors() {
       enabled: v.fixed ? true : !!st.enabled,
       preempt: st.preempt === undefined ? (nvicRange('preempt') || { min: 0 }).min : st.preempt,
       sub: st.sub === undefined ? (nvicRange('sub') || { min: 0 }).min : st.sub,
+      isr_us: st.isr_us ?? null,     // the user's estimate of the handler's run time, for the Waveforms IRQ lanes
     };
   });
 }
 
 const vectorDef = name => (nvicCfg().vectors || []).find(v => String(v.name) === String(name));
+
+/** The vector an ADC raises EOC/JEOC on. H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too. */
+const adcVector = (pid, vectors = nvicVectors()) => vectors.find(v => v.peripheral === pid)
+  || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3))) || null;
+
+/** The vector of a (global) DMA channel: its controller's name and LOCAL channel number. */
+function dmaVector(channel, vectors = nvicVectors()) {
+  const c = dmaControllerFor(channel);
+  const local = c && c.mux ? Number(channel) - (c.mux.base || 0) : Number(channel);
+  return (c && vectors.find(v => v.peripheral === c.controller && Number(v.channel) === local)) || null;
+}
 
 /**
  * The vector an EXTI line raises. Looked up line -> vector, which is the direction
@@ -38706,11 +38781,16 @@ function setNvicVector(name, patch) {
         + ` for "${(nvicGroup() || {}).name || 'the active grouping'}"`);
     }
   }
+  if (p.isr_us != null && !(Number(p.isr_us) > 0 && Number.isFinite(Number(p.isr_us)))) {
+    throw new Error(`${name}: ISR time ${p.isr_us} µs must be a positive number`);
+  }
   record(`${name} interrupt`);
   const st = ((S.nvic.vectors ||= {})[name] ||= {});
   if (p.enabled !== undefined) st.enabled = !!p.enabled;
   if (p.preempt !== undefined) st.preempt = Number(p.preempt);
   if (p.sub !== undefined) st.sub = Number(p.sub);
+  if (p.isr_us === null) delete st.isr_us;
+  else if (p.isr_us !== undefined) st.isr_us = Number(p.isr_us);
   return st;
 }
 
@@ -38834,11 +38914,8 @@ function adcWarnings(clock) {
   const out = [];
   const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
   const vectors = nvicVectors();
-  // H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too
-  const adcVector = pid => vectors.find(v => v.peripheral === pid)
-    || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3)));
   const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
-  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p)?.name === name
+  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p, vectors)?.name === name
     && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
@@ -38863,7 +38940,7 @@ function adcWarnings(clock) {
     if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
       warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
     }
-    const vec = adcVector(pid);
+    const vec = adcVector(pid, vectors);
     if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
       warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
         { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
@@ -39029,6 +39106,7 @@ function resourceState() {
     ...dmaCouplingWarnings(),
     ...dmaOwnerOffWarnings(),
     ...dmaControllerOffWarnings(),
+    ...dmaIrqWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),
@@ -40508,8 +40586,8 @@ function nvicObject() {
   const n = S.nvic || {};
   const vectors = {};
   for (const [name, st] of Object.entries(n.vectors || {})) {
-    if (!st || (!st.enabled && st.preempt === undefined && st.sub === undefined)) continue;
-    vectors[name] = { enabled: !!st.enabled, preempt: st.preempt, sub: st.sub };
+    if (!st || (!st.enabled && st.preempt === undefined && st.sub === undefined && st.isr_us === undefined)) continue;
+    vectors[name] = { enabled: !!st.enabled, preempt: st.preempt, sub: st.sub, ...(st.isr_us !== undefined && { isr_us: st.isr_us }) };
   }
   const groupChanged = n.group !== undefined && n.group !== defaultNvicGroup(M.nvic);
   if (!Object.keys(vectors).length && !groupChanged) return {};
@@ -40683,7 +40761,7 @@ function applyNvic(obj) {
   for (const [name, st] of Object.entries(obj.vectors || {})) {
     if (!st || typeof st !== 'object') continue;
     const patch = {};
-    for (const k of ['enabled', 'preempt', 'sub']) if (st[k] !== undefined) patch[k] = st[k];
+    for (const k of ['enabled', 'preempt', 'sub', 'isr_us']) if (st[k] !== undefined) patch[k] = st[k];
     if (!Object.keys(patch).length) continue;
     try { setNvicVector(name, patch); }
     catch (e) {
@@ -47901,6 +47979,9 @@ function nvicTable(rows, { showOwner }) {
   const pre = g && g.preempt ? { min: g.preempt.min || 0, max: g.preempt.max || 0, bits: g.preempt.bits || 0 } : null;
   const sub = g && g.sub ? { min: g.sub.min || 0, max: g.sub.max || 0, bits: g.sub.bits || 0 } : null;
   if (!rows.length) return '<div class="empty">No interrupt vector belongs to this peripheral.</div>';
+  const isr = v => v.system ? '<span class="ro">—</span>'
+    : `<input type="number" min="0" step="any" data-nv="${attr(v.name)}" data-nk="isr_us" value="${v.isr_us ?? ''}" placeholder="—"`
+      + ` aria-label="${attr(`${v.name} handler run time in microseconds`)}">`;
   const body = rows.map(v => {
     const who = v.system ? '<span class="ro">core</span>'
       : M.peripherals[v.peripheral] ? `<a data-goto="${attr(v.peripheral)}" title="Go to ${attr(v.peripheral)}">${esc(v.peripheral)}</a>`
@@ -47909,12 +47990,13 @@ function nvicTable(rows, { showOwner }) {
       + `<td>${v.vector}</td><td>${esc(v.name)}<br><code>${esc(v.irqn || '')}</code></td>`
       + (showOwner ? `<td>${who}</td>` : '')
       + `<td>${nvicEnableCell(v)}</td><td>${nvicPriorityCell(v, 'preempt', pre)}</td><td>${nvicPriorityCell(v, 'sub', sub)}</td>`
-      + `<td><code>${esc(v.handler || '')}</code></td></tr>`;
+      + `<td><code>${esc(v.handler || '')}</code></td><td>${isr(v)}</td></tr>`;
   }).join('');
   return `<table class="nvictab${showOwner ? '' : ' noowner'}"><thead><tr><th>No.</th><th>Interrupt</th>`
     + (showOwner ? '<th>Owner</th>' : '')
     + `<th>Enabled</th><th>Preemption priority</th><th>Sub priority</th>`
-    + `<th title="the symbol in the startup vector table your ISR must be called to be linked in">Handler</th></tr></thead>`
+    + `<th title="the symbol in the startup vector table your ISR must be called to be linked in">Handler</th>`
+    + `<th title="your estimate of how long the handler runs; the Waveforms tab draws each run, the CPU load and the requests it loses">ISR, µs</th></tr></thead>`
     + `<tbody>${body}</tbody></table>`;
 }
 
@@ -47922,7 +48004,8 @@ function nvicTable(rows, { showOwner }) {
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target; if (!el.dataset.nv) return;
   try {
-    setNvicVector(el.dataset.nv, { [el.dataset.nk]: el.type === 'checkbox' ? el.checked : Number(el.value) });
+    const k = el.dataset.nk;
+    setNvicVector(el.dataset.nv, { [k]: el.type === 'checkbox' ? el.checked : k === 'isr_us' && el.value === '' ? null : Number(el.value) });
   } catch (err) { toast(err.message); }
   renderAll();
 });
@@ -49522,6 +49605,7 @@ function renderTimers() {
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
+    + (tl.irqs.length ? ' IRQ lanes: one per enabled vector with an ADC EOC/JEOC (EOCIE/JEOCIE) or DMA HT/TC source above. A tick is a request; with the ISR time from NVIC Settings each green bar is one handler run, a request during a run sets its flag for the next run, and a red ✕ is a request whose flag is still pending, drawn as lost. Other vectors and priority nesting are not drawn. The generated code does not call DMA_ITConfig, so enable HT/TC in your code.' : '')
     + '</p></div></div>';
   tmDraw();
 }
@@ -49899,6 +49983,26 @@ function tmWaves(tl, width, nav) {
         a.circ ? 'circular' : 'normal'].filter(Boolean);
       body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
+    y += 34;
+    body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
+  }
+  // IRQ lanes: a tick per request, a bar per handler run (ISR time from NVIC Settings), red ✕ a lost request
+  for (const a of tl.irqs || []) {
+    const yy = y + 8, yl = yy + AMP;
+    body += `<text class="tw-t" x="6" y="${y + 12}">${esc(`${a.name} IRQ`)}</text>`
+      + `<text class="tw-s" x="6" y="${y + 23}"><title>${esc(a.src.join(', '))}</title>${esc(tmCut(`← ${a.src.join(', ')}`, 22))}</text>`;
+    const ev = a.events.filter(e => inV(e[0])), runs = a.runs.filter(over);
+    if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
+    else if (tooDense(ev.length)) body += band(yy, `${ev.length} interrupt requests, narrow the window`);
+    else {
+      lanes.push({ y: yy + 11, at: x => a.runs.some(([s, e]) => s <= x && x < e) ? `${a.handler || a.name} running` : 'idle' });
+      body += runs.map(([s, e]) => `<rect class="tw-isr" x="${X(s)}" y="${yy}" width="${Math.max(X(e) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${a.handler || a.name} ${tmTime(e - s)}`)}</title></rect>`).join('')
+        + ev.map(([t, s]) => `<path class="tw-sig t" d="M${X(t)} ${yl} v-5"><title>${esc(`${s} at ${tmTime(t)}`)}</title></path>`).join('')
+        + a.lost.filter(e => inV(e[0])).map(([t, s]) => `<path class="tw-miss" d="M${X(t) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>${esc(`${s} at ${tmTime(t)}: its flag is still pending, so this request is lost`)}</title></path>`).join('');
+    }
+    const tags = a.isr ? [`ISR ${tmTime(a.isr)}`, `load ${tmNum(a.load * 100)}%`, a.lost.length && `${a.lost.length} lost`].filter(Boolean)
+      : ['set the ISR time in NVIC Settings'];
+    body += `<text class="tw-s${a.lost.length || a.load >= 1 ? ' bad' : ''}" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     y += 34;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }

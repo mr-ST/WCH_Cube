@@ -301,6 +301,15 @@ triggers. The wave frequency shows at the right of the lane. With no wave or a n
 lane shows a ▼ per trigger; the noise values are not drawn. The 3 HB clocks from the trigger
 to the output are not drawn. A channel with a software or EXTI trigger has no lane.
 
+**IRQ lanes.** Under the DMA lanes, each enabled NVIC vector gets a lane when a source drawn
+above raises it: ADC EOC with EOCIE, ADC JEOC with JEOCIE, and DMA HT and TC when the request
+has a Buffer length. A tick marks each request. Set "ISR, µs" in NVIC Settings to your
+estimate of the handler's run time, and the lane draws each run as a green bar with the CPU
+load. A request that arrives during a run sets its flag, and the next run serves all pending
+flags. A request whose flag is still pending is lost and drawn as a red ✕. Other vectors and
+nesting by priority are not modelled. The generated code does not call `DMA_ITConfig`, so a
+DMA channel vector that is on gets a Validate warning to enable HT/TC in a USER CODE block.
+
 **Start.** By default the generated code configures a timer but does not start it. "Start
 after init" (`TIM_Cmd`) and, on a timer with a BDTR, "Main output enable" (`TIM_CtrlPWMOutputs`)
 run at the end of `WCHCube_Init()`, after DMA and NVIC. The deepest slave of a chain starts

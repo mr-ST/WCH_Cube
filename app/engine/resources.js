@@ -523,6 +523,19 @@ function dmaOwnerOffWarnings() {
   }));
 }
 
+/** Codegen never calls DMA_ITConfig, so a channel vector that is on fires only once user code sets TCIE/HTIE. */
+function dmaIrqWarnings() {
+  const vectors = nvicVectors();
+  return dmaRequests().filter(r => dmaControllerOn(r.channel)).flatMap(r => {
+    const v = dmaVector(r.channel, vectors);
+    return v && v.enabled ? [{
+      kind: 'dma', severity: 'warning', channel: r.channel,
+      owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
+      text: `${v.name} interrupt is on, but the generated code does not call DMA_ITConfig — enable DMA_IT_TC / DMA_IT_HT for ${r.request} in a USER CODE block, or ${v.handler || 'the handler'} never runs`,
+    }] : [];
+  });
+}
+
 /** Requests on a controller that is off: kept in the project, left out of the code. */
 function dmaControllerOffWarnings() {
   const by = {};
@@ -610,11 +623,23 @@ export function nvicVectors() {
       enabled: v.fixed ? true : !!st.enabled,
       preempt: st.preempt === undefined ? (nvicRange('preempt') || { min: 0 }).min : st.preempt,
       sub: st.sub === undefined ? (nvicRange('sub') || { min: 0 }).min : st.sub,
+      isr_us: st.isr_us ?? null,     // the user's estimate of the handler's run time, for the Waveforms IRQ lanes
     };
   });
 }
 
 const vectorDef = name => (nvicCfg().vectors || []).find(v => String(v.name) === String(name));
+
+/** The vector an ADC raises EOC/JEOC on. H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too. */
+export const adcVector = (pid, vectors = nvicVectors()) => vectors.find(v => v.peripheral === pid)
+  || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3))) || null;
+
+/** The vector of a (global) DMA channel: its controller's name and LOCAL channel number. */
+export function dmaVector(channel, vectors = nvicVectors()) {
+  const c = dmaControllerFor(channel);
+  const local = c && c.mux ? Number(channel) - (c.mux.base || 0) : Number(channel);
+  return (c && vectors.find(v => v.peripheral === c.controller && Number(v.channel) === local)) || null;
+}
 
 /**
  * The vector an EXTI line raises. Looked up line -> vector, which is the direction
@@ -670,11 +695,16 @@ export function setNvicVector(name, patch) {
         + ` for "${(nvicGroup() || {}).name || 'the active grouping'}"`);
     }
   }
+  if (p.isr_us != null && !(Number(p.isr_us) > 0 && Number.isFinite(Number(p.isr_us)))) {
+    throw new Error(`${name}: ISR time ${p.isr_us} µs must be a positive number`);
+  }
   record(`${name} interrupt`);
   const st = ((S.nvic.vectors ||= {})[name] ||= {});
   if (p.enabled !== undefined) st.enabled = !!p.enabled;
   if (p.preempt !== undefined) st.preempt = Number(p.preempt);
   if (p.sub !== undefined) st.sub = Number(p.sub);
+  if (p.isr_us === null) delete st.isr_us;
+  else if (p.isr_us !== undefined) st.isr_us = Number(p.isr_us);
   return st;
 }
 
@@ -798,11 +828,8 @@ function adcWarnings(clock) {
   const out = [];
   const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
   const vectors = nvicVectors();
-  // H417's ADC1_2 names ADC1 as its peripheral but serves ADC2 too
-  const adcVector = pid => vectors.find(v => v.peripheral === pid)
-    || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3)));
   const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
-  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p)?.name === name
+  const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p, vectors)?.name === name
     && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
@@ -827,7 +854,7 @@ function adcWarnings(clock) {
     if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
       warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
     }
-    const vec = adcVector(pid);
+    const vec = adcVector(pid, vectors);
     if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
       warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
         { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
@@ -993,6 +1020,7 @@ export function resourceState() {
     ...dmaCouplingWarnings(),
     ...dmaOwnerOffWarnings(),
     ...dmaControllerOffWarnings(),
+    ...dmaIrqWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...adcWarnings(clock),

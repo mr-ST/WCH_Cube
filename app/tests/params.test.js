@@ -748,6 +748,57 @@ test('DMA lane: a transfer per conversion; Buffer length gives HT and TC, and No
   assert.deepEqual([d.xfers.length, d.stop, d.after], [8, d.xfers[7], 12], 'the channel stops; 12 results are not moved');
 });
 
+test('IRQ lane: EOC, JEOC and DMA HT/TC on their vectors; the ISR time gives runs, load and lost requests', () => {
+  const e = fresh('CH32H417');
+  for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
+  e.toggleSetting('ADC2', 'Channels', 'IN0', true);
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  for (const p of ['ADC1', 'ADC2']) { e.setParam(p, 'trig', 'TIM3 TRGO'); e.setParam(p, 'eocie', 'Yes'); }
+  const T = 1 / e.timerFrequency('TIM3').updateHzExact, W = 10.5 * T;
+  const irq = name => e.timerTimeline(W).irqs.find(q => q.name === name);
+  assert.deepEqual(e.timerTimeline(W).irqs, [], 'a vector that is off has no lane');
+  e.setNvicVector('ADC1_2', { enabled: true });
+  let q = irq('ADC1_2');
+  assert.deepEqual([q.src, q.events.length, q.isr, q.runs.length], [['ADC1 EOC', 'ADC2 EOC'], 20, null, 0], 'one shared vector; requests only until the ISR time is set');
+  e.setNvicVector('ADC1_2', { isr_us: 0.1 * T * 1e6 });
+  q = irq('ADC1_2');
+  assert.deepEqual([q.runs.length, q.lost.length], [20, 0]);
+  assert.equal(q.runs[1][0], q.runs[0][1], 'ADC1 EOC arrives while the ADC2 run is on, so it runs right after');
+  assert.ok(Math.abs(q.load - 20 * 0.1 * T / W) < 1e-9);
+  e.setNvicVector('ADC1_2', { isr_us: 2.5 * T * 1e6 });
+  q = irq('ADC1_2');
+  assert.ok(q.lost.length > 0 && q.load > 0.9, 'a handler longer than the trigger period loses requests');
+  assert.ok(q.lost.every(([t]) => q.runs.some(([a, b]) => a <= t && t < b)), 'only a request during a run is lost');
+  assert.ok(q.runs.every((r, i) => !i || r[0] >= q.runs[i - 1][1]), 'runs never overlap');
+  assert.throws(() => e.setNvicVector('ADC1_2', { isr_us: -1 }), /must be a positive number/);
+  const obj = e.projectObject();
+  assert.equal(obj.nvic.vectors.ADC1_2.isr_us, 2.5 * T * 1e6, 'the ISR time is saved');
+  e.projectApply(e.projectSerialize());
+  assert.equal(e.nvicVectors().find(v => v.name === 'ADC1_2').isr_us, 2.5 * T * 1e6, 'and loaded back');
+  e.setNvicVector('ADC1_2', { isr_us: null });
+
+  e.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+  e.setParam('ADC1', 'jauto', true);
+  e.setParam('ADC1', 'jeocie', 'Yes');
+  const a = e.timerTimeline(W).adcs.find(x => x.pid === 'ADC1');
+  assert.deepEqual(a.jends, a.jconvs.map(c => c[2]), 'JEOC after each injected sequence');
+  assert.ok(irq('ADC1_2').src.includes('ADC1 JEOC'));
+
+  const id = e.addDmaRequest('ADC1');
+  e.setDmaParam(id, 'count', 8);
+  e.setDmaParam(id, 'mode', 'Circular');
+  const ch = e.dmaRequests()[0].channel, v = e.dmaVector(ch);
+  assert.equal(e.dmaVector('9').name, 'DMA2_Channel1', 'global mux channel 9 is DMA2 channel 1');
+  const dmaIt = () => { e.compute(); return e.E.resourceIssues.some(i => i.kind === 'dma' && /does not call DMA_ITConfig/.test(i.text)); };
+  assert.equal(dmaIt(), false);
+  e.setNvicVector(v.name, { enabled: true });
+  q = irq(v.name);
+  const d = e.timerTimeline(W).dmas[0];
+  assert.deepEqual([q.src, q.events.length], [['ADC1 HT', 'ADC1 TC'], d.ht.length + d.tc.length]);
+  assert.equal(dmaIt(), true, 'the generated code leaves TCIE/HTIE to the user');
+});
+
 test('DMA lane from a timer: TIMx_UP moves on each update, TIMx_CHn on each CCn match (or update with CCDS); CCR above ARR says why it is empty', () => {
   const e = fresh('CH32H417');
   e.timerEnable('TIM3');
