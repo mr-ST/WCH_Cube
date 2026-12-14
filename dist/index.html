@@ -82,6 +82,26 @@
   .gen:active{background:#0f5c8a}
   .gen:focus-visible{outline:2px solid #fff;outline-offset:-3px}
   .gen[disabled]{opacity:.45;cursor:not-allowed}
+  .issues-btn{border:0;padding:3px 10px;margin-right:8px;border-radius:3px;font-size:11.5px;font-weight:600;cursor:pointer;color:#fff}
+  .issues-btn.bad{background:var(--bad)}
+  .issues-btn.warn{background:#b4690e}
+  .issues-btn:hover{filter:brightness(1.1)}
+  .issues-pop{position:fixed;top:58px;right:12px;width:min(560px,calc(100vw - 24px));max-height:60vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:45;color:var(--text)}
+  .issues-pop[hidden]{display:none}
+  .iss-head{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--tab-off);border-bottom:1px solid var(--line);font-size:12px}
+  .iss-close{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;padding:0 4px}
+  .iss-close:hover{color:var(--ink-strong)}
+  .iss-list{overflow:auto;padding:4px 0}
+  .iss-row{display:flex;align-items:flex-start;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}
+  .iss-row:last-child{border-bottom:0}
+  .iss-ico{flex:0 0 auto;line-height:1.3}
+  .iss-row.bad .iss-ico{color:var(--bad)}
+  .iss-row.warn .iss-ico{color:#b4690e}
+  .iss-txt{flex:1;line-height:1.35}
+  .iss-act{flex:0 0 auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .iss-jump,.iss-fix{padding:2px 7px;border:1px solid var(--line);border-radius:3px;background:var(--tab-off);color:var(--ink-strong);font-size:11px;cursor:pointer}
+  .iss-fix{border-color:var(--blue);color:var(--blue);font-weight:600}
+  .iss-jump:hover,.iss-fix:hover{filter:brightness(.95)}
 
   /* ---- main tabs ---- */
   .tabs{display:flex;background:var(--navy)}
@@ -51762,7 +51782,9 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     <span class="crumb" id="crumb-mcu">MCU</span>
     <span class="crumb" id="crumb-proj">Untitled.wchproj - Pinout &amp; Configuration</span>
     <div class="spacer"></div>
+    <button type="button" class="issues-btn" id="issues-btn" hidden aria-expanded="false" aria-controls="issues-pop"></button>
     <button class="gen" title="Generate the whole PlatformIO project — one .zip in a browser, a folder on the desktop">GENERATE PROJECT</button>
+    <div class="issues-pop" id="issues-pop" role="region" aria-label="Configuration issues" hidden></div>
   </div>
 
   <div class="tabs" role="tablist" aria-label="Views">
@@ -52706,6 +52728,85 @@ function syncHistoryButtons() {
 }
 document.getElementById('m-undo').onclick = () => runHistory(false);
 document.getElementById('m-redo').onclick = () => runHistory(true);
+
+// Global issues summary button + popover in the top crumbs bar.
+function renderIssuesBar() {
+  const btn = document.getElementById('issues-btn');
+  const pop = document.getElementById('issues-pop');
+  if (!btn || !pop || !E) return;
+  const pinConfs = E.conflictList || [];
+  const resIssues = E.resourceIssues || [];
+  const resConfs = resIssues.filter(i => i.severity === 'conflict');
+  const resWarns = resIssues.filter(i => i.severity !== 'conflict');
+  const nConf = pinConfs.length + resConfs.length;
+  const nWarn = resWarns.length;
+  if (!nConf && !nWarn) {
+    btn.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    pop.hidden = true;
+    return;
+  }
+  const parts = [];
+  if (nConf) parts.push(`${nConf} conflict${nConf > 1 ? 's' : ''}`);
+  if (nWarn) parts.push(`${nWarn} warning${nWarn > 1 ? 's' : ''}`);
+  btn.hidden = false;
+  btn.className = `issues-btn ${nConf ? 'bad' : 'warn'}`;
+  btn.textContent = `\u26a0 ${parts.join(' \u00b7 ')}`;
+  btn.title = 'Show all configuration conflicts and warnings';
+
+  const rows = [];
+  for (const c of pinConfs) {
+    const owners = [...new Set(c.owners || [])];
+    const btns = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
+    rows.push(`<div class="iss-row bad"><span class="iss-ico" aria-hidden="true">\u26d4</span><span class="iss-txt"><b>${esc(c.pin)}</b>: pin conflict (${esc(c.claims ? c.claims.map(x => x.label || x.signal).join(' / ') : owners.join(' / '))})</span><span class="iss-act">${btns}</span></div>`);
+  }
+  resIssues.forEach((iss, idx) => {
+    const bad = iss.severity === 'conflict';
+    const owners = [...new Set(iss.owners || [])];
+    const jump = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
+    const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}">${esc(iss.fix.label || 'Fix')}</button>` : '';
+    rows.push(`<div class="iss-row ${bad ? 'bad' : 'warn'}"><span class="iss-ico" aria-hidden="true">${bad ? '\u26d4' : '\u26a0'}</span><span class="iss-txt">${esc(iss.text)}</span><span class="iss-act">${fix}${jump}</span></div>`);
+  });
+  pop.innerHTML = `<div class="iss-head"><b>Configuration issues (${nConf + nWarn})</b><button type="button" class="iss-close" aria-label="Close issues">\u2715</button></div><div class="iss-list">${rows.join('')}</div>`;
+}
+(() => {
+  const btn = document.getElementById('issues-btn');
+  const pop = document.getElementById('issues-pop');
+  if (!btn || !pop) return;
+  const closePop = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.onclick = ev => {
+    ev.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  };
+  pop.onclick = ev => {
+    if (ev.target.closest('.iss-close')) { closePop(); return; }
+    const fixBtn = ev.target.closest('button[data-iss-fix]');
+    if (fixBtn) {
+      const iss = (E.resourceIssues || [])[Number(fixBtn.dataset.issFix)];
+      if (iss && iss.fix) { applyFix(iss.fix); renderAll(); }
+      return;
+    }
+    const jumpBtn = ev.target.closest('button[data-iss-jump]');
+    if (jumpBtn) {
+      const pid = jumpBtn.dataset.issJump;
+      if (pid && (pid === 'GPIO' || pid === 'NVIC' || M.peripherals[pid])) {
+        const pinTab = document.querySelector('.tab[data-view="pinout"]');
+        if (pinTab && !pinTab.classList.contains('active')) pinTab.click();
+        S.sel = pid;
+        closePop();
+        renderAll();
+      }
+    }
+  };
+  document.addEventListener('click', ev => {
+    if (!pop.hidden && !pop.contains(ev.target) && ev.target !== btn) closePop();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && !pop.hidden) closePop();
+  });
+})();
 
 // Theme. Light is the default (CubeMX has no dark mode); the choice is remembered
 // per browser. Everything themed goes through the tokens in :root.
@@ -57391,6 +57492,7 @@ function renderAll(fit) {
   compute();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
+  renderIssuesBar();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));

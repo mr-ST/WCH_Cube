@@ -19,6 +19,85 @@ function syncHistoryButtons() {
 document.getElementById('m-undo').onclick = () => runHistory(false);
 document.getElementById('m-redo').onclick = () => runHistory(true);
 
+// Global issues summary button + popover in the top crumbs bar.
+function renderIssuesBar() {
+  const btn = document.getElementById('issues-btn');
+  const pop = document.getElementById('issues-pop');
+  if (!btn || !pop || !E) return;
+  const pinConfs = E.conflictList || [];
+  const resIssues = E.resourceIssues || [];
+  const resConfs = resIssues.filter(i => i.severity === 'conflict');
+  const resWarns = resIssues.filter(i => i.severity !== 'conflict');
+  const nConf = pinConfs.length + resConfs.length;
+  const nWarn = resWarns.length;
+  if (!nConf && !nWarn) {
+    btn.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    pop.hidden = true;
+    return;
+  }
+  const parts = [];
+  if (nConf) parts.push(`${nConf} conflict${nConf > 1 ? 's' : ''}`);
+  if (nWarn) parts.push(`${nWarn} warning${nWarn > 1 ? 's' : ''}`);
+  btn.hidden = false;
+  btn.className = `issues-btn ${nConf ? 'bad' : 'warn'}`;
+  btn.textContent = `\u26a0 ${parts.join(' \u00b7 ')}`;
+  btn.title = 'Show all configuration conflicts and warnings';
+
+  const rows = [];
+  for (const c of pinConfs) {
+    const owners = [...new Set(c.owners || [])];
+    const btns = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
+    rows.push(`<div class="iss-row bad"><span class="iss-ico" aria-hidden="true">\u26d4</span><span class="iss-txt"><b>${esc(c.pin)}</b>: pin conflict (${esc(c.claims ? c.claims.map(x => x.label || x.signal).join(' / ') : owners.join(' / '))})</span><span class="iss-act">${btns}</span></div>`);
+  }
+  resIssues.forEach((iss, idx) => {
+    const bad = iss.severity === 'conflict';
+    const owners = [...new Set(iss.owners || [])];
+    const jump = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
+    const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}">${esc(iss.fix.label || 'Fix')}</button>` : '';
+    rows.push(`<div class="iss-row ${bad ? 'bad' : 'warn'}"><span class="iss-ico" aria-hidden="true">${bad ? '\u26d4' : '\u26a0'}</span><span class="iss-txt">${esc(iss.text)}</span><span class="iss-act">${fix}${jump}</span></div>`);
+  });
+  pop.innerHTML = `<div class="iss-head"><b>Configuration issues (${nConf + nWarn})</b><button type="button" class="iss-close" aria-label="Close issues">\u2715</button></div><div class="iss-list">${rows.join('')}</div>`;
+}
+(() => {
+  const btn = document.getElementById('issues-btn');
+  const pop = document.getElementById('issues-pop');
+  if (!btn || !pop) return;
+  const closePop = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.onclick = ev => {
+    ev.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  };
+  pop.onclick = ev => {
+    if (ev.target.closest('.iss-close')) { closePop(); return; }
+    const fixBtn = ev.target.closest('button[data-iss-fix]');
+    if (fixBtn) {
+      const iss = (E.resourceIssues || [])[Number(fixBtn.dataset.issFix)];
+      if (iss && iss.fix) { applyFix(iss.fix); renderAll(); }
+      return;
+    }
+    const jumpBtn = ev.target.closest('button[data-iss-jump]');
+    if (jumpBtn) {
+      const pid = jumpBtn.dataset.issJump;
+      if (pid && (pid === 'GPIO' || pid === 'NVIC' || M.peripherals[pid])) {
+        const pinTab = document.querySelector('.tab[data-view="pinout"]');
+        if (pinTab && !pinTab.classList.contains('active')) pinTab.click();
+        S.sel = pid;
+        closePop();
+        renderAll();
+      }
+    }
+  };
+  document.addEventListener('click', ev => {
+    if (!pop.hidden && !pop.contains(ev.target) && ev.target !== btn) closePop();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && !pop.hidden) closePop();
+  });
+})();
+
 // Theme. Light is the default (CubeMX has no dark mode); the choice is remembered
 // per browser. Everything themed goes through the tokens in :root.
 function setTheme(dark) {

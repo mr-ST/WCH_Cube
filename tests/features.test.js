@@ -189,6 +189,40 @@ test('per-peripheral Reset button disables at defaults and resets a configured p
   } finally { a.close(); }
 });
 
+test('global issues popover lists warnings, jumps to owner, and runs one-click fixes', () => {
+  const a = boot();
+  try {
+    const btn = a.document.getElementById('issues-btn');
+    const pop = a.document.getElementById('issues-pop');
+    assert.equal(btn.hidden, true, 'clean project hides the issues button');
+
+    // Enable TIM1 PWM with CCR > ARR to trigger a warning with a one-click fix
+    a.window.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+    a.window.setParam('TIM1', 'period', 100);
+    a.window.setChannelParam('TIM1', 1, 'pulse', 150);
+    a.window.renderAll();
+
+    assert.equal(btn.hidden, false, 'warning makes the issues button visible');
+    assert.match(btn.textContent, /1 warning/);
+    btn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(pop.hidden, false, 'clicking the issues button opens the popover');
+
+    const jumpBtn = pop.querySelector('button[data-iss-jump="TIM1"]');
+    assert.ok(jumpBtn, 'popover exposes jump button for TIM1');
+    jumpBtn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(a.document.getElementById('ptitle').textContent.includes('TIM1'), true, 'jump button selects TIM1');
+
+    // Reopen popover and apply the one-click fix
+    btn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    const fixBtn = pop.querySelector('button[data-iss-fix]');
+    assert.ok(fixBtn, 'popover exposes the one-click Fix button');
+    fixBtn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+
+    assert.equal(btn.hidden, true, 'applying the fix clears the warning and hides the button');
+    assert.empty(a.problems(), 'issues popover interaction logged problems');
+  } finally { a.close(); }
+});
+
 test('the engine unit tests reach at least 90% of what the engine exports', () => {
   const dir = path.join(ROOT, 'app', 'engine');
   const testDir = path.join(ROOT, 'app', 'tests');
