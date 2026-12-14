@@ -948,6 +948,12 @@ function adcDualWarnings(clock) {
         sw && { label: `Set ${slave} trigger to SWSTART`, op: 'param', args: [slave, 'trig', sw.name] });
     }
     const m = pair.mode;
+    const jtrigDef = paramDefs(slave).find(d => d.key === 'jtrig');
+    if (m !== 6 && m !== 7 && m !== 8 && jtrigDef && paramApplies(slave, jtrigDef) && !/JSWSTART/.test(String(paramValue(slave, 'jtrig')))) {
+      const sw = (jtrigDef.options || []).find(o => /JSWSTART/.test(o.name));
+      warn(`${slave} is the dual-mode slave, so its injected trigger must be Software (JSWSTART) — ${master}'s JEXTSEL starts both injected groups (RM 11.2.7)`,
+        sw && { label: `Set ${slave} injected trigger to JSWSTART`, op: 'param', args: [slave, 'jtrig', sw.name] });
+    }
     if (m === 5 || m === 9) continue;   // injected group only: no regular data to move
     const dma = dmaRequests(), mine = dma.find(r => r.owner === master);
     if (!mine) {
