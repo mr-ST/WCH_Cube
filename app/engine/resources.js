@@ -1183,8 +1183,11 @@ function timerSafetyWarnings() {
 function busTimingWarnings(clock) {
   const out = [];
   for (const [pid, P] of Object.entries(M.peripherals)) {
-    if (!isEnabled(pid)) continue;
-    if (/^U?S?ART\d+$/.test(pid)) {
+    const uart = /^U?S?ART\d+$/.test(pid);
+    const i2c = /^I2C\d+$/.test(pid);
+    const spi = /^SPI\d+$/.test(pid);
+    if ((!uart && !i2c && !spi) || !isEnabled(pid)) continue;
+    if (uart) {
       const b = usartBaud(pid);
       if (b && (b.brr === null || b.brr > 0xFFFF || Math.abs(b.errorPct) > 3)) {
         const detail = b.brr === null ? b.note
@@ -1195,7 +1198,7 @@ function busTimingWarnings(clock) {
           text: `${pid} baud ${b.requested} Bd at ${Number(b.clockMhz.toFixed(4))} MHz PCLK: ${detail}`,
         });
       }
-    } else if (/^I2C\d+$/.test(pid)) {
+    } else if (i2c) {
       const spdDef = (P.params || []).find(d => d && d.sdk_field === 'I2C_ClockSpeed');
       if (spdDef) {
         const hz = Number(paramValue(pid, spdDef.key));
@@ -1213,7 +1216,7 @@ function busTimingWarnings(clock) {
           }
         }
       }
-    } else if (/^SPI\d+$/.test(pid)) {
+    } else if (spi) {
       const sp = spiClock(pid);
       if (sp && sp.warnings && sp.warnings.length) {
         const safe = sp.over ? sp.options.find(o => !o.over) : null;
