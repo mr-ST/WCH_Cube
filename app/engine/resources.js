@@ -23,7 +23,7 @@
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
 import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, adcPair, setParam } from './params.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
@@ -800,8 +800,17 @@ function adcWarnings(clock) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
     if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
-    if (!selectedChannels(pid).length) {
+    if (!selectedChannels(pid).length && !injectedChannels(pid).length) {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    const inj = injectedChannels(pid);
+    if (inj.length > 4) {
+      warn(pid, `${pid} has ${inj.length} injected channels ticked, but the injected sequence holds 4 (JSQ1..JSQ4) — untick ${inj.length - 4}`);
+    }
+    const jt = raw.find(d => d && d.key === 'jtrig'), ja = raw.find(d => d && d.key === 'jauto');
+    if (inj.length && jt && ja && paramValue(pid, 'jauto') === true && String(paramValue(pid, 'jtrig')) !== String(jt.default)) {
+      warn(pid, `${pid} auto-injection (JAUTO) runs the injected group after every regular sequence, so the injected external trigger must be off (RM: JEXTTRIG=0 in auto-injection mode)`,
+        { label: `Set ${pid} injected trigger to ${jt.default}`, op: 'param', args: [pid, 'jtrig', jt.default] });
     }
     if (M.peripherals[pid].adc) {
       const t = adcTiming(pid, M, S, clock());
@@ -812,16 +821,19 @@ function adcWarnings(clock) {
           + ` ${tr.timer} ${tr.event} triggers — the ADC is still converting when the next one arrives`);
       }
     }
-    const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
-    if (!row || !raw.some(d => d && d.key === 'trig')) continue;
-    const trig = String(paramValue(pid, 'trig'));
-    const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
-    const pinTrig = trig.startsWith('External pin');
-    if (pinOn && !pinTrig) {
-      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`,
-        { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
-    } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
-      warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
+    // The injected pair is checked only while injected channels are ticked: jtrig applies only then.
+    for (const [name, key, what] of [['Regular group external trigger', 'trig', 'trigger'], ['Injected group external trigger', 'jtrig', 'injected trigger']]) {
+      const row = (M.peripherals[pid].settings || []).find(s => s.name === name);
+      if (!row || !raw.some(d => d && d.key === key) || (key === 'jtrig' && !inj.length)) continue;
+      const trig = String(paramValue(pid, key));
+      const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
+      const pinTrig = trig.startsWith('External pin');
+      if (pinOn && !pinTrig) {
+        warn(pid, `${pid} routes an external ${what} pin but its ${what} is ${trig} — the pin starts nothing`,
+          { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
+      } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
+        warn(pid, `${pid} waits for the external ${what} pin but the ${name} row is Disable — nothing starts a conversion`);
+      }
     }
   }
   return out;

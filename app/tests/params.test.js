@@ -755,7 +755,7 @@ test('the shipped CH32V006 exposes its parameters through the engine', () => {
   for (const pid of withParams) {
     for (const p of e.getParams(pid)) {
       assert.ok(p.key, `${pid}: a parameter with no key`);
-      assert.ok(['int', 'number', 'enum', 'bool'].includes(p.type), `${pid}.${p.key}: odd type ${p.type}`);
+      assert.ok(['int', 'number', 'enum', 'bool', 'text'].includes(p.type), `${pid}.${p.key}: odd type ${p.type}`);
       assert.notEqual(p.value, undefined, `${pid}.${p.key} has no value`);
       if (p.type === 'enum') {
         assert.ok(p.options && p.options.length, `${pid}.${p.key} is an enum with no options`);
@@ -1377,4 +1377,66 @@ test('ADC warnings: no channel ticked, trigger pin vs trigger source', () => {
   assert.deepEqual(adc(), []);
   e.setSetting('ADC1', pinRow.name, 'Disable');
   assert.match(adc()[0], /waits for the external trigger pin/);
+});
+
+test('ADC injected group: its own sequence, length first, sample time from the channel', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  for (const ch of ['IN3', 'IN5']) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  e.setParam('ADC1', 'sample', '55.5 cycles');
+  e.setChannelValue('ADC1', 'sample', 'IN5', '239.5 cycles');
+  e.compute();
+  const c = e.cSource();
+  const calls = re => [...c.matchAll(re)].map(m => m[1]);
+  assert.deepEqual(calls(/ADC_RegularChannelConfig\((.*?)\);/g), ['ADC1, ADC_Channel_0, 1, ADC_SampleTime_CyclesMode5'], 'injected channels stay out of the regular sequence');
+  assert.deepEqual(calls(/ADC_InjectedChannelConfig\((.*?)\);/g), [
+    'ADC1, ADC_Channel_3, 1, ADC_SampleTime_CyclesMode5',
+    'ADC1, ADC_Channel_5, 2, ADC_SampleTime_CyclesMode7',
+  ]);
+  assert.ok(c.indexOf('ADC_InjectedSequencerLengthConfig(ADC1, 2);') < c.indexOf('ADC_InjectedChannelConfig('), 'JL is written before the channels that read it');
+  assert.match(c, /ADC_NbrOfChannel = 1;/);
+  assert.match(c, /ADC_ScanConvMode = ENABLE;/, 'two injected channels need SCAN too');
+  assert.ok(c.includes('ADC_ExternalTrigInjectedConvConfig(ADC1, ADC_ExternalTrigInjecConv_None);'));
+  assert.ok(c.includes('ADC_AutoInjectedConvCmd(ADC1, DISABLE);'));
+  assert.ok(!c.includes('ADC_ExternalTrigInjectedConvCmd'), 'JSWSTART needs no JEXTTRIG');
+  assert.deepEqual(e.projectObject().peripherals.ADC1.channel_values, { sample: { IN5: '239.5 cycles' } }, 'an injected-only override is saved');
+
+  e.setParam('ADC1', 'jtrig', 'TIM1 CC4');
+  e.compute();
+  assert.ok(e.cSource().includes('ADC_ExternalTrigInjectedConvCmd(ADC1, ENABLE);'));
+  assert.equal(e.adcTrigger('ADC1'), null, 'the injected trigger does not start the regular sequence');
+
+  for (const ch of ['IN3', 'IN5']) e.toggleSetting('ADC1', 'Injected channels', ch, false);
+  e.compute();
+  assert.ok(!/Injected/.test(e.cSource()), 'no injected channel, no injected call - JEXTTRIG follows jtrig, which follows the group');
+});
+
+test('ADC injected group: switches the ADC on, reaches TSVREFE, TIM8 remap, warnings', () => {
+  const h = fresh('CH32H417');
+  h.toggleSetting('ADC1', 'Injected channels', 'IN16 (temperature sensor, internal)', true);
+  assert.equal(h.S.periph.ADC1.settings.Mode, 'Independent', 'one injected channel is enough to turn the ADC on');
+  h.setParam('ADC1', 'jtrig', 'TIM8 CC4');
+  h.compute();
+  const c = h.cSource();
+  assert.ok(c.includes('ADC_TempSensorVrefintCmd(ENABLE);'), 'channels_any looks at both groups');
+  assert.ok(c.includes('GPIO_PinRemapConfig(GPIO_Remap_ADC1_ETRGINJ, ENABLE);'));
+  assert.ok(!h.E.resourceIssues.some(i => /no channel is ticked/.test(i.text)));
+
+  const e = fresh('CH32V003');
+  const adc = () => { e.compute(); return e.E.resourceIssues.filter(i => i.kind === 'adc').map(i => i.text); };
+  const all = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected channels').choices.map(x => x.name);
+  for (const ch of all.slice(0, 5)) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  assert.match(adc().join('\n'), /5 injected channels ticked, but the injected sequence holds 4/);
+  e.toggleSetting('ADC1', 'Injected channels', all[4], false);
+  e.setParam('ADC1', 'jtrig', 'TIM1 CC4');
+  e.setParam('ADC1', 'jauto', true);
+  const ja = () => e.E.resourceIssues.find(i => /auto-injection/.test(i.text));
+  adc();
+  e.applyFix(ja().fix);
+  assert.equal(e.paramValue('ADC1', 'jtrig'), 'Software trigger (JSWSTART)', 'the fix puts the injected trigger back to software');
+  adc();
+  assert.equal(ja(), undefined);
+  const pinRow = e.M.peripherals.ADC1.settings.find(s => s.name === 'Injected group external trigger');
+  e.setSetting('ADC1', pinRow.name, pinRow.choices[1].name);
+  assert.match(adc().join('\n'), /routes an external injected trigger pin but its injected trigger is Software trigger \(JSWSTART\)/);
 });

@@ -2034,6 +2034,23 @@ peripherals:
           - { name: "IN16 (temperature sensor, internal)" }
           - { name: "IN17 (Vrefint, internal)" }
           - { name: "IN18 (VDDA/2, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (Vrefint, internal)" }
+          - { name: "IN18 (VDDA/2, internal)" }
     params:
       - key: mode
         name: Mode
@@ -2154,6 +2171,54 @@ peripherals:
           - { name: 71.5 cycles,  value: 6, sdk: ADC_SampleTime_CyclesMode6 }
           - { name: 239.5 cycles, value: 7, sdk: ADC_SampleTime_CyclesMode7 }
         help: "ADC_SAMPTR1/2 SMPx[2:0] (RM 12.2.2 item 5, CH32L103RM.md:7864-7887). Cycle counts shown are the ADC_LP=0 (low-power, reset default) column - ADC_LP=1 changes the first five codes' meaning, and nothing in this file's data ever writes ADC_LP (no struct field, no function - it stays at its reset value)."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: None
+        depends_on: { injected: true }
+        options:
+          - { name: None, value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+          - { name: TIM1_TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1_CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2_TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2_CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3_CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4_TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: "EXTI line 15", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15 }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32l103_adc.h:120-127. None is code 111: JSWSTART starts the group. Any choice but None also sets JEXTTRIG after init. With auto-injection on, keep it at None."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:
@@ -2219,6 +2284,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trigger, ne: None }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: None }
     notes: >
       12-bit SAR, 10 external channels plus 3 internal ones - DS0.md 1.4.13
       (CH32L103DS0.md:1072-1079): "up to 10 external channels and 3 internal channel

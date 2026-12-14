@@ -466,9 +466,9 @@ the module is right.
 |---|---|---|
 | `key` | **yes** | stable identifier. An entry without one is silently dropped by `paramDefs()`, so a whole block can look fine in the file and not exist to the app |
 | `name` | no | label; defaults to the key |
-| `type` | no | `int`, `number`, `enum`, `bool`; inferred from `options`/`default` when omitted |
+| `type` | no | `int`, `number`, `enum`, `bool`; inferred from `options`/`default` when omitted. `text` only for a read-only `derive` row (`injected_list`) |
 | `default` | yes | what a fresh project starts with; for `enum` it is an option **name**. Not with `derive` |
-| `derive` | no | the value is computed, not chosen: `channel_count` (ticked `checkboxes` choices, at least 1) or `multi_channel` (more than one ticked). Shown read-only, not saved, `setParam` refuses it |
+| `derive` | no | the value is computed, not chosen: `channel_count` (ticked regular `checkboxes` choices, at least 1), `multi_channel` (more than one ticked in either group), `injected_count` (ticked `group: injected` choices) or `injected_list` (their names, comma-separated). Shown read-only, not saved, `setParam` refuses it |
 | `min` / `max` / `step` | numeric only | bounds are enforced on the way in, so nothing downstream re-checks |
 | `unit` | no | shown after the value: `Bd`, `Hz`, `cycles` |
 | `options` | enum | plain names, or `{ name, value, sdk, sdk_skip, legacy, div, hs_div, master }` mappings (`sdk_skip: true` omits `sdk_call` when that option is selected; `legacy` migrates a renamed option in `.wchproj`; `div`/`hs_div` state SPI normal/HSCR dividers; `master` names the timer whose TRGO a timer trigger input `ITRx` receives) |
@@ -478,7 +478,8 @@ the module is right.
 | `sdk_call` | no | the SDK function that sets it, when no struct member exists |
 | `sdk_args` | with `sdk_call` | its argument list, as placeholders |
 | `sdk_wait` | no | a status function polled after the call until it returns 0, on the same line: `ADC_ResetCalibration(ADC1); while (ADC_GetResetCalibrationStatus(ADC1));`. Checked by `verify_sdk_names.py` like `sdk_call` |
-| `sdk_repeat` | no | `channels` — one call per enabled channel rather than one per peripheral |
+| `sdk_repeat` | no | `channels` — one call per enabled regular channel rather than one per peripheral; `injected` — one call per ticked `group: injected` channel |
+| `sdk_value_from` | no | the key of another param in this list whose value (and per-channel override) `$VALUE` takes: the injected sequence takes `sample` |
 | `sdk_enabled` / `sdk_disabled` | `bool` only | the macros for true and false, e.g. `ENABLE` / `DISABLE` |
 | `sdk_none` | no | the SDK exposes neither; codegen must write the register |
 | `sdk_note` | no | why, when one of the three above is not the obvious answer |
@@ -537,6 +538,16 @@ channels only). `$RANK` is the channel's place in the sequence: the MCU file's o
 choices until the user moves a channel, and then `channel_order: [<signal>, ...]` in
 `.wchproj`. `verify_sdk_names.py` rejects a placeholder it
 does not define, so `$HANDEL` fails the gate instead of reaching generated C as literal text.
+
+**The ADC injected group** is a second `checkboxes` setting with `group: injected` and the
+same choices as `Channels`. Its channels stay out of `channel_count`, the regular
+`$RANK` and `channel_order`; `sdk_repeat: injected` runs a call once per ticked injected
+channel in file order (`$RANK` 1..4). The length row (`ADC_InjectedSequencerLengthConfig`)
+must come **before** the `ADC_InjectedChannelConfig` row: the SDK computes each JSQx slot
+from the JL already written. A channel ticked in both groups has one SMPx field, so the
+injected row takes its sample time with `sdk_value_from: sample`. Rows that only matter
+with injected channels say `depends_on: { injected: true }`; a row that depends on such a
+row (JEXTTRIG on `jtrig`) stops applying with it.
 
 **`sdk_call_order: before_structs`** — every `sdk_call:` row is emitted *after* every
 `struct:` block for the peripheral, by default, because that has been true of every case
@@ -837,10 +848,12 @@ depends_on: { param: crc, equals: true }
 depends_on: { param: trig, ne: Software trigger (SWSTART) }
 depends_on: { dma: true }                       # a DMA request names this peripheral
 depends_on: { channels_any: [IN16 (temperature sensor, internal)] }   # one of these is ticked
+depends_on: { injected: true }                  # a `group: injected` channel is ticked
 ```
 
-`channels_any` names choices of the peripheral's `checkboxes` setting; the validator
-rejects a name that is not one.
+`channels_any` names choices of the peripheral's `checkboxes` settings (either group); the
+validator rejects a name that is not one. A `depends_on: { param: ... }` row also stops
+applying when the param it names does not apply.
 
 A parameter that does not apply is reported as `applicable: false` rather than hidden, so
 the user can still see it exists. Neither form can test a numeric parameter's *value*, so

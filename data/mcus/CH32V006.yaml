@@ -672,6 +672,20 @@ peripherals:
           - { name: IN7, signals: [IN7] }
           - { name: "IN8 (Vrefint, internal)" }
           - { name: "IN9 (OPA output, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: "IN8 (Vrefint, internal)" }
+          - { name: "IN9 (OPA output, internal)" }
       - name: Regular group external trigger      # RM Table 7-15, ADC_ETRGREG_RM
         choices:
           - { name: Disable }
@@ -771,6 +785,54 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 CC3, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_CC3 }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 CC3, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_CC3 }
+          - { name: TIM2 CC4, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC4 }
+          - { name: TIM3 CC1, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC1 }
+          - { name: TIM3 CC2, value: 5, sdk: ADC_ExternalTrigInjecConv_T3_CC2 }
+          - { name: "External pin or OPA (Injected group external trigger row)", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_PD1_PA2_OPA }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32v00X_adc.h:92-99. The external pin needs the Injected group external trigger row. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
       # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
       - key: dma_en
@@ -793,6 +855,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
 
 
   TKEY:

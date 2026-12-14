@@ -2265,6 +2265,28 @@ peripherals:
           - { name: IN15, signals: [IN15] }
           - { name: "IN16 (temperature sensor, internal)" }
           - { name: "IN17 (internal reference voltage, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: IN14, signals: [IN14] }
+          - { name: IN15, signals: [IN15] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (internal reference voltage, internal)" }
     signal_pins:
       IN0: [{ pin: PA0 }]
       IN1: [{ pin: PA1 }]
@@ -2442,6 +2464,55 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -2516,6 +2587,27 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC1 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC1_ETRGINJ, $VALUE] # ch32h417_gpio.h:85
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
   ADC2:
     category: Analog
     adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
@@ -2527,6 +2619,28 @@ peripherals:
           - { name: Independent }
           - { name: "Dual (with the other ADC)" }
       - name: Channels
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: IN14, signals: [IN14] }
+          - { name: IN15, signals: [IN15] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (internal reference voltage, internal)" }
+      - name: Injected channels
+        group: injected
         type: checkboxes
         choices:
           - { name: IN0, signals: [IN0] }
@@ -2724,6 +2838,55 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -2798,6 +2961,27 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC2 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC2_ETRGINJ, $VALUE] # ch32h417_gpio.h:87
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
   CAN1:
     category: Connectivity
     settings:

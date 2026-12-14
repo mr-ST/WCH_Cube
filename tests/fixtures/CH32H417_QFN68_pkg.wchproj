@@ -188,6 +188,7 @@ peripherals:
     settings:
       Mode: Disable
       Channels: []
+      Injected channels: []
     remap: 0
     params:
       sample: 13.5 cycles
@@ -197,10 +198,13 @@ peripherals:
       align: Right
       buffer: Disabled
       pga: x1
+      jtrig: Software trigger (JSWSTART)
+      jauto: false
   ADC2:
     settings:
       Mode: Disable
       Channels: []
+      Injected channels: []
     remap: 0
     params:
       sample: 13.5 cycles
@@ -210,6 +214,8 @@ peripherals:
       align: Right
       buffer: Disabled
       pga: x1
+      jtrig: Software trigger (JSWSTART)
+      jauto: false
   CAN1:
     settings:
       Mode: Disable

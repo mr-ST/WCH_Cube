@@ -77,6 +77,7 @@ peripherals:
     settings:
       Channels:
         - IN3
+      Injected channels: []
       Regular group external trigger: Disable
       Injected group external trigger: Disable
     remap: 0
@@ -86,6 +87,8 @@ peripherals:
       cont: false
       trig: Software trigger (SWSTART)
       align: Right
+      jtrig: Software trigger (JSWSTART)
+      jauto: false
   TKEY:
     settings:
       Channels: []

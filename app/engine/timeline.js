@@ -158,7 +158,8 @@ export function timerLinks(byId = {}) {
  */
 export function adcTrigger(pid) {
   for (const d of paramDefs(pid)) {
-    if (!d.options || !paramApplies(pid, d)) continue;
+    // The injected group's own trigger (jtrig) does not start the regular sequence.
+    if (!d.options || d.deps.some(x => x.kind === 'injected') || !paramApplies(pid, d)) continue;
     const out = timerTriggerRate(String(paramValue(pid, d.key)));
     if (out) return { key: d.key, ...out };
   }

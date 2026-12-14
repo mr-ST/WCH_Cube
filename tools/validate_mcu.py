@@ -103,7 +103,7 @@ SETTING_TYPES = {"choice", "checkboxes"}
 # the same string silently collapse into one. An unknown key is the only reliable tell.
 # `fn` + `macro` (always together): the call `fn(macro, ENABLE)` the choice needs.
 CHOICE_KEYS = {"name", "signals", "default", "fn", "macro"}
-SETTING_KEYS = {"name", "type", "choices", "notes"}
+SETTING_KEYS = {"name", "type", "choices", "notes", "group"}
 PIN_ENTRY_KEYS = {"type", "analog", "notes", "five_volt_tolerant", "drive"}
 # One entry of `signal_pins:` - a pin this signal may use, and the AF code that pin's
 # GPIOx_AFRy field must hold to carry it. Checked for stray keys like everything else
@@ -621,6 +621,9 @@ def check_peripherals(doc: dict, r: Report) -> None:
             if stray:
                 r.error(sw, f"unknown key(s) {stray} - almost always an unquoted comma "
                             f"inside {{ }}, which truncates the value before it")
+            # `group: injected` moves a checkboxes row out of the regular sequence (params.js)
+            if "group" in s and (s["group"] != "injected" or stype != "checkboxes"):
+                r.error(sw, "`group` is only `injected`, on a `type: checkboxes` setting")
             seen_choices: dict[str, int] = {}
             for k, c in enumerate(choices):
                 if not isinstance(c, dict) or not c.get("name"):
@@ -1131,9 +1134,12 @@ def check_param_list(defs, where, r: Report) -> dict:
         # A `derive:` row is computed by the engine (DERIVE in app/engine/params.js) from
         # other choices, so a default would never be read.
         derive = d.get("derive")
-        if derive is not None and derive not in ("channel_count", "multi_channel"):
-            r.error(at, f"derive `{derive}` is not one the engine computes "
-                        "(channel_count, multi_channel)")
+        derives = ("channel_count", "multi_channel", "injected_count", "injected_list")
+        if derive is not None and derive not in derives:
+            r.error(at, f"derive `{derive}` is not one the engine computes ({', '.join(derives)})")
+        vf = d.get("sdk_value_from")
+        if vf is not None and not any(isinstance(x, dict) and x.get("key") == vf for x in defs):
+            r.error(at, f"sdk_value_from `{vf}` is not a key of this params list")
         if derive is not None and (has_const or default is not None):
             r.error(at, "`derive` with `const` or `default` - a computed value has no other source")
         if has_const and default is not None:
@@ -1498,7 +1504,7 @@ def check_codegen(doc: dict, r: Report) -> None:
         if not isinstance(P, dict):
             continue
         repeats = [p for p in (P.get("params") or [])
-                   if isinstance(p, dict) and p.get("sdk_repeat") == "channels"]
+                   if isinstance(p, dict) and p.get("sdk_repeat") in ("channels", "injected")]
         if not repeats:
             continue
         where = f"codegen.channel_macros.{pid}"
@@ -1553,7 +1559,7 @@ def check_codegen(doc: dict, r: Report) -> None:
         if not channel_like:
             continue
         repeats = [p for p in (P.get("params") or [])
-                   if isinstance(p, dict) and p.get("sdk_repeat") == "channels"]
+                   if isinstance(p, dict) and p.get("sdk_repeat") in ("channels", "injected")]
         if repeats:
             continue        # already covered, and already correct, by the ERROR case above
         r.warn(f"peripherals.{pid}", f"offers {len(channel_like)} `IN<n>`-named checkbox "

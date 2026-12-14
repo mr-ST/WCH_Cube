@@ -463,7 +463,9 @@ function paramTable(pid) {
   // A value the SDK applies once per ticked channel (ADC sample time): one editor per
   // channel, which follows the peripheral-level row until it is set to something else.
   const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
-  const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
+  // injected-only channels: same SAMPTR, so the same per-channel value, but no regular rank
+  const injOnly = typeof setChannelValue === 'function' ? sampledChannels(pid).slice(sigs.length) : [];
+  const perCh = sigs.length || injOnly.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
   const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
   const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
   const chPin = sig => {
@@ -485,6 +487,13 @@ function paramTable(pid) {
       h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
     });
+    const inj = injOnly.length ? injectedChannels(pid) : [];
+    for (const sig of injOnly) {
+      const v = channelValue(pid, paramKey(r), sig);
+      const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : ''].filter(Boolean).join(' · ');
+      h += `<tr><td>Injected ${inj.indexOf(sig) + 1}: ${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+        + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
+    }
   }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;

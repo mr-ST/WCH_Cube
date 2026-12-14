@@ -37,7 +37,7 @@ import {
 import {
   paramDefs, paramValue, paramApplies, depProblems, manualNoteText,
   channelParamBlock, channelParamBlocks, channelParamDefs, channelParamValue, activeInstances,
-  selectedChannels, channelValue,
+  selectedChannels, injectedChannels, channelValue,
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState,
@@ -1489,7 +1489,10 @@ export function initPlan(pid) {
 function sdkCalls(pid, d, handle) {
   const args = Array.isArray(d.sdk_args) ? d.sdk_args : null;
   const needsValue = !!args && args.map(String).includes('$VALUE');
-  const lit = needsValue ? paramLiteral(pid, d) : null;
+  // `sdk_value_from: sample` - $VALUE is that param's (per-channel) value, not this row's own
+  const vd = d.sdk_value_from ? paramDefs(pid).find(x => x.key === d.sdk_value_from) : d;
+  if (!vd) return [{ key: d.key, name: d.name, fn: d.sdk_call, note: '', order: 'after', missing: `sdk_value_from names "${d.sdk_value_from}", which is not a parameter of ${pid}` }];
+  const lit = needsValue ? paramLiteral(pid, vd) : null;
   // `sdk_call_order: before_structs` — most `sdk_call:` rows are an ordinary
   // "set this one thing", order-independent, so the default and the ONLY behaviour
   // before this existed is unchanged: every call after every struct block. But some
@@ -1509,7 +1512,7 @@ function sdkCalls(pid, d, handle) {
   const order = { before_structs: 'before', after_init: 'start' }[d.sdk_call_order] || 'after';
   const base = {
     key: d.key, name: d.name, fn: d.sdk_call,
-    value: needsValue ? paramValue(pid, d.key) : undefined,
+    value: needsValue ? paramValue(pid, vd.key) : undefined,
     note: d.sdk_note || '', order,
   };
   if (!args) return [{ ...base, missing: 'the MCU file gives no sdk_args, so the argument list is unknown' }];
@@ -1518,11 +1521,15 @@ function sdkCalls(pid, d, handle) {
 
   // One call per selected channel, or exactly one call.
   let repeats = [null];
-  if (d.sdk_repeat === 'channels') {
+  if (d.sdk_repeat === 'channels' || d.sdk_repeat === 'injected') {
     const macros = (cfg().channel_macros || {})[pid];
     if (!macros) return [{ ...base, missing: `codegen.channel_macros.${pid} — no macro for any channel` }];
-    const chosen = selectedChannels(pid);
+    const chosen = d.sdk_repeat === 'injected' ? injectedChannels(pid) : selectedChannels(pid);
     if (!chosen.length) return [];                 // nothing selected, nothing to configure
+    // JL[1:0] is two bits on every part this repo models: JSQ1..JSQ4
+    if (d.sdk_repeat === 'injected' && chosen.length > 4) {
+      return [{ ...base, missing: `${chosen.length} injected channels ticked, the injected sequence holds 4` }];
+    }
     repeats = chosen.map((sig, i) => ({ sig, macro: macros[sig], rank: i + 1, index: i }));
     const unknown = repeats.filter(r => !r.macro).map(r => r.sig);
     if (unknown.length) return [{ ...base, missing: `codegen.channel_macros.${pid} has no macro for ${unknown.join(', ')}` }];
@@ -1535,7 +1542,7 @@ function sdkCalls(pid, d, handle) {
     const filled = [];
     let missing = null;
     // a per-channel value (ADC sample time) may differ from the peripheral-level one
-    const rl = r && lit && !lit.skip && !lit.missing ? paramLiteral(pid, d, channelValue(pid, d.key, r.sig)) : lit;
+    const rl = r && lit && !lit.skip && !lit.missing ? paramLiteral(pid, vd, channelValue(pid, vd.key, r.sig)) : lit;
     if (rl && rl.missing) { out.push({ ...base, missing: rl.missing }); break; }
     if (rl && rl.skip) continue;
     for (const a of args) {
@@ -1555,7 +1562,7 @@ function sdkCalls(pid, d, handle) {
     if (missing) { out.push({ ...base, missing }); break; }
     // `sdk_wait:` - a status getter to spin on after the call (ADC calibration), same handle.
     const wait = d.sdk_wait ? ` while (${d.sdk_wait}(${handle}));` : '';
-    out.push({ ...base, value: r && needsValue ? channelValue(pid, d.key, r.sig) : base.value,
+    out.push({ ...base, value: r && needsValue ? channelValue(pid, vd.key, r.sig) : base.value,
       text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
   }
   return out;

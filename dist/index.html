@@ -3359,6 +3359,28 @@ peripherals:
           - { name: IN15, signals: [IN15] }
           - { name: "IN16 (temperature sensor, internal)" }
           - { name: "IN17 (internal reference voltage, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: IN14, signals: [IN14] }
+          - { name: IN15, signals: [IN15] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (internal reference voltage, internal)" }
     signal_pins:
       IN0: [{ pin: PA0 }]
       IN1: [{ pin: PA1 }]
@@ -3536,6 +3558,55 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -3610,6 +3681,27 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC1 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC1_ETRGINJ, $VALUE] # ch32h417_gpio.h:85
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
   ADC2:
     category: Analog
     adc: { sar_cycles: 12.5, max_msps: 5, min_mhz: 14, cal_pga: "x1" }
@@ -3621,6 +3713,28 @@ peripherals:
           - { name: Independent }
           - { name: "Dual (with the other ADC)" }
       - name: Channels
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: IN14, signals: [IN14] }
+          - { name: IN15, signals: [IN15] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (internal reference voltage, internal)" }
+      - name: Injected channels
+        group: injected
         type: checkboxes
         choices:
           - { name: IN0, signals: [IN0] }
@@ -3818,6 +3932,55 @@ peripherals:
           small input before conversion. The RM's own note 2 on that bit field is why this
           row is greyed until the input buffer is on: "ADC_Buffer needs to be enabled to use
           this function."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2 CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3 CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4 TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: EXTI line 15, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: TIM8 CC4, value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15_TIM8_CC4 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32h417_adc.h:126-133. TIM8 CC4 shares code 110 with EXTI line 15 and also needs the ADCx injected trigger AFIO remap. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (Common/hardware.c:68-90), at the
       # end of WCHCube_Init. RM 11.2 calibration rules: ADON at least two ADC clocks first,
       # input buffer off (it is switched back on afterwards when the row above enables it),
@@ -3892,6 +4055,27 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
+      - key: jtrig_afio_clock
+        name: AFIO clock for TIM8 injected trigger
+        const: ENABLE
+        sdk_call: RCC_HB2PeriphClockCmd
+        sdk_args: [RCC_HB2Periph_AFIO, $VALUE]
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
+      - key: jtrig_remap
+        name: ADC2 injected trigger remap to TIM8
+        const: ENABLE
+        sdk_call: GPIO_PinRemapConfig
+        sdk_args: [GPIO_Remap_ADC2_ETRGINJ, $VALUE] # ch32h417_gpio.h:87
+        sdk_call_order: before_structs
+        depends_on: { param: jtrig, equals: TIM8 CC4 }
   CAN1:
     category: Connectivity
     settings:
@@ -16587,6 +16771,23 @@ peripherals:
           - { name: "IN16 (temperature sensor, internal)" }
           - { name: "IN17 (Vrefint, internal)" }
           - { name: "IN18 (VDDA/2, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: "IN16 (temperature sensor, internal)" }
+          - { name: "IN17 (Vrefint, internal)" }
+          - { name: "IN18 (VDDA/2, internal)" }
     params:
       - key: mode
         name: Mode
@@ -16707,6 +16908,54 @@ peripherals:
           - { name: 71.5 cycles,  value: 6, sdk: ADC_SampleTime_CyclesMode6 }
           - { name: 239.5 cycles, value: 7, sdk: ADC_SampleTime_CyclesMode7 }
         help: "ADC_SAMPTR1/2 SMPx[2:0] (RM 12.2.2 item 5, CH32L103RM.md:7864-7887). Cycle counts shown are the ADC_LP=0 (low-power, reset default) column - ADC_LP=1 changes the first five codes' meaning, and nothing in this file's data ever writes ADC_LP (no struct field, no function - it stays at its reset value)."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: None
+        depends_on: { injected: true }
+        options:
+          - { name: None, value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+          - { name: TIM1_TRGO, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_TRGO }
+          - { name: TIM1_CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2_TRGO, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_TRGO }
+          - { name: TIM2_CC1, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC1 }
+          - { name: TIM3_CC4, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC4 }
+          - { name: TIM4_TRGO, value: 5, sdk: ADC_ExternalTrigInjecConv_T4_TRGO }
+          - { name: "EXTI line 15", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15 }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32l103_adc.h:120-127. None is code 111: JSWSTART starts the group. Any choice but None also sets JEXTTRIG after init. With auto-injection on, keep it at None."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:
@@ -16772,6 +17021,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trigger, ne: None }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: None }
     notes: >
       12-bit SAR, 10 external channels plus 3 internal ones - DS0.md 1.4.13
       (CH32L103DS0.md:1072-1079): "up to 10 external channels and 3 internal channel
@@ -18855,6 +19111,21 @@ peripherals:
           - { name: "IN8 (Vrefint, internal)" }
           - { name: "IN9 (Vcalint, internal)" }
       # RM Table 7-13 (regular), AFIO_PCFR1 ADC_ETRGREG_RM bit 18.
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: "IN8 (Vrefint, internal)" }
+          - { name: "IN9 (Vcalint, internal)" }
+      # RM Table 7-13 (regular), AFIO_PCFR1 ADC_ETRGREG_RM bit 18.
       - name: Regular group external trigger
         choices:
           - { name: Disable }
@@ -18953,6 +19224,52 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: "ADC_CTLR2 ALIGN, bit 11. With 10-bit data in a 16-bit register, left alignment puts the MSB at bit 15."
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 CC3, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_CC3 }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 CC3, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_CC3 }
+          - { name: TIM2 CC4, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC4 }
+          - { name: "External pin (Injected group external trigger row)", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_PD1_PA2 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32v00x_adc.h:92-97; codes 100 and 101 do not exist on this part. The external pin needs the Injected group external trigger row. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:56-62), at the end of
       # WCHCube_Init. `const:` rows: fixed calls, not choices, so the UI does not draw them.
       - key: dma_en
@@ -18989,6 +19306,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
       # There is no `lowpower` parameter here and that is a finding, not an omission.
       # CH32V006 carries one with `sdk_none: true` for ADC_CTLR3 ADC_LP. CH32V003 has
       # no ADC_CTLR3 at all — grep the RM's ADC register list — so there is no bit to
@@ -21468,6 +21792,20 @@ peripherals:
           - { name: IN7, signals: [IN7] }
           - { name: "IN8 (Vrefint, internal)" }
           - { name: "IN9 (OPA output, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: "IN8 (Vrefint, internal)" }
+          - { name: "IN9 (OPA output, internal)" }
       - name: Regular group external trigger      # RM Table 7-15, ADC_ETRGREG_RM
         choices:
           - { name: Disable }
@@ -21567,6 +21905,54 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 CC3, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_CC3 }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 CC3, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_CC3 }
+          - { name: TIM2 CC4, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC4 }
+          - { name: TIM3 CC1, value: 4, sdk: ADC_ExternalTrigInjecConv_T3_CC1 }
+          - { name: TIM3 CC2, value: 5, sdk: ADC_ExternalTrigInjecConv_T3_CC2 }
+          - { name: "External pin or OPA (Injected group external trigger row)", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_PD1_PA2_OPA }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32v00X_adc.h:92-99. The external pin needs the Injected group external trigger row. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:55-56), at the end of
       # WCHCube_Init. ch32v00X_adc.h has no calibration functions, so there is none here.
       - key: dma_en
@@ -21589,6 +21975,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
 
 
   TKEY:
@@ -25454,6 +25847,25 @@ peripherals:
           - { name: IN12, signals: [IN12] }
           - { name: IN13, signals: [IN13] }
           - { name: "IN15 (Vrefint, internal)" }
+      - name: Injected channels
+        group: injected
+        type: checkboxes
+        choices:
+          - { name: IN0, signals: [IN0] }
+          - { name: IN1, signals: [IN1] }
+          - { name: IN2, signals: [IN2] }
+          - { name: IN3, signals: [IN3] }
+          - { name: IN4, signals: [IN4] }
+          - { name: IN5, signals: [IN5] }
+          - { name: IN6, signals: [IN6] }
+          - { name: IN7, signals: [IN7] }
+          - { name: IN8, signals: [IN8] }
+          - { name: IN9, signals: [IN9] }
+          - { name: IN10, signals: [IN10] }
+          - { name: IN11, signals: [IN11] }
+          - { name: IN12, signals: [IN12] }
+          - { name: IN13, signals: [IN13] }
+          - { name: "IN15 (Vrefint, internal)" }
     params:
       # CH32V006's macro names DO NOT EXIST HERE, and neither do its cycle counts. That
       # part spells them ADC_SampleTime_CyclesMode0..7 and means 3.5 .. 239.5 cycles;
@@ -25565,6 +25977,54 @@ peripherals:
           - { name: Right, value: 0, sdk: ADC_DataAlign_Right }
           - { name: Left , value: 1, sdk: ADC_DataAlign_Left }
         help: ADC_CTLR2 ALIGN, bit 11.
+      # Injected group (ADC_ISQR, JEXTSEL, JAUTO). These rows apply only while a channel is
+      # ticked on the Injected channels row. The length call MUST come first:
+      # ADC_InjectedChannelConfig() computes the JSQx slot from the JL already written.
+      - key: jlen
+        name: Number of injected channels
+        sdk_call: ADC_InjectedSequencerLengthConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: int
+        derive: injected_count
+        depends_on: { injected: true }
+        help: "ADC_ISQR JL[21:20]: the number of ticked injected channels, 1 to 4. The SDK writes Length - 1."
+      - key: jchan
+        name: Injected sequence
+        sdk_call: ADC_InjectedChannelConfig
+        sdk_args: [$HANDLE, $CHANNEL, $RANK, $VALUE]
+        sdk_repeat: injected
+        sdk_value_from: sample
+        type: text
+        derive: injected_list
+        depends_on: { injected: true }
+        help: "ADC_ISQR JSQ1..JSQ4, one call per ticked injected channel in row order. The sample time is the channel's Sampling time; a channel in both groups has one SMPx field, so both groups use the same value."
+      - key: jtrig
+        name: Injected external trigger
+        sdk_call: ADC_ExternalTrigInjectedConvConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Software trigger (JSWSTART)"
+        depends_on: { injected: true }
+        options:
+          - { name: TIM1 CC3, value: 0, sdk: ADC_ExternalTrigInjecConv_T1_CC3 }
+          - { name: TIM1 CC4, value: 1, sdk: ADC_ExternalTrigInjecConv_T1_CC4 }
+          - { name: TIM2 CC3, value: 2, sdk: ADC_ExternalTrigInjecConv_T2_CC3 }
+          - { name: TIM2 CC4, value: 3, sdk: ADC_ExternalTrigInjecConv_T2_CC4 }
+          - { name: TIM2 CC2, value: 4, sdk: ADC_ExternalTrigInjecConv_T2_CC2 }
+          - { name: TIM3 CC2, value: 5, sdk: ADC_ExternalTrigInjecConv_T3_CC2 }
+          - { name: "EXTI line 15", value: 6, sdk: ADC_ExternalTrigInjecConv_Ext_IT15 }
+          - { name: Software trigger (JSWSTART), value: 7, sdk: ADC_ExternalTrigInjecConv_None }
+        help: "ADC_CTLR2 JEXTSEL[14:12], ch32x035_adc.h:103-110. Any choice but Software trigger (JSWSTART) also sets JEXTTRIG after init. With auto-injection on, keep it at Software trigger (JSWSTART)."
+      - key: jauto
+        name: Auto-injection (JAUTO)
+        sdk_call: ADC_AutoInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_enabled: ENABLE
+        sdk_disabled: DISABLE
+        type: bool
+        default: false
+        depends_on: { injected: true }
+        help: "ADC_CTLR1 JAUTO, bit 10. The injected group converts right after the regular group, with no trigger of its own."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-58), at the end of
       # WCHCube_Init. ch32x035_adc.h has no calibration functions, so there is none here.
       - key: dma_en
@@ -25587,6 +26047,13 @@ peripherals:
         sdk_args: [$HANDLE, $VALUE]
         sdk_call_order: after_init
         depends_on: { param: trig, ne: Software trigger (SWSTART) }
+      - key: jexttrig
+        name: Injected external trigger enable (JEXTTRIG)
+        const: ENABLE
+        sdk_call: ADC_ExternalTrigInjectedConvCmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        depends_on: { param: jtrig, ne: "Software trigger (JSWSTART)" }
     remaps:
       - name: No remap
         pins: { IN0: PA0, IN1: PA1, IN10: PC0, IN11: PC1, IN12: PC2, IN13: PC3, IN2: PA2, IN3: PA3, IN4: PA4, IN5: PA5, IN6: PA6, IN7: PA7, IN8: PB0, IN9: PB1 }
@@ -34288,8 +34755,11 @@ function normDeps(d) {
       // A DMA request named after this peripheral is booked on the DMA tab (ADC_DMACmd).
       out.push({ kind: 'dma', name: 'DMA request', op: 'equals', value: !!dep.dma });
     } else if (dep.channels_any !== undefined) {
-      // At least one of these `checkboxes` choices is ticked (TSVREFE for IN16/IN17).
+      // At least one of these `checkboxes` choices is ticked, in either group (TSVREFE for IN16/IN17).
       out.push({ kind: 'channels', name: 'Channels', op: 'in', value: [].concat(dep.channels_any).map(String) });
+    } else if (dep.injected !== undefined) {
+      // A `group: injected` checkbox setting has (true) or has not (false) a ticked channel.
+      out.push({ kind: 'injected', name: 'Injected channels', op: 'equals', value: !!dep.injected });
     } else if (dep.param !== undefined) {
       out.push({ kind: 'param', name: String(dep.param), ...comparison(dep) });
     } else if (dep.setting !== undefined) {
@@ -34347,6 +34817,8 @@ function normaliseUncached(raw) {
     struct: d.struct, field: d.field, sdk_field: d.sdk_field,
     sdk_enabled: d.sdk_enabled, sdk_disabled: d.sdk_disabled,
     sdk_call: d.sdk_call, sdk_args: d.sdk_args, sdk_repeat: d.sdk_repeat, sdk_wait: d.sdk_wait,
+    // `$VALUE` comes from another param's per-channel value (injected sample time = SAMPTR, shared with regular)
+    sdk_value_from: d.sdk_value_from,
     // Default emission order is "every struct block, then every sdk_call:" - correct for
     // an ordinary, order-independent call. `before_structs` says this ONE call is a
     // PRECONDITION a struct write in this same peripheral depends on (CH32H417 LPTIM:
@@ -34508,9 +34980,10 @@ function compare(have, op, want) {
  * number that compiles and configures the wrong op-amp, the exact defect class
  * `CMP_NUM` already cost a round to find.
  */
-function paramApplies(pid, def, instanceN) {
+function paramApplies(pid, def, instanceN, seen = new Set()) {
   const deps = def.deps || [];
   if (!deps.length) return true;
+  seen.add(def.key);
   const st = (S.periph[pid] && S.periph[pid].settings) || {};
   const ps = (S.periph[pid] && S.periph[pid].params) || {};
   return deps.every(dep => {
@@ -34525,9 +34998,17 @@ function paramApplies(pid, def, instanceN) {
     } else if (dep.kind === 'dma') {
       return ((S.dma && S.dma.requests) || []).some(r => r.request === pid) === dep.value;
     } else if (dep.kind === 'channels') {
-      return selectedChannels(pid).some(c => dep.value.includes(c));
+      return sampledChannels(pid).some(c => dep.value.includes(c));
+    } else if (dep.kind === 'injected') {
+      return (injectedChannels(pid).length > 0) === dep.value;
     } else if (dep.kind === 'setting') have = st[dep.name];
-    else if (dep.kind === 'param') have = ps[dep.name];
+    else if (dep.kind === 'param') {
+      // A param that does not apply holds no value worth testing: the injected EXTTRIG enable
+      // keys on the injected trigger, which itself applies only with an injected channel ticked.
+      const t = defOf(pid, dep.name);
+      if (t && !seen.has(t.key) && !paramApplies(pid, t, instanceN, seen)) return false;
+      have = ps[dep.name];
+    }
     else have = dep.name in ps ? ps[dep.name] : st[dep.name];
     if (have === undefined) return true;
     return compare(have, dep.op || 'equals', dep.value !== undefined ? dep.value : dep.equals);
@@ -34568,6 +35049,12 @@ function depProblems(pid, def) {
   const out = [];
   for (const dep of def.deps || []) {
     if (dep.kind === 'dma') continue;
+    if (dep.kind === 'injected') {
+      if (!settings.some(s => s.type === 'checkboxes' && s.group === 'injected')) {
+        out.push(`${def.name}: depends_on injected, but ${pid} has no \`group: injected\` checkboxes setting`);
+      }
+      continue;
+    }
     if (dep.kind === 'channels') {
       const known = settings.filter(s => s.type === 'checkboxes').flatMap(s => s.choices.map(c => String(c.name)));
       for (const v of dep.value) {
@@ -34667,17 +35154,26 @@ function selectedChannels(pid) {
   return out.map((s, i) => [s, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
 
-function fileOrderChannels(pid) {
+function fileOrderChannels(pid, injected = false) {
   const P = M.peripherals[pid] || {};
   const st = (S.periph[pid] || {}).settings || {};
   const out = [];
   for (const s of P.settings || []) {
-    if (s.type !== 'checkboxes') continue;
+    if (s.type !== 'checkboxes' || (s.group === 'injected') !== injected) continue;
     const v = st[s.name];
     if (!(v instanceof Set)) continue;
     for (const c of s.choices) if (v.has(c.name)) out.push(c.name);
   }
   return out;
+}
+
+/** The ticked channels of the injected group (`group: injected`), in JSQ rank order = file order. */
+const injectedChannels = pid => fileOrderChannels(pid, true);
+
+/** Every channel either group samples: the regular sequence, then injected-only ones. */
+function sampledChannels(pid) {
+  const reg = selectedChannels(pid);
+  return [...reg, ...injectedChannels(pid).filter(s => !reg.includes(s))];
 }
 
 /**
@@ -34688,7 +35184,7 @@ function fileOrderChannels(pid) {
 function setChannelOrder(pid, sigs) {
   if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
   if (!Array.isArray(sigs)) throw new Error(`${pid} channel order must be a list`);
-  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes')
+  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes' && s.group !== 'injected')
     .flatMap(s => s.choices.map(c => c.name));
   for (const s of sigs) if (!known.includes(s)) throw new Error(`${pid} has no channel ${s}`);
   if (new Set(sigs).size !== sigs.length) throw new Error(`${pid} channel order names a channel twice`);
@@ -34708,13 +35204,16 @@ function channelOrderObject(pid) {
 
 // `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is
 // never below 1; an unknown name gives undefined, which codegen turns into a TODO.
+// SCAN also covers the injected group: without it only one injected rank converts.
 const DERIVE = {
-  channel_count: n => Math.max(1, n),
-  multi_channel: n => n > 1,
+  channel_count: pid => Math.max(1, selectedChannels(pid).length),
+  multi_channel: pid => selectedChannels(pid).length > 1 || injectedChannels(pid).length > 1,
+  injected_count: pid => injectedChannels(pid).length,
+  injected_list: pid => injectedChannels(pid).join(', '),
 };
 function derivedValue(pid, how) {
   const f = DERIVE[how];
-  return f ? f(selectedChannels(pid).length) : undefined;
+  return f ? f(pid) : undefined;
 }
 
 function paramValue(pid, key) {
@@ -34790,10 +35289,10 @@ function setChannelValue(pid, key, sig, value) {
   return v;
 }
 
-/** Serialisable overrides for .wchproj - ticked channels only. */
+/** Serialisable overrides for .wchproj - ticked channels only, either group. */
 function channelValuesObject(pid) {
   const store = (S.periph[pid] || {}).chanValues || {};
-  const on = new Set(selectedChannels(pid));
+  const on = new Set(sampledChannels(pid));
   const out = {};
   for (const [key, m] of Object.entries(store)) {
     const keep = Object.entries(m || {}).filter(([sig]) => on.has(sig));
@@ -36639,7 +37138,8 @@ function timerLinks(byId = {}) {
  */
 function adcTrigger(pid) {
   for (const d of paramDefs(pid)) {
-    if (!d.options || !paramApplies(pid, d)) continue;
+    // The injected group's own trigger (jtrig) does not start the regular sequence.
+    if (!d.options || d.deps.some(x => x.kind === 'injected') || !paramApplies(pid, d)) continue;
     const out = timerTriggerRate(String(paramValue(pid, d.key)));
     if (out) return { key: d.key, ...out };
   }
@@ -37871,8 +38371,17 @@ function adcWarnings(clock) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
     if (!raw.some(d => d && d.derive === 'channel_count') || !isEnabled(pid)) continue;
-    if (!selectedChannels(pid).length) {
+    if (!selectedChannels(pid).length && !injectedChannels(pid).length) {
       warn(pid, `${pid} is on but no channel is ticked — rank 1 stays at IN0 and the sequence converts nothing you chose`);
+    }
+    const inj = injectedChannels(pid);
+    if (inj.length > 4) {
+      warn(pid, `${pid} has ${inj.length} injected channels ticked, but the injected sequence holds 4 (JSQ1..JSQ4) — untick ${inj.length - 4}`);
+    }
+    const jt = raw.find(d => d && d.key === 'jtrig'), ja = raw.find(d => d && d.key === 'jauto');
+    if (inj.length && jt && ja && paramValue(pid, 'jauto') === true && String(paramValue(pid, 'jtrig')) !== String(jt.default)) {
+      warn(pid, `${pid} auto-injection (JAUTO) runs the injected group after every regular sequence, so the injected external trigger must be off (RM: JEXTTRIG=0 in auto-injection mode)`,
+        { label: `Set ${pid} injected trigger to ${jt.default}`, op: 'param', args: [pid, 'jtrig', jt.default] });
     }
     if (M.peripherals[pid].adc) {
       const t = adcTiming(pid, M, S, clock());
@@ -37883,16 +38392,19 @@ function adcWarnings(clock) {
           + ` ${tr.timer} ${tr.event} triggers — the ADC is still converting when the next one arrives`);
       }
     }
-    const row = (M.peripherals[pid].settings || []).find(s => s.name === 'Regular group external trigger');
-    if (!row || !raw.some(d => d && d.key === 'trig')) continue;
-    const trig = String(paramValue(pid, 'trig'));
-    const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
-    const pinTrig = trig.startsWith('External pin');
-    if (pinOn && !pinTrig) {
-      warn(pid, `${pid} routes an external trigger pin but its trigger is ${trig} — the pin starts nothing`,
-        { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
-    } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
-      warn(pid, `${pid} waits for the external trigger pin but the Regular group external trigger row is Disable — nothing starts a conversion`);
+    // The injected pair is checked only while injected channels are ticked: jtrig applies only then.
+    for (const [name, key, what] of [['Regular group external trigger', 'trig', 'trigger'], ['Injected group external trigger', 'jtrig', 'injected trigger']]) {
+      const row = (M.peripherals[pid].settings || []).find(s => s.name === name);
+      if (!row || !raw.some(d => d && d.key === key) || (key === 'jtrig' && !inj.length)) continue;
+      const trig = String(paramValue(pid, key));
+      const pinOn = S.periph[pid].settings[row.name] !== neutralChoice(row).name;
+      const pinTrig = trig.startsWith('External pin');
+      if (pinOn && !pinTrig) {
+        warn(pid, `${pid} routes an external ${what} pin but its ${what} is ${trig} — the pin starts nothing`,
+          { label: `Set ${row.name} to ${neutralChoice(row).name}`, op: 'setting', args: [pid, row.name, neutralChoice(row).name] });
+      } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
+        warn(pid, `${pid} waits for the external ${what} pin but the ${name} row is Disable — nothing starts a conversion`);
+      }
     }
   }
   return out;
@@ -39147,11 +39659,13 @@ function setSetting(pid, setting, choice) {
 function syncAdcMode(pid, changed) {
   const P = M.peripherals[pid], st = S.periph[pid];
   const mode = P.adc && (P.settings || []).find(s => s.name === 'Mode' && s.type !== 'checkboxes');
-  const box = mode && P.settings.find(s => s.type === 'checkboxes');
-  if (!box) return;
-  const off = neutralChoice(mode).name, set = st.settings[box.name];
-  if (changed === mode.name) { if (st.settings[mode.name] === off) set.clear(); }
-  else if (!set.size) st.settings[mode.name] = off;
+  // regular Channels and the injected group both count as "a channel is ticked"
+  const boxes = mode ? P.settings.filter(s => s.type === 'checkboxes') : [];
+  if (!boxes.length) return;
+  const ticked = sets => boxes.some(b => sets[b.name].size);
+  const off = neutralChoice(mode).name;
+  if (changed === mode.name) { if (st.settings[mode.name] === off) for (const b of boxes) st.settings[b.name].clear(); }
+  else if (!ticked(st.settings)) st.settings[mode.name] = off;
   else if (st.settings[mode.name] === off) st.settings[mode.name] = mode.choices.find(c => c.name !== off).name;
   // Dual is a state of the pair (DUALMOD is in the master only), so the other ADC follows a
   // user's step into or out of it. Not on load: there a mismatch is reported, not repaired.
@@ -39160,7 +39674,7 @@ function syncAdcMode(pid, changed) {
   const os = S.periph[pid === pair.master ? pair.slave : pair.master].settings;
   const on = st.settings[mode.name] === pair.dual;
   if (on === (os[mode.name] === pair.dual)) return;
-  os[mode.name] = on ? pair.dual : os[box.name].size ? mode.choices.find(c => c.name !== off).name : off;
+  os[mode.name] = on ? pair.dual : ticked(os) ? mode.choices.find(c => c.name !== off).name : off;
 }
 
 /** A project saved before Mode followed the channels can hold Mode Disable with channels
@@ -39821,7 +40335,7 @@ function snapshotProject(src, label) {
       if (d.readonly) continue;               // derived, never a decision - would never differ meaningfully
       params[`${pid}.${d.name}`] = String(paramValue(pid, d.key));
       if (isPerChannel(d)) {
-        for (const sig of selectedChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
+        for (const sig of sampledChannels(pid)) params[`${pid}.${d.name} ${sig}`] = String(channelValue(pid, d.key, sig));
       }
     }
   }
@@ -41416,7 +41930,10 @@ function initPlan(pid) {
 function sdkCalls(pid, d, handle) {
   const args = Array.isArray(d.sdk_args) ? d.sdk_args : null;
   const needsValue = !!args && args.map(String).includes('$VALUE');
-  const lit = needsValue ? paramLiteral(pid, d) : null;
+  // `sdk_value_from: sample` - $VALUE is that param's (per-channel) value, not this row's own
+  const vd = d.sdk_value_from ? paramDefs(pid).find(x => x.key === d.sdk_value_from) : d;
+  if (!vd) return [{ key: d.key, name: d.name, fn: d.sdk_call, note: '', order: 'after', missing: `sdk_value_from names "${d.sdk_value_from}", which is not a parameter of ${pid}` }];
+  const lit = needsValue ? paramLiteral(pid, vd) : null;
   // `sdk_call_order: before_structs` — most `sdk_call:` rows are an ordinary
   // "set this one thing", order-independent, so the default and the ONLY behaviour
   // before this existed is unchanged: every call after every struct block. But some
@@ -41436,7 +41953,7 @@ function sdkCalls(pid, d, handle) {
   const order = { before_structs: 'before', after_init: 'start' }[d.sdk_call_order] || 'after';
   const base = {
     key: d.key, name: d.name, fn: d.sdk_call,
-    value: needsValue ? paramValue(pid, d.key) : undefined,
+    value: needsValue ? paramValue(pid, vd.key) : undefined,
     note: d.sdk_note || '', order,
   };
   if (!args) return [{ ...base, missing: 'the MCU file gives no sdk_args, so the argument list is unknown' }];
@@ -41445,11 +41962,15 @@ function sdkCalls(pid, d, handle) {
 
   // One call per selected channel, or exactly one call.
   let repeats = [null];
-  if (d.sdk_repeat === 'channels') {
+  if (d.sdk_repeat === 'channels' || d.sdk_repeat === 'injected') {
     const macros = (cfg().channel_macros || {})[pid];
     if (!macros) return [{ ...base, missing: `codegen.channel_macros.${pid} — no macro for any channel` }];
-    const chosen = selectedChannels(pid);
+    const chosen = d.sdk_repeat === 'injected' ? injectedChannels(pid) : selectedChannels(pid);
     if (!chosen.length) return [];                 // nothing selected, nothing to configure
+    // JL[1:0] is two bits on every part this repo models: JSQ1..JSQ4
+    if (d.sdk_repeat === 'injected' && chosen.length > 4) {
+      return [{ ...base, missing: `${chosen.length} injected channels ticked, the injected sequence holds 4` }];
+    }
     repeats = chosen.map((sig, i) => ({ sig, macro: macros[sig], rank: i + 1, index: i }));
     const unknown = repeats.filter(r => !r.macro).map(r => r.sig);
     if (unknown.length) return [{ ...base, missing: `codegen.channel_macros.${pid} has no macro for ${unknown.join(', ')}` }];
@@ -41462,7 +41983,7 @@ function sdkCalls(pid, d, handle) {
     const filled = [];
     let missing = null;
     // a per-channel value (ADC sample time) may differ from the peripheral-level one
-    const rl = r && lit && !lit.skip && !lit.missing ? paramLiteral(pid, d, channelValue(pid, d.key, r.sig)) : lit;
+    const rl = r && lit && !lit.skip && !lit.missing ? paramLiteral(pid, vd, channelValue(pid, vd.key, r.sig)) : lit;
     if (rl && rl.missing) { out.push({ ...base, missing: rl.missing }); break; }
     if (rl && rl.skip) continue;
     for (const a of args) {
@@ -41482,7 +42003,7 @@ function sdkCalls(pid, d, handle) {
     if (missing) { out.push({ ...base, missing }); break; }
     // `sdk_wait:` - a status getter to spin on after the call (ADC calibration), same handle.
     const wait = d.sdk_wait ? ` while (${d.sdk_wait}(${handle}));` : '';
-    out.push({ ...base, value: r && needsValue ? channelValue(pid, d.key, r.sig) : base.value,
+    out.push({ ...base, value: r && needsValue ? channelValue(pid, vd.key, r.sig) : base.value,
       text: `${d.sdk_call}(${filled.join(', ')});${wait}`, channel: r ? r.sig : null });
   }
   return out;
@@ -47423,7 +47944,9 @@ function paramTable(pid) {
   // A value the SDK applies once per ticked channel (ADC sample time): one editor per
   // channel, which follows the peripheral-level row until it is set to something else.
   const sigs = typeof setChannelValue === 'function' ? selectedChannels(pid) : [];
-  const perCh = sigs.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
+  // injected-only channels: same SAMPTR, so the same per-channel value, but no regular rank
+  const injOnly = typeof setChannelValue === 'function' ? sampledChannels(pid).slice(sigs.length) : [];
+  const perCh = sigs.length || injOnly.length ? rows.filter(r => isPerChannel(r) && paramActive(pid, r, byName)) : [];
   const tm = perCh.length && typeof adcTiming === 'function' ? adcTiming(pid) : null;
   const box = (M.peripherals[pid].settings || []).find(s => s.type === 'checkboxes'), pins = perCh.length ? signalPins(pid).pins || {} : {};
   const chPin = sig => {
@@ -47445,6 +47968,13 @@ function paramTable(pid) {
       h += `<tr><td>Rank ${i + 1}: ${esc(sig)}${order}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
     });
+    const inj = injOnly.length ? injectedChannels(pid) : [];
+    for (const sig of injOnly) {
+      const v = channelValue(pid, paramKey(r), sig);
+      const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : ''].filter(Boolean).join(' · ');
+      h += `<tr><td>Injected ${inj.indexOf(sig) + 1}: ${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+        + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
+    }
   }
   if (calc.length) {
     h += `<tr class="grp" data-grp="${attr(pid)}/Calculated"><td colspan="2">Calculated</td></tr>`;

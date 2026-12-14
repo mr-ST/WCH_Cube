@@ -196,6 +196,8 @@ peripherals:
       Channels:
         - IN4
         - IN16 (temperature sensor, internal)
+      Injected channels:
+        - IN4
     remap: 0
     params:
       mode: Independent
@@ -205,6 +207,8 @@ peripherals:
       output_buffer: Enable
       pga: x1
       sample: 7.5 cycles
+      jtrig: None
+      jauto: false
   IWDG:
     settings:
       Mode: Independent watchdog

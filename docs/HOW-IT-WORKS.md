@@ -380,6 +380,16 @@ rank. Until you move one, the rank is the order the MCU file lists the channels;
 newly ticked channel is converted last. The order is saved as `channel_order` only when it
 differs from the file's order.
 
+**Injected group.** "Injected channels" is a second set of channel boxes, as in CubeMX. Its
+channels form a separate sequence of up to four ranks (`ADC_InjectedChannelConfig`, after
+`ADC_InjectedSequencerLengthConfig`), and they do not change the regular sequence or its
+length. While one is ticked, Parameter Settings shows the injected length, sequence, trigger
+and auto-injection (JAUTO). A channel only in the injected group gets an "Injected k" row in
+the per-channel group, and the sampling time is shared when a channel is in both groups. A
+warning names more than four injected channels, and JAUTO with an external injected trigger
+(the RM requires JEXTTRIG=0 then), with a fix that sets the trigger back to software. The
+injected trigger is not drawn on the Waveforms tab yet.
+
 **Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
 trigger rate from that timer and the time between two triggers. If the sequence takes longer
 than that time, the ADC gets a warning, because it is still converting when the next trigger
