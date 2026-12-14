@@ -1321,3 +1321,29 @@ test('ADC analog watchdog warns on inverted thresholds and missing NVIC vector f
     'AWDIE keeps the ADC NVIC vector from being flagged as idle');
 });
 
+test('CH32H417 HSADC emits channel config, enable, 11-cycle option, interrupts, and warns on multi-channel / NVIC', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('HSADC', 'Mode', 'Enabled');
+  e.toggleSetting('HSADC', 'Channels', 'IN0', true);
+  e.setParam('HSADC', 'firstcycle', '11');
+  e.setParam('HSADC', 'it_burst_end', 'Yes');
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /HSADC_First_Conversion_Cycle_11/);
+  assert.match(c, /HSADC_Cmd\(ENABLE\);/);
+  assert.match(c, /HSADC_ChannelConfig\(HSADC_Channel_0\);/);
+  assert.match(c, /HSADC_ITConfig\(HSADC_IT_BurstEnd, ENABLE\);/);
+
+  const nvic = e.E.resources.issues.find(i => /HSADC raises an interrupt.*vector is off/.test(i.text));
+  assert.ok(nvic, 'HSADC interrupt without NVIC vector warns');
+  e.applyFix(nvic.fix);
+  e.compute();
+  assert.equal(e.E.resources.issues.some(i => /HSADC raises an interrupt/.test(i.text)), false);
+  assert.equal(e.E.resources.issues.some(i => /HSADC interrupt is on but HSADC enables none/.test(i.text)), false);
+
+  e.toggleSetting('HSADC', 'Channels', 'IN1', true);
+  e.compute();
+  assert.ok(e.E.resources.issues.some(i => /HSADC has 2 channels ticked.*CFGR\.CHSEL/.test(i.text)),
+    'ticking multiple HSADC channels warns about single CHSEL register');
+});
+

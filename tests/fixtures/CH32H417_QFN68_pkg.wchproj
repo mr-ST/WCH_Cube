@@ -492,6 +492,9 @@ peripherals:
       datasize: 16-bit
       firstcycle: '8'
       clkdiv: 0
+      it_eoc: 'No'
+      it_dma_end: 'No'
+      it_burst_end: 'No'
   HSEM:
     settings:
       Mode: Disable
