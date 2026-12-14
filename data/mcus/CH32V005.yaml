@@ -59,6 +59,12 @@ mcu:
     # redefine `dma.request_defaults`, it only inherits it, so this is a plain removal.
     - dma.request_defaults.TIM3_CH3
     - dma.request_defaults.TIM3_CH4
+    # JEXTSEL 100/101 are TIM3 CC1/CC2 (RM Table 9-4, shared by the whole V00X family).
+    # With no TIM3 they never fire, and the injected group would wait for ever. A list
+    # step picks the element by `key` or `name` (app/engine/inherit.js `pick`).
+    - peripherals.ADC1.params.jtrig.options.TIM3 CC1
+    - peripherals.ADC1.params.jtrig.options.TIM3 CC2
+    - codegen.periph_handle.TIM3
 
   # DS §1 model table, lines 106-109. Replaces the parent's list outright.
   # PlatformIO mapping - see the note on the parent's `variants:`. This part is the happy

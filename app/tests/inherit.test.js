@@ -185,4 +185,20 @@ test('deepMerge and removePath on their own', () => {
   assert.deepEqual(o, { x: { y: {}, keep: 2 } });
   assert.equal(removePath(o, 'x.nope'), false);
   assert.equal(removePath(o, 'a.b.c'), false);
+  // A list step picks by `key`, `name` or the string itself, and removal closes the gap.
+  const l = { params: [{ key: 'trig', options: [{ name: 'A' }, { name: 'B' }] }], bus: ['T1', 'T3'] };
+  assert.equal(removePath(l, 'params.trig.options.A'), true);
+  assert.equal(removePath(l, 'bus.T3'), true);
+  assert.deepEqual(l, { params: [{ key: 'trig', options: [{ name: 'B' }] }], bus: ['T1'] });
+  assert.equal(removePath(l, 'params.trig.options.A'), false, 'gone means gone');
+  assert.equal(removePath(l, 'params.0'), false, 'never by index');
+});
+
+test('CH32V005 (no TIM3) offers no TIM3 injected trigger or handle', () => {
+  const e = fresh();
+  e.loadMcu('CH32V005');
+  const jtrig = e.M.peripherals.ADC1.params.find(p => p.key === 'jtrig');
+  assert.deepEqual(jtrig.options.filter(o => /TIM3/.test(o.name)), []);
+  assert.equal(jtrig.options.length, 6, 'TIM1 CC3/CC4, TIM2 CC3/CC4, external, software');
+  assert.equal(e.M.codegen.periph_handle.TIM3, undefined);
 });

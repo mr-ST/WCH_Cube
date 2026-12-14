@@ -1853,14 +1853,28 @@ def _deep_merge(base, over):
     return out
 
 
+def _pick(lst, p):
+    """inherit.js `pick`: the element whose `key` or `name` is p, or the string p itself."""
+    for i, v in enumerate(lst):
+        if v == p or (isinstance(v, dict) and p in (v.get("key"), v.get("name"))):
+            return i
+    return -1
+
+
 def _remove_path(obj, path):
     parts = str(path).split(".")
     node = obj
     for p in parts[:-1]:
-        if not isinstance(node, dict) or p not in node:
+        if isinstance(node, list) and _pick(node, p) >= 0:
+            node = node[_pick(node, p)]
+        elif isinstance(node, dict) and p in node:
+            node = node[p]
+        else:
             return False
-        node = node[p]
     last = parts[-1]
+    if isinstance(node, list) and _pick(node, last) >= 0:
+        del node[_pick(node, last)]
+        return True
     if isinstance(node, dict) and last in node:
         del node[last]
         return True

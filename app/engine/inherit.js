@@ -40,15 +40,27 @@ export function deepMerge(base, over) {
   return out;
 }
 
+// A step into a list picks the element whose `key` or `name` is that step, or the plain
+// string itself, so `peripherals.ADC1.params.jtrig.options.TIM3 CC1` drops one option
+// without restating the list. Never an index: a parent edit would shift it silently.
+const pick = (list, p) => list.findIndex(v => v === p || (isMap(v) && (v.key === p || v.name === p)));
+
 export function removePath(obj, path) {
   const parts = String(path).split('.');
   let o = obj;
   for (const p of parts.slice(0, -1)) {
-    if (!isMap(o) && !Array.isArray(o)) return false;
-    o = o[p];
+    if (Array.isArray(o)) o = o[pick(o, p)];
+    else if (isMap(o)) o = o[p];
+    else return false;
   }
   const last = parts[parts.length - 1];
-  if ((isMap(o) || Array.isArray(o)) && last in o) { delete o[last]; return true; }
+  if (Array.isArray(o)) {
+    const i = pick(o, last);
+    if (i < 0) return false;
+    o.splice(i, 1);
+    return true;
+  }
+  if (isMap(o) && last in o) { delete o[last]; return true; }
   return false;
 }
 

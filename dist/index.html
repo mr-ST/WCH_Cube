@@ -21245,6 +21245,12 @@ mcu:
     # redefine `dma.request_defaults`, it only inherits it, so this is a plain removal.
     - dma.request_defaults.TIM3_CH3
     - dma.request_defaults.TIM3_CH4
+    # JEXTSEL 100/101 are TIM3 CC1/CC2 (RM Table 9-4, shared by the whole V00X family).
+    # With no TIM3 they never fire, and the injected group would wait for ever. A list
+    # step picks the element by `key` or `name` (app/engine/inherit.js `pick`).
+    - peripherals.ADC1.params.jtrig.options.TIM3 CC1
+    - peripherals.ADC1.params.jtrig.options.TIM3 CC2
+    - codegen.periph_handle.TIM3
 
   # DS §1 model table, lines 106-109. Replaces the parent's list outright.
   # PlatformIO mapping - see the note on the parent's `variants:`. This part is the happy
@@ -34443,15 +34449,27 @@ function deepMerge(base, over) {
   return out;
 }
 
+// A step into a list picks the element whose `key` or `name` is that step, or the plain
+// string itself, so `peripherals.ADC1.params.jtrig.options.TIM3 CC1` drops one option
+// without restating the list. Never an index: a parent edit would shift it silently.
+const pick = (list, p) => list.findIndex(v => v === p || (isMap(v) && (v.key === p || v.name === p)));
+
 function removePath(obj, path) {
   const parts = String(path).split('.');
   let o = obj;
   for (const p of parts.slice(0, -1)) {
-    if (!isMap(o) && !Array.isArray(o)) return false;
-    o = o[p];
+    if (Array.isArray(o)) o = o[pick(o, p)];
+    else if (isMap(o)) o = o[p];
+    else return false;
   }
   const last = parts[parts.length - 1];
-  if ((isMap(o) || Array.isArray(o)) && last in o) { delete o[last]; return true; }
+  if (Array.isArray(o)) {
+    const i = pick(o, last);
+    if (i < 0) return false;
+    o.splice(i, 1);
+    return true;
+  }
+  if (isMap(o) && last in o) { delete o[last]; return true; }
   return false;
 }
 

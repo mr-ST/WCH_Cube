@@ -140,6 +140,12 @@ How the merge behaves, and every line of this has cost someone a bug:
 matches nothing in the parent is a hard error, so a rename upstream fails the load instead
 of leaving a removal that quietly does nothing.
 
+A path step into a list picks the element whose `key` or `name` equals that step, or a
+plain string element equal to it, and removing it closes the gap. CH32V005 drops two
+injected triggers with `peripherals.ADC1.params.jtrig.options.TIM3 CC1` instead of
+restating ADC1's whole `params:` list. There is no index form on purpose: a new entry in
+the parent would shift the index and the child would remove the wrong item.
+
 That ordering was the other way round until round 3 and it cost this repo a shipped
 defect: a child that removed a path **and** redefined it lost its own version too.
 CH32V005 removed `dma.request_defaults.TIM3_CH3` and redefined `dma.requests`, and shipped
