@@ -2283,6 +2283,104 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
+      # Analog watchdog (ADC_CTLR1 AWDEN/JAWDEN/AWDSGL/AWDCH/AWDIE, ADC_WDHTR/WDLTR).
+      - key: awd
+        name: Analog watchdog
+        sdk_call: ADC_AnalogWatchdogCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled                  , value: 0, sdk_skip: true }
+          - { name: Single regular            , value: 1, sdk: ADC_AnalogWatchdog_SingleRegEnable }
+          - { name: Single injected           , value: 2, sdk: ADC_AnalogWatchdog_SingleInjecEnable }
+          - { name: Single regular or injected, value: 3, sdk: ADC_AnalogWatchdog_SingleRegOrInjecEnable }
+          - { name: All regular               , value: 4, sdk: ADC_AnalogWatchdog_AllRegEnable }
+          - { name: All injected              , value: 5, sdk: ADC_AnalogWatchdog_AllInjecEnable }
+          - { name: All regular and injected  , value: 6, sdk: ADC_AnalogWatchdog_AllRegAllInjecEnable }
+        help: "ADC_CTLR1 AWDEN/JAWDEN/AWDSGL (RM 12.3.2, ch32l103_adc.h). Flags AWD whenever a guarded conversion falls outside [Low threshold, High threshold]."
+      - key: awd_ch
+        name: Watchdog channel
+        sdk_call: ADC_AnalogWatchdogSingleChannelConfig
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { param: awd, in: [Single regular, Single injected, Single regular or injected] }
+        type: enum
+        default: IN0
+        options:
+          - { name: IN0, value: 0, sdk: ADC_Channel_0 }
+          - { name: IN1, value: 1, sdk: ADC_Channel_1 }
+          - { name: IN2, value: 2, sdk: ADC_Channel_2 }
+          - { name: IN3, value: 3, sdk: ADC_Channel_3 }
+          - { name: IN4, value: 4, sdk: ADC_Channel_4 }
+          - { name: IN5, value: 5, sdk: ADC_Channel_5 }
+          - { name: IN6, value: 6, sdk: ADC_Channel_6 }
+          - { name: IN7, value: 7, sdk: ADC_Channel_7 }
+          - { name: IN8, value: 8, sdk: ADC_Channel_8 }
+          - { name: IN9, value: 9, sdk: ADC_Channel_9 }
+          - { name: IN16 (temperature sensor), value: 16, sdk: ADC_Channel_16 }
+          - { name: IN17 (Vrefint), value: 17, sdk: ADC_Channel_17 }
+          - { name: IN18 (VDDA/2), value: 18, sdk: ADC_Channel_18 }
+        help: "ADC_CTLR1 AWDCH[4:0]: channel guarded in single-channel analog watchdog modes."
+      - key: awd_high
+        name: Watchdog high threshold
+        sdk_call: ADC_AnalogWatchdogThresholdsConfig
+        sdk_args: [$HANDLE, $VALUE, $PARAM.awd_low]
+        depends_on: { param: awd, ne: Disabled }
+        type: int
+        default: 4095
+        min: 0
+        max: 4095
+        help: "ADC_WDHTR HT[11:0] (12-bit ADC): conversions strictly above this value trip AWD."
+      - key: awd_low
+        name: Watchdog low threshold
+        depends_on: { param: awd, ne: Disabled }
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        help: "ADC_WDLTR LT[11:0] (12-bit ADC): conversions strictly below this value trip AWD. Applied together with high threshold by ADC_AnalogWatchdogThresholdsConfig."
+      - key: awdie
+        name: Watchdog interrupt (AWDIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_AWD, $VALUE]
+        depends_on: { param: awd, ne: Disabled }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
+      # CH32L103-specific ADC SDK options (ch32l103_adc.h:156-158,201-203).
+      - key: sample_mode
+        name: Sample rate mode
+        sdk_call: ADC_Sample_ModeConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Up to 1 Msps (default)"
+        options:
+          - { name: "Up to 1 Msps (default)", value: 0, sdk_skip: true }
+          - { name: "Over 1 Msps", value: 1, sdk: ADC_Sample_Over_1M_Mode }
+        help: "ADC_Sample_ModeConfig (ch32l103_adc.h:157-158,203). Reset state is Up to 1 Msps; enable Over 1 Msps for higher-rate operation."
+      - key: duty_delay
+        name: Duty delay
+        sdk_call: ADC_DutyDelayCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_DutyDelayCmd (ch32l103_adc.h:201). Enables ADC duty-cycle delay."
+      - key: fifo
+        name: Data FIFO
+        sdk_call: ADC_FIFO_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_FIFO_Cmd (ch32l103_adc.h:202). Enables the ADC conversion result FIFO."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:

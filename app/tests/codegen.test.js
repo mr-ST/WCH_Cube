@@ -675,6 +675,32 @@ test('the regular-sequence order is the user\'s; new channels join at the end', 
   assert.throws(() => e.setChannelOrder('ADC1', ['IN0', 'IN0']), /twice/);
 });
 
+test('the injected-sequence order (JSQ1..JSQ4) is the user\'s; offsets and ranks follow it', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  for (const ch of ['IN0', 'IN3', 'IN5']) e.toggleSetting('ADC1', 'Injected channels', ch, true);
+  e.setChannelValue('ADC1', 'joffset', 'IN5', 250);
+  const calls = () => { e.compute(); return [...e.cSource().matchAll(/ADC_InjectedChannelConfig\(ADC1, (\w+), (\d)/g)].map(m => `${m[2]}:${m[1]}`); };
+  e.setInjectedChannelOrder('ADC1', ['IN5', 'IN0']);
+  assert.deepEqual(e.injectedChannels('ADC1'), ['IN5', 'IN0', 'IN3'], 'a ticked injected channel left out keeps its place after it');
+  assert.deepEqual(calls(), ['1:ADC_Channel_5', '2:ADC_Channel_0', '3:ADC_Channel_3']);
+  assert.match(e.cSource(), /ADC_SetInjectedOffset\(ADC1, ADC_InjectedChannel_1, 250\);/, 'JOFR1 follows IN5 to rank 1');
+  e.toggleSetting('ADC1', 'Injected channels', 'IN1', true);
+  assert.deepEqual(e.injectedChannels('ADC1'), ['IN5', 'IN0', 'IN3', 'IN1'], 'a newly ticked injected channel is converted last');
+
+  const saved = e.projectSerialize();
+  assert.deepEqual(e.projectObject().peripherals.ADC1.injected_order, ['IN5', 'IN0', 'IN3', 'IN1']);
+  e.undo(); e.undo();
+  assert.deepEqual(e.injectedChannels('ADC1'), ['IN0', 'IN3', 'IN5'], 'undo restores the file order');
+  assert.equal(e.projectObject().peripherals.ADC1.injected_order, undefined, 'the file order is not saved');
+  e.projectApply(saved);
+  assert.deepEqual(e.injectedChannels('ADC1'), ['IN5', 'IN0', 'IN3', 'IN1']);
+
+  e.setInjectedChannelOrder('ADC1', ['IN0', 'IN1', 'IN3', 'IN5']);
+  assert.equal(e.projectObject().peripherals.ADC1.injected_order, undefined, 'back to the file order clears it');
+  assert.throws(() => e.setInjectedChannelOrder('ADC1', ['IN99']), /has no injected channel IN99/);
+  assert.throws(() => e.setInjectedChannelOrder('ADC1', ['IN0', 'IN0']), /twice/);
+});
+
 test('a single-instance peripheral gets the call shape the data states', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   const spec = (e.M.codegen.init_structs || {}).OPA_InitTypeDef;
