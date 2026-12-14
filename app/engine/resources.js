@@ -1184,8 +1184,9 @@ function busTimingWarnings(clock) {
   const out = [];
   for (const [pid, P] of Object.entries(M.peripherals)) {
     const type = /^(U?S?ART|I2C|SPI)\d+$/.exec(pid)?.[1];
-    if (!type || !isEnabled(pid)) continue;
+    if (!type) continue;
     if (type === 'USART' || type === 'UART') {
+      if (!(P.params || []).some(d => d && d.key === 'baud') || !isEnabled(pid)) continue;
       const b = usartBaud(pid);
       if (b && (b.brr === null || b.brr > 0xFFFF || Math.abs(b.errorPct) > 3)) {
         const detail = b.brr === null ? b.note
@@ -1198,23 +1199,25 @@ function busTimingWarnings(clock) {
       }
     } else if (type === 'I2C') {
       const spdDef = (P.params || []).find(d => d && d.sdk_field === 'I2C_ClockSpeed');
-      if (spdDef) {
-        const hz = Number(paramValue(pid, spdDef.key));
-        const mhz = periphClockMhz(pid, M, S, clock());
-        if (Number.isFinite(hz) && hz > 0 && mhz) {
-          const minMhz = hz > 100000 ? 4 : 2;
-          if (mhz < minMhz - 1e-9) {
-            const mode = hz > 100000 ? 'Fast mode (> 100 kHz)' : 'Standard mode';
-            const canDrop = hz > 100000 && mhz >= 2 - 1e-9 && (!spdDef.min || 100000 >= spdDef.min);
-            out.push({
-              kind: 'clock', severity: 'warning', owners: [pid],
-              text: `${pid} ${mode} (${hz} Hz) requires PCLK >= ${minMhz} MHz (currently ${Number(mhz.toFixed(4))} MHz)`,
-              ...(canDrop ? { fix: { label: `Set ${pid} speed to 100 kHz`, op: 'param', args: [pid, spdDef.key, 100000] } } : {}),
-            });
-          }
+      if (!spdDef || !isEnabled(pid)) continue;
+      const hz = Number(paramValue(pid, spdDef.key));
+      const mhz = periphClockMhz(pid, M, S, clock());
+      if (Number.isFinite(hz) && hz > 0 && mhz) {
+        const minMhz = hz > 100000 ? 4 : 2;
+        if (mhz < minMhz - 1e-9) {
+          const mode = hz > 100000 ? 'Fast mode (> 100 kHz)' : 'Standard mode';
+          const canDrop = hz > 100000 && mhz >= 2 - 1e-9 && (!spdDef.min || 100000 >= spdDef.min);
+          out.push({
+            kind: 'clock', severity: 'warning', owners: [pid],
+            text: `${pid} ${mode} (${hz} Hz) requires PCLK >= ${minMhz} MHz (currently ${Number(mhz.toFixed(4))} MHz)`,
+            ...(canDrop ? { fix: { label: `Set ${pid} speed to 100 kHz`, op: 'param', args: [pid, spdDef.key, 100000] } } : {}),
+          });
         }
       }
     } else if (type === 'SPI') {
+      const defs = P.params || [];
+      if ((typeof P.max_sck_mhz !== 'number' && !defs.some(d => d && d.key === 'high_speed'))
+        || !isEnabled(pid)) continue;
       const sp = spiClock(pid);
       if (sp && sp.warnings && sp.warnings.length) {
         const safe = sp.over ? sp.options.find(o => !o.over) : null;
