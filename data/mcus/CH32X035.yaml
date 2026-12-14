@@ -2190,6 +2190,75 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
+      # Analog watchdog (ADC_CTLR1 AWDEN/JAWDEN/AWDSGL/AWDCH/AWDIE, ADC_WDHTR/WDLTR).
+      - key: awd
+        name: Analog watchdog
+        sdk_call: ADC_AnalogWatchdogCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: Disabled
+        options:
+          - { name: Disabled                  , value: 0, sdk_skip: true }
+          - { name: Single regular            , value: 1, sdk: ADC_AnalogWatchdog_SingleRegEnable }
+          - { name: Single injected           , value: 2, sdk: ADC_AnalogWatchdog_SingleInjecEnable }
+          - { name: Single regular or injected, value: 3, sdk: ADC_AnalogWatchdog_SingleRegOrInjecEnable }
+          - { name: All regular               , value: 4, sdk: ADC_AnalogWatchdog_AllRegEnable }
+          - { name: All injected              , value: 5, sdk: ADC_AnalogWatchdog_AllInjecEnable }
+          - { name: All regular and injected  , value: 6, sdk: ADC_AnalogWatchdog_AllRegAllInjecEnable }
+        help: "ADC_CTLR1 AWDEN/JAWDEN/AWDSGL (RM 10.3.2, ch32x035_adc.h). Flags AWD whenever a guarded conversion falls outside [Low threshold, High threshold]."
+      - key: awd_ch
+        name: Watchdog channel
+        sdk_call: ADC_AnalogWatchdogSingleChannelConfig
+        sdk_args: [$HANDLE, $VALUE]
+        depends_on: { param: awd, in: [Single regular, Single injected, Single regular or injected] }
+        type: enum
+        default: IN0
+        options:
+          - { name: IN0, value: 0, sdk: ADC_Channel_0 }
+          - { name: IN1, value: 1, sdk: ADC_Channel_1 }
+          - { name: IN2, value: 2, sdk: ADC_Channel_2 }
+          - { name: IN3, value: 3, sdk: ADC_Channel_3 }
+          - { name: IN4, value: 4, sdk: ADC_Channel_4 }
+          - { name: IN5, value: 5, sdk: ADC_Channel_5 }
+          - { name: IN6, value: 6, sdk: ADC_Channel_6 }
+          - { name: IN7, value: 7, sdk: ADC_Channel_7 }
+          - { name: IN8, value: 8, sdk: ADC_Channel_8 }
+          - { name: IN9, value: 9, sdk: ADC_Channel_9 }
+          - { name: IN10, value: 10, sdk: ADC_Channel_10 }
+          - { name: IN11, value: 11, sdk: ADC_Channel_11 }
+          - { name: IN12, value: 12, sdk: ADC_Channel_12 }
+          - { name: IN13, value: 13, sdk: ADC_Channel_13 }
+          - { name: IN15 (Vrefint), value: 15, sdk: ADC_Channel_15 }
+        help: "ADC_CTLR1 AWDCH[4:0]: channel guarded in single-channel analog watchdog modes."
+      - key: awd_high
+        name: Watchdog high threshold
+        sdk_call: ADC_AnalogWatchdogThresholdsConfig
+        sdk_args: [$HANDLE, $VALUE, $PARAM.awd_low]
+        depends_on: { param: awd, ne: Disabled }
+        type: int
+        default: 4095
+        min: 0
+        max: 4095
+        help: "ADC_WDHTR HT[11:0] (12-bit ADC): conversions strictly above this value trip AWD."
+      - key: awd_low
+        name: Watchdog low threshold
+        depends_on: { param: awd, ne: Disabled }
+        type: int
+        default: 0
+        min: 0
+        max: 4095
+        help: "ADC_WDLTR LT[11:0] (12-bit ADC): conversions strictly below this value trip AWD. Applied together with high threshold by ADC_AnalogWatchdogThresholdsConfig."
+      - key: awdie
+        name: Watchdog interrupt (AWDIE)
+        sdk_call: ADC_ITConfig
+        sdk_args: [$HANDLE, ADC_IT_AWD, $VALUE]
+        depends_on: { param: awd, ne: Disabled }
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_CTLR1 AWDIE, bit 6. Raises the ADC interrupt when a conversion trips the analog watchdog. The ADC vector must be on in NVIC Settings too."
       # Bring-up, in the order of the EVT ADC_DMA example (main.c:57-58), at the end of
       # WCHCube_Init. ch32x035_adc.h has no calibration functions, so there is none here.
       - key: dma_en

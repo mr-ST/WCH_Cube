@@ -93,6 +93,11 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      awd: Disabled
+      awd_ch: IN0
+      awd_high: 1023
+      awd_low: 0
+      awdie: 'No'
       cal_vol: Default
   OPA1:
     settings:

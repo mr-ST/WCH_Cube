@@ -708,6 +708,47 @@ test('Dual ADC lanes: ADC2 follows ADC1\'s trigger, interleaved modes offset ADC
   assert.deepEqual(Object.keys(lanes()), ['ADC1'], 'an injected-only mode leaves the regular groups independent');
 });
 
+test('Dual ADC lanes: injected simultaneous starts both groups, alternate trigger takes turns', () => {
+  const e = fresh('CH32H417');
+  e.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+  e.toggleSetting('ADC2', 'Injected channels', 'IN3', true);
+  e.timerEnable('TIM4');
+  e.setParam('TIM4', 'trgo', 'Update');
+  e.setParam('TIM4', 'prescaler', 0);
+  e.setParam('TIM4', 'period', Math.round(1e-5 * e.timerFrequency('TIM4').clockMhz * 1e6));
+  e.setParam('ADC1', 'jtrig', 'TIM4 TRGO');
+  e.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  e.setParam('ADC1', 'mode_dual', 'Injected simultaneous');
+  const lanes = () => Object.fromEntries(e.timerTimeline(1e-4).adcs.map(a => [a.pid, a]));
+  let l = lanes();
+  assert.equal(l.ADC2.jtrigger, 'TIM4 TRGO via ADC1', 'the JSWSTART slave converts on the master injected trigger');
+  assert.ok(l.ADC1.jtriggers.length >= 8);
+  assert.deepEqual(l.ADC2.jtriggers, l.ADC1.jtriggers);
+  assert.deepEqual([l.ADC1.jconvs[0][3], l.ADC2.jconvs[0][3], l.ADC2.jconvs[0][0]], ['IN2', 'IN3', l.ADC1.jconvs[0][0]]);
+
+  const issue = re => { e.compute(); return e.E.resourceIssues.find(i => i.kind === 'adc' && re.test(i.text)); };
+  e.setParam('ADC2', 'jtrig', 'TIM4 TRGO');
+  e.applyFix(issue(/injected trigger must be Software \(JSWSTART\)/).fix);
+  assert.equal(e.paramValue('ADC2', 'jtrig'), 'Software trigger (JSWSTART)');
+
+  e.setParam('ADC1', 'mode_dual', 'Alternate trigger');
+  l = lanes();
+  const all = [...l.ADC1.jtriggers, ...l.ADC2.jtriggers].sort((a, b) => a - b);
+  assert.deepEqual([l.ADC1.jtriggers, l.ADC2.jtriggers], [all.filter((_, i) => i % 2 === 0), all.filter((_, i) => i % 2)], 'ADC1 takes the 1st, 3rd... trigger, ADC2 the 2nd, 4th...');
+
+  for (const p of ['ADC1', 'ADC2']) { e.toggleSetting(p, 'Channels', 'IN0', true); e.setParam(p, 'cont', true); }
+  e.timerEnable('TIM3');
+  e.setParam('TIM3', 'trgo', 'Update');
+  e.setParam('TIM3', 'prescaler', 0);
+  e.setParam('TIM3', 'period', Math.round(2e-6 * e.timerFrequency('TIM3').clockMhz * 1e6));
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('ADC1', 'mode_dual', 'Regular simultaneous + alternate trigger');
+  l = lanes();
+  assert.ok(l.ADC2.jtriggers.length >= 4);
+  assert.ok(l.ADC2.jtriggers.every(j => l.ADC1.convs.some(c => c[4] && c[2] === j)), 'ADC2\'s injected sequence stops ADC1\'s regular group too');
+  assert.ok(l.ADC2.jtriggers.every(j => !l.ADC1.jconvs.some(c => c[0] === j)), 'but ADC1 converts no injected rank then');
+});
+
 test('DAC lane: a triangle counter steps once per TRGO, up to the amplitude and back', () => {
   const e = fresh('CH32H417');
   e.setSetting('DAC', 'Channel 1', 'Output on pin');
@@ -1609,7 +1650,7 @@ test('ADC JOFR / DISCEN / JDISCEN / EOCIE: codegen, RM exclusions, NVIC both way
   assert.equal(e.nvicVectors().find(v => v.name === 'ADC').enabled, true, 'the fix switches the ADC vector on');
   assert.equal(find(/vector is off in NVIC/), undefined);
   e.setParam('ADC1', 'eocie', 'No');
-  assert.ok(find(/interrupt is on but no ADC on it sets EOCIE or JEOCIE/), 'a vector nobody raises');
+  assert.ok(find(/interrupt is on but no ADC on it sets EOCIE, JEOCIE or AWDIE/), 'a vector nobody raises');
   e.setParam('ADC1', 'jeocie', 'Yes');
   assert.equal(find(/no ADC on it sets/), undefined, 'JEOCIE is enough');
 
