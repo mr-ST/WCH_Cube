@@ -192,12 +192,14 @@ peripherals:
       start: 'No'
   ADC1:
     settings:
-      Mode: Disable
-      Channels: []
-      Injected channels: []
+      Mode: Independent
+      Channels:
+        - IN0
+      Injected channels:
+        - IN1
     remap: 0
     params:
-      sample: 13.5 cycles
+      sample: 55.5 cycles
       mode_dual: Regular simultaneous
       cont: false
       trig: Software trigger (SWSTART)
@@ -208,18 +210,19 @@ peripherals:
       discnum: 1
       eocie: 'No'
       jtrig: Software trigger (JSWSTART)
-      jauto: false
+      jauto: true
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
   ADC2:
     settings:
-      Mode: Disable
-      Channels: []
+      Mode: Independent
+      Channels:
+        - IN4
       Injected channels: []
     remap: 0
     params:
-      sample: 13.5 cycles
+      sample: 28.5 cycles
       mode_dual: Regular simultaneous
       cont: false
       trig: Software trigger (SWSTART)
@@ -481,13 +484,14 @@ peripherals:
       cmode: ARGB8888
   HSADC:
     settings:
-      Mode: Disable
-      Channels: []
+      Mode: Enabled
+      Channels:
+        - IN6
     remap: 0
     params:
       datasize: 16-bit
       firstcycle: '8'
-      clkdiv: 0
+      clkdiv: 4
   HSEM:
     settings:
       Mode: Disable
@@ -1060,7 +1064,7 @@ clock:
   hse: 25
   pllIn: 0
   pllMul: 4
-  sys: HSI
+  sys: PLLCLK
   pre:
     USBFS: 10
     UHSIF: 1

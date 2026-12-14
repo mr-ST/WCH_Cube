@@ -169,11 +169,13 @@ peripherals:
       start: 'No'
   ADC1:
     settings:
-      Channels: []
-      Injected channels: []
+      Channels:
+        - IN1
+      Injected channels:
+        - IN2
     remap: 0
     params:
-      sample: 11 cycles
+      sample: 5 cycles
       prescaler: HCLK/6
       lowpower: false
       cont: false
@@ -183,7 +185,7 @@ peripherals:
       discnum: 1
       eocie: 'No'
       jtrig: Software trigger (JSWSTART)
-      jauto: false
+      jauto: true
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'

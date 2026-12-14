@@ -206,6 +206,12 @@ export const FIXTURES = [
       eng.setPiocBench('uart-rx');
       // X035's default grouping is the startup's 2 levels (CSR 0x804 = 0x3); a system vector compiles it.
       eng.setNvicVector('SysTick', { enabled: true, preempt: 1, sub: 3 });
+
+      // ADC1 regular + injected channels so CH32X035 ADC codegen meets the compile gate.
+      eng.toggleSetting('ADC1', 'Channels', 'IN1', true);
+      eng.setParam('ADC1', 'sample', '5 cycles');
+      eng.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+      eng.setParam('ADC1', 'jauto', true);
     },
   },
   {
@@ -360,6 +366,19 @@ export const FIXTURES = [
       // driver is the same C for uart-tx and uart-rx, and the X035 fixture carries it).
       eng.setSetting('PIOC', 'Mode', 'Programmable IO');
       eng.setPiocBench('nec');
+
+      // ADC1, ADC2, and HSADC so CH32H417 ADC and HSADC codegen meet the compile gate.
+      // Default HSI 25 MHz / ADCPRE 2 = 12.5 MHz is below the 14 MHz ADC minimum; run from PLLCLK.
+      eng.setClock({ sys: 'PLLCLK' });
+      eng.toggleSetting('ADC1', 'Channels', 'IN0', true);
+      eng.setParam('ADC1', 'sample', '55.5 cycles');
+      eng.toggleSetting('ADC1', 'Injected channels', 'IN1', true);
+      eng.setParam('ADC1', 'jauto', true);
+      eng.toggleSetting('ADC2', 'Channels', 'IN4', true);
+      eng.setParam('ADC2', 'sample', '28.5 cycles');
+      eng.setSetting('HSADC', 'Mode', 'Enabled');
+      eng.toggleSetting('HSADC', 'Channels', 'IN6', true);
+      eng.setParam('HSADC', 'clkdiv', 4);
     },
   },
   {
