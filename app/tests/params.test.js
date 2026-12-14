@@ -609,7 +609,12 @@ test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is
   assert.ok(a.ends.length >= 8);
 
   e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
-  assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a software start has no place on this time axis');
+  a = lane(10 * seq);
+  assert.deepEqual([a.trigger, a.triggers.length, a.cont], ['software start', 0, true], 'SWSTART + CONT runs continuously from t = 0');
+  assert.ok(a.ends.length >= 8);
+
+  e.setParam('ADC1', 'cont', false);
+  assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a single-shot software start has no place on this time axis');
 });
 
 test('ADC lane: an injected trigger resets the regular conversion, JAUTO follows each sequence', () => {
@@ -641,6 +646,7 @@ test('ADC lane: an injected trigger resets the regular conversion, JAUTO follows
   assert.deepEqual(e.timerTimeline(20 * seq).dmas[0].xfers, ok.map(c => c[2]).filter(t => t < 20 * seq), 'a reset conversion transfers nothing');
 
   e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
+  e.setParam('ADC1', 'cont', false);
   a = lane();
   assert.deepEqual([a.trigger, a.convs.length, a.jconvs.length > 0], ['software start', 0, true], 'an injected-only lane');
 
@@ -1627,4 +1633,27 @@ test('ADC JOFR / DISCEN / JDISCEN / EOCIE: codegen, RM exclusions, NVIC both way
   h.compute();
   const w = h.E.resourceIssues.find(i => /ADC2 raises/.test(i.text));
   assert.ok(w && /ADC1_2 vector/.test(w.text), 'ADC2 shares the ADC1_2 vector');
+});
+
+test('Dual ADC modes 6/7/8 draw independent injected groups alongside coupled regular conversions', () => {
+  const e = fresh('CH32H417');
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  e.toggleSetting('ADC2', 'Channels', 'IN1', true);
+  e.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+  e.toggleSetting('ADC2', 'Injected channels', 'IN3', true);
+  e.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  e.setParam('ADC1', 'mode_dual', 'Regular simultaneous');
+  for (const t of ['TIM3', 'TIM4']) { e.timerEnable(t); e.setParam(t, 'trgo', 'Update'); e.setParam(t, 'prescaler', 0); }
+  const seq = e.adcTiming('ADC1').sequenceUs * 1e-6, clk = e.timerFrequency('TIM3').clockMhz * 1e6;
+  e.setParam('TIM3', 'period', Math.round(seq * 4 * clk));
+  e.setParam('TIM4', 'period', Math.round(seq * 5 * clk));
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('ADC1', 'jtrig', 'TIM4 TRGO');
+  e.setParam('ADC2', 'jauto', true);
+  const tl = e.timerTimeline(15 * seq);
+  const a1 = tl.adcs.find(a => a.pid === 'ADC1'), a2 = tl.adcs.find(a => a.pid === 'ADC2');
+  assert.equal(a1.jtrigger, 'TIM4 TRGO');
+  assert.ok(a1.jconvs.length > 0 && a1.jconvs.every(c => c[3] === 'IN2'));
+  assert.equal(a2.jtrigger, 'JAUTO');
+  assert.ok(a2.jconvs.length > 0 && a2.jconvs.every(c => c[3] === 'IN3'));
 });
