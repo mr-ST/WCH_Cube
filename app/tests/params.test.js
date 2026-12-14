@@ -1609,7 +1609,7 @@ test('ADC JOFR / DISCEN / JDISCEN / EOCIE: codegen, RM exclusions, NVIC both way
   assert.equal(e.nvicVectors().find(v => v.name === 'ADC').enabled, true, 'the fix switches the ADC vector on');
   assert.equal(find(/vector is off in NVIC/), undefined);
   e.setParam('ADC1', 'eocie', 'No');
-  assert.ok(find(/interrupt is on but no ADC on it sets EOCIE or JEOCIE/), 'a vector nobody raises');
+  assert.ok(find(/interrupt is on but no ADC on it sets EOCIE, JEOCIE or AWDIE/), 'a vector nobody raises');
   e.setParam('ADC1', 'jeocie', 'Yes');
   assert.equal(find(/no ADC on it sets/), undefined, 'JEOCIE is enough');
 

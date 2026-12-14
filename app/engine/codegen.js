@@ -1202,6 +1202,10 @@ export function periphHandle(pid) {
 
 export function initPlan(pid) {
   const defs = paramDefs(pid).filter(d => !d.readonly && paramApplies(pid, d));
+  // A param consumed via `$PARAM.<key>` in another param's sdk_args (e.g. AWD low threshold)
+  // is already applied by that call, so it needs no struct:/sdk_call: of its own.
+  const usedByParam = new Set(defs.flatMap(x => (Array.isArray(x.sdk_args) ? x.sdk_args : [])
+    .map(String).filter(a => a.startsWith('$PARAM.')).map(a => a.slice(7))));
   const structs = [];
   const calls = [];
   const notes = [];
@@ -1225,6 +1229,7 @@ export function initPlan(pid) {
       calls.push(...sdkCalls(pid, d, handle));
       continue;
     }
+    if (!d.struct && usedByParam.has(d.key)) continue;
     if (!d.struct) {
       notes.push(`${d.name} = ${paramValue(pid, d.key)} — the MCU file says neither struct:, sdk_call: nor sdk_none:`);
       continue;
@@ -1555,6 +1560,17 @@ function sdkCalls(pid, d, handle) {
       else if (token === '$CHANNEL') { if (!r) missing = '$CHANNEL without sdk_repeat: channels'; else filled.push(r.macro); }
       else if (token === '$RANK') { if (!r) missing = '$RANK without sdk_repeat: channels'; else filled.push(String(r.rank)); }
       else if (token === '$INDEX') { if (!r) missing = '$INDEX without sdk_repeat: channels'; else filled.push(String(r.index)); }
+      else if (token.startsWith('$PARAM.')) {
+        const refKey = token.slice(7);
+        const refDef = paramDefs(pid).find(x => x.key === refKey);
+        if (!refDef) missing = `${token} names "${refKey}", which is not a parameter of ${pid}`;
+        else {
+          const refLit = paramLiteral(pid, refDef);
+          if (refLit.missing) missing = refLit.missing;
+          else if (refLit.skip) missing = `${token} skipped`;
+          else filled.push(refLit.text);
+        }
+      }
       else if (/^[$]/.test(token)) missing = `${token} is not a placeholder this generator knows`;
       // ADC_InjectedChannel_$RANK: the rank inside a macro name
       else if (token.includes('$RANK')) { if (!r) missing = '$RANK without sdk_repeat: channels'; else filled.push(token.replaceAll('$RANK', r.rank)); }

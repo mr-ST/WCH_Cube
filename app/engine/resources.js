@@ -848,8 +848,10 @@ function adcWarnings(clock) {
   const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
   const vectors = nvicVectors();
   const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
+  const awdOn = pid => isEnabled(pid) && (M.peripherals[pid].params || []).some(d => d && d.key === 'awd')
+    && String(paramValue(pid, 'awd')) !== 'Disabled';
   const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p, vectors)?.name === name
-    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
+    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie')) || (awdOn(p) && itOn(p, 'awdie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -873,13 +875,21 @@ function adcWarnings(clock) {
     if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
       warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
     }
+    const awd = awdOn(pid);
+    if (awd) {
+      const hi = Number(paramValue(pid, 'awd_high')), lo = Number(paramValue(pid, 'awd_low'));
+      if (lo > hi) {
+        warn(pid, `${pid} analog watchdog low threshold (${lo}) is above high threshold (${hi}) — every conversion trips AWD`,
+          { label: `Set ${pid} AWD low threshold to ${hi}`, op: 'param', args: [pid, 'awd_low', hi] });
+      }
+    }
     const vec = adcVector(pid, vectors);
-    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
-      warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')) || (awd && yes('awdie')))) {
+      warn(pid, `${pid} raises an ADC interrupt (EOCIE/JEOCIE/AWDIE) but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
         { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
     }
     if (vec && vec.enabled && vec.peripheral === pid && raw.some(d => d && d.key === 'eocie') && !adcItUsers(vec.name).length) {
-      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE or JEOCIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt (e.g. the analog watchdog)`);
+      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE, JEOCIE or AWDIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt`);
     }
     // ADC_STATR EOC is set when the regular GROUP ends (every RM), so with SCAN and no DMA
     // RDATAR holds only the last rank. A dual pair reads through the master: adcDualWarnings.
