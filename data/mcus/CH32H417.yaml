@@ -1337,98 +1337,149 @@ peripherals:
     # TIM8. Functions: ch32h417_tim.h:466-469.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "PWM Generation CH1 CH1N", "PWM Generation CH1N only"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "PWM Generation CH2 CH2N", "PWM Generation CH2N only"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "PWM Generation CH3 CH3N", "PWM Generation CH3N only"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 65535
-          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
-        - key: outputnstate
-          name: Complementary output state
-          sdk_field: TIM_OutputNState
-          type: enum
-          group: Advanced
-          default: Disable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputNState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputNState_Enable }
-          help: "TIMx_CCER CCxNE (ch32h417_tim.h:203-204). ch32h417_tim.h:59 marks it valid only for TIM1 and TIM8."
-        - key: ocnpolarity
-          name: Complementary output polarity
-          sdk_field: TIM_OCNPolarity
-          type: enum
-          group: Advanced
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCNPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCNPolarity_Low }
-          help: "TIMx_CCER CCxNP (ch32h417_tim.h:195-196). TIM1 and TIM8 only."
-        - key: ocidlestate
-          name: Idle state
-          sdk_field: TIM_OCIdleState
-          type: enum
-          group: Advanced
-          default: Reset
-          options:
-            - { name: Reset, value: 0, sdk: TIM_OCIdleState_Reset }
-            - { name: Set,   value: 1, sdk: TIM_OCIdleState_Set }
-          help: "TIMx_CTLR2 OISx (ch32h417_tim.h:241-242) - the pin level while the outputs are off by break or MOE. TIM1 and TIM8 only."
-        - key: ocnidlestate
-          name: Complementary idle state
-          sdk_field: TIM_OCNIdleState
-          type: enum
-          group: Advanced
-          default: Reset
-          options:
-            - { name: Reset, value: 0, sdk: TIM_OCNIdleState_Reset }
-            - { name: Set,   value: 1, sdk: TIM_OCNIdleState_Set }
-          help: "TIMx_CTLR2 OISxN (ch32h417_tim.h:245-246). TIM1 and TIM8 only."
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "PWM Generation CH1 CH1N", "PWM Generation CH1N only"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "PWM Generation CH2 CH2N", "PWM Generation CH2N only"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "PWM Generation CH3 CH3N", "PWM Generation CH3N only"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 65535
+            help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+          - key: outputnstate
+            name: Complementary output state
+            sdk_field: TIM_OutputNState
+            type: enum
+            group: Advanced
+            default: Disable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputNState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputNState_Enable }
+            help: "TIMx_CCER CCxNE (ch32h417_tim.h:203-204). ch32h417_tim.h:59 marks it valid only for TIM1 and TIM8."
+          - key: ocnpolarity
+            name: Complementary output polarity
+            sdk_field: TIM_OCNPolarity
+            type: enum
+            group: Advanced
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCNPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCNPolarity_Low }
+            help: "TIMx_CCER CCxNP (ch32h417_tim.h:195-196). TIM1 and TIM8 only."
+          - key: ocidlestate
+            name: Idle state
+            sdk_field: TIM_OCIdleState
+            type: enum
+            group: Advanced
+            default: Reset
+            options:
+              - { name: Reset, value: 0, sdk: TIM_OCIdleState_Reset }
+              - { name: Set,   value: 1, sdk: TIM_OCIdleState_Set }
+            help: "TIMx_CTLR2 OISx (ch32h417_tim.h:241-242) - the pin level while the outputs are off by break or MOE. TIM1 and TIM8 only."
+          - key: ocnidlestate
+            name: Complementary idle state
+            sdk_field: TIM_OCNIdleState
+            type: enum
+            group: Advanced
+            default: Reset
+            options:
+              - { name: Reset, value: 0, sdk: TIM_OCNIdleState_Reset }
+              - { name: Set,   value: 1, sdk: TIM_OCNIdleState_Set }
+            help: "TIMx_CTLR2 OISxN (ch32h417_tim.h:245-246). TIM1 and TIM8 only."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
 
   TIM2:
     category: Timers
@@ -1636,58 +1687,109 @@ peripherals:
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 65535
-          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 65535
+            help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
 
   TIM3:
     category: Timers
@@ -1893,58 +1995,109 @@ peripherals:
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 65535
-          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 65535
+            help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
 
   TIM4:
     category: Timers
@@ -2161,58 +2314,109 @@ peripherals:
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 65535
-          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 65535
+            help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   # =========================================================================
   #  Everything below this line was GENERATED by tools/gen_h417_peripherals.py
   #  and then reviewed. The pin data is mechanical: every `pin`/`af` pair comes
@@ -9567,58 +9771,109 @@ peripherals:
     # truncate the compare value to 16 bits, as the time base would its period.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM9_12_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 4294967295
-          help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM9_12_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 4294967295
+            help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   TIM11:
     category: Timers
     settings:
@@ -9841,58 +10096,109 @@ peripherals:
     # truncate the compare value to 16 bits, as the time base would its period.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM9_12_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 4294967295
-          help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM9_12_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 4294967295
+            help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   TIM12:
     category: Timers
     settings:
@@ -10115,58 +10421,109 @@ peripherals:
     # truncate the compare value to 16 bits, as the time base would its period.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM9_12_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 4294967295
-          help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM9_12_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 4294967295
+            help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   TIM5:
     category: Timers
     settings:
@@ -10379,58 +10736,109 @@ peripherals:
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 65535
-          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 65535
+            help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   TIM6:
     category: Timers
     settings:
@@ -10837,98 +11245,149 @@ peripherals:
     # TIM8. Functions: ch32h417_tim.h:466-469.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "PWM Generation CH1 CH1N", "Output Compare CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "PWM Generation CH2 CH2N", "Output Compare CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "PWM Generation CH3 CH3N", "Output Compare CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 65535
-          help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
-        - key: outputnstate
-          name: Complementary output state
-          sdk_field: TIM_OutputNState
-          type: enum
-          group: Advanced
-          default: Disable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputNState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputNState_Enable }
-          help: "TIMx_CCER CCxNE (ch32h417_tim.h:203-204). ch32h417_tim.h:59 marks it valid only for TIM1 and TIM8."
-        - key: ocnpolarity
-          name: Complementary output polarity
-          sdk_field: TIM_OCNPolarity
-          type: enum
-          group: Advanced
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCNPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCNPolarity_Low }
-          help: "TIMx_CCER CCxNP (ch32h417_tim.h:195-196). TIM1 and TIM8 only."
-        - key: ocidlestate
-          name: Idle state
-          sdk_field: TIM_OCIdleState
-          type: enum
-          group: Advanced
-          default: Reset
-          options:
-            - { name: Reset, value: 0, sdk: TIM_OCIdleState_Reset }
-            - { name: Set,   value: 1, sdk: TIM_OCIdleState_Set }
-          help: "TIMx_CTLR2 OISx (ch32h417_tim.h:241-242) - the pin level while the outputs are off by break or MOE. TIM1 and TIM8 only."
-        - key: ocnidlestate
-          name: Complementary idle state
-          sdk_field: TIM_OCNIdleState
-          type: enum
-          group: Advanced
-          default: Reset
-          options:
-            - { name: Reset, value: 0, sdk: TIM_OCNIdleState_Reset }
-            - { name: Set,   value: 1, sdk: TIM_OCNIdleState_Set }
-          help: "TIMx_CTLR2 OISxN (ch32h417_tim.h:245-246). TIM1 and TIM8 only."
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "PWM Generation CH1 CH1N", "Output Compare CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "PWM Generation CH2 CH2N", "Output Compare CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "PWM Generation CH3 CH3N", "Output Compare CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 65535
+            help: "TIMx_CHnCVR. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+          - key: outputnstate
+            name: Complementary output state
+            sdk_field: TIM_OutputNState
+            type: enum
+            group: Advanced
+            default: Disable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputNState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputNState_Enable }
+            help: "TIMx_CCER CCxNE (ch32h417_tim.h:203-204). ch32h417_tim.h:59 marks it valid only for TIM1 and TIM8."
+          - key: ocnpolarity
+            name: Complementary output polarity
+            sdk_field: TIM_OCNPolarity
+            type: enum
+            group: Advanced
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCNPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCNPolarity_Low }
+            help: "TIMx_CCER CCxNP (ch32h417_tim.h:195-196). TIM1 and TIM8 only."
+          - key: ocidlestate
+            name: Idle state
+            sdk_field: TIM_OCIdleState
+            type: enum
+            group: Advanced
+            default: Reset
+            options:
+              - { name: Reset, value: 0, sdk: TIM_OCIdleState_Reset }
+              - { name: Set,   value: 1, sdk: TIM_OCIdleState_Set }
+            help: "TIMx_CTLR2 OISx (ch32h417_tim.h:241-242) - the pin level while the outputs are off by break or MOE. TIM1 and TIM8 only."
+          - key: ocnidlestate
+            name: Complementary idle state
+            sdk_field: TIM_OCNIdleState
+            type: enum
+            group: Advanced
+            default: Reset
+            options:
+              - { name: Reset, value: 0, sdk: TIM_OCNIdleState_Reset }
+              - { name: Set,   value: 1, sdk: TIM_OCNIdleState_Set }
+            help: "TIMx_CTLR2 OISxN (ch32h417_tim.h:245-246). TIM1 and TIM8 only."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   TIM9:
     category: Timers
     settings:
@@ -11151,58 +11610,109 @@ peripherals:
     # truncate the compare value to 16 bits, as the time base would its period.
     # Input Capture is not an output choice: a captured channel is set up by TIM_ICInit.
     channel_params:
-      struct: TIM9_12_OCInitTypeDef
-      applies_per: channel
-      sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
-      channels:
-        1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
-        2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
-        3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
-        4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
-      params:
-        - key: ocmode
-          name: Output compare mode
-          sdk_field: TIM_OCMode
-          type: enum
-          group: Basic
-          default: PWM mode 1
-          options:
-            - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
-            - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
-            - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
-            - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
-            - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
-            - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
-          help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
-        - key: pulse
-          name: Pulse (compare value)
-          sdk_field: TIM_Pulse
-          type: int
-          group: Basic
-          default: 0
-          min: 0
-          max: 4294967295
-          help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
-        - key: ocpolarity
-          name: Output polarity
-          sdk_field: TIM_OCPolarity
-          type: enum
-          group: Basic
-          default: High
-          options:
-            - { name: High, value: 0, sdk: TIM_OCPolarity_High }
-            - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
-          help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
-        - key: outputstate
-          name: Output state
-          sdk_field: TIM_OutputState
-          type: enum
-          group: Basic
-          default: Enable
-          options:
-            - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
-            - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
-          help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM9_12_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM9_12_OC1Init, 2: TIM9_12_OC2Init, 3: TIM9_12_OC3Init, 4: TIM9_12_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: ["PWM Generation CH1", "Output Compare CH1"] }
+          2: { setting: Channel2, output_choices: ["PWM Generation CH2", "Output Compare CH2"] }
+          3: { setting: Channel3, output_choices: ["PWM Generation CH3", "Output Compare CH3"] }
+          4: { setting: Channel4, output_choices: ["PWM Generation CH4", "Output Compare CH4"] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            sdk_field: TIM_OCMode
+            type: enum
+            group: Basic
+            default: PWM mode 1
+            options:
+              - { name: Frozen,            value: 0, sdk: TIM_OCMode_Timing }
+              - { name: Active on match,   value: 1, sdk: TIM_OCMode_Active }
+              - { name: Inactive on match, value: 2, sdk: TIM_OCMode_Inactive }
+              - { name: Toggle,            value: 3, sdk: TIM_OCMode_Toggle }
+              - { name: PWM mode 1,        value: 6, sdk: TIM_OCMode_PWM1 }
+              - { name: PWM mode 2,        value: 7, sdk: TIM_OCMode_PWM2 }
+            help: "TIMx_CHCTLRn OCxM (ch32h417_tim.h:161-166). The option values are the register encodings, so PWM mode 1 is 6 - modes 4 and 5 are forced levels, set by TIM_ForcedOCxConfig rather than this struct."
+          - key: pulse
+            name: Pulse (compare value)
+            sdk_field: TIM_Pulse
+            type: int
+            group: Basic
+            default: 0
+            min: 0
+            max: 4294967295
+            help: "TIMx_CHnCVR_32. With PWM mode 1 and an up-counter the output is active while the counter is below this, so duty is pulse / (period + 1)."
+          - key: ocpolarity
+            name: Output polarity
+            sdk_field: TIM_OCPolarity
+            type: enum
+            group: Basic
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low,  value: 1, sdk: TIM_OCPolarity_Low }
+            help: "TIMx_CCER CCxP (ch32h417_tim.h:191-192)."
+          - key: outputstate
+            name: Output state
+            sdk_field: TIM_OutputState
+            type: enum
+            group: Basic
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable,  value: 1, sdk: TIM_OutputState_Enable }
+            help: "TIMx_CCER CCxE (ch32h417_tim.h:199-200) - whether the compare unit reaches the pin at all."
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: ["Input Capture"], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: ic_polarity
+            name: Input capture polarity
+            sdk_field: TIM_ICPolarity
+            type: enum
+            group: Basic
+            default: Rising edge
+            options:
+              - { name: Rising edge,  value: 0,  sdk: TIM_ICPolarity_Rising }
+              - { name: Falling edge, value: 2,  sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges,   value: 10, sdk: TIM_ICPolarity_BothEdge }
+            help: "Active edge of the input capture signal (TIMx_CCER CCxP / CCxNP)."
+          - key: ic_selection
+            name: Input capture selection
+            sdk_field: TIM_ICSelection
+            type: enum
+            group: Basic
+            default: Direct TI
+            options:
+              - { name: Direct TI,   value: 1, sdk: TIM_ICSelection_DirectTI }
+              - { name: Indirect TI, value: 2, sdk: TIM_ICSelection_IndirectTI }
+              - { name: TRC,         value: 3, sdk: TIM_ICSelection_TRC }
+            help: "Input mapping for ICx (TIMx_CHCTLRn CCxS)."
+          - key: ic_prescaler
+            name: Input capture prescaler
+            sdk_field: TIM_ICPrescaler
+            type: enum
+            group: Basic
+            default: Every edge (/1)
+            options:
+              - { name: Every edge (/1),     value: 0,  sdk: TIM_ICPSC_DIV1 }
+              - { name: Every 2nd edge (/2), value: 4,  sdk: TIM_ICPSC_DIV2 }
+              - { name: Every 4th edge (/4), value: 8,  sdk: TIM_ICPSC_DIV4 }
+              - { name: Every 8th edge (/8), value: 12, sdk: TIM_ICPSC_DIV8 }
+            help: "Capture prescaler (TIMx_CHCTLRn ICxPSC)."
+          - key: ic_filter
+            name: Input capture filter
+            sdk_field: TIM_ICFilter
+            type: int
+            group: Advanced
+            default: 0
+            min: 0
+            max: 15
+            help: "Digital input filter sampling frequency and length (TIMx_CHCTLRn ICxF, 0..15)."
   TKEY:
     category: Analog
     # TKEY HAS NO PAD OF ITS OWN, and this is the citation rather than an assumption from
@@ -13124,6 +13634,26 @@ nvic:
   - { name: RNG, vector: 146, irqn: RNG_IRQn, handler: RNG_IRQHandler, peripheral: RNG }
   - { name: SDIO, vector: 147, irqn: SDIO_IRQn, handler: SDIO_IRQHandler, peripheral: SDIO }
   - { name: USART_WKUP, vector: 148, irqn: USART_WKUP_IRQn, handler: USART_WKUP_IRQHandler, peripheral: USART1 }
+
+  # =========================================================================
+  #  Everything below this line was GENERATED by tools/gen_h417_peripherals.py
+  #  and then reviewed. The pin data is mechanical: every `pin`/`af` pair comes
+  #  from tools/extract_h417_pins.py, which parses DS Table 2-1-1, so none of it
+  #  is transcribed by hand - 950 assignments cannot be hand-copied without an
+  #  error, and a wrong AF code compiles and drives the wrong pin.
+  #
+  #  Cross-checked against the DS's OWN second reading, Tables 2-2-x, which are
+  #  peripheral-first where 2-1-1 is pin-first: tools/audit_h417_af.py compares
+  #  the two and reports every difference in both directions. That audit is what
+  #  found 12 signal names the PDF had split across a line break.
+  #
+  #  `settings:` are per peripheral TYPE, from the reference manual's functional
+  #  description. `params:` are deliberately NOT generated: a parameter needs
+  #  its init-struct field and its option macros checked against ch32h417_*.h,
+  #  and inventing them would put names nobody compiled into data/.
+  #
+  #  Regenerate:  python tools/gen_h417_peripherals.py --splice --refresh
+  # =========================================================================
 
 gpio:
   speeds:
