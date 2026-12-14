@@ -2072,4 +2072,31 @@ test('TIM_ITConfig codegen, bidirectional NVIC warnings, and Waveforms IRQ lanes
   assert.ok(e.E.resourceIssues.some(i => i.owners.includes('TIM1') && /TIM1_BRK/.test(i.text) && /none of Break/.test(i.text)));
 });
 
+test('full TIM_BDTRInitTypeDef emits all fields on CH32L103 TIM1 and CH32X035 TIM2', () => {
+  for (const [mcu, pid] of [['CH32L103', 'TIM1'], ['CH32X035', 'TIM2']]) {
+    const e = fresh(mcu);
+    e.setSetting(pid, 'Channel1', 'PWM Generation CH1');
+    e.setParam(pid, 'deadtime', 42);
+    e.setParam(pid, 'bdtr_break', 'Enabled');
+    e.setParam(pid, 'bdtr_break_pol', 'Active high');
+    e.setParam(pid, 'bdtr_aoe', 'Enabled');
+    e.setParam(pid, 'bdtr_lock', 'Level 2');
+    e.setParam(pid, 'bdtr_ossi', 'Enabled');
+    e.setParam(pid, 'bdtr_ossr', 'Enabled');
+    e.compute();
+    const c = e.cSource();
+    assert.match(c, /TIM_BDTRInitTypeDef TIM_BDTRInitStructure = \{0\};/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_DeadTime = 42;/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_Break = TIM_Break_Enable;/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_BreakPolarity = TIM_BreakPolarity_High;/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_AutomaticOutput = TIM_AutomaticOutput_Enable;/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_LOCKLevel = TIM_LOCKLevel_2;/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_OSSIState = TIM_OSSIState_Enable;/);
+    assert.match(c, /TIM_BDTRInitStructure\.TIM_OSSRState = TIM_OSSRState_Enable;/);
+    assert.match(c, new RegExp(`TIM_BDTRConfig\\(${pid}, &TIM_BDTRInitStructure\\);`));
+    assert.deepEqual(e.cComplaints(), [], `${mcu} ${pid} should have no complaints`);
+  }
+});
+
+
 

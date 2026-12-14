@@ -138,6 +138,12 @@ peripherals:
       arpe: false
       rcr: 0
       deadtime: 0
+      bdtr_break: Disabled
+      bdtr_break_pol: Active low
+      bdtr_aoe: Disabled
+      bdtr_lock: 'Off'
+      bdtr_ossi: Disabled
+      bdtr_ossr: Disabled
       trgo: Reset
       ccds: CCx event
       ts: ITR1 (TIM2 TRGO)

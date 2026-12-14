@@ -1248,6 +1248,74 @@ peripherals:
         min: 0
         max: 255
         help: "TIM1_BDTR DTG[7:0], inserted between a channel and its complementary output."
+      - key: bdtr_break
+        name: Break input (BKE)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_Break
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_Break_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_Break_Enable }
+        help: "Enables the break input (TIMx_BDTR BKE) to asynchronously force outputs to idle state."
+      - key: bdtr_break_pol
+        name: Break polarity (BKP)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_BreakPolarity
+        type: enum
+        group: Break & Dead-Time
+        default: Active low
+        options:
+          - { name: Active low, value: 0, sdk: TIM_BreakPolarity_Low }
+          - { name: Active high, value: 1, sdk: TIM_BreakPolarity_High }
+        help: "Active level of the BKIN input (TIMx_BDTR BKP)."
+      - key: bdtr_aoe
+        name: Automatic output enable (AOE)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_AutomaticOutput
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_AutomaticOutput_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_AutomaticOutput_Enable }
+        help: "Automatically sets MOE at the next update event if break is inactive (TIMx_BDTR AOE)."
+      - key: bdtr_lock
+        name: Lock level (LOCK)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_LOCKLevel
+        type: enum
+        group: Break & Dead-Time
+        default: "Off"
+        options:
+          - { name: "Off", value: 0, sdk: TIM_LOCKLevel_OFF }
+          - { name: Level 1, value: 1, sdk: TIM_LOCKLevel_1 }
+          - { name: Level 2, value: 2, sdk: TIM_LOCKLevel_2 }
+          - { name: Level 3, value: 3, sdk: TIM_LOCKLevel_3 }
+        help: "Write-protection lock level for BDTR/CCMR/CCER configuration bits (TIMx_BDTR LOCK[1:0])."
+      - key: bdtr_ossi
+        name: Off-state selection for Idle (OSSI)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_OSSIState
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OSSIState_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_OSSIState_Enable }
+        help: "Off-state selection for Idle mode when MOE=0 (TIMx_BDTR OSSI)."
+      - key: bdtr_ossr
+        name: Off-state selection for Run (OSSR)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_OSSRState
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OSSRState_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_OSSRState_Enable }
+        help: "Off-state selection for Run mode when MOE=1 (TIMx_BDTR OSSR)."
       # MASTER/SLAVE - TIMx_CTLR2 MMS and TIMx_SMCFGR, RM Table 12-2 for the ITRx sources.
       # Every reset-state option is sdk_skip, so an untouched project generates what it did before.
       - key: trgo
@@ -1794,6 +1862,84 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: deadtime
+        name: Dead time
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_DeadTime
+        type: int
+        group: Break & Dead-Time
+        default: 0
+        min: 0
+        max: 255
+        help: "TIMx_BDTR DTG[7:0], inserted between a channel and its complementary output."
+      - key: bdtr_break
+        name: Break input (BKE)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_Break
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_Break_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_Break_Enable }
+        help: "Enables the break input (TIMx_BDTR BKE) to asynchronously force outputs to idle state."
+      - key: bdtr_break_pol
+        name: Break polarity (BKP)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_BreakPolarity
+        type: enum
+        group: Break & Dead-Time
+        default: Active low
+        options:
+          - { name: Active low, value: 0, sdk: TIM_BreakPolarity_Low }
+          - { name: Active high, value: 1, sdk: TIM_BreakPolarity_High }
+        help: "Active level of the BKIN input (TIMx_BDTR BKP)."
+      - key: bdtr_aoe
+        name: Automatic output enable (AOE)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_AutomaticOutput
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_AutomaticOutput_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_AutomaticOutput_Enable }
+        help: "Automatically sets MOE at the next update event if break is inactive (TIMx_BDTR AOE)."
+      - key: bdtr_lock
+        name: Lock level (LOCK)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_LOCKLevel
+        type: enum
+        group: Break & Dead-Time
+        default: "Off"
+        options:
+          - { name: "Off", value: 0, sdk: TIM_LOCKLevel_OFF }
+          - { name: Level 1, value: 1, sdk: TIM_LOCKLevel_1 }
+          - { name: Level 2, value: 2, sdk: TIM_LOCKLevel_2 }
+          - { name: Level 3, value: 3, sdk: TIM_LOCKLevel_3 }
+        help: "Write-protection lock level for BDTR/CCMR/CCER configuration bits (TIMx_BDTR LOCK[1:0])."
+      - key: bdtr_ossi
+        name: Off-state selection for Idle (OSSI)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_OSSIState
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OSSIState_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_OSSIState_Enable }
+        help: "Off-state selection for Idle mode when MOE=0 (TIMx_BDTR OSSI)."
+      - key: bdtr_ossr
+        name: Off-state selection for Run (OSSR)
+        struct: TIM_BDTRInitTypeDef
+        sdk_field: TIM_OSSRState
+        type: enum
+        group: Break & Dead-Time
+        default: Disabled
+        options:
+          - { name: Disabled, value: 0, sdk: TIM_OSSRState_Disable }
+          - { name: Enabled, value: 1, sdk: TIM_OSSRState_Enable }
+        help: "Off-state selection for Run mode when MOE=1 (TIMx_BDTR OSSR)."
       - key: it_update
         name: Update interrupt (UIE)
         sdk_call: TIM_ITConfig
