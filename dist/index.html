@@ -38857,40 +38857,46 @@ function adcLane(pid, sim, W) {
   const jm = pair && pair.dual && [pair.master, pair.slave].every(p => S.periph[p].settings.Mode === pair.dual) ? pair.mode : null;
   const dm = [5, 9].includes(jm) ? null : jm;   // 5, 9: injected group only
   const jAlt = [2, 9].includes(jm), jPair = jAlt || [1, 3, 4, 5].includes(jm);
-  const tr = adcTrigger(dm ? pair.master : pid);
+  const srcPid = dm ? pair.master : pid;
+  const tr = adcTrigger(srcPid);
   const has = (p, key) => paramDefs(p).find(d => d.key === key && paramApplies(p, d));
   const on = key => !dm && has(pid, key);
-  const jauto = !jm && !!on('jauto') && paramValue(pid, 'jauto') === true;
+  const jauto = !jPair && !!has(pid, 'jauto') && paramValue(pid, 'jauto') === true;
   // JAUTO needs the injected external trigger off (RM); Validate says so, the drawing follows JAUTO
   const jsrc = jPair ? pair.master : pid;
-  const jtr = !jauto && (jPair ? has(jsrc, 'jtrig') && (jm === 2 || has(pid, 'jtrig')) : on('jtrig')) ? timerTriggerRate(String(paramValue(jsrc, 'jtrig'))) : null;
-  if (!tr && !jtr) return null;
+  const jtr = !jauto && (jPair ? has(jsrc, 'jtrig') && (jm === 2 || has(pid, 'jtrig')) : has(pid, 'jtrig')) ? timerTriggerRate(String(paramValue(jsrc, 'jtrig'))) : null;
+  const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
+  const yes = k => !!on(k) && String(paramValue(pid, k)) === 'Yes';
+  // DISCEN: each trigger converts the next DISCNUM ranks; JDISCEN: the next injected rank (RM)
+  const disc = yes('disc'), jdiscOf = p => !jauto && !!has(p, 'jdisc') && String(paramValue(p, 'jdisc')) === 'Yes', jdisc = jdiscOf(pid);
+  const contDef = paramDefs(srcPid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
+  const contOn = slow || (!!contDef && paramApplies(srcPid, contDef) && paramValue(srcPid, contDef.key) === true);
+  // shortcut: the RM does not say what CONT does with DISCEN, drawn as triggered only; model it if a part documents it
+  const cont = contOn && !disc;
+  const trigDef = paramDefs(srcPid).find(d => d.sdk_field === 'ADC_ExternalTrigConv' && paramApplies(srcPid, d));
+  const trigOpt = trigDef?.options?.find(o => String(o.name) === String(paramValue(srcPid, trigDef.key)));
+  const swCont = !tr && cont && trigOpt?.sdk === 'ADC_ExternalTrigConv_None';
+  if (!tr && !jtr && !swCont) return null;
+  const t = adcTiming(pid);
+  if (swCont && !jtr && (!t || !t.perChannel.length)) return null;
   const via = p => p !== pid ? ` via ${p}` : '';
-  const lane = { pid, trigger: !tr ? 'software start' : tr.label + via(dm ? pair.master : pid), hz: tr ? tr.hz : null,
+  const lane = { pid, trigger: (!tr ? 'software start' : tr.label) + via(srcPid), hz: tr ? tr.hz : null,
     triggers: [], missed: [], convs: [], ends: [], note: '',
-    jtrigger: jtr ? jtr.label + via(jsrc) : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
+    jtrigger: jtr ? jtr.label + via(jsrc) : jauto && (tr || swCont) ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [], jends: [] };
   if (jm) lane.dual = pair.modeName;
-  const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer], t = adcTiming(pid);
+  const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer];
   for (const [x, y] of [[tr, s], [jtr, js]]) {
     if (!x) continue;
     if (!y) { lane.note = x.why; return lane; }
     if (y.note) { lane.note = `${x.timer}: ${y.note}`; return lane; }
   }
   if (!t) { lane.note = 'ADC clock unknown'; return lane; }
-  const P = tr ? t.perChannel : [], J = jtr || jauto ? t.perInjected : [];
+  const P = tr || swCont ? t.perChannel : [], J = jtr || jauto ? t.perInjected : [];
   if (!P.length && !(jtr && J.length)) { lane.note = 'no channel is ticked'; return lane; }
   const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
-  const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
-  const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
-  const yes = k => !!on(k) && String(paramValue(pid, k)) === 'Yes';
-  // DISCEN: each trigger converts the next DISCNUM ranks; JDISCEN: the next injected rank (RM)
-  const disc = yes('disc'), jdiscOf = p => !jauto && !!has(p, 'jdisc') && String(paramValue(p, 'jdisc')) === 'Yes', jdisc = jdiscOf(pid);
-  const contOn = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
-  // shortcut: the RM does not say what CONT does with DISCEN, drawn as triggered only; model it if a part documents it
-  const cont = contOn && !disc;
   const off = pid === pair?.master && (slow || fast) ? (slow ? 14 : 7) / hz : 0, period = slow ? 28 / hz : 0;
   if (pid === pair?.master && (slow || fast)) {
-    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (P[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
+    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (P[0].samplingCycles + sar) : tr && tr.hz && 2 * tr.hz;
   }
   // Conversions per second by the loop's own rules: a trigger that lands while busy is lost.
   const n = P.length, dn = disc ? Math.min(n, Math.max(1, Number(paramValue(pid, 'discnum')) || 1)) : n;
@@ -38899,7 +38905,7 @@ function adcLane(pid, sim, W) {
   if (disc && n) lane.disc = `discontinuous ×${dn}${contOn ? ', CONT not drawn' : ''}`;
   if (jdisc && J.length) lane.jdisc = 'injected discontinuous';
   const edgesOf = (x, y) => !x ? [] : x.event === 'TRGO' ? y.trgo.edges : y.ccAt(Number(x.event.slice(2)));
-  const edges = n ? edgesOf(tr, s) : [];
+  const edges = n ? (swCont ? [0] : edgesOf(tr, s)) : [];
   let jedges = edgesOf(jtr, js);
   // Alternate trigger: a pre-pass over the pair decides whose turn each trigger is
   const jPause = new Map();
@@ -38941,7 +38947,7 @@ function adcLane(pid, sim, W) {
     if (e >= W) break;
     if (e < busy) { lane.missed.push(e); continue; }
     jUntil(e);
-    lane.triggers.push(e);
+    if (tr) lane.triggers.push(e);
     let x = Math.max(e + off, jBusy);
     jUntil(x);
     do {
