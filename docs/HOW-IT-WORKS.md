@@ -288,7 +288,11 @@ with JAUTO, after each regular sequence. As the RM says ("Trigger injection"), a
 trigger resets the regular conversion in progress, drawn grey, and that channel is converted
 again after the injected sequence; a regular trigger during an injected sequence waits for it.
 A reset conversion makes no DMA transfer. An ADC whose only timer trigger is the injected one
-gets a lane too. Injected groups are not drawn in a dual mode.
+gets a lane too. In a dual mode the injected group runs on ADC1's injected trigger: injected
+simultaneous starts both groups, and alternate trigger gives the triggers to ADC1 and ADC2 in
+turn (one rank each with JDISCEN). A trigger during either sequence is ignored. With regular
+simultaneous + alternate trigger, the other ADC's injected sequence also stops this regular
+group. The regular-only dual modes draw no injected group.
 With DISCEN each regular trigger converts the next DISCNUM ranks (the last subgroup may be
 shorter) and EOC comes after the last rank; with JDISCEN each injected trigger converts the
 next injected rank. The RM does not say what CONT does with DISCEN, so the lane draws it
