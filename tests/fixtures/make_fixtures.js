@@ -70,11 +70,19 @@ export const FIXTURES = [
       eng.setParam('TIM1', 'period', 999);
       eng.setParam('TIM1', 'counter', 'Center aligned 1');
       eng.setParam('TIM1', 'arpe', true);
+      eng.setParam('TIM1', 'bdtr_ossi', 'Enabled');
+      eng.setParam('TIM1', 'bdtr_ossr', 'Enabled');
+      eng.setParam('TIM1', 'oc1_preload', 'Enabled');
+      eng.setParam('TIM1', 'it_update', 'Yes');
+      eng.setNvicVector('TIM1UP', { enabled: true });
       // --- TIM1 TRGO starts TIM2, which holds no pin: the master/slave calls and "Time base"
       eng.setParam('TIM1', 'trgo', 'Update');
       eng.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
       eng.setParam('TIM2', 'smode', 'Trigger');
       eng.setParam('TIM2', 'ts', 'ITR0 (TIM1 TRGO)');
+      eng.setParam('TIM2', 'opm', 'Single (One-Pulse)');
+      eng.setParam('TIM2', 'it_update', 'Yes');
+      eng.setNvicVector('TIM2', { enabled: true });
       eng.setParam('TIM1', 'moe', 'Yes');                         // after_init calls; TIM2 starts on TIM1's TRGO
       eng.setParam('TIM1', 'start', 'Yes');
       eng.toggleSetting('ADC1', 'Channels', 'IN2', true);         // IN2 = PC4 -> AIN
@@ -212,6 +220,14 @@ export const FIXTURES = [
       eng.setParam('ADC1', 'sample', '5 cycles');
       eng.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
       eng.setParam('ADC1', 'jauto', true);
+
+      // TIM2 time-base + BDTR + OPM + ITConfig so CH32X035 TIM2 BDTR/OPM/IT meet the compile gate.
+      eng.setSetting('TIM2', 'Time base', 'Enabled (no pins)');
+      eng.setParam('TIM2', 'deadtime', 16);
+      eng.setParam('TIM2', 'bdtr_break', 'Enabled');
+      eng.setParam('TIM2', 'opm', 'Single (One-Pulse)');
+      eng.setParam('TIM2', 'it_update', 'Yes');
+      eng.setNvicVector('TIM2_UP', { enabled: true });
     },
   },
   {
@@ -241,6 +257,11 @@ export const FIXTURES = [
       eng.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
       eng.setParam('TIM1', 'prescaler', 23);
       eng.setParam('TIM1', 'period', 999);
+      eng.setParam('TIM1', 'bdtr_break', 'Enabled');
+      eng.setParam('TIM1', 'opm', 'Single (One-Pulse)');
+      eng.setParam('TIM1', 'oc1_preload', 'Enabled');
+      eng.setParam('TIM1', 'it_update', 'Yes');
+      eng.setNvicVector('TIM1UP', { enabled: true });
 
       eng.toggleSetting('ADC1', 'Channels', 'IN2', true);      // IN2 = PC4 -> AIN
 
@@ -281,6 +302,20 @@ export const FIXTURES = [
       eng.setSignalPin('I2C1', 'SCL', 'PB8');       // AF4; SDA stays on PB7
 
       eng.setSetting('TIM1', 'Channel1', 'PWM Generation CH1 CH1N');
+      eng.setSetting('TIM1', 'Channel2', 'Input Capture');
+      eng.setChannelParam('TIM1', 2, 'ic_polarity', 'Falling edge');
+      eng.setChannelParam('TIM1', 2, 'ic_prescaler', 'Every 2nd edge (/2)');
+      eng.setChannelParam('TIM1', 2, 'ic_filter', 4);
+      eng.setParam('TIM1', 'bdtr_break', 'Enabled');
+      eng.setParam('TIM1', 'bdtr_aoe', 'Enabled');
+      eng.setParam('TIM1', 'bdtr_lock', 'Level 1');
+      eng.setParam('TIM1', 'oc1_preload', 'Enabled');
+      eng.setParam('TIM1', 'it_update', 'Yes');
+      eng.setParam('TIM1', 'it_cc1', 'Yes');
+      eng.setNvicVector('TIM1_UP', { enabled: true });
+      eng.setNvicVector('TIM1_CC', { enabled: true });
+      eng.setSetting('TIM8', 'Encoder Mode', 'Encoder CH1/CH2');
+      eng.setParam('TIM8', 'encoder', 'Mode 3: TI1 and TI2 edges (x4)');
 
       // THE THREE USB CONTROLLERS, because until 2026-09-12 every one of them said "holds
       // no pin on any package" while the datasheet gave it pads — so picking any USB mode
@@ -501,6 +536,17 @@ export const FIXTURES = [
       // cannot honour is reported rather than generated.
       eng.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
       eng.setSetting('TIM2', 'Channel1', 'PWM Generation CH1');
+      eng.setParam('TIM1', 'deadtime', 20);
+      eng.setParam('TIM1', 'bdtr_break', 'Enabled');
+      eng.setParam('TIM1', 'bdtr_aoe', 'Enabled');
+      eng.setParam('TIM1', 'arpe', true);
+      eng.setParam('TIM1', 'opm', 'Single (One-Pulse)');
+      eng.setParam('TIM1', 'oc1_preload', 'Enabled');
+      eng.setParam('TIM1', 'it_update', 'Yes');
+      eng.setNvicVector('TIM1_UP', { enabled: true });
+      eng.setParam('TIM2', 'arpe', true);
+      eng.setParam('TIM2', 'it_cc1', 'Yes');
+      eng.setNvicVector('TIM2', { enabled: true });
       eng.setParam('TIM1', 'moe', 'Yes');
       eng.setParam('TIM1', 'start', 'Yes');
       eng.setParam('TIM2', 'start', 'Yes');

@@ -144,8 +144,8 @@ peripherals:
       bdtr_break_pol: Active low
       bdtr_aoe: Disabled
       bdtr_lock: 'Off'
-      bdtr_ossi: Disabled
-      bdtr_ossr: Disabled
+      bdtr_ossi: Enabled
+      bdtr_ossr: Enabled
       trgo: Update
       ccds: CCx event
       ts: ITR1 (TIM2 TRGO)
@@ -155,11 +155,11 @@ peripherals:
       start: 'Yes'
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
       opm: Repetitive
-      oc1_preload: Disabled
+      oc1_preload: Enabled
       oc2_preload: Disabled
       oc3_preload: Disabled
       oc4_preload: Disabled
-      it_update: 'No'
+      it_update: 'Yes'
       it_cc1: 'No'
       it_cc2: 'No'
       it_cc3: 'No'
@@ -191,12 +191,12 @@ peripherals:
       msm: Disable
       start: 'No'
       encoder: 'Mode 3: TI1 and TI2 edges (x4)'
-      opm: Repetitive
+      opm: Single (One-Pulse)
       oc1_preload: Disabled
       oc2_preload: Disabled
       oc3_preload: Disabled
       oc4_preload: Disabled
-      it_update: 'No'
+      it_update: 'Yes'
       it_cc1: 'No'
       it_cc2: 'No'
       it_cc3: 'No'
@@ -297,3 +297,7 @@ nvic:
       enabled: true
       preempt: 1
       sub: 1
+    TIM1UP:
+      enabled: true
+    TIM2:
+      enabled: true
