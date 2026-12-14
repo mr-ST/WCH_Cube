@@ -443,6 +443,14 @@ export function getParams(pid) {
   }));
 }
 
+function orderedChannels(pid, injected) {
+  const out = fileOrderChannels(pid, injected);
+  const ord = (S.periph[pid] || {})[injected ? 'injOrder' : 'chanOrder'];
+  if (!ord || !ord.length) return out;
+  const at = s => { const i = ord.indexOf(s); return i < 0 ? Infinity : i; };
+  return out.map((s, i) => [s, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
+
 /**
  * The signals of a `checkboxes` setting the user ticked - ADC1's Channels - in
  * regular-sequence rank order: the user's order (`S.periph[pid].chanOrder`, see
@@ -451,11 +459,7 @@ export function getParams(pid) {
  * differently still works and the engine special-cases no peripheral.
  */
 export function selectedChannels(pid) {
-  const out = fileOrderChannels(pid);
-  const ord = (S.periph[pid] || {}).chanOrder;
-  if (!ord || !ord.length) return out;
-  const at = s => { const i = ord.indexOf(s); return i < 0 ? Infinity : i; };
-  return out.map((s, i) => [s, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+  return orderedChannels(pid, false);
 }
 
 function fileOrderChannels(pid, injected = false) {
@@ -471,8 +475,10 @@ function fileOrderChannels(pid, injected = false) {
   return out;
 }
 
-/** The ticked channels of the injected group (`group: injected`), in JSQ rank order = file order. */
-export const injectedChannels = pid => fileOrderChannels(pid, true);
+/** The ticked channels of the injected group (`group: injected`), in JSQ1..JSQ4 rank order. */
+export function injectedChannels(pid) {
+  return orderedChannels(pid, true);
+}
 
 /** Every channel either group samples: the regular sequence, then injected-only ones. */
 export function sampledChannels(pid) {
@@ -480,30 +486,43 @@ export function sampledChannels(pid) {
   return [...reg, ...injectedChannels(pid).filter(s => !reg.includes(s))];
 }
 
+function setGroupOrder(pid, sigs, injected) {
+  if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
+  const kind = injected ? 'injected channel' : 'channel';
+  if (!Array.isArray(sigs)) throw new Error(`${pid} ${kind} order must be a list`);
+  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes' && (s.group === 'injected') === injected)
+    .flatMap(s => s.choices.map(c => c.name));
+  for (const s of sigs) if (!known.includes(s)) throw new Error(`${pid} has no ${kind} ${s}`);
+  if (new Set(sigs).size !== sigs.length) throw new Error(`${pid} ${kind} order names a channel twice`);
+  record(`${pid} ${kind} order`);
+  const key = injected ? 'injOrder' : 'chanOrder';
+  S.periph[pid][key] = [...sigs];
+  // stored in full, so a channel ticked later is converted after all of these
+  const now = S.periph[pid][key] = orderedChannels(pid, injected);
+  if (now.join('\n') === fileOrderChannels(pid, injected).join('\n')) delete S.periph[pid][key];
+  return now;
+}
+
 /**
  * Set the regular-sequence order of the ticked channels, as one undo step. `sigs`
  * names channels of the peripheral, each once; ticked channels it leaves out keep
  * their place after it. The MCU file's own order clears the stored one.
  */
-export function setChannelOrder(pid, sigs) {
-  if (!M.peripherals[pid]) throw new Error(`No such peripheral: ${pid}`);
-  if (!Array.isArray(sigs)) throw new Error(`${pid} channel order must be a list`);
-  const known = (M.peripherals[pid].settings || []).filter(s => s.type === 'checkboxes' && s.group !== 'injected')
-    .flatMap(s => s.choices.map(c => c.name));
-  for (const s of sigs) if (!known.includes(s)) throw new Error(`${pid} has no channel ${s}`);
-  if (new Set(sigs).size !== sigs.length) throw new Error(`${pid} channel order names a channel twice`);
-  record(`${pid} channel order`);
-  S.periph[pid].chanOrder = [...sigs];
-  // stored in full, so a channel ticked later is converted after all of these
-  const now = S.periph[pid].chanOrder = selectedChannels(pid);
-  if (now.join('\n') === fileOrderChannels(pid).join('\n')) delete S.periph[pid].chanOrder;
-  return now;
-}
+export const setChannelOrder = (pid, sigs) => setGroupOrder(pid, sigs, false);
+
+/** Set the injected-sequence (JSQ1..JSQ4) rank order of the ticked injected channels, as one undo step. */
+export const setInjectedChannelOrder = (pid, sigs) => setGroupOrder(pid, sigs, true);
 
 /** The order for .wchproj, or null while it is the MCU file's own. */
 export function channelOrderObject(pid) {
   const now = selectedChannels(pid);
   return now.join('\n') === fileOrderChannels(pid).join('\n') ? null : now;
+}
+
+/** The injected-sequence order for .wchproj, or null while it is the MCU file's own. */
+export function injectedChannelOrderObject(pid) {
+  const now = injectedChannels(pid);
+  return now.join('\n') === fileOrderChannels(pid, true).join('\n') ? null : now;
 }
 
 // `derive:` values. ADC_Init() writes NbrOfChannel - 1 into RSQR1 L, so the count is
