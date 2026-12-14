@@ -23,12 +23,12 @@
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
 import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam } from './params.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam, activeInstances, channelParamValue, setChannelParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
-import { timerLinks, timerMoeWarnings, adcTrigger } from './timeline.js';
-import { adcTiming, clockCalc } from './clock.js';
+import { timerLinks, timerMoeWarnings, timerDeadtimeNs, adcTrigger } from './timeline.js';
+import { adcTiming, clockCalc, timerFrequency } from './clock.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 export function extiLineOf(pin) {
@@ -440,6 +440,7 @@ export function applyFix(fix) {
   batch(fix.label, () => {
     const [a, b, c] = fix.args;
     if (fix.op === 'param') setParam(a, b, c);
+    else if (fix.op === 'channelParam') setChannelParam(a, b, c, fix.args[3]);
     else if (fix.op === 'dmaParam') setDmaParam(a, b, c);
     else if (fix.op === 'dmaRemove') removeDmaRequest(a);
     else if (fix.op === 'dmaAdd') addDmaRequest(a);
@@ -1119,6 +1120,60 @@ function timerIrqWarnings() {
   return out;
 }
 
+/**
+ * Timer configuration safety checks:
+ *  - CCR > ARR (pulse > period) on an active output-compare channel (with a one-click fix);
+ *  - dead time >= shortest output phase on a complementary channel (suppresses one output);
+ *  - BDTR Break enabled without an active BKIN pin (with a one-click fix when Break Input exists).
+ */
+function timerSafetyWarnings() {
+  const out = [];
+  for (const [pid, P] of Object.entries(M.peripherals)) {
+    if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
+    const st = (S.periph[pid] || {}).settings || {};
+    const period = Number(paramValue(pid, 'period'));
+    const dt = timerDeadtimeNs(pid);
+    const f = dt > 0 ? timerFrequency(pid) : null;
+    for (const r of activeInstances(pid).instances) {
+      const choice = String(st[r.setting] || '');
+      if (/input/i.test(choice)) continue;
+      const pulse = Number(channelParamValue(pid, r.n, 'pulse'));
+      if (Number.isFinite(period) && Number.isFinite(pulse) && pulse > period) {
+        out.push({
+          kind: 'params', severity: 'warning', owners: [pid],
+          text: `${pid} CH${r.n} pulse (${pulse}) exceeds period (${period}) — the output stays stuck and CC${r.n} events never fire`,
+          fix: { label: `Set ${pid} CH${r.n} pulse to 50% duty`, op: 'channelParam', args: [pid, r.n, 'pulse', Math.floor(period / 2)] },
+        });
+      } else if (dt > 0 && f && f.hz > 0 && /CH\dN/.test(choice) && channelParamValue(pid, r.n, 'outputnstate') === 'Enable'
+        && Number.isFinite(period) && period > 0 && Number.isFinite(pulse)) {
+        const duty = Math.min(Math.max(pulse / (period + 1), 0), 1);
+        const minPhaseNs = Math.min(duty, 1 - duty) * (1e9 / f.hz);
+        if (duty > 0 && duty < 1 && dt >= minPhaseNs) {
+          out.push({
+            kind: 'params', severity: 'warning', owners: [pid],
+            text: `${pid} CH${r.n} dead time (${Math.round(dt)} ns) is at least the shortest output phase (${Math.round(minPhaseNs)} ns) — one complementary output stays suppressed`,
+          });
+        }
+      }
+    }
+    if ((P.params || []).some(d => d && d.key === 'bdtr_break') && String(paramValue(pid, 'bdtr_break')) === 'Enabled') {
+      const bkinSetting = (P.settings || []).find(s => (s.choices || []).some(c => (c.signals || []).some(sig => /^BKIN/.test(sig))));
+      const neutralName = bkinSetting ? neutralChoice(bkinSetting)?.name : null;
+      const cur = bkinSetting ? st[bkinSetting.name] : null;
+      const active = bkinSetting && cur && cur !== neutralName;
+      if (bkinSetting && !active) {
+        const firstOn = bkinSetting.choices.find(c => (c.signals || []).includes('BKIN')) || bkinSetting.choices.find(c => c.name !== neutralName);
+        out.push({
+          kind: 'params', severity: 'warning', owners: [pid],
+          text: `${pid} enables BDTR Break input (TIM_Break_Enable) but ${bkinSetting.name} is off — no BKIN pin is configured`,
+          ...(firstOn ? { fix: { label: `Enable ${pid} ${bkinSetting.name}`, op: 'setting', args: [pid, bkinSetting.name, firstOn.name] } } : {}),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 export function resourceState() {
   const exti = extiState();
@@ -1145,6 +1200,7 @@ export function resourceState() {
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),
+    ...timerSafetyWarnings(),
     ...adcWarnings(clock),
     ...adcDualWarnings(clock),
     ...((nvic && nvic.issues) || []),

@@ -114,7 +114,7 @@ peripherals:
       moe: 'Yes'
       start: 'Yes'
       deadtime: 20
-      bdtr_break: Enabled
+      bdtr_break: Disabled
       bdtr_break_pol: Active low
       bdtr_aoe: Enabled
       bdtr_lock: 'Off'

@@ -101,7 +101,7 @@ peripherals:
       Channel3: Disable
       Channel4: Disable
       Clock Source: Internal Clock
-      Break Input: Disable
+      Break Input: BKIN
       Encoder Mode: Disable
       Time base: Disable
     remap: 0
