@@ -132,6 +132,14 @@ peripherals:
       msm: Disable
       moe: 'No'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
   TIM2:
     settings:
       Channel1: Disable
@@ -154,6 +162,12 @@ peripherals:
       smode: Disable
       msm: Disable
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   USART1:
     settings:
       Mode: Asynchronous

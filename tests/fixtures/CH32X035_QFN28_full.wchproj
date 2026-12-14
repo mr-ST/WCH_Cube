@@ -132,6 +132,14 @@ peripherals:
       msm: Disable
       moe: 'No'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
   TIM2:
     settings:
       Channel1: Disable
@@ -155,6 +163,14 @@ peripherals:
       msm: Disable
       moe: 'No'
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
   TIM3:
     settings:
       Channel1: Disable
@@ -167,6 +183,10 @@ peripherals:
       ckd: '1'
       arpe: false
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_trigger: 'No'
   ADC1:
     settings:
       Channels:

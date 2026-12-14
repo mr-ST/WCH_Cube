@@ -2035,3 +2035,41 @@ test('TIM Input Capture emits TIM_ICInitTypeDef with TIM_Channel and coexists wi
   assert.match(xc, /TIM_ICInit\(TIM3, &TIM_ICInitStructure\);/);
 });
 
+test('TIM_ITConfig codegen, bidirectional NVIC warnings, and Waveforms IRQ lanes', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setParam('TIM1', 'prescaler', 143);
+  e.setParam('TIM1', 'period', 999);
+  e.setChannelParam('TIM1', 1, 'pulse', 500);
+  e.setParam('TIM1', 'it_update', 'Yes');
+  e.setParam('TIM1', 'it_cc1', 'Yes');
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /TIM_ITConfig\(TIM1, TIM_IT_Update, ENABLE\);/);
+  assert.match(c, /TIM_ITConfig\(TIM1, TIM_IT_CC1, ENABLE\);/);
+  assert.deepEqual(e.cComplaints(), []);
+
+  // Both TIM1_UP and TIM1_CC are off in NVIC -> two warnings with one-click fixes
+  const upWarn = e.E.resourceIssues.find(i => i.owners.includes('TIM1') && /TIM1_UP/.test(i.text));
+  const ccWarn = e.E.resourceIssues.find(i => i.owners.includes('TIM1') && /TIM1_CC/.test(i.text));
+  assert.ok(upWarn && upWarn.fix, 'missing TIM1_UP NVIC warning');
+  assert.ok(ccWarn && ccWarn.fix, 'missing TIM1_CC NVIC warning');
+  e.applyFix(upWarn.fix);
+  e.applyFix(ccWarn.fix);
+  e.compute();
+  assert.equal(e.E.resourceIssues.filter(i => i.owners.includes('TIM1') && i.kind === 'nvic').length, 0);
+
+  // Waveforms IRQ lanes draw TIM1_UP and TIM1_CC
+  const tl = e.timerTimeline(0.02);
+  const upLane = tl.irqs.find(l => l.name === 'TIM1_UP');
+  const ccLane = tl.irqs.find(l => l.name === 'TIM1_CC');
+  assert.ok(upLane && upLane.src.includes('TIM1 UP') && upLane.events.length > 0, 'TIM1_UP IRQ lane present');
+  assert.ok(ccLane && ccLane.src.includes('TIM1 CC1') && ccLane.events.length > 0, 'TIM1_CC IRQ lane present');
+
+  // Reverse direction: enabling TIM1_BRK in NVIC without it_break warns
+  e.setNvicVector('TIM1_BRK', { enabled: true });
+  e.compute();
+  assert.ok(e.E.resourceIssues.some(i => i.owners.includes('TIM1') && /TIM1_BRK/.test(i.text) && /none of Break/.test(i.text)));
+});
+
+

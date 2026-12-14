@@ -112,6 +112,14 @@ peripherals:
       msm: Disable
       moe: 'Yes'
       start: 'Yes'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
   TIM2:
     settings:
       Channel1: PWM Generation CH1
@@ -131,6 +139,12 @@ peripherals:
       smode: Disable
       msm: Disable
       start: 'Yes'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM3:
     settings:
       Channel1: Disable
@@ -150,6 +164,12 @@ peripherals:
       smode: Disable
       msm: Disable
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   TIM4:
     settings:
       Channel1: Disable
@@ -169,6 +189,12 @@ peripherals:
       smode: Disable
       msm: Disable
       start: 'No'
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
   LPTIM:
     settings:
       Channel1: Disable

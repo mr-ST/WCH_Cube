@@ -653,6 +653,15 @@ const vectorDef = name => (nvicCfg().vectors || []).find(v => String(v.name) ===
 export const adcVector = (pid, vectors = nvicVectors()) => vectors.find(v => v.peripheral === pid)
   || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3))) || null;
 
+const TIM_VEC_RE = { up: /_?UP$/, cc: /_?CC$/, trg: /_?TRG(?:_COM)?$/, brk: /_?BRK$/ };
+/** The NVIC vector carrying a timer interrupt source ('up' | 'cc' | 'trg' | 'brk'). */
+export function timerVectorFor(pid, kind, vectors = nvicVectors()) {
+  const mine = vectors.filter(v => v.peripheral === pid);
+  if (mine.length <= 1) return mine[0] || null;
+  const re = TIM_VEC_RE[kind];
+  return (re && mine.find(v => re.test(v.name))) || null;
+}
+
 /** The vector of a (global) DMA channel: its controller's name and LOCAL channel number. */
 export function dmaVector(channel, vectors = nvicVectors()) {
   const c = dmaControllerFor(channel);
@@ -1060,6 +1069,56 @@ export function nvicState() {
   };
 }
 
+const TIM_IT_SPECS = [
+  ['it_update', 'up', 'Update'],
+  ['it_cc1', 'cc', 'CC1'],
+  ['it_cc2', 'cc', 'CC2'],
+  ['it_cc3', 'cc', 'CC3'],
+  ['it_cc4', 'cc', 'CC4'],
+  ['it_trigger', 'trg', 'Trigger'],
+  ['it_com', 'trg', 'COM'],
+  ['it_break', 'brk', 'Break'],
+];
+
+/**
+ * Bidirectional TIM_ITConfig <-> NVIC check: warn when a timer enables an interrupt source
+ * whose NVIC vector is off (with a one-click fix), or when a timer NVIC vector is on while
+ * none of the sources mapped to that vector are enabled in TIM_ITConfig.
+ */
+function timerIrqWarnings() {
+  const vectors = nvicVectors(), out = [];
+  if (!vectors.length) return out;
+  for (const [pid, P] of Object.entries(M.peripherals)) {
+    if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
+    const raw = P.params || [];
+    const byVec = new Map();
+    for (const [key, kind, label] of TIM_IT_SPECS) {
+      if (!raw.some(d => d && d.key === key)) continue;
+      const vec = timerVectorFor(pid, kind, vectors);
+      if (!vec) continue;
+      let entry = byVec.get(vec.name);
+      if (!entry) { entry = { vec, on: [], all: [] }; byVec.set(vec.name, entry); }
+      entry.all.push(label);
+      if (String(paramValue(pid, key)) === 'Yes') entry.on.push(label);
+    }
+    for (const { vec, on, all } of byVec.values()) {
+      if (on.length && !vec.enabled) {
+        out.push({
+          kind: 'nvic', severity: 'warning', owners: [pid],
+          text: `${pid} enables ${on.join('/')} interrupt (TIM_ITConfig) but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+          fix: { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] },
+        });
+      } else if (vec.enabled && !on.length) {
+        out.push({
+          kind: 'nvic', severity: 'warning', owners: [pid],
+          text: `${vec.name} interrupt is on in NVIC Settings, but ${pid} enables none of ${all.join('/')} in TIM_ITConfig — ${vec.handler || 'the handler'} never runs unless your code enables one`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 export function resourceState() {
   const exti = extiState();
@@ -1085,6 +1144,7 @@ export function resourceState() {
     ...dmaIrqWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
+    ...timerIrqWarnings(),
     ...adcWarnings(clock),
     ...adcDualWarnings(clock),
     ...((nvic && nvic.issues) || []),

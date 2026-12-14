@@ -2436,6 +2436,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
     # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
@@ -2787,6 +2875,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -3095,6 +3249,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -3390,6 +3610,72 @@ peripherals:
           - { name: "Mode 2: TI2 edges (x2)",         value: 2, sdk: TIM_EncoderMode_TI2 }
           - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
         help: "TIMx_SMCFGR SMS = 001/010/011 and CC1S/CC2S = 01, written by TIM_EncoderInterfaceConfig (ch32h417_tim.c). Both inputs are non-inverted; swap A and B to reverse the count direction."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
 
 # -----------------------------------------------------------------------------
 # GPIO capabilities.
@@ -10869,6 +11155,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -11194,6 +11546,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -11519,6 +11937,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -11836,6 +12320,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # FOUR members: ch32h417_tim.h:59,69,73,77 mark the complementary and idle members
     # of TIM_OCInitTypeDef valid only for TIM1 and TIM8. Functions: ch32h417_tim.h:466-469.
@@ -12018,6 +12568,17 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
   TIM7:
     category: Timers
     settings:
@@ -12092,6 +12653,17 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
   TIM8:
     category: Timers
     settings:
@@ -12344,6 +12916,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # EIGHT members, because ch32h417_tim.h:59,69,73,77 mark TIM_OutputNState,
     # TIM_OCNPolarity, TIM_OCIdleState and TIM_OCNIdleState valid only for TIM1 and
@@ -12708,6 +13368,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     # OUTPUT COMPARE, per channel, in the same shape as CH32V003.yaml TIM1/TIM2.
     # TIM9-TIM12 have their OWN compare struct: ch32h417_tim.h:143-157 defines
     # TIM9_12_OCInitTypeDef with four members and a 32-bit TIM_Pulse, and :558-561
@@ -16849,6 +17575,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
     channel_params:
       - struct: TIM_OCInitTypeDef
         applies_per: channel
@@ -17173,6 +17987,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     channel_params:
       - struct: TIM_OCInitTypeDef
         applies_per: channel
@@ -17453,6 +18333,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     channel_params:
       struct: TIM_OCInitTypeDef
       applies_per: channel
@@ -17667,6 +18613,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
     channel_params:
       struct: TIM_OCInitTypeDef
       applies_per: channel
@@ -21217,6 +22229,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
   TIM2:
     category: Timers
     # CH1 AND ETR ARE ONE PIN in all four mappings — DS Table 2-1 writes the pair as
@@ -21519,6 +22619,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
   # ---------------- Connectivity ----------------
   USART1:
     category: Connectivity
@@ -24308,6 +25474,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
   TIM2:
     category: Timers
     # RM 12.3.9: TIM2 can output 2 complementary pairs with dead-time, and when it does,
@@ -24656,6 +25910,72 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
   TIM3:
     category: Timers
     pins: { none: true, source: "CH32V006DS0.md Table 2-1-1 and 2-1-2: no pin row carries a function of this peripheral (checked by tools/coverage.py)" }
@@ -24739,6 +26059,17 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
   # ---------------- Connectivity ----------------
   USART1:
     category: Connectivity
@@ -27149,6 +28480,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
     channel_params:
       - struct: TIM_OCInitTypeDef
         applies_per: channel
@@ -27511,6 +28930,94 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters. Not offered in Trigger slave mode: there the trigger sets CEN."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_cc3
+        name: Capture/Compare 3 interrupt (CC3IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 3 interrupt on CC3 match or input capture (TIMx_DMAINTENR CC3IE)."
+      - key: it_cc4
+        name: Capture/Compare 4 interrupt (CC4IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 4 interrupt on CC4 match or input capture (TIMx_DMAINTENR CC4IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
+      - key: it_break
+        name: Break interrupt (BIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Break, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the break interrupt when the BKIN input trips (TIMx_DMAINTENR BIE)."
+      - key: it_com
+        name: Commutation interrupt (COMIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_COM, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the commutation interrupt on COM event (TIMx_DMAINTENR COMIE)."
     channel_params:
       - struct: TIM_OCInitTypeDef
         applies_per: channel
@@ -27743,6 +29250,50 @@ peripherals:
           - { name: "No",  value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "TIMx_CTLR1 CEN. Runs at the end of WCHCube_Init, after DMA and NVIC; slave timers start before their masters."
+      - key: it_update
+        name: Update interrupt (UIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the timer update interrupt on counter overflow/underflow or update event (TIMx_DMAINTENR UIE)."
+      - key: it_cc1
+        name: Capture/Compare 1 interrupt (CC1IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 1 interrupt on CC1 match or input capture (TIMx_DMAINTENR CC1IE)."
+      - key: it_cc2
+        name: Capture/Compare 2 interrupt (CC2IE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the capture/compare 2 interrupt on CC2 match or input capture (TIMx_DMAINTENR CC2IE)."
+      - key: it_trigger
+        name: Trigger interrupt (TIE)
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Trigger, $VALUE]
+        type: enum
+        group: Interrupts
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "Raises the trigger interrupt on TRGI event (TIMx_DMAINTENR TIE)."
   # ---------------- Connectivity ----------------
     channel_params:
       - struct: TIM_OCInitTypeDef
@@ -39678,22 +41229,36 @@ function timerTimeline(W) {
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
   const dacs = dacLanes(sim, W), dmas = dmaLanes(adcs, dacs, sim, byId, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, W) };
+  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, timers, W) };
 }
 
 /**
- * Each enabled vector with a source drawn above: ADC EOC / JEOC (EOCIE / JEOCIE on) and DMA
- * HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
+ * Each enabled vector with a source drawn above: TIM update/CC, ADC EOC / JEOC (EOCIE / JEOCIE on)
+ * and DMA HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
  * that long; requests that arrive while it runs set their flag, and the next run serves every
  * pending flag. A request whose flag is still pending is lost. `load` is the CPU share.
  * shortcut: other vectors and nesting by priority are not modelled; upgrade with a CPU-time model.
  */
-function irqLanes(adcs, dmas, W) {
+function irqLanes(adcs, dmas, timers, W) {
   const out = [], vectors = nvicVectors();
   const yes = (pid, k) => String(paramValue(pid, k)) === 'Yes';
   for (const v of vectors.filter(x => x.enabled)) {
     const src = [], events = [];
     const add = (label, ts) => { src.push(label); for (const t of ts) events.push([t, label]); };
+    for (const t of timers) {
+      if (t.sim.note) continue;
+      if (yes(t.pid, 'it_update') && timerVectorFor(t.pid, 'up', vectors)?.name === v.name) {
+        add(`${t.pid} UP`, t.sim.updates);
+      }
+      if (timerVectorFor(t.pid, 'cc', vectors)?.name === v.name) {
+        for (const ch of t.channels || []) {
+          if (/input/i.test(ch.choice)) continue;
+          if (!yes(t.pid, `it_cc${ch.n}`)) continue;
+          if (Number(channelParamValue(t.pid, ch.n, 'pulse') || 0) > t.f.period) continue;
+          add(`${t.pid} CC${ch.n}`, t.sim.ccAt(ch.n));
+        }
+      }
+    }
     for (const a of adcs) {
       if (a.note || adcVector(a.pid, vectors)?.name !== v.name) continue;
       if (yes(a.pid, 'eocie')) add(`${a.pid} EOC`, a.ends);
@@ -40633,6 +42198,15 @@ const vectorDef = name => (nvicCfg().vectors || []).find(v => String(v.name) ===
 const adcVector = (pid, vectors = nvicVectors()) => vectors.find(v => v.peripheral === pid)
   || vectors.find(v => /^ADC[\d_]+$/.test(v.name) && v.name.slice(3).split('_').includes(pid.slice(3))) || null;
 
+const TIM_VEC_RE = { up: /_?UP$/, cc: /_?CC$/, trg: /_?TRG(?:_COM)?$/, brk: /_?BRK$/ };
+/** The NVIC vector carrying a timer interrupt source ('up' | 'cc' | 'trg' | 'brk'). */
+function timerVectorFor(pid, kind, vectors = nvicVectors()) {
+  const mine = vectors.filter(v => v.peripheral === pid);
+  if (mine.length <= 1) return mine[0] || null;
+  const re = TIM_VEC_RE[kind];
+  return (re && mine.find(v => re.test(v.name))) || null;
+}
+
 /** The vector of a (global) DMA channel: its controller's name and LOCAL channel number. */
 function dmaVector(channel, vectors = nvicVectors()) {
   const c = dmaControllerFor(channel);
@@ -41040,6 +42614,56 @@ function nvicState() {
   };
 }
 
+const TIM_IT_SPECS = [
+  ['it_update', 'up', 'Update'],
+  ['it_cc1', 'cc', 'CC1'],
+  ['it_cc2', 'cc', 'CC2'],
+  ['it_cc3', 'cc', 'CC3'],
+  ['it_cc4', 'cc', 'CC4'],
+  ['it_trigger', 'trg', 'Trigger'],
+  ['it_com', 'trg', 'COM'],
+  ['it_break', 'brk', 'Break'],
+];
+
+/**
+ * Bidirectional TIM_ITConfig <-> NVIC check: warn when a timer enables an interrupt source
+ * whose NVIC vector is off (with a one-click fix), or when a timer NVIC vector is on while
+ * none of the sources mapped to that vector are enabled in TIM_ITConfig.
+ */
+function timerIrqWarnings() {
+  const vectors = nvicVectors(), out = [];
+  if (!vectors.length) return out;
+  for (const [pid, P] of Object.entries(M.peripherals)) {
+    if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
+    const raw = P.params || [];
+    const byVec = new Map();
+    for (const [key, kind, label] of TIM_IT_SPECS) {
+      if (!raw.some(d => d && d.key === key)) continue;
+      const vec = timerVectorFor(pid, kind, vectors);
+      if (!vec) continue;
+      let entry = byVec.get(vec.name);
+      if (!entry) { entry = { vec, on: [], all: [] }; byVec.set(vec.name, entry); }
+      entry.all.push(label);
+      if (String(paramValue(pid, key)) === 'Yes') entry.on.push(label);
+    }
+    for (const { vec, on, all } of byVec.values()) {
+      if (on.length && !vec.enabled) {
+        out.push({
+          kind: 'nvic', severity: 'warning', owners: [pid],
+          text: `${pid} enables ${on.join('/')} interrupt (TIM_ITConfig) but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+          fix: { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] },
+        });
+      } else if (vec.enabled && !on.length) {
+        out.push({
+          kind: 'nvic', severity: 'warning', owners: [pid],
+          text: `${vec.name} interrupt is on in NVIC Settings, but ${pid} enables none of ${all.join('/')} in TIM_ITConfig — ${vec.handler || 'the handler'} never runs unless your code enables one`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 function resourceState() {
   const exti = extiState();
@@ -41065,6 +42689,7 @@ function resourceState() {
     ...dmaIrqWarnings(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
+    ...timerIrqWarnings(),
     ...adcWarnings(clock),
     ...adcDualWarnings(clock),
     ...((nvic && nvic.issues) || []),

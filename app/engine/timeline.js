@@ -16,7 +16,7 @@ import {
 } from './params.js';
 import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
 import { batch } from './history.js';
-import { dmaRequests, dmaParamValue, dmaControllerOn, nvicVectors, adcVector, dmaVector } from './resources.js';
+import { dmaRequests, dmaParamValue, dmaControllerOn, nvicVectors, adcVector, dmaVector, timerVectorFor } from './resources.js';
 
 // The rate a timer gets when the Waveforms tab switches it on with PSC and ARR untouched.
 const TIMER_START_HZ = 1000;
@@ -431,22 +431,36 @@ export function timerTimeline(W) {
   const timers = ov.timers.map(t => ({ ...t, sim: run(t.pid) }));
   const adcs = Object.keys(M.peripherals).filter(p => M.peripherals[p].adc && isEnabled(p)).map(p => adcLane(p, sim, W)).filter(Boolean);
   const dacs = dacLanes(sim, W), dmas = dmaLanes(adcs, dacs, sim, byId, W);
-  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, W) };
+  return { W, links: ov.links, timers, adcs, dacs, dmas, irqs: irqLanes(adcs, dmas, timers, W) };
 }
 
 /**
- * Each enabled vector with a source drawn above: ADC EOC / JEOC (EOCIE / JEOCIE on) and DMA
- * HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
+ * Each enabled vector with a source drawn above: TIM update/CC, ADC EOC / JEOC (EOCIE / JEOCIE on)
+ * and DMA HT / TC. With the vector's ISR time from NVIC Settings, each request runs the handler for
  * that long; requests that arrive while it runs set their flag, and the next run serves every
  * pending flag. A request whose flag is still pending is lost. `load` is the CPU share.
  * shortcut: other vectors and nesting by priority are not modelled; upgrade with a CPU-time model.
  */
-function irqLanes(adcs, dmas, W) {
+function irqLanes(adcs, dmas, timers, W) {
   const out = [], vectors = nvicVectors();
   const yes = (pid, k) => String(paramValue(pid, k)) === 'Yes';
   for (const v of vectors.filter(x => x.enabled)) {
     const src = [], events = [];
     const add = (label, ts) => { src.push(label); for (const t of ts) events.push([t, label]); };
+    for (const t of timers) {
+      if (t.sim.note) continue;
+      if (yes(t.pid, 'it_update') && timerVectorFor(t.pid, 'up', vectors)?.name === v.name) {
+        add(`${t.pid} UP`, t.sim.updates);
+      }
+      if (timerVectorFor(t.pid, 'cc', vectors)?.name === v.name) {
+        for (const ch of t.channels || []) {
+          if (/input/i.test(ch.choice)) continue;
+          if (!yes(t.pid, `it_cc${ch.n}`)) continue;
+          if (Number(channelParamValue(t.pid, ch.n, 'pulse') || 0) > t.f.period) continue;
+          add(`${t.pid} CC${ch.n}`, t.sim.ccAt(ch.n));
+        }
+      }
+    }
     for (const a of adcs) {
       if (a.note || adcVector(a.pid, vectors)?.name !== v.name) continue;
       if (yes(a.pid, 'eocie')) add(`${a.pid} EOC`, a.ends);
