@@ -93,6 +93,7 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      cal_vol: Default
   OPA1:
     settings:
       Mode: Disable

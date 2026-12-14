@@ -95,6 +95,8 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      sample_mode: Over 1 Msps (default)
+      duty_delay: 'No'
   OPA1:
     settings:
       Positive input (PSEL): Disable

@@ -2283,6 +2283,37 @@ peripherals:
           - { name: "No", value: 0, sdk_skip: true }
           - { name: "Yes", value: 1, sdk: ENABLE }
         help: "ADC_CTLR1 JEOCIE, bit 7. Raises the ADC interrupt after the whole injected sequence. The ADC vector must be on in NVIC Settings too."
+      # CH32L103-specific ADC SDK options (ch32l103_adc.h:156-158,201-203).
+      - key: sample_mode
+        name: Sample rate mode
+        sdk_call: ADC_Sample_ModeConfig
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "Up to 1 Msps (default)"
+        options:
+          - { name: "Up to 1 Msps (default)", value: 0, sdk_skip: true }
+          - { name: "Over 1 Msps", value: 1, sdk: ADC_Sample_Over_1M_Mode }
+        help: "ADC_Sample_ModeConfig (ch32l103_adc.h:157-158,203). Reset state is Up to 1 Msps; enable Over 1 Msps for higher-rate operation."
+      - key: duty_delay
+        name: Duty delay
+        sdk_call: ADC_DutyDelayCmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_DutyDelayCmd (ch32l103_adc.h:201). Enables ADC duty-cycle delay."
+      - key: fifo
+        name: Data FIFO
+        sdk_call: ADC_FIFO_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ADC_FIFO_Cmd (ch32l103_adc.h:202). Enables the ADC conversion result FIFO."
       # TSVREFE: without it IN16 (temperature sensor) and IN17 (Vrefint) do not give a
       # valid reading (RM 12.2, CH32L103RM.md:7825-7852; ch32l103_adc.c:964-973). IN18
       # (VDDA/2) needs no enable. Set when either channel is ticked, AFTER calibration:

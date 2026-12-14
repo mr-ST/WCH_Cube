@@ -215,6 +215,9 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      sample_mode: Up to 1 Msps (default)
+      duty_delay: 'No'
+      fifo: 'No'
   IWDG:
     settings:
       Mode: Independent watchdog

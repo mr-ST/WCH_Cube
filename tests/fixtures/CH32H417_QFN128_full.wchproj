@@ -212,6 +212,10 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      low_power: 'No'
+      to_dfsdm: 'No'
+      sw_pre: 'No'
+      hd_cal: 'No'
   ADC2:
     settings:
       Mode: Disable
@@ -234,6 +238,10 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      low_power: 'No'
+      to_dfsdm: 'No'
+      sw_pre: 'No'
+      hd_cal: 'No'
   CAN1:
     settings:
       Mode: Disable
