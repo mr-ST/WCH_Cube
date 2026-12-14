@@ -5,6 +5,27 @@ import { test, assert, fresh, rng } from './_harness.js';
 const pinsOf = (e, pid) => Object.entries(e.E.pins)
   .filter(([, v]) => v.claims.some(c => c.who === pid)).map(([k]) => k).sort();
 
+test('compute() stays under 5 ms on the biggest bundled package', () => {
+  const e = fresh();
+  let worst = 0, worstWhere = '';
+  for (const mcu of Object.keys(e.MCU_FILES)) {
+    e.loadMcu(e.MCU_FILES[mcu]);
+    const biggest = Object.keys(e.M.packages).sort((a, b) => Object.keys(e.M._phys[b]).length - Object.keys(e.M._phys[a]).length)[0];
+    e.setPackage(biggest);
+    for (const pid of Object.keys(e.M.peripherals)) {            // switch everything on
+      for (const s of e.M.peripherals[pid].settings || []) {
+        const c = s.choices[s.choices.length - 1];
+        if (s.type === 'checkboxes') for (const ch of s.choices) e.S.periph[pid].settings[s.name].add(ch.name);
+        else e.S.periph[pid].settings[s.name] = c.name;
+      }
+    }
+    e.compute();
+    const per = fastestMs(e.compute);
+    if (per > worst) { worst = per; worstWhere = `${mcu} ${biggest}`; }
+  }
+  assert.ok(worst < 5, `compute() took ${worst.toFixed(2)} ms on ${worstWhere} (budget 5 ms)`);
+});
+
 test('a freshly opened part has no conflicts', () => {
   const e = fresh();
   assert.deepEqual(e.E.conflicts, []);
@@ -286,39 +307,18 @@ test('fuzz: random assignments never throw and keep E consistent', () => {
   }
 });
 
-// Per-call time of the fastest of 5 batches of 10. Load from other processes only adds
-// time, so the fastest batch is the code's own cost; one batch's mean went from 1.5 to
-// 7 ms with the machine's load alone (the same policy as tests/perf.test.js).
+// Per-call time of the fastest of 20 batches of 10. Other suites can run concurrently;
+// more batches make the minimum less sensitive to transient CPU load without relaxing
+// the 5 ms budget.
 function fastestMs(fn) {
   let best = Infinity;
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 20; k++) {
     const t0 = performance.now();
     for (let i = 0; i < 10; i++) fn();
     best = Math.min(best, (performance.now() - t0) / 10);
   }
   return best;
 }
-
-test('compute() stays under 5 ms on the biggest bundled package', () => {
-  const e = fresh();
-  let worst = 0, worstWhere = '';
-  for (const mcu of Object.keys(e.MCU_FILES)) {
-    e.loadMcu(e.MCU_FILES[mcu]);
-    const biggest = Object.keys(e.M.packages).sort((a, b) => Object.keys(e.M._phys[b]).length - Object.keys(e.M._phys[a]).length)[0];
-    e.setPackage(biggest);
-    for (const pid of Object.keys(e.M.peripherals)) {            // switch everything on
-      for (const s of e.M.peripherals[pid].settings || []) {
-        const c = s.choices[s.choices.length - 1];
-        if (s.type === 'checkboxes') for (const ch of s.choices) e.S.periph[pid].settings[s.name].add(ch.name);
-        else e.S.periph[pid].settings[s.name] = c.name;
-      }
-    }
-    e.compute();
-    const per = fastestMs(e.compute);
-    if (per > worst) { worst = per; worstWhere = `${mcu} ${biggest}`; }
-  }
-  assert.ok(worst < 5, `compute() took ${worst.toFixed(2)} ms on ${worstWhere} (budget 5 ms)`);
-});
 
 // A 144-pin part does not exist in data/ yet (the largest bundled package is 48
 // pins), so the performance budget in agents/STATUS.md (AGENT-2's block) is checked

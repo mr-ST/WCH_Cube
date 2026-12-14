@@ -1378,3 +1378,24 @@ test('timer safety checks catch CCR > ARR, excessive dead-time, and BDTR Break w
   assert.equal(e.E.resources.issues.some(i => /TIM_Break_Enable.*no BKIN pin/.test(i.text)), false);
 });
 
+test('bus timing checks catch USART baud error > 3%, I2C Fast-mode PCLK < 4 MHz, and SPI SCK over datasheet limit', () => {
+  // USART baud error > 3% (3 Mbps on 24 MHz has 0%, 2.5 Mbps -> BRR=10 -> 2.4 Mbps = -4% error)
+  const e = fresh('CH32V006', 'TSSOP20');
+  e.setSetting('USART1', 'Mode', 'Asynchronous');
+  e.setParam('USART1', 'baud', 2500000);
+  e.compute();
+  assert.ok(e.E.resources.issues.some(i => i.owners.includes('USART1') && /error, > 3%/.test(i.text)),
+    'USART > 3% baud error warns');
+
+  // I2C Fast mode with PCLK < 4 MHz (HSI 24 MHz / HPRE 8 = 3 MHz -> warns with 100 kHz fix)
+  e.setSetting('I2C1', 'Mode', 'I2C');
+  e.setParam('I2C1', 'speed', 400000);
+  e.setClock({ pre: { HB: 8 } });
+  e.compute();
+  const i2cWarn = e.E.resources.issues.find(i => i.owners.includes('I2C1') && /PCLK >= 4 MHz/.test(i.text));
+  assert.ok(i2cWarn && i2cWarn.fix, 'I2C Fast mode below 4 MHz PCLK warns with one-click fix');
+  e.applyFix(i2cWarn.fix);
+  e.compute();
+  assert.equal(e.E.resources.issues.some(i => i.owners.includes('I2C1') && /PCLK >= 4 MHz/.test(i.text)), false);
+});
+
