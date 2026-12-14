@@ -913,6 +913,22 @@ function adcWarnings(clock) {
       }
     }
   }
+  if (M.peripherals.HSADC && isEnabled('HSADC')) {
+    const chs = selectedChannels('HSADC');
+    if (chs.length > 1) {
+      warn('HSADC', `HSADC has ${chs.length} channels ticked, but HSADC_ChannelConfig selects one active channel (CFGR.CHSEL) — all ticked pads are configured as analog inputs and CHSEL is left on ${chs[chs.length - 1]}`);
+    }
+    const raw = M.peripherals.HSADC.params || [];
+    const hsIt = ['it_eoc', 'it_dma_end', 'it_burst_end'].some(k => raw.some(d => d && d.key === k) && String(paramValue('HSADC', k)) === 'Yes');
+    const vec = vectors.find(v => v.peripheral === 'HSADC');
+    if (vec && !vec.enabled && hsIt) {
+      warn('HSADC', `HSADC raises an interrupt (EOC/DMAEnd/BurstEnd) but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+        { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
+    }
+    if (vec && vec.enabled && !hsIt) {
+      warn('HSADC', `${vec.name} interrupt is on but HSADC enables none of EOC, DMAEnd or BurstEnd — ${vec.handler || 'the handler'} never runs unless your code enables an HSADC interrupt`);
+    }
+  }
   return out;
 }
 

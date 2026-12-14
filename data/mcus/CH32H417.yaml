@@ -5741,7 +5741,8 @@ peripherals:
           - { name: "8" , value: 0, sdk: HSADC_First_Conversion_Cycle_8 }
           - { name: "9" , value: 1, sdk: HSADC_First_Conversion_Cycle_9 }
           - { name: "10", value: 2, sdk: HSADC_First_Conversion_Cycle_10 }
-        help: "ch32h417_hsadc.h:60-63. How many cycles the converter takes before its first sample is valid; the three the header offers are 8, 9 and 10."
+          - { name: "11", value: 3, sdk: HSADC_First_Conversion_Cycle_11 }
+        help: "ch32h417_hsadc.h:60-63. How many cycles the converter takes before its first sample is valid (8, 9, 10 or 11)."
       - key: clkdiv
         name: Clock division
         struct: HSADC_InitTypeDef
@@ -5750,7 +5751,53 @@ peripherals:
         default: 0
         min: 0
         max: 63
-        help: "ch32h417_hsadc.h:32-33, a number between 0x00 and 0x3F. The high-speed ADC's own divider off its clock source; the clock tree that would let this tool show you the resulting sample rate is not modelled on this part yet."
+        help: "ch32h417_hsadc.h:32-33, a number between 0x00 and 0x3F. HSADC internal divider off the HSADCSRC clock configured on the Clock tree."
+      - key: hsadc_en
+        name: HSADC enable
+        const: ENABLE
+        sdk_call: HSADC_Cmd
+        sdk_args: [$VALUE]
+        sdk_call_order: after_init
+      - key: chsel
+        name: Channel select
+        const: true
+        sdk_call: HSADC_ChannelConfig
+        sdk_args: [$CHANNEL]
+        sdk_repeat: channels
+        sdk_call_order: after_init
+      - key: it_eoc
+        name: End-of-conversion interrupt (EOC)
+        sdk_call: HSADC_ITConfig
+        sdk_args: [HSADC_IT_EOC, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ch32h417_hsadc.h:81,104. Enables the HSADC end-of-conversion interrupt. The HSADC vector must be on in NVIC Settings too."
+      - key: it_dma_end
+        name: DMA transfer end interrupt (DMAEnd)
+        sdk_call: HSADC_ITConfig
+        sdk_args: [HSADC_IT_DMAEnd, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ch32h417_hsadc.h:82,104. Enables the HSADC DMA transfer end interrupt. The HSADC vector must be on in NVIC Settings too."
+      - key: it_burst_end
+        name: Burst end interrupt (BurstEnd)
+        sdk_call: HSADC_ITConfig
+        sdk_args: [HSADC_IT_BurstEnd, $VALUE]
+        sdk_call_order: after_init
+        type: enum
+        default: "No"
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+        help: "ch32h417_hsadc.h:83,104. Enables the HSADC burst end interrupt. The HSADC vector must be on in NVIC Settings too."
     notes: >
       High-speed ADC. Pick its pads on the `Channels` row - IN0 to IN6, seven dedicated
       analog inputs - and its converter setup in Parameter Settings.
@@ -12984,6 +13031,9 @@ codegen:
             IN12: ADC_Channel_12, IN13: ADC_Channel_13, IN14: ADC_Channel_14, IN15: ADC_Channel_15,
             "IN16 (temperature sensor, internal)": ADC_Channel_16,
             "IN17 (internal reference voltage, internal)": ADC_Channel_17 }
+    HSADC: { IN0: HSADC_Channel_0, IN1: HSADC_Channel_1, IN2: HSADC_Channel_2,
+             IN3: HSADC_Channel_3, IN4: HSADC_Channel_4, IN5: HSADC_Channel_5,
+             IN6: HSADC_Channel_6 }
 
   analog_signals:
     ADC1: [IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8, IN9, IN10, IN11, IN12, IN13, IN14, IN15]
