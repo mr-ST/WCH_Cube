@@ -467,6 +467,10 @@ def check_peripherals(doc: dict, r: Report) -> None:
         cpl = P.get("channel_params")
         if isinstance(cpl, dict):
             check_param_list(cpl.get("params"), f"{where}.channel_params.params", r)
+        elif isinstance(cpl, list):
+            for ci, citem in enumerate(cpl):
+                if isinstance(citem, dict):
+                    check_param_list(citem.get("params"), f"{where}.channel_params[{ci}].params", r)
 
         remaps = P.get("remaps") or []
         if remaps and not isinstance(remaps, list):

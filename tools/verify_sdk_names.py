@@ -754,19 +754,36 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
             if isinstance(p, dict):
                 one(f"peripherals.{pid}.params[{i}] ({p.get('key', i)})", p, sibling_keys=pkeys)
 
-        # Per-channel init structs (TIM_OCInitTypeDef): one struct, and a DIFFERENT
-        # apply function per channel, so the call table is checked entry by entry.
-        cp = (P or {}).get("channel_params")
-        if isinstance(cp, dict):
-            where0 = f"peripherals.{pid}.channel_params"
-            want(r, idx, f"{where0}.struct", cp.get("struct"), idx.types,
+        # Per-channel init structs (TIM_OCInitTypeDef, TIM_ICInitTypeDef, DFSDM):
+        # either one dict or a list of blocks.
+        cp_raw = (P or {}).get("channel_params")
+        cp_blocks = [cp_raw] if isinstance(cp_raw, dict) else (cp_raw if isinstance(cp_raw, list) else [])
+        for bi, cp in enumerate(cp_blocks):
+            if not isinstance(cp, dict):
+                continue
+            where0 = f"peripherals.{pid}.channel_params" if isinstance(cp_raw, dict) else f"peripherals.{pid}.channel_params[{bi}]"
+            st_name = cp.get("struct")
+            want(r, idx, f"{where0}.struct", st_name, idx.types,
                  "a type the SDK defines")
             for ch, fn in (cp.get("sdk_calls") or {}).items():
                 want(r, idx, f"{where0}.sdk_calls.{ch}", fn, idx.functions,
                      "a declared function")
+            for ch, spec in (cp.get("instances") or {}).items():
+                if not isinstance(spec, dict):
+                    continue
+                if spec.get("sdk_call"):
+                    want(r, idx, f"{where0}.instances.{ch}.sdk_call", spec.get("sdk_call"), idx.functions,
+                         "a declared function")
+                for fld, val in (spec.get("fields") or {}).items():
+                    if st_name and st_name in idx.fields:
+                        want(r, idx, f"{where0}.instances.{ch}.fields.{fld}", fld, idx.fields[st_name],
+                             f"a member of {st_name}")
+                    if isinstance(val, str):
+                        want(r, idx, f"{where0}.instances.{ch}.fields.{fld}={val}", val, idx.macros_or_enums,
+                             "a defined macro or enum member")
             for i, p in enumerate(cp.get("params") or []):
                 if isinstance(p, dict):
-                    one(f"{where0}.params[{i}] ({p.get('key', i)})", p, cp.get("struct"))
+                    one(f"{where0}.params[{i}] ({p.get('key', i)})", p, st_name)
 
 
 def check_nvic(doc: dict, idx: Index, r: Report) -> None:

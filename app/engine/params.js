@@ -787,6 +787,7 @@ export function paramInstances(pid, cpIn) {
       if (spec.setting) r.setting = spec.setting;
       const choices = spec.active_choices !== undefined ? spec.active_choices : spec.output_choices;
       if (Array.isArray(choices)) r.activeChoices = choices;
+      if (spec.fields && typeof spec.fields === 'object') r.fields = { ...(r.fields || {}), ...spec.fields };
     }
   }
   // The old spelling, folded into the same rows. `output_choices` is what `channels:`
@@ -803,6 +804,7 @@ export function paramInstances(pid, cpIn) {
       if (!r.setting && spec.setting) r.setting = spec.setting;
       const choices = spec.output_choices !== undefined ? spec.output_choices : spec.active_choices;
       if (r.activeChoices === null && Array.isArray(choices)) r.activeChoices = choices;
+      if (spec.fields && typeof spec.fields === 'object') r.fields = { ...(r.fields || {}), ...spec.fields };
     }
   }
   return [...rows.values()].sort((a, b) => a.n - b.n);

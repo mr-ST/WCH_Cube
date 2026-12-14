@@ -2005,3 +2005,33 @@ test('CH32H417 ETH offers the built-in PHY, and NOT the MII/RMII it does not hav
   assert.ok(e.M.peripherals.ETH.settings.some(s => /SMI|MDC/.test(s.name)),
     'MDC/MDIO is offered on its own, because the internal PHY runs without it');
 });
+
+test('TIM Input Capture emits TIM_ICInitTypeDef with TIM_Channel and coexists with PWM on another channel', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setSetting('TIM1', 'Channel2', 'Input Capture');
+  e.setChannelParam('TIM1', 2, 'ic_polarity', 'Falling edge');
+  e.setChannelParam('TIM1', 2, 'ic_selection', 'Indirect TI');
+  e.setChannelParam('TIM1', 2, 'ic_prescaler', 'Every 4th edge (/4)');
+  e.setChannelParam('TIM1', 2, 'ic_filter', 5);
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /TIM_OCInitTypeDef TIM_OCInitStructure = \{0\};/);
+  assert.match(c, /TIM_OC1Init\(TIM1, &TIM_OCInitStructure\);/);
+  assert.match(c, /TIM_ICInitTypeDef TIM_ICInitStructure = \{0\};/);
+  assert.match(c, /TIM_ICInitStructure\.TIM_Channel = TIM_Channel_2;/);
+  assert.match(c, /TIM_ICInitStructure\.TIM_ICPolarity = TIM_ICPolarity_Falling;/);
+  assert.match(c, /TIM_ICInitStructure\.TIM_ICSelection = TIM_ICSelection_IndirectTI;/);
+  assert.match(c, /TIM_ICInitStructure\.TIM_ICPrescaler = TIM_ICPSC_DIV4;/);
+  assert.match(c, /TIM_ICInitStructure\.TIM_ICFilter = 5;/);
+  assert.match(c, /TIM_ICInit\(TIM1, &TIM_ICInitStructure\);/);
+  assert.deepEqual(e.cComplaints(), [], 'no TODOs or errors for TIM Input Capture');
+
+  const x = fresh('CH32X035');
+  x.setSetting('TIM3', 'Channel1', 'Input Capture direct mode');
+  x.compute();
+  const xc = x.cSource();
+  assert.match(xc, /TIM_ICInitStructure\.TIM_Channel = TIM_Channel_1;/);
+  assert.match(xc, /TIM_ICInit\(TIM3, &TIM_ICInitStructure\);/);
+});
+

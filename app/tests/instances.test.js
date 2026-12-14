@@ -279,11 +279,14 @@ mcu:
 peripherals:
   TIM1:
     channel_params:
+      struct: TIM_OCInitTypeDef
+      sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
       channels:
         1: { setting: null, output_choices: ["PWM Generation CH1"] }
         2: { setting: null }
         3: { setting: null }
         4: { setting: null }
+      params: []
 `);
   eng.loadMcu('CH32V006-NOSETTING');
   eng.setPackage('TSSOP20');

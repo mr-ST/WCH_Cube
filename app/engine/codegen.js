@@ -1412,6 +1412,11 @@ export function initPlan(pid) {
         fields: [], missing: [],
         instance: { n: inst.n, noun: plan.noun },
       };
+      if (inst.fields && typeof inst.fields === 'object') {
+        for (const [member, text] of Object.entries(inst.fields)) {
+          primary.fields.push({ member, text: String(text), name: member, value: String(text) });
+        }
+      }
       byStruct.set(cbl.struct, primary);
       structs.push(primary);
       for (const d of chanDefs) {

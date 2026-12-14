@@ -159,12 +159,12 @@ def build_cases(doc: dict):
          "dma.channel_params[0]", "DMA_DIR_PeripheralSrc"),
 
         ("channel_params sdk_calls, a per-channel Init that does not exist",
-         lambda d: set_path(d, "peripherals.TIM1.channel_params.sdk_calls.3", "TIM_OC3Config"),
-         "peripherals.TIM1.channel_params.sdk_calls.3", "TIM_OC3Config"),
+         lambda d: set_path(d, "peripherals.TIM1.channel_params.0.sdk_calls.3", "TIM_OC3Config"),
+         "peripherals.TIM1.channel_params[0].sdk_calls.3", "TIM_OC3Config"),
 
         ("channel_params sdk_field, not a member of TIM_OCInitTypeDef",
-         lambda d: set_path(d, "peripherals.TIM1.channel_params.params.0.sdk_field", "TIM_OCMode_"),
-         "peripherals.TIM1.channel_params.params[0]", "TIM_OCMode_"),
+         lambda d: set_path(d, "peripherals.TIM1.channel_params.0.params.0.sdk_field", "TIM_OCMode_"),
+         "peripherals.TIM1.channel_params[0].params[0]", "TIM_OCMode_"),
 
         ("codegen.remap.fn under style: macro, a function that does not exist",
          lambda d: (d["codegen"].setdefault("remap", {}).update(
