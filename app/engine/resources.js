@@ -28,7 +28,7 @@ import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
 import { timerLinks, timerMoeWarnings, timerDeadtimeNs, adcTrigger } from './timeline.js';
-import { adcTiming, clockCalc, timerFrequency } from './clock.js';
+import { adcTiming, clockCalc, timerFrequency, usartBaud, spiClock, periphClockMhz } from './clock.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 export function extiLineOf(pin) {
@@ -1174,6 +1174,63 @@ function timerSafetyWarnings() {
   return out;
 }
 
+/**
+ * Bus timing checks across USART/UART, I2C, and SPI:
+ *  - USART baud rate unreachable (BRR < 1 or > 65535) or error > 3%;
+ *  - I2C PCLK below the RM minimum (2 MHz for Standard mode, 4 MHz for Fast mode);
+ *  - SPI SCK above datasheet maximum (with one-click prescaler fix) or HSCR Mode 2 below 120 MHz.
+ */
+function busTimingWarnings(clock) {
+  const out = [];
+  for (const [pid, P] of Object.entries(M.peripherals)) {
+    if (!isEnabled(pid)) continue;
+    if (/^U?S?ART\d+$/.test(pid)) {
+      const b = usartBaud(pid);
+      if (b && (b.brr === null || b.brr > 0xFFFF || Math.abs(b.errorPct) > 3)) {
+        const detail = b.brr === null ? b.note
+          : b.brr > 0xFFFF ? `BRR ${b.brr} exceeds 16-bit maximum (65535)`
+            : `actual ${b.actual} Bd (${b.errorPct > 0 ? '+' : ''}${b.errorPct.toFixed(2)}% error, > 3%)`;
+        out.push({
+          kind: 'clock', severity: 'warning', owners: [pid],
+          text: `${pid} baud ${b.requested} Bd at ${Number(b.clockMhz.toFixed(4))} MHz PCLK: ${detail}`,
+        });
+      }
+    } else if (/^I2C\d+$/.test(pid)) {
+      const spdDef = (P.params || []).find(d => d && d.sdk_field === 'I2C_ClockSpeed');
+      if (spdDef) {
+        const hz = Number(paramValue(pid, spdDef.key));
+        const mhz = periphClockMhz(pid, M, S, clock());
+        if (Number.isFinite(hz) && hz > 0 && mhz) {
+          const minMhz = hz > 100000 ? 4 : 2;
+          if (mhz < minMhz - 1e-9) {
+            const mode = hz > 100000 ? 'Fast mode (> 100 kHz)' : 'Standard mode';
+            const canDrop = hz > 100000 && mhz >= 2 - 1e-9 && (!spdDef.min || 100000 >= spdDef.min);
+            out.push({
+              kind: 'clock', severity: 'warning', owners: [pid],
+              text: `${pid} ${mode} (${hz} Hz) requires PCLK >= ${minMhz} MHz (currently ${Number(mhz.toFixed(4))} MHz)`,
+              ...(canDrop ? { fix: { label: `Set ${pid} speed to 100 kHz`, op: 'param', args: [pid, spdDef.key, 100000] } } : {}),
+            });
+          }
+        }
+      }
+    } else if (/^SPI\d+$/.test(pid)) {
+      const sp = spiClock(pid);
+      if (sp && sp.warnings && sp.warnings.length) {
+        const safe = sp.over ? sp.options.find(o => !o.over) : null;
+        for (const w of sp.warnings) {
+          const isOver = sp.over && /datasheet maximum/.test(w);
+          out.push({
+            kind: 'clock', severity: 'warning', owners: [pid],
+            text: `${pid}: ${w}`,
+            ...(isOver && safe ? { fix: { label: `Set ${pid} prescaler to ${safe.name}`, op: 'param', args: [pid, 'prescaler', safe.name] } } : {}),
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 export function resourceState() {
   const exti = extiState();
@@ -1201,6 +1258,7 @@ export function resourceState() {
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),
     ...timerSafetyWarnings(),
+    ...busTimingWarnings(clock),
     ...adcWarnings(clock),
     ...adcDualWarnings(clock),
     ...((nvic && nvic.issues) || []),
