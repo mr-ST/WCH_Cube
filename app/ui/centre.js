@@ -137,6 +137,15 @@ function constraintBanner() {
 }
 
 document.getElementById('ptitle').addEventListener('click', e => {
+  const rb = e.target.closest('button[data-reset-periph]');
+  if (rb) {
+    const pid = rb.dataset.resetPeriph;
+    if (typeof resetPeripheral === 'function' && resetPeripheral(pid)) {
+      toast(`Reset ${pid} to defaults`);
+      renderAll();
+    }
+    return;
+  }
   const a = e.target.closest('a[data-goto]'); if (!a) return;
   selectPeripheral(a.dataset.goto);
 });
@@ -248,7 +257,14 @@ document.getElementById('mode').addEventListener('click', e => {
 
 function renderCentre() {
   const pid = S.sel, mode = document.getElementById('mode'), body = document.getElementById('cbody');
-  document.getElementById('ptitle').innerHTML = (pid ? `${pid} Mode and Configuration` : 'Select a peripheral')
+  const canReset = pid && typeof peripheralModified === 'function' && typeof resetPeripheral === 'function';
+  const mod = canReset && peripheralModified(pid);
+  const resetBtn = canReset
+    ? `<button type="button" class="preset-btn" data-reset-periph="${attr(pid)}"${mod ? '' : ' disabled'} title="Reset ${attr(pid)} to default settings">Reset</button>`
+    : '';
+  document.getElementById('ptitle').innerHTML = (pid
+    ? `<div class="ptitle-row"><span class="ptitle-txt">${esc(pid)} Mode and Configuration</span>${resetBtn}</div>`
+    : 'Select a peripheral')
     + conflictBanner() + resourceBanner() + constraintBanner();
   renderCtabs(pid);
   if (!pid) {

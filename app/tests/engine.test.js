@@ -158,6 +158,66 @@ test('resetPin clears one checkbox choice without touching the others', () => {
   assert.equal(e.E.pins.PD6.label, 'ADC1_IN6');
 });
 
+test('resetPeripheral restores settings, remap, params, DMA, and NVIC in one undo step', () => {
+  const e = fresh('CH32V006', 'TSSOP20');
+  assert.equal(e.peripheralModified('USART1'), false);
+  assert.equal(e.resetPeripheral('USART1'), false);
+
+  e.setSetting('USART1', 'Mode', 'Asynchronous');
+  e.setRemap('USART1', 1);
+  e.setParam('USART1', 'baud', 9600);
+  e.addDmaRequest('USART1_TX');
+  e.setNvicVector('USART1', { enabled: true, preempt: 1 });
+  e.compute();
+  const txPin = Object.keys(e.E.pins).find(p => e.E.pins[p].claims.some(c => c.who === 'USART1'));
+  e.setGpioField(txPin, 'pull', 'Pull-up');
+  e.setGpioField(txPin, 'label', 'DBG_TX');
+
+  assert.equal(e.peripheralModified('USART1'), true);
+  assert.equal(e.resetPeripheral('USART1'), true);
+  e.compute();
+
+  assert.equal(e.peripheralModified('USART1'), false);
+  assert.equal(e.S.periph.USART1.settings.Mode, 'Disable');
+  assert.equal(e.S.periph.USART1.remap, 0);
+  assert.equal(e.paramValue('USART1', 'baud'), 115200);
+  assert.equal(e.dmaRequests().some(r => r.owner === 'USART1'), false);
+  assert.equal(e.nvicVectors().find(v => v.name === 'USART1').enabled, false);
+  assert.equal(e.S.gpio[txPin].pull, undefined);
+  assert.equal(e.S.gpio[txPin].label, 'DBG_TX');
+
+  assert.equal(e.undo(), 'Reset USART1');
+  assert.equal(e.peripheralModified('USART1'), true);
+  assert.equal(e.S.periph.USART1.settings.Mode, 'Asynchronous');
+  assert.equal(e.paramValue('USART1', 'baud'), 9600);
+  assert.equal(e.dmaRequests().some(r => r.owner === 'USART1'), true);
+  assert.equal(e.nvicVectors().find(v => v.name === 'USART1').enabled, true);
+});
+
+test('resetPeripheral handles GPIO, NVIC, dual ADC uncoupling, and unknown peripherals', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.assignSignal('PA0', { gpio: 'GPIO_Output' });
+  assert.equal(e.peripheralModified('GPIO'), true);
+  assert.equal(e.resetPeripheral('GPIO'), true);
+  assert.equal(e.peripheralModified('GPIO'), false);
+  assert.equal(Object.keys(e.S.manual).length, 0);
+
+  e.setNvicVector('USART1', { enabled: true });
+  assert.equal(e.peripheralModified('NVIC'), true);
+  assert.equal(e.resetPeripheral('NVIC'), true);
+  assert.equal(e.peripheralModified('NVIC'), false);
+
+  e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+  e.toggleSetting('ADC2', 'Channels', 'IN1', true);
+  e.setSetting('ADC1', 'Mode', 'Dual (with the other ADC)');
+  assert.equal(e.S.periph.ADC2.settings.Mode, 'Dual (with the other ADC)');
+  assert.equal(e.resetPeripheral('ADC1'), true);
+  assert.equal(e.S.periph.ADC1.settings.Mode, 'Disable');
+  assert.equal(e.S.periph.ADC2.settings.Mode, 'Independent');
+
+  assert.throws(() => e.resetPeripheral('NOPE'), /no peripheral "NOPE"/);
+});
+
 test('switching package re-checks everything', () => {
   const e = fresh();
   e.assignSignal('PD5', { periph: 'USART1', signal: 'TX', remap: 0 });  // TX PD5, RX PD6

@@ -162,6 +162,33 @@ test('the system view lists the peripherals that are switched on', () => {
   } finally { a.close(); }
 });
 
+test('per-peripheral Reset button disables at defaults and resets a configured peripheral', () => {
+  const a = boot();
+  try {
+    const usart = Object.keys(a.M.peripherals).find(p => /USART|UART/i.test(p));
+    assert.ok(usart, 'no USART/UART peripheral in the loaded part');
+    a.window.selectPeripheral(usart);
+
+    let btn = a.document.querySelector('#ptitle button[data-reset-periph]');
+    assert.ok(btn, 'peripheral header has no Reset button');
+    assert.equal(btn.disabled, true, 'Reset button should be disabled when peripheral is at defaults');
+
+    const sel = a.document.querySelector('#mode select[data-s]');
+    assert.ok(sel && sel.options.length > 1, 'no Mode selector for the peripheral');
+    sel.value = sel.options[1].value;
+    sel.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+
+    btn = a.document.querySelector('#ptitle button[data-reset-periph]');
+    assert.equal(btn.disabled, false, 'Reset button should enable after modifying the peripheral');
+    btn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+
+    btn = a.document.querySelector('#ptitle button[data-reset-periph]');
+    assert.equal(btn.disabled, true, 'Reset button should return to disabled after resetting');
+    assert.equal(a.document.querySelector('#mode select[data-s]').value, sel.options[0].value, 'Mode did not return to default');
+    assert.empty(a.problems(), 'Reset button click logged problems');
+  } finally { a.close(); }
+});
+
 test('the engine unit tests reach at least 90% of what the engine exports', () => {
   const dir = path.join(ROOT, 'app', 'engine');
   const testDir = path.join(ROOT, 'app', 'tests');
