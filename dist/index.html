@@ -682,6 +682,8 @@
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
   .tw-as{fill:var(--blue);opacity:.25}
   .tw-ac{fill:var(--blue);opacity:.7}
+  .tw-as.j,.tw-ac.j,.tw-uev.j{fill:var(--warn-ink)}
+  .tw-as.cut,.tw-ac.cut{fill:var(--muted)}
   .tw-miss{stroke:var(--bad);stroke-width:1.8;fill:none}
   .tw-ht{stroke:var(--warn-ink);stroke-width:1.4}
   .tw-tc{stroke:var(--bad);stroke-width:1.6}
@@ -36801,10 +36803,11 @@ function adcTiming(pid, m = M, s = S, r) {
   const us = total / mhz;                       // cycles / MHz = microseconds
   const ksps = 1000 / us;
   const r3 = x => Math.round(x * 1000) / 1000;
-  const perChannel = selectedChannels(pid).map(sig => {
+  const per = sig => {
     const c = cyclesOf(channelValue(pid, 'sample', sig));
     return { sig, samplingCycles: c, us: r3((c + a.sar_cycles) / mhz), own: c !== cycles };
-  });
+  };
+  const perChannel = selectedChannels(pid).map(per);
   const channels = Math.max(1, perChannel.length);
   const seqUs = perChannel.length ? perChannel.reduce((t, c) => t + (c.samplingCycles + a.sar_cycles) / mhz, 0) : us;
   // the datasheet rate limits the fastest conversion in the sequence
@@ -36838,6 +36841,7 @@ function adcTiming(pid, m = M, s = S, r) {
     maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
     channels,
     perChannel,
+    perInjected: injectedChannels(pid).map(per),
     fastKsps: Math.round(fastKsps * 100) / 100,
     sequenceUs: r3(seqUs),
     sequenceKhz: Math.round((1000 / seqUs) * 100) / 100,
@@ -37456,7 +37460,7 @@ function dmaLanes(adcs, dacs, sim, byId, W) {
       bytes: DMA_BYTES[dmaParamValue(r.id, 'psize')] || null, xfers: [], ht: [], tc: [], stop: null, after: 0, note: '' };
     if (src.note) lane.note = `${src.pid}: ${src.note}`;
     else {
-      const ev = (src.convs ? src.convs.map(c => c[2]) : src.triggers || src.events).filter(t => t < W);
+      const ev = (src.convs ? src.convs.filter(c => !c[4]).map(c => c[2]) : src.triggers || src.events).filter(t => t < W);
       for (const [i, t] of ev.entries()) {
         const k = i + 1, m = circ && n ? (k - 1) % n + 1 : k;
         lane.xfers.push(t);
@@ -37512,58 +37516,106 @@ function dacLanes(sim, W) {
 /**
  * What a timer-triggered ADC does over [0, W]: each conversion as [start, end of sampling,
  * end of conversion, channel], `ends` where a sequence finishes (EOC with scan), and `missed`
- * triggers that arrive while it is still converting. null for a software-started ADC.
- * shortcut: the trigger-to-sample latency (a few ADC clocks) is drawn as 0, and a trigger
- * during a conversion as lost, which the RM does not state; upgrade with a scope capture.
+ * triggers that arrive while it is still converting. null when neither group has a timer
+ * trigger. The injected group is drawn in `jconvs`/`jtriggers`/`jmissed`, started by its own
+ * timer (jtrig) or, with JAUTO, after each regular sequence. Per the RM (ADC "Trigger
+ * injection"), an injected trigger resets the regular conversion in progress, kept in `convs`
+ * cut short with a 5th element true, and that channel is converted again after the injected
+ * sequence; a regular trigger during an injected sequence waits for it.
+ * shortcut: the trigger-to-sample latency (a few ADC clocks) and the 1-2 ADC clocks JAUTO
+ * inserts between groups are drawn as 0, a trigger during its own group's conversion as
+ * lost, which the RM does not state, and `rate` ignores time taken by injected sequences;
+ * upgrade with a scope capture.
  * In a dual mode with a regular group (RM 11.2.7) the slave follows the master's trigger;
  * interleaved modes start the master 7 (fast) or 14 (slow) ADC clocks after the slave, and
  * slow interleaved restarts each ADC every 28 clocks without CONT. `dual` names the mode
  * and `pairHz` is the pair's combined sample rate in an interleaved mode, on the master.
+ * shortcut: injected groups are not drawn in a dual mode, and in the injected-only dual
+ * modes each ADC is drawn on its own jtrig; model the pair when someone needs it.
  */
 function adcLane(pid, sim, W) {
   const pair = adcPair(pid);
   const dm = pair && pair.dual && [pair.master, pair.slave].every(p => S.periph[p].settings.Mode === pair.dual)
     && ![5, 9].includes(pair.mode) ? pair.mode : null;   // 5, 9: injected group only
   const tr = adcTrigger(dm ? pair.master : pid);
-  if (!tr) return null;
-  const lane = { pid, trigger: dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr.hz, triggers: [], missed: [], convs: [], ends: [], note: '' };
+  const on = key => !dm && paramDefs(pid).find(d => d.key === key && paramApplies(pid, d));
+  const jauto = !!on('jauto') && paramValue(pid, 'jauto') === true;
+  // JAUTO needs the injected external trigger off (RM); Validate says so, the drawing follows JAUTO
+  const jtr = !jauto && on('jtrig') ? timerTriggerRate(String(paramValue(pid, 'jtrig'))) : null;
+  if (!tr && !jtr) return null;
+  const lane = { pid, trigger: !tr ? 'software start' : dm && pid === pair.slave ? `${tr.label} via ${pair.master}` : tr.label, hz: tr ? tr.hz : null,
+    triggers: [], missed: [], convs: [], ends: [], note: '',
+    jtrigger: jtr ? jtr.label : jauto && tr ? 'JAUTO' : null, jtriggers: [], jmissed: [], jconvs: [] };
   if (dm) lane.dual = pair.modeName;
-  const s = sim[tr.timer], t = adcTiming(pid);
-  if (!s) { lane.note = tr.why; return lane; }
-  if (s.note) { lane.note = `${tr.timer}: ${s.note}`; return lane; }
-  if (!t || !t.perChannel.length) { lane.note = t ? 'no channel is ticked' : 'ADC clock unknown'; return lane; }
+  const s = tr && sim[tr.timer], js = jtr && sim[jtr.timer], t = adcTiming(pid);
+  for (const [x, y] of [[tr, s], [jtr, js]]) {
+    if (!x) continue;
+    if (!y) { lane.note = x.why; return lane; }
+    if (y.note) { lane.note = `${x.timer}: ${y.note}`; return lane; }
+  }
+  if (!t) { lane.note = 'ADC clock unknown'; return lane; }
+  const P = tr ? t.perChannel : [], J = jtr || jauto ? t.perInjected : [];
+  if (!P.length && !(jtr && J.length)) { lane.note = 'no channel is ticked'; return lane; }
   const hz = t.clockMhz * 1e6, sar = M.peripherals[pid].adc.sar_cycles;
   const contDef = paramDefs(pid).find(d => d.sdk_field === 'ADC_ContinuousConvMode');
   const slow = dm === 8 || dm === 4, fast = dm === 7 || dm === 3;
   const cont = slow || (!!contDef && paramApplies(pid, contDef) && paramValue(pid, contDef.key) === true);
   const off = pid === pair?.master && (slow || fast) ? (slow ? 14 : 7) / hz : 0, period = slow ? 28 / hz : 0;
   if (pid === pair?.master && (slow || fast)) {
-    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (t.perChannel[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
+    lane.pairHz = slow ? hz / 14 : cont ? 2 * hz / (P[0].samplingCycles + sar) : tr.hz && 2 * tr.hz;
   }
   // Conversions per second by the loop's own rules: a trigger that lands while busy is lost.
-  const n = t.perChannel.length, seq = t.perChannel.reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
-  lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
-  const edges = tr.event === 'TRGO' ? s.trgo.edges : s.ccAt(Number(tr.event.slice(2)));
+  const n = P.length, seq = P.reduce((a, c) => a + c.samplingCycles + sar, 0) / hz;
+  if (n) lane.rate = period ? n / period : cont ? n / seq : tr.hz && n * tr.hz / Math.max(1, Math.ceil((off + seq) * tr.hz - 1e-9));
+  const edgesOf = (x, y) => !x ? [] : x.event === 'TRGO' ? y.trgo.edges : y.ccAt(Number(x.event.slice(2)));
+  const edges = n ? edgesOf(tr, s) : [], jedges = edgesOf(jtr, js);
+  let ji = 0, jBusy = -Infinity;
+  const jRun = j => {                 // one injected sequence from j, or lost while the last one runs
+    if (j < jBusy) { lane.jmissed.push(j); return; }
+    if (jtr) lane.jtriggers.push(j);
+    let x = j;
+    for (const c of J) {
+      const b = x + c.samplingCycles / hz, d = b + sar / hz;
+      lane.jconvs.push([x, b, d, c.sig]);
+      x = d;
+    }
+    jBusy = x;
+  };
+  const jUntil = u => { while (ji < jedges.length && jedges[ji] < Math.min(u, W)) jRun(jedges[ji++]); };
   let busy = -Infinity;
   for (const e of edges) {
     if (e >= W) break;
     if (e < busy) { lane.missed.push(e); continue; }
+    jUntil(e);
     lane.triggers.push(e);
-    let x = e + off;
+    let x = Math.max(e + off, jBusy);
+    jUntil(x);
     do {
       const x0 = x;
-      for (const c of t.perChannel) {
-        const b = x + c.samplingCycles / hz, d = b + sar / hz;
+      for (let i = 0; i < n;) {
+        const c = P[i], b = x + c.samplingCycles / hz, d = b + sar / hz, j = jedges[ji];
+        if (ji < jedges.length && j < d && j < W) {
+          ji++;
+          if (j > x) lane.convs.push([x, Math.min(b, j), j, c.sig, true]);
+          jRun(j);
+          x = jBusy;
+          jUntil(x);
+          continue;
+        }
         lane.convs.push([x, b, d, c.sig]);
         x = d;
+        i++;
       }
       lane.ends.push(x);
+      if (jauto && J.length) { jRun(x); x = jBusy; }
       if (period) x = x0 + period;
-      if (lane.convs.length > MAX_PERIODS) { lane.note = `${lane.convs.length}+ conversions in this window`; lane.dense = true; return lane; }
+      if (lane.convs.length + lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.convs.length + lane.jconvs.length}+ conversions in this window`; lane.dense = true; return lane; }
     } while (cont && x < W);
     if (cont) break;                  // it never stops, so later triggers change nothing
-    busy = x;
+    busy = lane.ends.at(-1);
   }
+  jUntil(W);
+  if (lane.jconvs.length > MAX_PERIODS) { lane.note = `${lane.jconvs.length}+ conversions in this window`; lane.dense = true; }
   lane.cont = cont;
   return lane;
 }
@@ -49018,6 +49070,7 @@ function renderTimers() {
     + '<p class="tmnote">Every timer that is not a slave is drawn as if all counters start together at 0. '
     + 'The generated code starts a counter (TIM_Cmd) and enables advanced-timer outputs (TIM_CtrlPWMOutputs, MOE) only when the timer\'s "Start after init" and "Main output enable" parameters say Yes; otherwise do that in your code.'
     + (tl.adcs.length ? ' ADC lanes: light is sampling, dark is conversion, ▼ is a trigger that starts the sequence and a red ✕ is a trigger that arrives during a conversion, drawn as lost because the reference manual does not say. The delay of a few ADC clocks from the trigger to the sampling is not drawn.' : '')
+    + (tl.adcs.some(a => a.jtrigger) ? ' The injected group is amber, on its own trigger (J ←) or after each regular sequence (JAUTO); an injected trigger resets the regular conversion in progress, drawn grey, and that channel is converted again after the injected sequence.' : '')
     + (tl.adcs.some(a => a.dual) ? ' In dual mode ADC2 converts on ADC1\'s trigger; an interleaved mode starts ADC1 7 (fast) or 14 (slow) ADC clocks after ADC2, and "pair" is their combined sample rate.' : '')
     + (tl.dacs.length ? ' DAC lanes: a triangle wave is the counter that each trigger adds to or takes from DHR, so one wave is twice the amplitude in triggers. The 3 HB clocks from the trigger to the output are not drawn.' : '')
     + (tl.dmas.length ? ' DMA lanes: a tick is one transfer, at the end of each ADC conversion, on each DAC trigger, on each timer update (TIMx_UP) or on each CCn match (TIMx_CHn; on each update when the timer\'s CCDS says Update event). HT and TC are the half- and full-transfer interrupts from the request\'s Buffer length; "half-buffer" is the time an HT/TC handler has before that half is written again. In Normal mode the shading after TC is where the channel has stopped. Bus arbitration delay is not drawn; the peripheral\'s request enable (TIM_DMACmd, USART_DMACmd, ...) is the request\'s "Start request after init" on the DMA tab, or your code.' : '')
@@ -49318,28 +49371,37 @@ function tmWaves(tl, width, nav) {
     y = Math.max(y, top + 34);                   // room for the name and rate labels
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
-  // ADC lanes: light = sampling, dark = conversion, ▼ trigger, red ✕ a trigger it is too busy for
+  // ADC lanes: light = sampling, dark = conversion, ▼ trigger, red ✕ a trigger it is too busy for;
+  // the injected group in amber on the same row, a regular conversion it resets in grey
   for (const a of tl.adcs || []) {
+    const h = a.jtrigger ? 44 : 34, all = [...a.convs, ...a.jconvs].filter(c => over([c[0], c[2]]));
     body += `<text class="tw-t" x="6" y="${y + 12}">${esc(a.pid)}</text>`
-      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`;
+      + `<text class="tw-s" x="6" y="${y + 23}">${esc(tmCut(`← ${a.trigger}`, 22))}</text>`
+      + (a.jtrigger ? `<text class="tw-s" x="6" y="${y + 34}">${esc(tmCut(`J ← ${a.jtrigger}`, 22))}</text>` : '');
     if (a.note) body += `<text class="tw-s" x="${LX}" y="${y + 12}">${esc(a.note)}</text>`;
-    else if (tooDense(a.convs.filter(c => over([c[0], c[2]])).length)) body += band(y + 8, `${a.convs.filter(c => over([c[0], c[2]])).length} conversions, narrow the window`);
+    else if (tooDense(all.length)) body += band(y + 8, `${all.length} conversions, narrow the window`);
     else {
       const yy = y + 8;
       let labels = '';
-      lanes.push({ y: yy + 11, at: x => { const c = a.convs.find(c => c[0] <= x && x < c[2]); return c ? `${c[3]} ${x < c[1] ? 'sampling' : 'converting'}` : 'idle'; } });
-      for (const [s, b, d, sig] of a.convs.filter(c => over([c[0], c[2]]))) {
-        const w = X(d) - X(s);
-        body += `<rect class="tw-as" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${sig}: sampling ${tmTime(b - s)}`)}</title></rect>`
-          + `<rect class="tw-ac" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${sig}: conversion ${tmTime(d - b)}`)}</title></rect>`;
+      lanes.push({ y: yy + 11, at: x => {
+        const j = a.jconvs.find(c => c[0] <= x && x < c[2]), c = j || a.convs.find(c => c[0] <= x && x < c[2]);
+        return c ? `${j ? 'injected ' : ''}${c[3]} ${c[4] ? 'reset by injected' : x < c[1] ? 'sampling' : 'converting'}` : 'idle';
+      } });
+      for (const c of all) {
+        const [s, b, d, sig, cut] = c, k = cut ? ' cut' : a.jconvs.includes(c) ? ' j' : '', w = X(d) - X(s);
+        const what = `${k === ' j' ? 'injected ' : ''}${sig}`;
+        body += `<rect class="tw-as${k}" x="${X(s)}" y="${yy}" width="${Math.max(X(b) - X(s), 0.5)}" height="${AMP}"><title>${esc(`${what}: sampling ${tmTime(b - s)}${cut ? ', reset by an injected trigger' : ''}`)}</title></rect>`
+          + (d > b ? `<rect class="tw-ac${k}" x="${X(b)}" y="${yy}" width="${Math.max(X(d) - X(b), 0.5)}" height="${AMP}"><title>${esc(`${what}: ${cut ? 'conversion reset by an injected trigger after' : 'conversion'} ${tmTime(d - b)}`)}</title></rect>` : '');
         if (w > sig.length * 6 + 4) labels += `<text class="tw-s" x="${X(s) + 2}" y="${yy + 10}">${esc(sig)}</text>`;
       }
+      const lost = (list, g) => list.filter(inV).map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>${g}trigger at ${esc(tmTime(e))} arrives during a${g ? 'n injected sequence' : ' conversion'}, drawn as lost</title></path>`).join('');
       body += labels + a.triggers.filter(inV).map(e => `<path class="tw-uev" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"/>`).join('')
-        + a.missed.filter(inV).map(e => `<path class="tw-miss" d="M${X(e) - 3} ${yy - 7} l6 6 m0 -6 l-6 6"><title>trigger at ${esc(tmTime(e))} arrives during a conversion, drawn as lost</title></path>`).join('');
+        + a.jtriggers.filter(inV).map(e => `<path class="tw-uev j" d="M${X(e)} ${yy - 1} l-4 -6 h8 z"><title>injected trigger at ${esc(tmTime(e))}</title></path>`).join('')
+        + lost(a.missed, '') + lost(a.jmissed, 'injected ');
       const tags = [a.dual && a.dual.toLowerCase(), a.pairHz && `pair ${tmHz(a.pairHz)}`, a.cont && 'continuous'].filter(Boolean);
       if (tags.length) body += `<text class="tw-s" x="${LX + PW}" y="${y + 6}" text-anchor="end">${esc(tags.join(' · '))}</text>`;
     }
-    y += 34;
+    y += h;
     body += `<line class="tw-axis" x1="0" x2="${width}" y1="${y - 2}" y2="${y - 2}"/>`;
   }
   // DAC lanes: ▼ per trigger; a triangle wave as the counter added to DHR (0 at the bottom)

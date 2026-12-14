@@ -16,7 +16,7 @@ import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
   channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
-  selectedChannels, paramApplies, channelValue,
+  selectedChannels, injectedChannels, paramApplies, channelValue,
 } from './params.js';
 import { batch } from './history.js';
 
@@ -1124,10 +1124,11 @@ export function adcTiming(pid, m = M, s = S, r) {
   const us = total / mhz;                       // cycles / MHz = microseconds
   const ksps = 1000 / us;
   const r3 = x => Math.round(x * 1000) / 1000;
-  const perChannel = selectedChannels(pid).map(sig => {
+  const per = sig => {
     const c = cyclesOf(channelValue(pid, 'sample', sig));
     return { sig, samplingCycles: c, us: r3((c + a.sar_cycles) / mhz), own: c !== cycles };
-  });
+  };
+  const perChannel = selectedChannels(pid).map(per);
   const channels = Math.max(1, perChannel.length);
   const seqUs = perChannel.length ? perChannel.reduce((t, c) => t + (c.samplingCycles + a.sar_cycles) / mhz, 0) : us;
   // the datasheet rate limits the fastest conversion in the sequence
@@ -1161,6 +1162,7 @@ export function adcTiming(pid, m = M, s = S, r) {
     maxKsps: a.max_msps ? a.max_msps * 1000 : undefined,
     channels,
     perChannel,
+    perInjected: injectedChannels(pid).map(per),
     fastKsps: Math.round(fastKsps * 100) / 100,
     sequenceUs: r3(seqUs),
     sequenceKhz: Math.round((1000 / seqUs) * 100) / 100,

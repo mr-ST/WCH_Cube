@@ -670,6 +670,8 @@
   .tw-trig{stroke:var(--bad);stroke-width:1.2;stroke-dasharray:4 3}
   .tw-as{fill:var(--blue);opacity:.25}
   .tw-ac{fill:var(--blue);opacity:.7}
+  .tw-as.j,.tw-ac.j,.tw-uev.j{fill:var(--warn-ink)}
+  .tw-as.cut,.tw-ac.cut{fill:var(--muted)}
   .tw-miss{stroke:var(--bad);stroke-width:1.8;fill:none}
   .tw-ht{stroke:var(--warn-ink);stroke-width:1.4}
   .tw-tc{stroke:var(--bad);stroke-width:1.6}

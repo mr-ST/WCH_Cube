@@ -592,6 +592,52 @@ test('ADC lane: each trigger starts the sequence, one that lands mid-sequence is
   assert.equal(e.timerTimeline(seq).adcs.length, 0, 'a software start has no place on this time axis');
 });
 
+test('ADC lane: an injected trigger resets the regular conversion, JAUTO follows each sequence', () => {
+  const e = fresh('CH32H417');
+  for (const c of ['IN0', 'IN1']) e.toggleSetting('ADC1', 'Channels', c, true);
+  e.toggleSetting('ADC1', 'Injected channels', 'IN2', true);
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('ADC1', 'cont', true);
+  for (const t of ['TIM3', 'TIM4']) { e.timerEnable(t); e.setParam(t, 'trgo', 'Update'); e.setParam(t, 'prescaler', 0); }
+  e.setParam('ADC1', 'jtrig', 'TIM4 TRGO');
+  const seq = e.adcTiming('ADC1').sequenceUs * 1e-6, clk = e.timerFrequency('TIM4').clockMhz * 1e6;
+  e.setParam('TIM4', 'period', Math.round(seq * 2.3 * clk));
+  e.setParam('TIM3', 'period', Math.round(seq * clk));
+  const lane = () => e.timerTimeline(20 * seq).adcs.find(a => a.pid === 'ADC1');
+  let a = lane();
+  assert.equal(a.jtrigger, 'TIM4 TRGO');
+  assert.ok(a.jtriggers.length >= 5 && a.jconvs.length === a.jtriggers.length, 'one IN2 conversion per injected trigger');
+  assert.ok(a.jconvs.every(c => c[3] === 'IN2'));
+  const cuts = a.convs.filter(c => c[4]);
+  assert.ok(cuts.length >= 4, 'continuous regular: injected triggers land mid-conversion');
+  for (const c of cuts) {
+    const j = a.jconvs.find(x => x[0] === c[2]);
+    assert.ok(j, 'the cut ends where the injected sequence starts');
+    assert.equal(a.convs.find(x => x[0] === j[2])[3], c[3], 'the reset channel is converted again after it');
+  }
+  const ok = a.convs.filter(c => !c[4]);
+  assert.ok(a.jconvs.every(j => ok.every(c => c[2] <= j[0] || c[0] >= j[2])), 'the groups never overlap');
+  e.addDmaRequest('ADC1');
+  assert.deepEqual(e.timerTimeline(20 * seq).dmas[0].xfers, ok.map(c => c[2]).filter(t => t < 20 * seq), 'a reset conversion transfers nothing');
+
+  e.setParam('ADC1', 'trig', 'Software trigger (SWSTART)');
+  a = lane();
+  assert.deepEqual([a.trigger, a.convs.length, a.jconvs.length > 0], ['software start', 0, true], 'an injected-only lane');
+
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('ADC1', 'cont', false);
+  e.setParam('ADC1', 'jtrig', 'Software trigger (JSWSTART)');
+  e.setParam('ADC1', 'jauto', true);
+  e.setParam('TIM3', 'period', Math.round(seq * 3 * e.timerFrequency('TIM3').clockMhz * 1e6));
+  a = lane();
+  assert.deepEqual([a.jtrigger, a.jtriggers.length, a.convs.some(c => c[4])], ['JAUTO', 0, false]);
+  assert.deepEqual(a.jconvs.map(c => c[0]), a.ends, 'JAUTO: the injected sequence starts as each regular sequence ends');
+
+  e.setParam('ADC1', 'jauto', false);
+  a = lane();
+  assert.deepEqual([a.jtrigger, a.jconvs.length], [null, 0], 'JSWSTART alone has no place on the time axis');
+});
+
 test('Dual ADC lanes: ADC2 follows ADC1\'s trigger, interleaved modes offset ADC1 by 7 or 14 ADC clocks', () => {
   const e = fresh('CH32H417');
   e.toggleSetting('ADC1', 'Channels', 'IN1', true);

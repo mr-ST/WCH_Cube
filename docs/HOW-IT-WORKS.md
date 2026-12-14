@@ -283,6 +283,12 @@ trigger to the sampling is not drawn. An ADC with a software start has no lane. 
 dual mode with a regular group, ADC2 gets a lane on ADC1's trigger. Fast interleaved starts
 ADC1 7 ADC clocks after ADC2. Slow interleaved starts it 14 clocks after, and each ADC restarts
 every 28 clocks without CONT (RM 11.2.7). The ADC1 lane shows the pair's combined rate.
+The injected group is drawn in amber on the same lane, on its own timer trigger (J ←) or,
+with JAUTO, after each regular sequence. As the RM says ("Trigger injection"), an injected
+trigger resets the regular conversion in progress, drawn grey, and that channel is converted
+again after the injected sequence; a regular trigger during an injected sequence waits for it.
+A reset conversion makes no DMA transfer. An ADC whose only timer trigger is the injected one
+gets a lane too. Injected groups are not drawn in a dual mode.
 
 **DAC lanes.** Under the ADC lanes, each DAC channel that a timer triggers (CH32H417) gets a
 lane. With a triangle wave, the lane draws the counter that each trigger adds to DHR: one
@@ -388,7 +394,7 @@ and auto-injection (JAUTO). A channel only in the injected group gets an "Inject
 the per-channel group, and the sampling time is shared when a channel is in both groups. A
 warning names more than four injected channels, and JAUTO with an external injected trigger
 (the RM requires JEXTTRIG=0 then), with a fix that sets the trigger back to software. The
-injected trigger is not drawn on the Waveforms tab yet.
+Waveforms tab draws the injected group on the ADC lane (see ADC lanes).
 
 **Trigger rate and pins.** When a timer starts the conversion, the Calculated group shows the
 trigger rate from that timer and the time between two triggers. If the sequence takes longer
