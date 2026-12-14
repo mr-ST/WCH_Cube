@@ -1837,8 +1837,8 @@ def check_constraints(doc: dict, r: Report) -> None:
 #     maps merge key by key and the child wins
 #     lists REPLACE wholesale, never concatenate (a remaps[] index is the AFIO_PCFR1
 #         field value, so appending would silently re-number every mapping)
-#     scalars replace; mcu.variants replaces; mcu.remove takes dotted paths and it is
-#         an error for one to match nothing
+#     scalars replace; mcu.variants replaces; mcu.remove takes dotted paths into the
+#         PARENT, applied before the merge, and it is an error for one to match nothing
 def _deep_merge(base, over):
     if not isinstance(base, dict) or not isinstance(over, dict):
         return copy.deepcopy(over)
@@ -1908,13 +1908,15 @@ def resolve_inherits(doc, folder, r, seen=None):
     if parent_name not in parents:
         r.error("mcu.inherits", f"`{parent_name}` is not an MCU file in {folder.name}/")
         return doc
-    base = resolve_inherits(parents[parent_name], folder, r, seen + [me])
+    base = copy.deepcopy(resolve_inherits(parents[parent_name], folder, r, seen + [me]))
+    # inherit.js order: remove from the PARENT, then merge, so a path the child removes
+    # AND redefines keeps the child's version, and removing a child-only path is an error.
+    for path in (doc.get("mcu") or {}).get("remove", []) or []:
+        if not _remove_path(base, path):
+            r.error("mcu.remove", f"`{path}` matches nothing in {parent_name}")
     merged = _deep_merge(base, doc)
     if (doc.get("mcu") or {}).get("variants"):
         merged["mcu"]["variants"] = copy.deepcopy(doc["mcu"]["variants"])   # never inherit part numbers
-    for path in (doc.get("mcu") or {}).get("remove", []) or []:
-        if not _remove_path(merged, path):
-            r.error("mcu.remove", f"`{path}` matches nothing in the merged document")
     merged.get("mcu", {}).pop("inherits", None)
     merged.get("mcu", {}).pop("remove", None)
     return merged

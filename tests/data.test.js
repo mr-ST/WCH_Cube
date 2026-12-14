@@ -3,11 +3,13 @@
 // extracting a part; this suite makes it a merge gate and adds the checks that are
 // easier to express against the loaded app.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { suite, test, assert, skip } from './lib/harness.js';
 import { yaml } from './lib/deps.js';
 import { boot, ROOT } from './lib/app.js';
+import { resolveInherits } from '../app/engine/inherit.js';
 
 suite('data');
 
@@ -34,6 +36,50 @@ test('every MCU file passes tools/validate_mcu.py', () => {
   const out = ((res.stdout || '') + (res.stderr || '')).trim();
   if (/PyYAML is required/.test(out)) skip('PyYAML is not installed — pip install pyyaml');
   assert.equal(res.status, 0, 'validate_mcu.py reported errors:\n' + out);
+});
+
+// validate_mcu.py resolves `mcu.inherits` with its own copy of app/engine/inherit.js. The
+// two drifted once (Python removed AFTER the merge), so a child that removed and redefined
+// a key passed the app and failed the gate. Same planted pair, both resolvers, one answer.
+test('validate_mcu.py resolves mcu.inherits exactly like app/engine/inherit.js', () => {
+  const PARENT = `mcu: { name: P }
+buses: [X, Y]
+dma: { requests: { "1": [a, b] } }
+peripherals:
+  A: { x: 1 }
+  B: { params: [ { key: t, options: [ { name: o1 }, { name: o2 } ] } ] }
+`;
+  const CHILD = `mcu:
+  name: C
+  inherits: P
+  remove: [peripherals.A, dma.requests, peripherals.B.params.t.options.o1, buses.Y]
+buses: [X, Y, Z]
+dma: { requests: { "1": [c] } }
+`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inherit-'));
+  fs.writeFileSync(path.join(dir, 'P.yaml'), PARENT);
+  fs.writeFileSync(path.join(dir, 'C.yaml'), CHILD);
+  const strip = d => { const { mcu, ...rest } = d; return rest; };
+  const js = strip(resolveInherits(yaml().load(CHILD), n => (n === 'P' ? PARENT : undefined), t => yaml().load(t)));
+  const py = `import sys, json, pathlib; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'tools'))})
+import validate_mcu as v
+d = pathlib.Path(${JSON.stringify(dir)})
+r = v.Report(d / "C.yaml"); m = v.resolve_inherits(v.load_yaml((d / "C.yaml").read_text()), d, r)
+m.pop("mcu"); print(json.dumps({"errors": r.errors, "doc": m}))`;
+  let res = null;
+  for (const exe of ['python', 'python3']) { res = spawnSync(exe, ['-c', py], { encoding: 'utf8' }); if (!res.error) break; }
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (res.error) skip('no python interpreter on PATH (tried: python, python3)');
+  if (/PyYAML is required|No module named 'yaml'/.test(res.stderr)) skip('PyYAML is not installed — pip install pyyaml');
+  assert.equal(res.status, 0, res.stderr);
+  const got = JSON.parse(res.stdout);
+  // Python merges keys through a set, so compare with sorted keys.
+  const canon = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).sort()) : x));
+  assert.deep(got.errors, []);
+  assert.equal(canon(got.doc), canon(js));
+  assert.deep(js.buses, ['X', 'Y', 'Z'], 'removed from the parent, so the child list survives');
+  assert.deep(js.dma.requests, { 1: ['c'] });
 });
 
 test('package geometries are well formed and unique', () => {
