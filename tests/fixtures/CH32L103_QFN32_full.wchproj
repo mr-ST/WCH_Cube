@@ -112,6 +112,13 @@ peripherals:
       msm: Disable
       moe: 'Yes'
       start: 'Yes'
+      deadtime: 0
+      bdtr_break: Disabled
+      bdtr_break_pol: Active low
+      bdtr_aoe: Disabled
+      bdtr_lock: 'Off'
+      bdtr_ossi: Disabled
+      bdtr_ossr: Disabled
       it_update: 'No'
       it_cc1: 'No'
       it_cc2: 'No'
