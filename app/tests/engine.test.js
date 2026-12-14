@@ -307,12 +307,12 @@ test('fuzz: random assignments never throw and keep E consistent', () => {
   }
 });
 
-// Per-call time of the fastest of 5 batches of 10. Load from other processes only adds
-// time, so the fastest batch is the code's own cost; one batch's mean went from 1.5 to
-// 7 ms with the machine's load alone.
+// Per-call time of the fastest of 20 batches of 10. Other suites can run concurrently;
+// more batches make the minimum less sensitive to transient CPU load without relaxing
+// the 5 ms budget.
 function fastestMs(fn) {
   let best = Infinity;
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 20; k++) {
     const t0 = performance.now();
     for (let i = 0; i < 10; i++) fn();
     best = Math.min(best, (performance.now() - t0) / 10);
