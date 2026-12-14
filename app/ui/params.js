@@ -491,9 +491,13 @@ function paramTable(pid) {
     });
     const inj = injectedChannels(pid);
     for (const sig of injRep ? inj : injOnly) {
+      const idx = inj.indexOf(sig);
       const v = channelValue(pid, paramKey(r), sig);
       const note = [chPin(sig), String(v) === String(r.value) ? `follows ${paramLabel(r)}` : ''].filter(Boolean).join(' · ');
-      h += `<tr><td>Injected ${inj.indexOf(sig) + 1}: ${esc(sig)}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
+      const imv = (d, ch, what) => `<button type="button" class="rankbtn" data-io="${attr(pid)}" data-cs="${attr(sig)}" data-cd="${d}"`
+        + `${live && inj[idx + d] ? '' : ' disabled'} title="${attr(`${what} ${sig}`)}" aria-label="${attr(`${what} ${sig}`)}">${ch}</button>`;
+      const iorder = inj.length > 1 && typeof setInjectedChannelOrder === 'function' ? imv(-1, '↑', 'Convert earlier:') + imv(1, '↓', 'Convert later:') : '';
+      h += `<tr><td>Injected ${idx + 1}: ${esc(sig)}${iorder}${note ? `<span class="pnote">${esc(note)}</span>` : ''}</td>`
         + `<td>${paramEditor(pid, { ...r, value: v }, live, { o: 'cv', k: 'ck', extra: ` data-cs="${attr(sig)}"` })}</td></tr>`;
     }
   }
@@ -582,6 +586,16 @@ document.getElementById('cbody').addEventListener('click', e => {
     if (i >= 0 && sigs[j]) {
       [sigs[i], sigs[j]] = [sigs[j], sigs[i]];
       try { setChannelOrder(pid, sigs); } catch (err) { toast(err.message); }
+      renderAll();
+    }
+    return;
+  }
+  const imv = e.target.closest('button[data-io]');
+  if (imv) {                                // move one injected channel a JSQ rank up or down
+    const pid = imv.dataset.io, sigs = injectedChannels(pid), i = sigs.indexOf(imv.dataset.cs), j = i + Number(imv.dataset.cd);
+    if (i >= 0 && sigs[j]) {
+      [sigs[i], sigs[j]] = [sigs[j], sigs[i]];
+      try { setInjectedChannelOrder(pid, sigs); } catch (err) { toast(err.message); }
       renderAll();
     }
     return;

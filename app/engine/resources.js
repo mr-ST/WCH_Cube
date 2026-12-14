@@ -848,8 +848,10 @@ function adcWarnings(clock) {
   const warn = (pid, text, fix) => out.push({ kind: 'adc', severity: 'warning', owners: [pid], text, ...(fix && { fix }) });
   const vectors = nvicVectors();
   const itOn = (pid, k) => isEnabled(pid) && String(paramValue(pid, k)) === 'Yes';
+  const awdOn = pid => isEnabled(pid) && (M.peripherals[pid].params || []).some(d => d && d.key === 'awd')
+    && String(paramValue(pid, 'awd')) !== 'Disabled';
   const adcItUsers = name => Object.keys(M.peripherals).filter(p => /^ADC\d*$/.test(p) && adcVector(p, vectors)?.name === name
-    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie'))));
+    && (itOn(p, 'eocie') || (injectedChannels(p).length && itOn(p, 'jeocie')) || (awdOn(p) && itOn(p, 'awdie'))));
   for (const pid of Object.keys(M.peripherals)) {
     // Raw `params`, not paramDefs(): this runs on every compute() for every peripheral.
     const raw = M.peripherals[pid].params || [];
@@ -873,13 +875,21 @@ function adcWarnings(clock) {
     if ((disc || jdisc) && inj.length && paramValue(pid, 'jauto') === true) {
       warn(pid, `${pid} auto-injection (JAUTO) cannot run with discontinuous mode (RM)`, off(disc ? 'disc' : 'jdisc'));
     }
+    const awd = awdOn(pid);
+    if (awd) {
+      const hi = Number(paramValue(pid, 'awd_high')), lo = Number(paramValue(pid, 'awd_low'));
+      if (lo > hi) {
+        warn(pid, `${pid} analog watchdog low threshold (${lo}) is above high threshold (${hi}) — every conversion trips AWD`,
+          { label: `Set ${pid} AWD low threshold to ${hi}`, op: 'param', args: [pid, 'awd_low', hi] });
+      }
+    }
     const vec = adcVector(pid, vectors);
-    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')))) {
-      warn(pid, `${pid} raises an end-of-conversion interrupt but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+    if (vec && !vec.enabled && (yes('eocie') || (inj.length && yes('jeocie')) || (awd && yes('awdie')))) {
+      warn(pid, `${pid} raises an ADC interrupt (EOCIE/JEOCIE/AWDIE) but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
         { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
     }
     if (vec && vec.enabled && vec.peripheral === pid && raw.some(d => d && d.key === 'eocie') && !adcItUsers(vec.name).length) {
-      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE or JEOCIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt (e.g. the analog watchdog)`);
+      warn(pid, `${vec.name} interrupt is on but no ADC on it sets EOCIE, JEOCIE or AWDIE — ${vec.handler || 'the handler'} never runs unless your code enables an ADC interrupt`);
     }
     // ADC_STATR EOC is set when the regular GROUP ends (every RM), so with SCAN and no DMA
     // RDATAR holds only the last rank. A dual pair reads through the master: adcDualWarnings.
@@ -911,6 +921,22 @@ function adcWarnings(clock) {
       } else if (!pinOn && pinTrig && !/OPA/.test(trig)) {
         warn(pid, `${pid} waits for the external ${what} pin but the ${name} row is Disable — nothing starts a conversion`);
       }
+    }
+  }
+  if (M.peripherals.HSADC && isEnabled('HSADC')) {
+    const chs = selectedChannels('HSADC');
+    if (chs.length > 1) {
+      warn('HSADC', `HSADC has ${chs.length} channels ticked, but HSADC_ChannelConfig selects one active channel (CFGR.CHSEL) — all ticked pads are configured as analog inputs and CHSEL is left on ${chs[chs.length - 1]}`);
+    }
+    const raw = M.peripherals.HSADC.params || [];
+    const hsIt = ['it_eoc', 'it_dma_end', 'it_burst_end'].some(k => raw.some(d => d && d.key === k) && String(paramValue('HSADC', k)) === 'Yes');
+    const vec = vectors.find(v => v.peripheral === 'HSADC');
+    if (vec && !vec.enabled && hsIt) {
+      warn('HSADC', `HSADC raises an interrupt (EOC/DMAEnd/BurstEnd) but the ${vec.name} vector is off in NVIC Settings — ${vec.handler || 'the handler'} never runs`,
+        { label: `Enable ${vec.name} interrupt`, op: 'nvic', args: [vec.name, { enabled: true }] });
+    }
+    if (vec && vec.enabled && !hsIt) {
+      warn('HSADC', `${vec.name} interrupt is on but HSADC enables none of EOC, DMAEnd or BurstEnd — ${vec.handler || 'the handler'} never runs unless your code enables an HSADC interrupt`);
     }
   }
   return out;
@@ -948,6 +974,12 @@ function adcDualWarnings(clock) {
         sw && { label: `Set ${slave} trigger to SWSTART`, op: 'param', args: [slave, 'trig', sw.name] });
     }
     const m = pair.mode;
+    const jtrigDef = paramDefs(slave).find(d => d.key === 'jtrig');
+    if (m !== 6 && m !== 7 && m !== 8 && jtrigDef && paramApplies(slave, jtrigDef) && !/JSWSTART/.test(String(paramValue(slave, 'jtrig')))) {
+      const sw = (jtrigDef.options || []).find(o => /JSWSTART/.test(o.name));
+      warn(`${slave} is the dual-mode slave, so its injected trigger must be Software (JSWSTART) — ${master}'s JEXTSEL starts both injected groups (RM 11.2.7)`,
+        sw && { label: `Set ${slave} injected trigger to JSWSTART`, op: 'param', args: [slave, 'jtrig', sw.name] });
+    }
     if (m === 5 || m === 9) continue;   // injected group only: no regular data to move
     const dma = dmaRequests(), mine = dma.find(r => r.owner === master);
     if (!mine) {

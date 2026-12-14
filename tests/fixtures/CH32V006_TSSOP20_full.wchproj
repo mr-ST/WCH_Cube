@@ -96,6 +96,13 @@ peripherals:
       joffset: 0
       jdisc: 'No'
       jeocie: 'No'
+      awd: Disabled
+      awd_ch: IN0
+      awd_high: 4095
+      awd_low: 0
+      awdie: 'No'
+      sample_mode: Over 1 Msps (default)
+      duty_delay: 'No'
   TKEY:
     settings:
       Channels: []
