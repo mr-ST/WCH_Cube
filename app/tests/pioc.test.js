@@ -464,6 +464,8 @@ test('every PIOC example brings its host driver: UART, RGB1W, NEC, I2C and Singl
   assert.match(h, /#define WCHCUBE_PIOC_RX 0x0000CC25U[^\n]*\n(.*\n)*void WCHCube_PIOC_UART_Start\(void\);/);
   assert.match(c, /PIOC_IRQn is off in the NVIC settings/);
   e.setNvicVector('PIOC', { enabled: true });
+  e.compute();
+  assert.ok(!e.E.resourceIssues.some(i => i.text.includes('Provide PIOC_IRQHandler')));
   assert.doesNotMatch(e.cFiles()['wchcube_init.c'], /PIOC_IRQn is off/, 'the note goes once the vector is on');
   e.setPiocBench('rgb1w');
   ({ 'wchcube_init.c': c, 'wchcube_init.h': h } = e.cFiles());

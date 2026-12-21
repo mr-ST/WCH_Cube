@@ -533,10 +533,19 @@ const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIO
  * (setPiocGenerate()); null otherwise. Throws on a bad input or source.
  * Returns { bench, path, words, consts: [[key, value, note]] }.
  */
+function selectedPiocExample() {
+  const examples = piocExamples();
+  return examples.find(x => x.id === S.pioc.bench) || examples[0];
+}
+
+export function piocProvidesHandler() {
+  return S.pioc.gen && ['uart-tx', 'uart-rx', 'nec', 'i2c-master', 'i2c-slave'].includes(selectedPiocExample()?.id);
+}
+
 export function piocGenerated() {
   const p = S.pioc;
   if (!p.gen) return null;
-  const b = piocExamples().find(x => x.id === p.bench) || piocExamples()[0];
+  const b = selectedPiocExample();
   const v = piocBenchParams(b, p.raw[b.id]);
   const table = { tx: 0, rx: 1 };
   const consts = PIOC_HOST.filter(([k]) => k in v)
