@@ -1203,6 +1203,15 @@ peripheral, e.g. `DAC1: { peripheral: DAC, setting: Channel 1 }`. The named
 selector must be non-neutral for that channel to be active.
 For RX, TX, ADC and DAC requests, `request_defaults.dir` also supplies the expected
 direction in Problems. A mismatch offers a fix without changing a saved project.
+
+`codegen.dma_irq` opts into the WCH fast interrupt ABI and names the SPL `status`
+and `clear` calls. Both take a flag (`DMA1_IT_TC3`, for example); `controller_arg:
+true` adds the controller before the flag. The local channel comes from the NVIC
+vector, not the global mux channel. Only configured TC/HT/TE events with a live
+controller and enabled vector get a handler. Each flag is cleared before its own
+USER CODE section. Define `WCHCUBE_EXTERNAL_DMA1_Channel3_IRQHandler` in the
+build to supply that handler yourself (substitute the exact startup symbol).
+
 The peripheral side of a request is an optional bool row with `request_enable: true` and
 no `sdk_field:` (`key: start`, "Start request after init", `default: false`). When it is
 on, the generator writes the peripheral's own enable after `DMA_Cmd`. It finds that call in

@@ -16430,6 +16430,7 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit, controller_arg: true }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -22045,6 +22046,7 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -25082,6 +25084,7 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -28803,6 +28806,7 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -32873,6 +32877,7 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
@@ -44539,9 +44544,28 @@ function dmaManualSteps() {
 }
 
 /** A DMA interrupt needs both halves: the channel's TCIE/HTIE/TEIE and its NVIC vector. */
+const dmaInterrupts = r => ['tcie', 'htie', 'teie'].filter(k => dmaParamValue(r.id, k) === true);
+
+function dmaIrqHandlers(vectors) {
+  const handlers = new Map();
+  const spec = M.codegen?.dma_irq;
+  if (!spec?.status || !spec.clear) return handlers;
+  for (const r of dmaRequests()) {
+    if (!dmaControllerOn(r.channel)) continue;
+    const v = dmaVector(r.channel, vectors);
+    if (!v?.enabled || v.fixed || !v.handler || !v.irqn) continue;
+    for (const key of dmaInterrupts(r)) {
+      const flag = `${v.peripheral}_IT_${key.slice(0, 2).toUpperCase()}${v.channel}`;
+      if (!handlers.has(v.handler)) handlers.set(v.handler, new Map());
+      handlers.get(v.handler).set(flag, v.peripheral);
+    }
+  }
+  return handlers;
+}
+
 function dmaIrqWarnings() {
   const vectors = nvicVectors(), out = [];
-  const its = r => ['tcie', 'htie', 'teie'].filter(k => dmaParamValue(r.id, k) === true);
+  const its = dmaInterrupts;
   const owners = r => [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean);
   const live = dmaRequests().filter(r => dmaControllerOn(r.channel));
   for (const r of live) {
@@ -50038,6 +50062,18 @@ function nvicSection() {
   if (L[L.length - 1] === '') L.pop();
   L.push(...user('NVIC', '    '));
   L.push('}');
+  const irq = cfg().dma_irq;
+  for (const [handler, flags] of dmaIrqHandlers(on)) {
+    L.push('', `#ifndef WCHCUBE_EXTERNAL_${handler}`,
+      `void ${handler}(void) __attribute__((interrupt("WCH-Interrupt-fast")));`,
+      `void ${handler}(void)`, '{');
+    for (const [flag, controller] of flags) {
+      const args = irq.controller_arg ? `${controller}, ${flag}` : flag;
+      L.push(`    if (${irq.status}(${args}) != RESET)`, '    {',
+        `        ${irq.clear}(${args});`, ...user(flag, '        '), '    }');
+    }
+    L.push('}', '#endif');
+  }
   return L.join('\n');
 }
 
