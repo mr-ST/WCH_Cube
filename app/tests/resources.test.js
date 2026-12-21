@@ -38,6 +38,25 @@ test('SPI TX routes a live channel to its own DMA controller and NVIC vector', (
   }
 });
 
+test('switching off the owner or DMA controller suppresses peripheral DMA writes', () => {
+  for (const part of dmaParts) {
+    const { e } = spiTx(part);
+    e.setSetting('SPI1', 'Mode', 'Disable');
+    assert.doesNotMatch(generated(e), /SPI_I2S_DMACmd\(/);
+    assert.ok(issuesOf(e, 'dma').some(i => i.text.includes('SPI1 is switched off')));
+    e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+    assert.match(generated(e), /SPI_I2S_DMACmd\(/);
+    fresh(part);
+    if (e.M.peripherals.ADC1.settings.some(s => s.name === 'Mode')) e.setSetting('ADC1', 'Mode', 'Independent');
+    e.toggleSetting('ADC1', 'Channels', 'IN0', true);
+    e.addDmaRequest('ADC1', '1');
+    assert.match(generated(e), /ADC_DMACmd\(ADC1, ENABLE\)/);
+    e.setSetting('DMA1', 'Mode', 'Disable');
+    assert.doesNotMatch(generated(e), /ADC_DMACmd\(/);
+    assert.equal(e.dmaRequests().length, 1);
+  }
+});
+
 test('a clean configuration has no resource issues', () => {
   const e = fresh();
   assert.deepEqual(e.E.resourceIssues, []);

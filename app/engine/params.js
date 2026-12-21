@@ -12,6 +12,7 @@
 // =============================================================================
 import { M, S, neutralChoice } from './model.js';
 import { record } from './history.js';
+import { dmaControllerOn } from './resources.js';
 import { isConstParam } from './util.js';
 
 // export.js already owns the name `num` at top level, and the browser bundle is one scope.
@@ -300,7 +301,7 @@ export function paramApplies(pid, def, instanceN, seen = new Set()) {
       if (instanceN === undefined) return true;
       have = st[dep.name.replace('{n}', instanceN)];
     } else if (dep.kind === 'dma') {
-      return ((S.dma && S.dma.requests) || []).some(r => r.request === pid) === dep.value;
+      return ((S.dma && S.dma.requests) || []).some(r => r.request === pid && dmaControllerOn(r.channel)) === dep.value;
     } else if (dep.kind === 'channels') {
       return sampledChannels(pid).some(c => dep.value.includes(c));
     } else if (dep.kind === 'injected') {

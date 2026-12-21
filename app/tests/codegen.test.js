@@ -1570,6 +1570,7 @@ test('a set DMA Buffer length is generated, and the USER ACTION then names only 
 test('Start request after init enables the peripheral request after USER CODE DMA, once per call', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.setSetting('USART1', 'Mode', 'Asynchronous');
+  e.setSetting('I2C1', 'Mode', 'I2C');
   for (const rq of ['USART1_TX', 'I2C1_RX', 'I2C1_TX']) e.setDmaParam(e.addDmaRequest(rq), 'start', true);
   e.addDmaRequest('TIM1_CH1');
   e.toggleSetting('ADC1', 'Channels', 'IN4', true);
@@ -1585,6 +1586,8 @@ test('Start request after init enables the peripheral request after USER CODE DM
   assert.equal(/TODO[^\n]*Start request/.test(c), false, 'the row is not a struct field');
 
   const h = fresh('CH32H417', 'QFN128');
+  h.setSetting('TIM1', 'Channel2', 'PWM Generation CH2');
+  h.setSetting('SDIO', 'Mode', 'SD 1-bit');
   h.setDmaParam(h.addDmaRequest('TIM1_CH2', '1'), 'start', true);
   h.setDmaParam(h.addDmaRequest('SDIO', '2'), 'start', true);
   h.compute();
