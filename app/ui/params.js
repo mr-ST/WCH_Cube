@@ -802,7 +802,7 @@ function gpioTable(pinsList) {
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target; if (!el.dataset.pin) return;
   setGpioField(el.dataset.pin, el.dataset.k, el.value);
-  PROJECT.dirty = true; updateCrumb();
+  trackConfiguration(); updateCrumb();
   if (el.dataset.k === 'label') renderChip();          // labels show on the chip; don't redraw the table under the cursor
 });
 function pinSort(a, b) { const m = s => s.match(/^([A-Z]+)(\d+)$/); const x = m(a), y = m(b); if (x && y) return x[1] === y[1] ? +x[2] - +y[2] : x[1].localeCompare(y[1]); return a.localeCompare(b); }

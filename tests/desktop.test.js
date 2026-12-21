@@ -147,6 +147,27 @@ test('Ctrl+S and the Save button both go through the native dialog', async () =>
   } finally { a.close(); }
 });
 
+test('a delayed save cannot clear later edits or replace another project save point', async () => {
+  let finish;
+  const t = fakeTauri({ list_mcus: [], save_project: () => new Promise(resolve => { finish = resolve; }) });
+  const a = bootWithBridge(t);
+  try {
+    await settle();
+    a.loadMcu('CH32V003');
+    const save = a.window.saveProject();
+    a.ev(`setSetting('SPI1','Mode','Full-Duplex Master'); renderAll()`);
+    finish('first.wchproj');
+    await save;
+    assert.ok(a.ev('PROJECT.dirty'));
+    const next = a.window.saveProject();
+    a.loadMcu('CH32V006');
+    finish('second.wchproj');
+    await next;
+    a.ev('renderAll()');
+    assert.equal(a.ev('PROJECT.dirty'), false);
+  } finally { a.close(); }
+});
+
 test('opening a project through the native dialog restores it', async () => {
   const first = bootWithBridge(fakeTauri({ list_mcus: [] }));
   let projectYaml, before;
@@ -181,6 +202,13 @@ test('a mcu-changed event hot-reloads the part that is on screen', async () => {
     a.loadMcu('CH32V006');
     assert.equal(a.M.mcu.max_sysclk_mhz, 48);
 
+    a.ev(`setSetting('SPI1','Mode','Full-Duplex Master'); renderAll()`);
+    a.window.confirm = () => false;
+    t.event.emit('mcu-changed', { name: 'CH32V006', yaml: edited });
+    await settle();
+    assert.equal(a.M.mcu.max_sysclk_mhz, 48);
+    assert.ok(a.ev('PROJECT.dirty && canUndo()'));
+    a.window.confirm = () => true;
     t.event.emit('mcu-changed', { name: 'CH32V006', path: '/x.yaml', source: 'user', yaml: edited });
     await settle();
 

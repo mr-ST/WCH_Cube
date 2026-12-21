@@ -74,7 +74,7 @@ window.addEventListener('keydown', e => {
 let lastConflicts = '';
 function renderAll(fit) {
   compute();
-  if (trackConfiguration() && !fit) PROJECT.dirty = true;
+  trackConfiguration();
   updateCrumb();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
@@ -106,7 +106,6 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
 document.getElementById('pkgsel').onchange = e => {
   closePicker();
   const dropped = setPackage(e.target.value);   // engine: keeps what still exists
-  PROJECT.dirty = true;
   renderAll(true);
   const msgs = [];
   if (dropped.length) msgs.push(`not bonded on ${S.pkg}: ${dropped.join(', ')}`);
@@ -118,7 +117,8 @@ document.getElementById('fileinput').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   f.text().then(t => {
     try {
-      registerMcuFile(t); openMcu(t);
+      if (!openMcu(t)) return;
+      registerMcuFile(t);
       if (![...ms.options].some(o => o.value === M.mcu.name)) { const o = document.createElement('option'); o.value = o.textContent = M.mcu.name; ms.appendChild(o); }
       ms.value = M.mcu.name;
       toast(`Loaded ${f.name}`);
@@ -128,14 +128,16 @@ document.getElementById('fileinput').onchange = e => {
 };
 document.getElementById('m-reset').onclick = () => {
   if (!confirm('Reset all pin and peripheral settings?')) return;
-  const pk = S.pkg; loadMcu(M._src); setPackage(pk); syncMcuUi();
+  const pk = S.pkg, saved = snapshots.saved;
+  loadMcu(M._src); setPackage(pk); syncMcuUi();
+  snapshots.saved = saved;
   PROJECT.dirty = true; renderAll(true);
 };
 document.getElementById('m-keys').onclick = openKeysHelp;
 document.getElementById('m-help').onclick = () => alert('WCHCube\n\n• Click a pin → choose a GPIO mode or an alternate function.\n• Right-click a pin → user label, reset, copy name.\n• Arrow keys move between pins, Enter opens the picker, L sets a label, Del resets.\n• "Only modified" hides every pin without a signal or a label.\n• Left tree → configure peripheral modes and AFIO remap; the orange badge counts conflicts.\n• Orange pin = two signals want the same pin. Click a signal in the banner to jump to its peripheral.\n• ⊘ = peripheral has no usable pin mapping on this package.\n• Open MCU file… loads any YAML in the same format as data/mcus/*.yaml.');
 const ms = document.getElementById('mcusel');
 for (const k of Object.keys(MCU_FILES)) { const o = document.createElement('option'); o.value = k; o.textContent = k; ms.appendChild(o); }
-ms.onchange = () => openMcu(MCU_FILES[ms.value]);
+ms.onchange = () => { if (!openMcu(MCU_FILES[ms.value])) ms.value = M.mcu.name; };
 /**
  * Which part opens on a cold start. It used to be whichever name sorted first, which
  * made it CH32V005 — a part DERIVED from CH32V006 through `inherits:`, with TKEY and

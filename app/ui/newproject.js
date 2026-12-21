@@ -252,10 +252,11 @@ function npClose() {
 function npCreate() {
   const r = NP.pick;
   if (!r) { toast('Pick a part first'); return; }
+  if (!confirmReplaceProject()) return;
   loadMcu(MCU_FILES[r.mcu]);
   setPackage(r.pkg);
   syncMcuUi();
-  setProject({ name: document.getElementById('np-name').value.trim() || 'Untitled', variant: r.variant, dirty: false });
+  setProject({ name: document.getElementById('np-name').value.trim() || 'Untitled', variant: r.variant, dirty: false, warnings: [] });
   npClose(); updateCrumb(); renderAll(true);
   toast(`New project: ${PROJECT.name} — ${r.part} on ${r.pkg}`);
 }
@@ -317,7 +318,9 @@ document.getElementById('m-save').onclick = saveProject;
 document.getElementById('m-openproj').onclick = () => document.getElementById('projinput').click();
 document.getElementById('projinput').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  f.text().then(t => { try { applyProjectFile(t); toast(`Opened ${f.name}`); } catch (err) { alert('Could not open project: ' + err.message); } });
+  f.text().then(t => {
+    if (applyProjectFile(t) && !PROJECT.warnings.length) toast(`Opened ${f.name}`);
+  }).catch(err => alert('Could not open project: ' + err.message));
   e.target.value = '';
 };
 window.addEventListener('beforeunload', e => { if (PROJECT.dirty) { e.preventDefault(); e.returnValue = ''; } });

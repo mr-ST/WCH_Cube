@@ -1,12 +1,18 @@
 // ---------- 7b. projects (dialogs and files; state is app/engine/project.js) --
+function confirmReplaceProject() {
+  return !PROJECT.dirty || confirm(`Discard unsaved changes to "${PROJECT.name}"? Cancel to keep editing or save first.`);
+}
+
 // Restore a saved project, then resync every part of the shell it can change.
 function applyProjectFile(text) {
+  if (!confirmReplaceProject()) return false;
   projectApply(text);
   syncMcuUi();
   updateCrumb();
   renderAll(true);
   const w = PROJECT.warnings || [];
   if (w.length) toast(`Opened with ${w.length} change${w.length > 1 ? 's' : ''}: ${w.join(' · ')}`, 8000);
+  return true;
 }
 function updateCrumb() {
   document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''}`;
@@ -23,5 +29,5 @@ function downloadText(filename, text, mime = 'text/plain') {
 }
 function saveProject() {
   const name = downloadText(`${PROJECT.name.replace(/[^\w.-]+/g, '_')}.wchproj`, projectSerialize(), 'application/x-yaml');
-  PROJECT.dirty = false; updateCrumb(); toast(`Saved ${name}`);
+  markSaved(savePoint()); toast(`Downloaded ${name}`);
 }

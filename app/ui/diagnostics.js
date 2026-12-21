@@ -1,7 +1,7 @@
 const dock = document.getElementById('dock');
 const compareFiles = document.getElementById('compare');
 const outputLog = document.getElementById('output-log');
-const snapshots = { current: null, change: null, generation: null, key: null, project: 0 };
+const snapshots = { current: null, change: null, generation: null, key: null, saved: null, project: 0 };
 
 function logOutput(message) {
   const line = document.createElement('div');
@@ -13,14 +13,33 @@ function logOutput(message) {
 function resetSnapshots() {
   snapshots.project++;
   snapshots.current = snapshots.change = snapshots.generation = snapshots.key = null;
+  snapshots.saved = null;
   compareFiles.value = 'preview';
   outputLog.replaceChildren();
 }
 
-function trackConfiguration() {
+function configurationKey() {
   const state = projectObject();
   delete state.saved;
-  const key = JSON.stringify(state);
+  return JSON.stringify(state);
+}
+
+function savePoint() {
+  return { project: snapshots.project, key: configurationKey() };
+}
+
+function markSaved(point) {
+  if (point.project !== snapshots.project) return false;
+  snapshots.saved = point.key;
+  PROJECT.dirty = configurationKey() !== point.key;
+  updateCrumb();
+  return true;
+}
+
+function trackConfiguration() {
+  const key = configurationKey();
+  if (snapshots.key === null && !PROJECT.dirty) snapshots.saved = key;
+  PROJECT.dirty = key !== snapshots.saved;
   if (key === snapshots.key) return false;
   snapshots.change = snapshots.current;
   const missing = !generatorOption('pin_map_only') && pioTarget().missing;

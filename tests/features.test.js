@@ -11,6 +11,28 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('the saved configuration follows undo and redo and cancelled switches preserve edits', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32V003');
+    a.ev(`setSetting('SPI1','Mode','Full-Duplex Master'); renderAll(); markSaved(savePoint());
+      setSetting('SPI1','Mode','Disable'); renderAll(); runHistory(false)`);
+    assert.equal(a.ev('PROJECT.dirty'), false);
+    a.ev('runHistory(true)');
+    assert.equal(a.ev('PROJECT.dirty'), true);
+    a.window.confirm = () => false;
+    const sel = a.document.getElementById('mcusel');
+    sel.value = 'CH32V006';
+    sel.onchange();
+    assert.equal(sel.value, 'CH32V003');
+    assert.equal(a.ev('M.mcu.name'), 'CH32V003');
+    assert.equal(a.ev('applyProjectFile(projectSerialize())'), false);
+    assert.ok(a.ev('canUndo() && PROJECT.dirty'));
+    a.ev('runHistory(false)');
+    assert.equal(a.ev('PROJECT.dirty'), false);
+  } finally { a.close(); }
+});
+
 test('browser folder generation preserves edits and preflights every selected file', async () => {
   const a = boot();
   try {

@@ -137,7 +137,7 @@ function renderPmConfig(files) {
   const box = document.getElementById('pm-config');
   box.innerHTML = h;
   const name = box.querySelector('#pm-name');
-  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled', dirty: true }); updateCrumb(); trackConfiguration(); renderProjectManager(); };
+  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); trackConfiguration(); updateCrumb(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
     cb.checked ? PM.skip.delete(cb.dataset.pmfile) : PM.skip.add(cb.dataset.pmfile);
     renderProjectManager();
