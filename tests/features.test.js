@@ -28,6 +28,31 @@ test('color theme follows the system unless the user overrides it', () => {
   } finally { a.close(); }
 });
 
+test('repeated supply pads have one hover card and keep physical numbers in the export', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.setPackage('QFN128');
+    for (const flip of [true, false]) {
+      a.ev(`setOrientation({ flip: ${flip}, rot: 1 })`);
+      assert.equal(a.document.getElementById('bottom-view').hidden, !flip);
+      const pin = a.document.querySelector('#svg .pin[data-num="22"]');
+      assert.equal(pin.querySelector('title'), null);
+      assert.includes(pin.getAttribute('aria-label'), 'VSS — pin 22');
+      pin.dispatchEvent(new a.window.MouseEvent('mouseover', { bubbles: true }));
+      assert.equal(a.document.querySelector('#pinhover .num').textContent, 'pin 22');
+    }
+    const xml = a.ev(`(() => {
+      const original = downloadText; let text;
+      try { downloadText = (_, svgText) => { text = svgText; }; exportSvg(); }
+      finally { downloadText = original; }
+      return text;
+    })()`);
+    assert.includes(xml, '<title>VSS — pin 22');
+    assert.empty(a.problems(), 'hover card errors');
+  } finally { a.close(); }
+});
+
 test('a user label set on a pin shows on the chip and in the export', () => {
   const a = boot();
   try {

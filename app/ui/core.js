@@ -24,6 +24,9 @@ document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => {
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
 function syncMcuUi() {
+  U.rot = 0;
+  U.flip = false;
+  syncOrientation();
   if (U.pio) { U.pio.draft = {}; U.pio.asmErr = null; }   // a PIOC edit in progress belonged to the old document
   document.getElementById('crumb-mcu').textContent = M.mcu.name;
   const meta = document.getElementById('mcu-meta');

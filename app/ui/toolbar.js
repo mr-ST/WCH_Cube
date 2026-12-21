@@ -204,14 +204,30 @@ function pinMatches(name, q) {
     || (M._pinSignals[name] || []).some(s => sigName(s.periph, s.signal).toLowerCase().includes(q));
 }
 // ---- orientation and export -------------------------------------------------
+function syncOrientation() {
+  document.getElementById('c-rot').classList.toggle('on', !!(U.rot & 3));
+  const flip = document.getElementById('c-flip');
+  flip.classList.toggle('on', U.flip);
+  flip.setAttribute('aria-pressed', String(U.flip));
+  flip.textContent = `${U.flip ? 'Bottom' : 'Top'} · ${U.rot * 90}°`;
+  document.getElementById('bottom-view').hidden = !U.flip;
+}
 function setOrientation(patch) {
   Object.assign(U, patch);
-  document.getElementById('c-rot').classList.toggle('on', !!(U.rot & 3));
-  document.getElementById('c-flip').classList.toggle('on', U.flip);
+  syncOrientation();
   U.autoFit = true;                                  // the drawing changed shape
   renderChip();
   fitChip();
 }
+const layers = document.getElementById('layers');
+layers.addEventListener('change', e => {
+  const key = e.target.dataset.layer;
+  if (key) svg.classList.toggle('hide-' + key, !e.target.checked);
+  else if (e.target.id === 'dim-unused') svg.classList.toggle('dim-unused', e.target.checked);
+  if (U.autoFit) fitChip();
+});
+document.addEventListener('click', e => { if (!layers.contains(e.target)) layers.open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') layers.open = false; });
 document.getElementById('c-rot').onclick = () => {
   setOrientation({ rot: (U.rot + 1) & 3 });
   toast(`Package rotated ${U.rot * 90}\u00b0${U.flip ? ', mirrored' : ''}`);
@@ -239,7 +255,10 @@ function exportSvg() {
   const theme = document.documentElement.getAttribute('data-theme');
   if (theme) out.setAttribute('data-theme', theme);
   out.querySelectorAll('.pin').forEach(g => {         // interaction classes mean nothing in a file
-    g.classList.remove('hover', 'found', 'faded', 'focused', 'selected', 'newconflict', 'dim');
+    const title = document.createElementNS(g.namespaceURI, 'title');
+    title.textContent = g.getAttribute('aria-label');
+    g.prepend(title);
+    g.classList.remove('hover', 'found', 'faded', 'focused', 'selected', 'alternative', 'newconflict', 'dim');
     g.removeAttribute('role'); g.removeAttribute('tabindex');
   });
   const css = document.querySelector('style');
