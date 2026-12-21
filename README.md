@@ -43,7 +43,11 @@ click when a choice would collide with something you have already set.
 
 Four tabs, and each answers a different question.
 
-**Pinout & Configuration** — the chip drawn to scale for the package, the peripheral tree, and
+**Expert workspace** — use the layout selector to switch between Expert, Pin planning and
+Configuration. Drag a divider or use Swap to create a Custom layout. Double-click a divider
+to restore Expert. Expand gives the pinout the full workspace.
+
+**Configuration** — the chip drawn to scale for the package, the peripheral tree, and
 the GPIO table. Hovering a peripheral says what its name stands for (`SDIO` → *SD input/output
 interface*) and selecting it describes what that kind of block does; hovering a pin says what
 the pad is, what voltage it takes and what to connect to it (`VDDIO`, `VREFP`, `VSSA`). The tree
@@ -55,16 +59,16 @@ peripheral's settings. The button stays visible but is disabled when those setti
 at their defaults. **Color theme** follows the system by default. Select **Light** or **Dark**
 to override it, or **System** to follow OS changes again. This preference is local to the browser.
 
-**Clock Configuration** — the clock tree, drawn and computed. On CH32H417 that means five PLL
+**Clocks** — the clock tree, drawn and computed. On CH32H417 that means five PLL
 blocks (the SYS PLL plus USBHS, Ethernet, USB SS and SerDes) and all eight per-peripheral source
 muxes (`USBFS`, `RNG`, `I2S2`, `I2S3`, `HSADC`, `UHSIF`, `LTDC`, `ETH1G`). Every tap either
 reports a number or says why it cannot; a tap that would silently ignore a mux does not render a
 plausible figure instead.
 
-**Project Manager** — everything that will be generated, previewed file by file before you
+**Project Settings** — everything that will be generated, previewed file by file before you
 commit to it, with the generator's own TODOs marked in the preview. One Generate button.
 
-**Tools** — what this MCU file does *not* say: pads nobody has extracted yet and who owns them,
+**MCU overview** (click the part name) — what this MCU file does *not* say: pads nobody has extracted yet and who owns them,
 signals that are routed but no setting can claim, peripherals with no description, and every
 place a value falls back to a default because the file is silent (no `gpio.speeds`, no
 `codegen:` block, a part number with no PlatformIO board). It reads `none` on a finished part,
@@ -197,7 +201,7 @@ MCU file has to be loaded first — bundled, in your override folder, or via **O
 
 ## Generate
 
-One button, on the **Project Manager** tab, producing one of two scopes.
+One button, on the **Project Settings** tab, producing one of two scopes.
 
 **The project** (default) is a PlatformIO folder you can open and flash:
 

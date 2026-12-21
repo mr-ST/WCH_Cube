@@ -19,7 +19,80 @@ function syncHistoryButtons() {
 document.getElementById('m-undo').onclick = () => runHistory(false);
 document.getElementById('m-redo').onclick = () => runHistory(true);
 
-// Global issues summary button + popover in the top crumbs bar.
+(() => {
+  const view = document.getElementById('view-pinout');
+  const layout = document.getElementById('workspace-layout');
+  const expand = document.getElementById('expand-pin');
+  let custom;
+  function applyLayout() {
+    const name = layout.value;
+    const c = name === 'custom' ? custom : null;
+    view.classList.toggle('swapped', c ? c.swap : name === 'pin');
+    view.style.setProperty('--tree', c ? `${c.tree}%` : '');
+    const width = c ? c.editor : { pin: 31, config: 49 }[name];
+    view.style.setProperty('--editor', width ? `${width}%` : '');
+    view.classList.remove('expanded');
+    expand.textContent = 'Expand';
+    expand.setAttribute('aria-pressed', 'false');
+    fitChip();
+  }
+  function customize(tree, editor, swap) {
+    const left = Math.min(28, Math.max(16, tree));
+    custom = { tree: left, editor: Math.min(100 - left - 26, Math.max(30, editor)), swap };
+    layout.querySelector('[value="custom"]').disabled = false;
+    layout.value = 'custom';
+    applyLayout();
+  }
+  layout.onchange = applyLayout;
+  const reset = () => { layout.value = 'expert'; applyLayout(); };
+  document.getElementById('reset-layout').onclick = reset;
+  const tree = view.querySelector('.tree'), editor = view.querySelector('.centre');
+  document.getElementById('swap-panels').onclick = () => {
+    document.querySelector('[data-view="pinout"]').click();
+    if (view.classList.contains('expanded')) applyLayout();
+    customize(tree.offsetWidth * 100 / view.clientWidth, editor.offsetWidth * 100 / view.clientWidth, !view.classList.contains('swapped'));
+  };
+  for (const panel of [tree, editor]) {
+    const grip = document.createElement('div');
+    grip.className = 'divider';
+    grip.ondblclick = reset;
+    grip.onpointerdown = e => grip.setPointerCapture(e.pointerId);
+    grip.onpointermove = e => {
+      if (!grip.hasPointerCapture(e.pointerId)) return;
+      const x = 100 * (e.clientX - view.getBoundingClientRect().left) / view.clientWidth;
+      const swap = view.classList.contains('swapped'), left = tree.offsetWidth * 100 / view.clientWidth;
+      if (panel === tree) customize(x, editor.offsetWidth * 100 / view.clientWidth, swap);
+      else customize(left, swap ? 100 - x : x - left, swap);
+    };
+    panel.appendChild(grip);
+  }
+  expand.onclick = () => {
+    if (!view.classList.contains('active')) document.querySelector('[data-view="pinout"]').click();
+    const full = view.classList.toggle('expanded');
+    expand.textContent = full ? 'Restore' : 'Expand';
+    expand.setAttribute('aria-pressed', String(full));
+    fitChip();
+  };
+  const menus = document.querySelectorAll('.menubar details');
+  document.getElementById('reset-selected').onclick = () => document.querySelector('[data-reset-periph]')?.click();
+  for (const menu of menus) menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    for (const other of menus) if (other !== menu) other.open = false;
+    for (const b of menu.querySelectorAll('[data-command]')) b.disabled = document.getElementById(b.dataset.command).disabled;
+    document.getElementById('reset-selected').disabled = !document.querySelector('[data-reset-periph]:enabled');
+  });
+  document.addEventListener('click', e => {
+    for (const menu of menus) if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false;
+    const command = e.target.closest('[data-command]');
+    if (command) document.getElementById(command.dataset.command).click();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    for (const menu of menus) if (menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+})();
+
+// Global issues summary button and popover.
 function renderIssuesBar() {
   const btn = document.getElementById('issues-btn');
   const pop = document.getElementById('issues-pop');

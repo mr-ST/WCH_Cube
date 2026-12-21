@@ -41,7 +41,7 @@
   body{font-variant-numeric:tabular-nums}
   .params input[type=number],.params .val,code,pre{font-family:var(--mono)}
   button{cursor:pointer}
-  .app{display:grid;grid-template-rows:44px 30px 32px 1fr;height:100%}
+  .app{display:grid;grid-template-rows:36px 38px minmax(0,1fr);grid-template-columns:minmax(0,1fr);height:100%}
 
   /* ---- menu bar ----
      Everything in this bar is nowrap and flex:0 0 auto on purpose. It used to be
@@ -52,7 +52,16 @@
      to a short label by the media queries at the end of this stylesheet, with the
      full wording kept in title= and aria-label=. Only #mcu-meta may shrink, and it
      ellipsises rather than wrapping. */
-  .menubar{display:flex;align-items:center;gap:4px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);overflow:hidden}
+  .menubar,.actions{display:flex;align-items:center;gap:4px;padding:0 10px;background:var(--bar);border-bottom:1px solid var(--line);white-space:nowrap}
+  .menubar details{position:relative}
+  .menubar summary{list-style:none;cursor:pointer;padding:4px 7px}
+  .menubar summary:hover,.menubar details[open] summary,.commands button:hover{background:var(--blue-pale)}
+  .commands{position:absolute;top:100%;left:0;z-index:50;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 12px var(--shadow);padding:5px;min-width:170px;border-radius:4px}
+  .commands.part{left:auto;right:0;display:grid;gap:6px;padding:10px}
+  .commands button{display:block;text-align:left;background:none;color:var(--text);border:0;padding:5px 10px;width:100%}
+  .commands button:disabled{color:var(--muted);cursor:default}
+  .menubar #crumb-proj{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  .menubar select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:3px 5px}
   .menubar>*{flex:0 0 auto}
   .logo{display:flex;align-items:center;gap:8px;margin-right:16px}
   .logo .cube{width:26px;height:26px;background:var(--blue-hdr);border-radius:4px;flex:0 0 auto}
@@ -76,11 +85,8 @@
   .menubar .mcusel-wrap>span{color:var(--muted);white-space:nowrap}
   #mcusel{max-width:190px;min-width:96px}
 
-  /* ---- breadcrumb ---- */
-  .crumbs{display:flex;align-items:center;background:var(--navy);color:#fff;padding:0 8px;gap:0}
-  .crumb{padding:0 14px;position:relative;line-height:30px}
-  .crumb+.crumb::before{content:"";position:absolute;left:-2px;top:9px;width:12px;height:12px;border-right:1px solid #fff;border-top:1px solid #fff;transform:rotate(45deg)}
-  .crumbs .spacer{flex:1}
+  .actions{background:var(--panel);overflow-x:auto}
+  .actions .spacer{flex:1}
   .gen{background:var(--blue-hdr);color:#fff;border:0;padding:4px 14px;font-weight:600;letter-spacing:.3px;cursor:pointer}
   .gen:hover{background:var(--blue)}
   .gen:active{background:#0f5c8a}
@@ -108,17 +114,26 @@
   .iss-jump:hover,.iss-fix:hover{filter:brightness(.95)}
 
   /* ---- main tabs ---- */
-  .tabs{display:flex;background:var(--navy)}
-  .tab{flex:1;border:0;background:var(--navy);color:#fff;font-size:15px;line-height:32px;border-right:1px solid #1c3f6e}
-  .tab.active{background:var(--blue-hdr)}
+  .tabs{display:flex;align-self:stretch}
+  .tab{background:none;color:var(--text);border:0;border-bottom:2px solid transparent;padding:0 10px}
+  .tab:hover{background:var(--blue-pale)}
+  .tab.active{color:var(--link);border-bottom-color:var(--blue);font-weight:600}
   .tab[disabled]{opacity:.5;cursor:not-allowed}
 
   /* ---- views ---- */
   .view{display:none;min-height:0}
   .view.active{display:grid}
-  #view-pinout{grid-template-columns:330px minmax(420px,1fr) minmax(520px,1.25fr);grid-template-rows:26px 1fr}
-  .subbar{grid-column:1/-1;background:var(--blue-hdr);color:#fff;display:flex;justify-content:center;gap:120px;align-items:center;font-size:13px}
-  .subbar span::before{content:"⌄ ";}
+  #view-pinout{--tree:clamp(240px,20vw,360px);--editor:41%;grid-template-columns:var(--tree) var(--editor) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #view-pinout>*{min-width:0}
+  #view-pinout.swapped{grid-template-columns:var(--tree) minmax(0,1fr) var(--editor)}
+  #view-pinout.swapped .chipwrap{grid-column:2;grid-row:1;border-right:1px solid var(--line)}
+  #view-pinout.expanded{grid-template-columns:1fr}
+  #view-pinout.expanded .chipwrap{grid-column:1}
+  #view-pinout.expanded :is(.tree,.centre){display:none}
+  .tree,.centre{position:relative}
+  .divider{position:absolute;inset:0 0 0 auto;width:5px;cursor:col-resize;touch-action:none;z-index:2}
+  .swapped .centre .divider{left:0;right:auto}
+  .divider:hover{background:var(--blue)}
 
   /* left tree */
   .tree{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
@@ -930,8 +945,7 @@
   .kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 4px;font-size:11px;background:var(--bar)}
   /* keyboard focus: visible everywhere, never on plain mouse clicks */
   button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible,.item:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-  .tabs .tab:focus-visible,.crumbs button:focus-visible,.menubar .menu:focus-visible{outline-color:#0b57a4}
-  .tab:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+  .tab:focus-visible,.menubar summary:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
   .item:focus-visible{outline-offset:-2px}
   .canvas:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
   .sysblk:focus-visible rect{stroke:var(--blue);stroke-width:2.5}
@@ -1005,8 +1019,6 @@
   @media (prefers-reduced-motion:reduce){*{transition:none!important}.pin.newconflict rect{animation:none}}
   /* layout hardening: keep three columns usable from 1280 to 2560 */
   @media (max-width:1460px){
-    #view-pinout{grid-template-columns:266px minmax(360px,1fr) minmax(450px,1.3fr)}
-    .subbar{gap:60px}
     /* 152, not 120: the placeholder "🔍 find pin or signal" measures 132 px in this
        font, and a 120 px box clipped it to "find pin or sigr" (round-2 finding L5). */
     #pin-search{width:152px!important}
@@ -1021,15 +1033,13 @@
     .ctab{padding:4px 9px}
   }
   @media (max-width:1180px){
-    #view-pinout{grid-template-columns:212px minmax(296px,1fr) minmax(356px,1.25fr)}
-    .subbar{gap:28px}
+    #view-pinout{--tree:210px;--editor:36%}
     table.gpio{font-size:11.5px}
     .mode{padding:8px 10px}
     .menubar .menu{padding:6px 8px}
     .menubar{gap:2px}
     .logo{margin-right:10px}
   }
-  @media (min-width:1900px){#view-pinout{grid-template-columns:360px minmax(460px,1fr) minmax(640px,1.5fr)}}
 
   /* Print pinout — §7 P2's last item. `pinoutSvg()`'s own output (the SAME string
      `generateAll()` already puts in the Project Manager's file list) dropped into
@@ -51766,50 +51776,71 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
 
 <div class="app">
   <div class="menubar">
-    <div class="logo"><div class="cube"></div><div><b>WCHCube</b><small>pinout · peripherals · clocks</small></div></div>
-    <button class="menu" id="m-new" title="New project (Ctrl+N)" aria-label="New project"><span class="lbl-full">New project</span><span class="lbl-short">New</span></button>
-    <button class="menu" id="m-openproj" title="Open a saved .wchproj project" aria-label="Open project"><span class="lbl-full">Open project…</span><span class="lbl-short">Open…</span></button>
-    <button class="menu" id="m-save" title="Save this project as .wchproj (Ctrl+S)" aria-label="Save project"><span class="lbl-full">Save project</span><span class="lbl-short">Save</span></button>
-    <button class="menu" id="m-open" title="Open an MCU description file (the YAML format in data/mcus/)" aria-label="Open MCU file"><span class="lbl-full">Open MCU file…</span><span class="lbl-short">MCU file…</span></button>
-    <button class="menu" id="m-reset" title="Reset every pin and peripheral setting" aria-label="Reset configuration"><span class="lbl-full">Reset configuration</span><span class="lbl-short">Reset</span></button>
-    <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
-    <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
+    <div class="logo"><b>WCHCube</b></div>
+    <details><summary>File</summary><div class="commands">
+      <button id="m-new">New project</button>
+      <button id="m-openproj">Open project…</button>
+      <button data-command="m-save">Save project</button>
+      <button id="m-open">Import MCU file…</button>
+    </div></details>
+    <details><summary>Edit</summary><div class="commands">
+      <button data-command="m-undo">Undo</button>
+      <button data-command="m-redo">Redo</button>
+      <button id="reset-selected">Reset peripheral</button>
+    </div></details>
+    <details><summary>View</summary><div class="commands">
+      <button id="swap-panels">Swap Configuration and Pinout</button>
+      <button id="reset-layout">Reset layout</button>
+      <button data-command="expand-pin">Expand / restore Pinout</button>
+    </div></details>
+    <details><summary>Project</summary><div class="commands">
+      <button data-command="settings-tab">Project settings</button>
+      <button data-command="crumb-mcu">MCU overview</button>
+      <button data-command="generate">Generate project</button>
+      <button data-command="c-svg">Export pinout SVG</button>
+      <button id="m-reset">Reset configuration…</button>
+    </div></details>
+    <details><summary>Help</summary><div class="commands">
+      <button id="m-keys">Keyboard shortcuts</button>
+      <button id="m-help">Pinout help</button>
+    </div></details>
+    <div class="spacer"></div>
+    <select class="menu" id="workspace-layout" aria-label="Workspace layout">
+      <option value="expert">Expert</option><option value="pin">Pin planning</option>
+      <option value="config">Configuration</option><option value="custom" disabled>Custom</option>
+    </select>
+    <div class="spacer"></div>
+    <span id="crumb-proj"></span>
     <select class="menu" id="m-theme" aria-label="Color theme" title="Color theme">
       <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
     </select>
-    <button class="menu" id="m-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><span class="lbl-full">⌨ Shortcuts</span><span class="lbl-short">⌨</span></button>
-    <button class="menu" id="m-help">Help</button>
-    <div class="spacer"></div>
-    <!-- Labelled, because an unlabelled part name in a menu bar reads as "the part that
-         is loaded" and it is in fact "load a different part". It is kept in step with
-         M.mcu.name by syncShellSelectors() on every render. -->
-    <span class="mcusel-wrap"><span>Load part:</span><label class="sr" for="mcusel">Load a different MCU</label><select id="mcusel" class="menu" title="Load a different MCU part" style="border:1px solid var(--line)"></select></span>
-    <span class="mcu-name" id="mcu-meta"></span>
+    <button class="tab" id="crumb-mcu" data-view="tools" title="MCU overview"></button>
+    <details><summary aria-label="Change MCU">▾</summary><div class="commands part">
+      <label for="mcusel">Load a different MCU</label>
+      <select id="mcusel" class="menu"></select>
+      <span id="mcu-meta"></span>
+    </div></details>
   </div>
 
-  <div class="crumbs">
-    <span class="crumb">Home</span>
-    <span class="crumb" id="crumb-mcu">MCU</span>
-    <span class="crumb" id="crumb-proj">Untitled.wchproj - Pinout &amp; Configuration</span>
+  <div class="actions">
+    <button class="menu" id="m-save" title="Save project (Ctrl+S)">Save</button>
+    <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
+    <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Configuration</button>
+      <button class="tab" data-view="clock" role="tab" aria-selected="false">Clocks</button>
+      <button class="tab" data-view="timers" role="tab" aria-selected="false">Waveforms</button>
+      <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
+      <button class="tab" id="settings-tab" data-view="pm" role="tab" aria-selected="false">Project Settings</button>
+    </div>
     <div class="spacer"></div>
     <button type="button" class="issues-btn" id="issues-btn" hidden aria-expanded="false" aria-controls="issues-pop"></button>
-    <button class="gen" title="Generate the whole PlatformIO project — one .zip in a browser, a folder on the desktop">GENERATE PROJECT</button>
+    <button class="gen" id="generate">Generate</button>
     <div class="issues-pop" id="issues-pop" role="region" aria-label="Configuration issues" hidden></div>
-  </div>
-
-  <div class="tabs" role="tablist" aria-label="Views">
-    <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
-    <button class="tab" data-view="clock" role="tab" aria-selected="false">Clock Configuration</button>
-        <button class="tab" data-view="timers" role="tab" aria-selected="false">Waveforms</button>
-        <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
-    <button class="tab" data-view="pm" role="tab" aria-selected="false">Project Manager</button>
-    <button class="tab" data-view="tools" role="tab" aria-selected="false">Tools</button>
   </div>
 
   <!-- ================= PINOUT VIEW ================= -->
   <div class="view active" id="view-pinout">
-    <div class="subbar"><span>Software Packs</span><span>Pinout</span></div>
-
     <div class="tree">
       <div class="search"><label class="sr" for="tree-search">Search peripherals</label><input id="tree-search" placeholder="🔍 search peripherals"></div>
       <div class="treebar" role="toolbar" aria-label="Peripheral list options">
@@ -51840,7 +51871,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     </div>
 
     <div class="chipwrap">
-      <div class="chiptabs"><button class="on" data-cview="pinout">▦ Pinout view</button><button data-cview="system">☰ System view</button></div>
+      <div class="chiptabs"><button class="on" data-cview="pinout">Pinout</button><button data-cview="system">System</button><button data-command="swap-panels">Swap</button><button id="expand-pin" aria-pressed="false">Expand</button></div>
       <div class="canvas" id="canvas" tabindex="0" role="application" aria-label="Chip pinout. Arrow keys move between pins, Enter opens the signal picker, L sets a user label, Delete resets the pin."><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
       <div class="canvas" id="syscanvas" hidden><svg id="syssvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
       <div class="chipbar">
@@ -52740,7 +52771,80 @@ function syncHistoryButtons() {
 document.getElementById('m-undo').onclick = () => runHistory(false);
 document.getElementById('m-redo').onclick = () => runHistory(true);
 
-// Global issues summary button + popover in the top crumbs bar.
+(() => {
+  const view = document.getElementById('view-pinout');
+  const layout = document.getElementById('workspace-layout');
+  const expand = document.getElementById('expand-pin');
+  let custom;
+  function applyLayout() {
+    const name = layout.value;
+    const c = name === 'custom' ? custom : null;
+    view.classList.toggle('swapped', c ? c.swap : name === 'pin');
+    view.style.setProperty('--tree', c ? `${c.tree}%` : '');
+    const width = c ? c.editor : { pin: 31, config: 49 }[name];
+    view.style.setProperty('--editor', width ? `${width}%` : '');
+    view.classList.remove('expanded');
+    expand.textContent = 'Expand';
+    expand.setAttribute('aria-pressed', 'false');
+    fitChip();
+  }
+  function customize(tree, editor, swap) {
+    const left = Math.min(28, Math.max(16, tree));
+    custom = { tree: left, editor: Math.min(100 - left - 26, Math.max(30, editor)), swap };
+    layout.querySelector('[value="custom"]').disabled = false;
+    layout.value = 'custom';
+    applyLayout();
+  }
+  layout.onchange = applyLayout;
+  const reset = () => { layout.value = 'expert'; applyLayout(); };
+  document.getElementById('reset-layout').onclick = reset;
+  const tree = view.querySelector('.tree'), editor = view.querySelector('.centre');
+  document.getElementById('swap-panels').onclick = () => {
+    document.querySelector('[data-view="pinout"]').click();
+    if (view.classList.contains('expanded')) applyLayout();
+    customize(tree.offsetWidth * 100 / view.clientWidth, editor.offsetWidth * 100 / view.clientWidth, !view.classList.contains('swapped'));
+  };
+  for (const panel of [tree, editor]) {
+    const grip = document.createElement('div');
+    grip.className = 'divider';
+    grip.ondblclick = reset;
+    grip.onpointerdown = e => grip.setPointerCapture(e.pointerId);
+    grip.onpointermove = e => {
+      if (!grip.hasPointerCapture(e.pointerId)) return;
+      const x = 100 * (e.clientX - view.getBoundingClientRect().left) / view.clientWidth;
+      const swap = view.classList.contains('swapped'), left = tree.offsetWidth * 100 / view.clientWidth;
+      if (panel === tree) customize(x, editor.offsetWidth * 100 / view.clientWidth, swap);
+      else customize(left, swap ? 100 - x : x - left, swap);
+    };
+    panel.appendChild(grip);
+  }
+  expand.onclick = () => {
+    if (!view.classList.contains('active')) document.querySelector('[data-view="pinout"]').click();
+    const full = view.classList.toggle('expanded');
+    expand.textContent = full ? 'Restore' : 'Expand';
+    expand.setAttribute('aria-pressed', String(full));
+    fitChip();
+  };
+  const menus = document.querySelectorAll('.menubar details');
+  document.getElementById('reset-selected').onclick = () => document.querySelector('[data-reset-periph]')?.click();
+  for (const menu of menus) menu.addEventListener('toggle', () => {
+    if (!menu.open) return;
+    for (const other of menus) if (other !== menu) other.open = false;
+    for (const b of menu.querySelectorAll('[data-command]')) b.disabled = document.getElementById(b.dataset.command).disabled;
+    document.getElementById('reset-selected').disabled = !document.querySelector('[data-reset-periph]:enabled');
+  });
+  document.addEventListener('click', e => {
+    for (const menu of menus) if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false;
+    const command = e.target.closest('[data-command]');
+    if (command) document.getElementById(command.dataset.command).click();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    for (const menu of menus) if (menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+})();
+
+// Global issues summary button and popover.
 function renderIssuesBar() {
   const btn = document.getElementById('issues-btn');
   const pop = document.getElementById('issues-pop');
@@ -56392,8 +56496,8 @@ function applyProjectFile(text) {
   if (w.length) toast(`Opened with ${w.length} change${w.length > 1 ? 's' : ''}: ${w.join(' · ')}`, 8000);
 }
 function updateCrumb() {
-  document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''} - Pinout & Configuration`;
-  document.getElementById('crumb-mcu').textContent = PROJECT.variant || M.mcu.name;
+  document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''}`;
+  document.getElementById('crumb-mcu').textContent = `${PROJECT.variant || M.mcu.name} · ${S.pkg}`;
   document.title = `WCHCube — ${PROJECT.name} (${PROJECT.variant || M.mcu.name} ${S.pkg})`;
 }
 function downloadText(filename, text, mime = 'text/plain') {
