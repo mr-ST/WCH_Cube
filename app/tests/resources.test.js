@@ -107,6 +107,32 @@ test('manual DMA enables are visible only for requested, active transfers', () =
   }
 });
 
+test('DMA handlers acknowledge only enabled events before their individual user sections', () => {
+  for (const part of dmaParts) {
+    const { e, id, vector } = spiTx(part);
+    const signature = `void ${vector.handler}(void)\n{`;
+    e.setDmaParam(id, 'tcie', true);
+    assert.ok(!generated(e).includes(signature));
+    e.setNvicVector(vector.name, { enabled: true });
+    const c = generated(e);
+    assert.equal(c.split(signature).length, 2);
+    assert.doesNotMatch(c, /DMA_ClearITPendingBit\([^)]*_(HT|TE)/);
+    e.setDmaParam(id, 'htie', true);
+    e.setDmaParam(id, 'teie', true);
+    e.compute();
+    const body = e.cSource().split(signature)[1];
+    for (const event of ['TC', 'HT', 'TE']) {
+      const flag = `${vector.peripheral}_IT_${event}${vector.channel}`;
+      const args = part === 'CH32H417' ? `DMA2, ${flag}` : flag;
+      const check = body.indexOf(`DMA_GetITStatus(${args})`);
+      const clear = body.indexOf(`DMA_ClearITPendingBit(${args});`);
+      assert.ok(check >= 0 && clear > check && body.indexOf(`USER CODE BEGIN ${flag}`) > clear, part);
+    }
+    e.setSetting(vector.peripheral, 'Mode', 'Disable');
+    assert.ok(!generated(e).includes(signature));
+  }
+});
+
 test('a clean configuration has no resource issues', () => {
   const e = fresh();
   assert.deepEqual(e.E.resourceIssues, []);

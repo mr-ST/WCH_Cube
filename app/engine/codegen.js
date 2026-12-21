@@ -41,7 +41,7 @@ import {
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
-  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule,
+  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, dmaIrqHandlers,
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -2661,6 +2661,18 @@ function nvicSection() {
   if (L[L.length - 1] === '') L.pop();
   L.push(...user('NVIC', '    '));
   L.push('}');
+  const irq = cfg().dma_irq;
+  for (const [handler, flags] of dmaIrqHandlers(on)) {
+    L.push('', `#ifndef WCHCUBE_EXTERNAL_${handler}`,
+      `void ${handler}(void) __attribute__((interrupt("WCH-Interrupt-fast")));`,
+      `void ${handler}(void)`, '{');
+    for (const [flag, controller] of flags) {
+      const args = irq.controller_arg ? `${controller}, ${flag}` : flag;
+      L.push(`    if (${irq.status}(${args}) != RESET)`, '    {',
+        `        ${irq.clear}(${args});`, ...user(flag, '        '), '    }');
+    }
+    L.push('}', '#endif');
+  }
   return L.join('\n');
 }
 

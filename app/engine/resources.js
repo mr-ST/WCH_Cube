@@ -573,9 +573,28 @@ function dmaManualSteps() {
 }
 
 /** A DMA interrupt needs both halves: the channel's TCIE/HTIE/TEIE and its NVIC vector. */
+const dmaInterrupts = r => ['tcie', 'htie', 'teie'].filter(k => dmaParamValue(r.id, k) === true);
+
+export function dmaIrqHandlers(vectors) {
+  const handlers = new Map();
+  const spec = M.codegen?.dma_irq;
+  if (!spec?.status || !spec.clear) return handlers;
+  for (const r of dmaRequests()) {
+    if (!dmaControllerOn(r.channel)) continue;
+    const v = dmaVector(r.channel, vectors);
+    if (!v?.enabled || v.fixed || !v.handler || !v.irqn) continue;
+    for (const key of dmaInterrupts(r)) {
+      const flag = `${v.peripheral}_IT_${key.slice(0, 2).toUpperCase()}${v.channel}`;
+      if (!handlers.has(v.handler)) handlers.set(v.handler, new Map());
+      handlers.get(v.handler).set(flag, v.peripheral);
+    }
+  }
+  return handlers;
+}
+
 function dmaIrqWarnings() {
   const vectors = nvicVectors(), out = [];
-  const its = r => ['tcie', 'htie', 'teie'].filter(k => dmaParamValue(r.id, k) === true);
+  const its = dmaInterrupts;
   const owners = r => [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean);
   const live = dmaRequests().filter(r => dmaControllerOn(r.channel));
   for (const r of live) {
