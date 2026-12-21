@@ -50,7 +50,10 @@ the pad is, what voltage it takes and what to connect to it (`VDDIO`, `VREFP`, `
 is grouped by category and sorted, so `USART1`–`USART8` sit together and `TIM2` comes before
 `TIM10`. The **Power setup** under System Core lists every supply domain with its pads, its
 range and its citation — including the constraints a pin table cannot carry, such as `VDDA` never
-exceeding `VDD`.
+exceeding `VDD`. **Reset peripheral** in the configuration header restores only the selected
+peripheral's settings. The button stays visible but is disabled when those settings are already
+at their defaults. **Color theme** follows the system by default. Select **Light** or **Dark**
+to override it, or **System** to follow OS changes again. This preference is local to the browser.
 
 **Clock Configuration** — the clock tree, drawn and computed. On CH32H417 that means five PLL
 blocks (the SYS PLL plus USBHS, Ethernet, USB SS and SerDes) and all eight per-peripheral source

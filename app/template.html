@@ -21,9 +21,11 @@
     <button class="menu" id="m-save" title="Save this project as .wchproj (Ctrl+S)" aria-label="Save project"><span class="lbl-full">Save project</span><span class="lbl-short">Save</span></button>
     <button class="menu" id="m-open" title="Open an MCU description file (the YAML format in data/mcus/)" aria-label="Open MCU file"><span class="lbl-full">Open MCU file…</span><span class="lbl-short">MCU file…</span></button>
     <button class="menu" id="m-reset" title="Reset every pin and peripheral setting" aria-label="Reset configuration"><span class="lbl-full">Reset configuration</span><span class="lbl-short">Reset</span></button>
-    <button class="menu icon" id="m-undo" disabled>↶</button>
-    <button class="menu icon" id="m-redo" disabled>↷</button>
-    <button class="menu icon" id="m-theme" title="Dark theme">◑</button>
+    <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
+    <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
+    <select class="menu" id="m-theme" aria-label="Color theme" title="Color theme">
+      <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+    </select>
     <button class="menu" id="m-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><span class="lbl-full">⌨ Shortcuts</span><span class="lbl-short">⌨</span></button>
     <button class="menu" id="m-help">Help</button>
     <div class="spacer"></div>

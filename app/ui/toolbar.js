@@ -98,23 +98,25 @@ function renderIssuesBar() {
   });
 })();
 
-// Theme. Light is the default (CubeMX has no dark mode); the choice is remembered
-// per browser. Everything themed goes through the tokens in :root.
-function setTheme(dark) {
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  const b = document.getElementById('m-theme');
-  b.textContent = dark ? '\u25d0' : '\u25d1';
-  b.title = dark ? 'Switch to the light theme' : 'Switch to the dark theme';
-  b.setAttribute('aria-pressed', String(dark));
-  try { localStorage.setItem('wchcube.theme', dark ? 'dark' : 'light'); } catch (e) { /* private mode */ }
-  if (M && E) { renderChip(); if (U.cview === 'system') renderSystem(); }
-}
-document.getElementById('m-theme').onclick = () =>
-  setTheme(document.documentElement.getAttribute('data-theme') !== 'dark');
 (() => {
-  let saved = null;
-  try { saved = localStorage.getItem('wchcube.theme'); } catch (e) { /* private mode */ }
-  setTheme(saved === 'dark');
+  const theme = document.getElementById('m-theme');
+  const system = window.matchMedia?.('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const dark = theme.value === 'dark' || (theme.value === 'system' && system?.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (M && E) { renderChip(); if (U.cview === 'system') renderSystem(); }
+  }
+  try {
+    const saved = localStorage.getItem('wchcube.theme');
+    if (saved === 'light' || saved === 'dark') theme.value = saved;
+  } catch (e) { console.warn('Cannot read color theme:', e.message); }
+  theme.onchange = () => {
+    applyTheme();
+    try { localStorage.setItem('wchcube.theme', theme.value); }
+    catch (e) { toast(`Cannot save color theme: ${e.message}`); }
+  };
+  system?.addEventListener('change', () => { if (theme.value === 'system') applyTheme(); });
+  applyTheme();
 })();
 
 // Pin search. Matches the pin name, the signal on it, its user label and any
