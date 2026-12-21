@@ -497,6 +497,7 @@ export function dmaConflicts() {
 function dmaCouplingWarnings() {
   const out = [];
   for (const r of dmaRequests()) {
+    if (dmaControllerOn(r.channel)) out.push(...dmaDirectionWarnings(r));
     const ps = (S.periph[r.owner] || {}).params || {};
     const wide = Object.entries(ps).some(([k, v]) => /data|size|frame|width/i.test(k) && /16/.test(String(v)));
     if (!wide) continue;
@@ -511,6 +512,32 @@ function dmaCouplingWarnings() {
       fix: { label: `Set ${r.request} widths to Half Word`, op: 'dmaParams', args: [r.id, { psize: 'Half Word', msize: 'Half Word' }] },
     });
   }
+  return out;
+}
+
+function dmaDirectionWarnings(r) {
+  const ctrl = dmaControllerFor(r.channel);
+  const owners = [r.owner, ctrl.controller];
+  const out = [];
+  const expected = ctrl.request_defaults?.[r.request]?.dir;
+  const actual = dmaParamValue(r.id, 'dir');
+  if (expected && actual && actual !== expected && /(_TX|_RX|^(ADC|DAC)\d+)$/.test(r.request)) {
+    out.push({
+      kind: 'dma', severity: 'warning', owners,
+      text: `DMA ${r.request} uses ${actual} but the request expects ${expected}`,
+      fix: { label: `Set ${r.request} to ${expected}`, op: 'dmaParam', args: [r.id, 'dir', expected] },
+    });
+  }
+  if (!/^(SPI|USART)\d+_(TX|RX)$/.test(r.request) || !isEnabled(r.owner)) return out;
+  const key = r.owner.startsWith('SPI') ? 'direction' : 'mode';
+  const mode = paramDefs(r.owner).some(d => d.key === key)
+    ? paramValue(r.owner, key) : S.periph[r.owner].settings.Mode;
+  const incompatible = r.request.endsWith('_TX') ? /^(Receive only|RX only|1 line RX)\b/i : /^(Transmit only|TX only|1 line TX)\b/i;
+  if (incompatible.test(mode)) out.push({
+    kind: 'dma', severity: 'warning', owners,
+    text: `DMA ${r.request} is incompatible with ${r.owner} ${mode}`,
+    fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
+  });
   return out;
 }
 
