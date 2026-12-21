@@ -4,6 +4,40 @@ import { test, assert, fresh, eng } from './_harness.js';
 
 const issuesOf = (e, kind) => e.E.resourceIssues.filter(i => i.kind === kind);
 
+const dmaParts = ['CH32V003', 'CH32V005', 'CH32V006', 'CH32L103', 'CH32X035', 'CH32H417'];
+
+function spiTx(part) {
+  const e = fresh(part);
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  const channel = e.dmaLegalChannels('SPI1_TX').at(-1);
+  const id = e.addDmaRequest('SPI1_TX', channel);
+  e.setDmaParam(id, 'start', true);
+  return { e, channel, id, vector: e.dmaVector(channel) };
+}
+
+function generated(e) {
+  e.compute();
+  return e.cSource().replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+test('SPI TX routes a live channel to its own DMA controller and NVIC vector', () => {
+  for (const part of dmaParts) {
+    const { e, id, channel, vector } = spiTx(part);
+    e.setDmaParam(id, 'tcie', true);
+    const handle = part === 'CH32H417' ? 'DMA2_Channel8' : `DMA1_Channel${channel}`;
+    const c = generated(e);
+    assert.ok(c.includes(`Periph_${handle.split('_')[0]}, ENABLE)`), part);
+    assert.ok(c.includes(`DMA_ITConfig(${handle}, DMA_IT_TC, ENABLE)`), part);
+    assert.match(c, /SPI_I2S_DMACmd\(SPI1, SPI_I2S_DMAReq_Tx, ENABLE\)/);
+    assert.ok(issuesOf(e, 'dma').some(i => i.text.includes('TCIE')), part);
+    e.setNvicVector(vector.name, { enabled: true });
+    assert.ok(generated(e).includes(`NVIC_EnableIRQ(${handle}_IRQn)`), part);
+    assert.ok(!issuesOf(e, 'dma').some(i => i.text.includes('TCIE')), part);
+    e.setSetting(vector.peripheral, 'Mode', 'Disable');
+    assert.doesNotMatch(generated(e), /DMA_Init\(DMA|SPI_I2S_DMACmd\(/);
+  }
+});
+
 test('a clean configuration has no resource issues', () => {
   const e = fresh();
   assert.deepEqual(e.E.resourceIssues, []);
