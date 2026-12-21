@@ -82,13 +82,20 @@
   <div class="view active" id="view-pinout">
     <div class="tree">
       <div class="search"><label class="sr" for="tree-search">Search peripherals</label><input id="tree-search" placeholder="🔍 search peripherals"></div>
+      <div id="tree-filters" role="group" aria-label="Filter peripherals">
+        <button data-filter="all">All</button><button data-filter="active">Active</button>
+        <button data-filter="modified">Modified</button><button data-filter="issues" id="tree-issues">Issues</button>
+      </div>
+      <details id="active-peripherals" open>
+        <summary>Active peripherals <span id="active-count"></span></summary>
+        <table><thead><tr><th>Device</th><th>Parameter</th><th>Value</th></tr></thead><tbody id="active-rows"></tbody></table>
+      </details>
       <div class="treebar" role="toolbar" aria-label="Peripheral list options">
         <div class="seg" role="radiogroup" aria-label="Sort peripherals">
           <button data-sort="cat" class="on" role="radio" aria-checked="true" title="Group by category, like CubeMX">Categories</button>
           <button data-sort="az" role="radio" aria-checked="false" title="One flat list, A to Z">A→Z</button>
         </div>
         <div class="spacer"></div>
-        <button class="ic" id="tree-issues" title="Show peripherals with issues only" aria-pressed="false">⚠</button>
         <button class="ic" id="tree-gear" title="List options" aria-haspopup="menu" aria-expanded="false">⚙</button>
       </div>
       <div class="cats" id="cats"></div>
