@@ -1449,6 +1449,7 @@ const TIM_WITH_CHANNELS = `
 mcu:
   name: CH32V006-TIMCHAN
   inherits: CH32V006
+  remove: [codegen.mode_bindings.TIM1]
 peripherals:
   TIM1:
     channel_params:

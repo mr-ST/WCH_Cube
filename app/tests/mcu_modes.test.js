@@ -1,11 +1,39 @@
 import { test, assert, fresh } from './_harness.js';
 
+const parts = ['CH32V003', 'CH32V005', 'CH32V006', 'CH32L103', 'CH32X035'];
+
 function init(e, pid) {
   e.compute();
   const body = e.cSource().match(new RegExp(`void WCHCube_${pid}_Init\\(void\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
   assert.ok(body, `${e.M.mcu.name} ${pid}`);
   return body[1].replace(/\/\*[\s\S]*?\*\//g, '');
 }
+
+test('PWM selects the main, paired and N-only outputs on each advanced channel', () => {
+  for (const part of parts) {
+    const e = fresh(part);
+    for (const pid of part === 'CH32X035' ? ['TIM1', 'TIM2'] : ['TIM1']) {
+      for (const n of [1, 2, 3]) {
+        const select = suffix => {
+          e.setSetting(pid, `Channel${n}`, `PWM Generation ${suffix}`);
+          return init(e, pid);
+        };
+        const pair = select(`CH${n} CH${n}N`);
+        assert.match(pair, /TIM_OutputState = TIM_OutputState_Enable;/);
+        assert.match(pair, /TIM_OutputNState = TIM_OutputNState_Enable;/);
+        if (part.startsWith('CH32V')) {
+          const only = select(`CH${n}N only`);
+          assert.match(only, /TIM_OutputState = TIM_OutputState_Disable;/);
+          assert.match(only, /TIM_OutputNState = TIM_OutputNState_Enable;/);
+        }
+        const main = select(`CH${n}`);
+        assert.match(main, /TIM_OutputState = TIM_OutputState_Enable;/);
+        assert.match(main, /TIM_OutputNState = TIM_OutputNState_Disable;/);
+        e.setSetting(pid, `Channel${n}`, 'Disable');
+      }
+    }
+  }
+});
 
 test('X035 never enters STOP at startup and only sets a requested PVD threshold', () => {
   const e = fresh('CH32X035', 'LQFP64M');

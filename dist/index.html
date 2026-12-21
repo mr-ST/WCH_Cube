@@ -22017,6 +22017,18 @@ gpio:
     - { name: Pull-down, macro: GPIO_Mode_IPD }
 
 codegen:
+  # ch32l103_tim.c:130-138 (CC1E and CC1NE).
+  mode_bindings:
+    TIM1:
+      Channel1:
+        PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &pair_pwm { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+      Channel2:
+        PWM Generation CH2: *main_pwm
+        PWM Generation CH2 CH2N: *pair_pwm
+      Channel3:
+        PWM Generation CH3: *main_pwm
+        PWM Generation CH3 CH3N: *pair_pwm
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
@@ -25021,6 +25033,21 @@ gpio:
 # -----------------------------------------------------------------------------
 # Code generation — register encodings the generator cannot derive from the model.
 codegen:
+  # ch32v00x_tim.c:117-125 (CC1E and CC1NE).
+  mode_bindings:
+    TIM1:
+      Channel1:
+        PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &pair_pwm { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+        PWM Generation CH1N only: &n_pwm { outputstate: Disable, outputnstate: Enable, ocmode: *pwm }
+      Channel2:
+        PWM Generation CH2: *main_pwm
+        PWM Generation CH2 CH2N: *pair_pwm
+        PWM Generation CH2N only: *n_pwm
+      Channel3:
+        PWM Generation CH3: *main_pwm
+        PWM Generation CH3 CH3N: *pair_pwm
+        PWM Generation CH3N only: *n_pwm
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
@@ -28679,6 +28706,21 @@ gpio:
 # reference manual directly, not copied from the request; the one disagreement that
 # found is called out where it occurs.
 codegen:
+  # ch32v00X_tim.c:132-140 (CC1E and CC1NE).
+  mode_bindings:
+    TIM1:
+      Channel1:
+        PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &pair_pwm { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+        PWM Generation CH1N only: &n_pwm { outputstate: Disable, outputnstate: Enable, ocmode: *pwm }
+      Channel2:
+        PWM Generation CH2: *main_pwm
+        PWM Generation CH2 CH2N: *pair_pwm
+        PWM Generation CH2N only: *n_pwm
+      Channel3:
+        PWM Generation CH3: *main_pwm
+        PWM Generation CH3 CH3N: *pair_pwm
+        PWM Generation CH3N only: *n_pwm
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
@@ -32706,6 +32748,19 @@ nvic:
 # Code generation - the family-level names, every one checked against the X035 EVT
 # headers by tools/verify_sdk_names.py.
 codegen:
+  # ch32x035_tim.c:124-132,173-178,218-223 (TIM1 and TIM2).
+  mode_bindings:
+    TIM1: &advanced_pwm
+      Channel1:
+        PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &pair_pwm { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+      Channel2:
+        PWM Generation CH2: *main_pwm
+        PWM Generation CH2 CH2N: *pair_pwm
+      Channel3:
+        PWM Generation CH3: *main_pwm
+        PWM Generation CH3 CH3N: *pair_pwm
+    TIM2: *advanced_pwm
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }

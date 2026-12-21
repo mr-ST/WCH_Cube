@@ -276,6 +276,7 @@ test('a block that names no setting at all is UNCHANGED, and says why in a note'
 mcu:
   name: CH32V006-NOSETTING
   inherits: CH32V006
+  remove: [codegen.mode_bindings.TIM1]
 peripherals:
   TIM1:
     channel_params:
