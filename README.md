@@ -1,6 +1,6 @@
 # WCHCube
 
-[![CI](https://github.com/arwidcool/WCH_Cube/actions/workflows/ci.yml/badge.svg)](https://github.com/arwidcool/WCH_Cube/actions/workflows/ci.yml)
+[![CI](https://github.com/mr-ST/WCH_Cube/actions/workflows/ci.yml/badge.svg)](https://github.com/mr-ST/WCH_Cube/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![no dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen.svg)](#stack)
 [![one file](https://img.shields.io/badge/app-one%20offline%20HTML%20file-informational.svg)](#run-it-in-a-browser)
@@ -10,6 +10,17 @@ An STM32CubeMX-style pinout, peripheral and clock configurator for WCH RISC-V mi
 Pick a part, click a pin, choose a signal. The app shows you which peripherals can reach
 which pins on that exact package, colours the conflicts orange, and tells you *before* you
 click when a choice would collide with something you have already set.
+
+## What changed in this fork
+
+Compared with [arwidcool/WCH_Cube at `ce19805`](https://github.com/arwidcool/WCH_Cube/tree/ce1980596ac33172e41fedb3a76fde7706f592ba):
+
+- **Expert workspace:** edit active peripherals in place, inspect PCB layers, jump to problems and compare generated files.
+- **Clocks and timers:** set target frequencies and duty cycles, trace timer triggers and preview timer and SPI waveforms.
+- **PIOC:** edit, assemble and emulate programs in the browser, inspect waveforms and include the program in generated firmware.
+- **CH32H417:** corrected the clock tree, added RCC code generation and fixed initialization for CAN, PWM, RTC, FMC, DFSDM and SAI.
+- **CH32V003/005/006, L103 and X035:** corrected PWM, USART and SPI mode handling. L103 now initializes SPI2 and I2C2; X035 no longer enters STOP at startup.
+- **Verification:** regression tests check generated C against selected modes. Problems and the exported README list steps that firmware must handle.
 
 ![The pinout view: CH32V006 on TSSOP20 with USART1 and SPI1 assigned](docs/images/app-pinout.png)
 
