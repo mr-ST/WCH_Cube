@@ -1860,10 +1860,8 @@ test('a struct whose only param is a const: member is still emitted', () => {
 // =============================================================================
 //  Round-6 P3 — the clock word must not go quiet about a field it does not write
 // =============================================================================
-//  Every part with a PLL but no `codegen.rcc.pllsrc` used to emit a word covering SW
-//  and the prescalers and NOTHING about the input, while the header comment named the
-//  input the configuration had asked for. On the one part that is true of today that is
-//  32 different asked-for clock rates, in a file that reads as complete.
+//  A SYS PLL input may live in the main RCC word or in an additional register.
+//  Either encode it or say what could not be written.
 
 test('a PLL input the clock word cannot write is named, on every part with a PLL', () => {
   for (const name of mcuNames()) {
@@ -1873,8 +1871,8 @@ test('a PLL input the clock word cannot write is named, on every part with a PLL
     const idx = pll.inputs.length > 1 ? 1 : 0;
     e.setClock({ sys: 'PLLCLK', pllIn: idx, pllMul: pll.multipliers[0] });
     e.compute();
-    const part = (e.rccWord().parts || []).find(p => p.what === 'PLL input');
-    assert.ok(part, `${name}: the word must account for the PLL input, one way or the other`);
+    const part = e.rccWords().flatMap(w => w.parts).find(p => p.what === 'PLL input');
+    assert.ok(part, `${name}: the words must account for the PLL input, one way or the other`);
     if (part.field !== undefined) continue;            // it states the encoding and writes it
     assert.match(part.note, /pllsrc/, `${name}: and say which key is missing`);
     assert.ok(part.note.includes(pll.inputs[idx].name),

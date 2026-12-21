@@ -72,6 +72,9 @@ int main(void)
     /* Through the HAL: the SDK spells this SystemAndCoreClockUpdate on CH32H417
      * and SystemCoreClockUpdate everywhere else (wch_hal_clock.c knows which). */
     (void)wch_hal_clock_sysclk_hz();
+#if defined(WCH_HAL_SERIES_CH32H417)
+    Delay_Init();
+#endif
 #endif
 
     app_banner();

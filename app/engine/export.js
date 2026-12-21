@@ -983,6 +983,7 @@ function mainC(t) {
   L.push(`       ${clockUpdate}() is called again below, before anything reads the clock. */`);
   L.push('    WCHCube_Init();');
   L.push(`    ${clockUpdate}();`);
+  if (cfg().rcc?.startup) L.push('    Delay_Init();   /* recalibrate for the generated HCLK */');
   L.push('');
   L.push(`    printf("\\r\\n${PROJECT.name} — ${t.variant} (${M.mcu.name}, ${t.package})\\r\\n");`);
   if (r) {
