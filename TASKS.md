@@ -1322,23 +1322,15 @@ bits, and a clock tree that models what the schema can hold.
       comment and writing no bits. Proved on a synthetic part in a real browser: **USBHS_PLL
       480 MHz -> USBFS /10 = 48 MHz**, RM 3.4.13's own worked example, light and dark at 1280
       and 1920 wide, 100 % and 125 %. `app/tests/clockmux.test.js` + `clockmux_ui.test.js`.
-- [ ] (AGENT-2 schema, AGENT-1 data) **CH32H417 RTC: a clock gate that is two bits, and
-      `codegen.periph_clock` holds one per peripheral.** Found by the round-6 peripheral-map
+- [x] (AGENT-2 schema, AGENT-1 data) **CH32H417 RTC: a clock gate that is two bits.** Found by the round-6 peripheral-map
       audit. The EVT enables both in one call -
       `RCC_HB1PeriphClockCmd(RCC_HB1Periph_PWR | RCC_HB1Periph_BKP, ENABLE);` then
       `PWR_BackupAccessCmd(ENABLE);` - at
       `data/sources/H417/Evt/EXAM/RTC/RTC_Calendar/Common/hardware.c:94-95`, repeated at
       :205-206 and :247-248. BKPEN is bit 27 and PWREN bit 28 of RCC_HB1PCENR
       (`CH32H417RM.md:3538` and `:3535`), and there is no `RCC_*Periph_RTC` macro anywhere in
-      `ch32h417_rcc.h` - its complete `RCC_*Periph_*` block is lines 230-307. `bits:` maps one
-      peripheral to one bit and `clockBitOf()` returns one macro, so RTC deliberately has NO
-      entry there: writing BKP alone is a half-enable that reads exactly like a whole one.
-      Until the schema takes a list, the generated C says "RTC has no clock enable bit in
-      codegen.periph_clock - none is written", which is true and visible. Held in
-      `tests/completeness.test.js`'s `OPEN` as `CH32H417.RTC.clock`; the reasoning is in the
-      RTC `notes:` in `data/sources/H417/peripheral_extras.yaml`, where a regeneration
-      reproduces it. Acceptance: enabling the RTC emits both bits in one
-      `RCC_HB1PeriphClockCmd` call, and the `OPEN` entry goes.
+      `ch32h417_rcc.h` - its complete `RCC_*Periph_*` block is lines 230-307.
+      `periph_clock.HB1.combined` now enables both gates in one call.
 - [x] (AGENT-1) **CH32H417: fill the four secondary PLLs and the eight `RCC_CFGR2` muxes in.**
       **2026-09-14: DONE (`dbe4a84`) - all five PLLs, all eight muxes, the clock tab computes a
       real number for every one.** ETH_PLL (500 MHz), USBSS_PLL (125 MHz) and SERDES_PLL (16

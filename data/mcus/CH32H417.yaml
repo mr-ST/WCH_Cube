@@ -9079,9 +9079,7 @@ peripherals:
     signal_pins:
       RTC: [{ pin: PC13, af: 1 }]
     notes: >
-      ITS CLOCK GATE IS TWO BITS, AND `codegen.periph_clock` HOLDS ONE PER PERIPHERAL,
-      so the RTC deliberately has no entry there and the generated C says so instead of
-      writing half of it. The EVT enables both in one call -
+      RTC uses the combined PWR and BKP gate. The EVT enables both in one call -
       `RCC_HB1PeriphClockCmd(RCC_HB1Periph_PWR | RCC_HB1Periph_BKP, ENABLE);` followed by
       `PWR_BackupAccessCmd(ENABLE);` - at
       data/sources/H417/Evt/EXAM/RTC/RTC_Calendar/Common/hardware.c:94-95, and repeats it
@@ -9092,8 +9090,9 @@ peripherals:
       `RCC_*Periph_RTC` macro anywhere in ch32h417_rcc.h: its complete
       `RCC_*Periph_*` block is lines 230-307, and the RTC appears there only as
       `RCC_RTCCLKSource_*` (:226-228) and `RCC_RTCCLKCmd` (:646), which SELECT and run
-      the RTC clock rather than gate the bus interface. Tracked in TASKS.md, owner
-      AGENT-2 for the schema half.
+      the RTC clock rather than gate the bus interface. Generation starts LSI on a
+      fresh domain and leaves an existing non-LSI source alone. It never resets the
+      backup domain. Prescaler and alarm are written only on first configuration.
     params:
       # ch32h417_rtc.h has ZERO typedefs - every row here is applied by CALLING a
       # function, the same shape CH32L103's RTC uses (data/mcus/CH32L103.yaml:1862-
@@ -15125,6 +15124,8 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
+  backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
   mode_bindings:
     CAN1: &can_modes
@@ -15682,6 +15683,7 @@ codegen:
            bits: { DMA1: 0, DMA2: 1, CRC: 6, FMC: 8, RNG: 9, SDMMC: 10, USBHS: 11, USBSS: 12, DVP: 13,
                    ETH: 14, USBFS: 17, UHSIF: 18, USBPD: 19, SERDES: 20, PIOC: 22 } }
     HB1: { register: RCC_HB1PCENR, fn: RCC_HB1PeriphClockCmd, prefix: RCC_HB1Periph_,
+           combined: { RTC: [PWR, BKP] },
            sdk: { I2S2: SPI2, I2S3: SPI3 },
            bits: { TIM2: 0, TIM3: 1, TIM4: 2, TIM5: 3, TIM6: 4, TIM7: 5, USART6: 6, USART7: 7, USART8: 8,
                    LPTIM1: 9, LPTIM2: 10, WWDG: 11, QSPI1: 12, QSPI2: 13, SPI2: 14, SPI3: 15, SPI4: 16,

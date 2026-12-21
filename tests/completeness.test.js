@@ -343,18 +343,6 @@ const ABSENT = {
  */
 const OPEN = {
   'TIM3.params': ['AGENT-1', '`params:` for TIM3, IWDG, WWDG, TKEY, OPA1'],
-  // CH32H417's RTC clock gate is TWO bits and `codegen.periph_clock` holds one per
-  // peripheral, so the part deliberately carries no entry for it rather than writing half
-  // of one. Round-6 peripheral-map audit; the citation chain is on the TASKS.md line and in
-  // the RTC `notes:` in data/sources/H417/peripheral_extras.yaml.
-  //
-  // STAGED, and saying so because the file's CH32L103 CMP2/CMP3 entries above warn about
-  // exactly this: while CH32H417 is in IN_EXTRACTION below, a `clock` cell is a SOFT_CELL
-  // and takes that branch first, so this entry is NOT consulted today and would read like a
-  // working one. It becomes live - with the right owner on it, which AGENT-1's params line
-  // is not - the moment the IN_EXTRACTION entry retires. If the schema takes a list of bits
-  // before then, this goes in the same commit as the entry it excuses.
-  'CH32H417.RTC.clock': ['AGENT-2', 'CH32H417 RTC: a clock gate that is two bits'],
   'IWDG.params': ['AGENT-1', '`params:` for TIM3, IWDG, WWDG, TKEY, OPA1'],
   'WWDG.params': ['AGENT-1', '`params:` for TIM3, IWDG, WWDG, TKEY, OPA1'],
   'TKEY.params': ['AGENT-1', '`params:` for TIM3, IWDG, WWDG, TKEY, OPA1'],
@@ -434,22 +422,6 @@ const excused = (part, pid, cell) =>
  */
 const IN_EXTRACTION = {
   CH32X035: ['AGENT-1', 'CH32X035 extraction: `params:` for the peripherals that have none'],
-  // CH32H417 arrived as a whole new family with 47 RM chapters and 41 SPL headers. Its
-  // PERIPHERAL SET is complete (78 entries, generated from the DS + the SPL headers) and
-  // so are its pins, its clock tree, its 125 vectors and its 73 clock-enable bits, but
-  // `params:` for the ~70 peripherals that have none is real work: each parameter needs
-  // its init-struct field and its option macros verified against ch32h417_*.h, which is
-  // what `tools/verify_sdk_names.py` checks. Declared in-extraction so those cells print
-  // with an owner rather than failing a shared gate for a job nobody has done yet - and
-  // so the day the TASKS.md line is ticked they all become hard failures with no edit
-  // here, which is what stops this table outliving its excuse.
-  // OWNER CORRECTED 2026-09-12 (AGENT-3 -> AGENT-1). This entry excuses `params:` cells,
-  // and `params:` lives in data/mcus/CH32H417.yaml, which the ownership table in
-  // agents/README.md gives to AGENT-1. AGENT-3 may not write those cells even in
-  // principle, so an exemption owned by AGENT-3 named somebody who could never retire
-  // it - an exemption with no route to being closed, which is the failure mode the
-  // owner field exists to prevent. The TASKS.md line was corrected in the same commit.
-  CH32H417: ['AGENT-1', 'CH32H417: `params:` for the peripherals that have none'],
 };
 const SOFT_CELLS = new Set(['params', 'clock']);
 
@@ -466,6 +438,10 @@ test('every peripheral of every real part has settings, params, a clock bit, and
     const clockBits = new Set();
     for (const dom of Object.values((M.codegen || {}).periph_clock || {})) {
       for (const name of Object.keys(dom.bits || {})) clockBits.add(name);
+      for (const [name, gates] of Object.entries(dom.combined || {})) {
+        assert.ok(gates.length && gates.every(key => key in dom.bits), `${part}.${name} invalid clock gates`);
+        clockBits.add(name);
+      }
     }
     // Vectors declare their owner in `peripheral:`. Read that and nothing else —
     // guessing an owner from the vector NAME would be wrong on this part in both
@@ -885,12 +861,12 @@ test('every part declared in-extraction still has a live, UNTICKED TASKS.md line
 });
 
 test('planted break: ticking an IN_EXTRACTION line in TASKS.md expires the exemption and the cells fail', async () => {
-  // Round 6, deliverable B. A COPY of TASKS.md with CH32H417's line ticked - the real file is
+  // Round 6, deliverable B. A COPY of TASKS.md with CH32X035's line ticked - the real file is
   // never touched - then three things must be true: taskState() reads it as ticked, the guard
   // above names the expiry, and the matrix, run in a child process against that copy, goes RED
   // on the cells the exemption used to excuse. The third is the one that matters: it is the
   // promise the exemption made on the day it was written, seen kept.
-  const part = 'CH32H417';
+  const part = 'CH32X035';
   const [, phrase] = IN_EXTRACTION[part];
   const real = fs.readFileSync(TASKS_PATH, 'utf8');
   assert.equal(taskState(real, phrase), 'open', `the baseline TASKS.md line for ${part} is not open, so ticking it proves nothing`);
@@ -917,8 +893,8 @@ test('planted break: ticking an IN_EXTRACTION line in TASKS.md expires the exemp
     { cwd: ROOT, encoding: 'utf8', env: { ...process.env, WCHCUBE_TASKS_MD: ticked }, maxBuffer: 32 * 1024 * 1024 });
   const out = (r.stdout || '') + (r.stderr || '');
   assert.notEqual(r.status, 0, 'the matrix passed with the exemption expired — the cells it excused did not fail');
-  assert.match(out, /IN_EXTRACTION for CH32H417 has expired/, `the matrix's failure does not say the exemption expired:\n${out.slice(-1500)}`);
-  // NOT a count of the printed `CH32H417  <pid>: (params|clock) —` bullet lines: `assert.empty`
+  assert.ok(out.includes(`IN_EXTRACTION for ${part} has expired`), `the matrix's failure does not say the exemption expired:\n${out.slice(-1500)}`);
+  // NOT a count of the printed `<part>  <pid>: (params|clock) —` bullet lines: `assert.empty`
   // (tests/lib/harness.js) shows at most 40 of them and appends "... and N more", and the
   // runner's own failure printer then caps the whole body at 45 LINES on top of that - so a
   // bullet-line regex silently reads a DISPLAY LIMIT as the count (found AGENT-1, STATUS §3,
@@ -926,12 +902,12 @@ test('planted break: ticking an IN_EXTRACTION line in TASKS.md expires the exemp
   // `assert.empty` puts the TRUE, untruncated `list.length` in its own message header before
   // any of that truncation happens, and — because the untouched suite is ALL GREEN (§1: 0
   // failures across every part before this plant) — every cell that header counts here is one
-  // this plant caused, so the header total IS the exact CH32H417 count, not an approximation.
+  // this plant caused, so the header total IS the exact count, not an approximation.
   const total = out.match(/peripheral cells that are neither filled in nor declared absent in ABSENT \((\d+)\)/);
   assert.ok(total, `expected assert.empty's own untruncated count in its message header, found:\n${out.slice(-1500)}`);
   const cells = Number(total[1]);
   assert.ok(cells >= 1, `expected the excused cells to be listed as failures, found ${cells}:\n${out.slice(-1500)}`);
-  console.log(`      planted refusal (matrix): ${cells} CH32H417 cell(s) failed once the line was ticked`);
+  console.log(`      planted refusal (matrix): ${cells} ${part} cell(s) failed once the line was ticked`);
 });
 
 test('every cell parked in OPEN still has a live TASKS.md line', () => {

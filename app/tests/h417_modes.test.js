@@ -96,6 +96,17 @@ test('H417 SMBus requires a role instead of silently producing I2C', () => {
   }
 });
 
+test('H417 RTC gates both interfaces, synchronizes writes and preserves a retained domain', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('RTC', 'Wakeup', 'Output on RTC pin');
+  const body = initBody(e, 'RTC');
+  assert.match(body, /RCC_HB1PeriphClockCmd\(RCC_HB1Periph_PWR \| RCC_HB1Periph_BKP, ENABLE\);/);
+  assert.match(body, /source != RCC_RTCSEL_NOCLOCK && source != RCC_RTCSEL_LSI\) return;/);
+  assert.match(body, /PWR_BackupAccessCmd\(ENABLE\);[\s\S]*LSIRDY[\s\S]*RCC_RTCCLKConfig[\s\S]*RCC_RTCCLKCmd[\s\S]*RTC_WaitForSynchro/);
+  assert.match(body, /if \(source == RCC_RTCSEL_NOCLOCK\) \{\s*RTC_SetPrescaler\(40000\);\s*RTC_WaitForLastTask\(\);\s*RTC_SetAlarm\(0\);\s*RTC_WaitForLastTask\(\);\s*\}/);
+  assert.doesNotMatch(body, /BackupReset|BKP_DeInit|RTC_SetCounter/);
+});
+
 test('H417 SDMMC width follows the selected bus through changes and reload', () => {
   const e = fresh('CH32H417', 'QFN128');
   checkModes(e, 'SDMMC', 'Mode', {

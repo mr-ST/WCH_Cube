@@ -1652,6 +1652,11 @@ QFN20 and QFN12 packages by name while both bond PC16 and PC17.
 
 ## `codegen`
 
+`periph_clock.<bus>.combined` maps a peripheral to existing gate names on that
+bus. `backup_rtc_lsi: RTC` selects LSI on an unconfigured domain only. Retained
+LSI resumes without rewriting the alarm or prescaler; other sources are left
+to the application. No backup reset is generated.
+
 `mode_bindings` maps peripheral → setting → choice → parameter keys and values.
 `ChannelN` targets channel N; other settings target the peripheral. Selecting a
 choice applies its fields as one undo step. Loading a project never enables an
