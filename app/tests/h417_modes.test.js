@@ -1,5 +1,30 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 MCO drives PB0 AF0, starts the selected source and preserves ADC selection', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ preSrc: { ADC: 'ADC_PLL' } });
+  const choices = ['SYSCLK', 'HSI', 'HSE', 'PLLCLK/2', 'UTMI clock', 'USBSS_PLL/2', 'ETH_PLL/8', 'SERDES_PLL/16'];
+  const ready = [null, null, 'HSERDY', 'PLLRDY', 'USBHS_PLLRDY', 'USBSS_PLLRDY', 'ETH_PLLRDY', 'SERDES_PLLRDY'];
+  for (const [index, choice] of choices.entries()) {
+    e.setSetting('RCC', 'Master Clock Output (MCO)', choice);
+    const c = initBody(e, 'RCC');
+    const word = e.rccWord();
+    assert.equal(word.value >>> 24 & 15, index + 4, choice);
+    assert.equal(word.value >>> 31, 1);
+    assert.equal(word.value >>> 23 & 1, choice === 'UTMI clock' ? 1 : 0);
+    assert.ok(c.includes(`| 0x${word.value.toString(16).toUpperCase()}U;`), choice);
+    if (ready[index]) assert.ok(c.includes(`& RCC_${ready[index]}) == 0U`), choice);
+    const gpio = initBody(e, 'GPIO');
+    assert.ok(gpio.includes('GPIO_PinAFConfig(GPIOB, GPIO_PinSource0, GPIO_AF0);'));
+    assert.ok(gpio.includes('GPIO_Mode_AF_PP') && gpio.includes('GPIO_Speed_Very_High'));
+  }
+  e.setGpioField('PB0', 'speed', 'High');
+  assert.ok(initBody(e, 'GPIO').includes('GPIO_Speed_High'));
+  e.setSetting('RCC', 'Master Clock Output (MCO)', 'Disable');
+  assert.ok(!initBody(e, 'GPIO').includes('GPIO_PinAFConfig(GPIOB, GPIO_PinSource0'));
+  assert.equal(e.rccWord().value >>> 24 & 15, 0);
+});
+
 test('H417 USART diagnostics follow HCLK and the EVT intermediate divider precision', () => {
   const e = fresh('CH32H417');
   for (const pid of ['USART1', 'USART8']) {

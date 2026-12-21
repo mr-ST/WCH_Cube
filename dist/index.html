@@ -16497,7 +16497,7 @@ codegen:
   # debug pads; only the GPIO configuration is skipped.
   skip_signals:
     SYS: true
-    RCC: true
+    RCC: [XI, XO, OSC32_IN, OSC32_OUT]
     USBFS: [DP, DM, VBUS, ID]
     USBHS: [DP, DM]
     USBSS: [TXA, TXB, RXA, RXB]
@@ -16626,6 +16626,17 @@ codegen:
   # RCC clock registers: RM 3.4.2/3/13/14; ch32h417.h:7411-7686,7912-8234.
   rcc:
     register: "RCC->CFGR0"
+    # CH32H417RM.md:1787-1803,2177-2219; EXAM/RCC/Get_CLK/Common/hardware.c:26-32.
+    # UTMI: EXAM/USBHS/DEVICE/CH372Device/Common/ch32h417_usbhs_device.c:173-181.
+    mco:
+      peripheral: RCC
+      setting: Master Clock Output (MCO)
+      speed: Very high
+      lsb: 24
+      bits: 4
+      values: { Disable: 0, SYSCLK: 4, HSI: 5, HSE: 6, PLLCLK/2: 7, UTMI clock: 8, USBSS_PLL/2: 9, ETH_PLL/8: 10, SERDES_PLL/16: 11 }
+      sources: { SYSCLK: SYSCLK, HSI: HSI, HSE: HSE, PLLCLK/2: PLLCLK, UTMI clock: USBHS_PLL_CLK, USBSS_PLL/2: USBSS_PLL_CLK, ETH_PLL/8: ETH_PLL_CLK, SERDES_PLL/16: SERDES_PLL_CLK }
+      gates: { UTMI clock: { lsb: 23, bits: 1 } }
     sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, USBSS_PLL_CLK: 2 } }
     startup:
       status_mask: RCC_SWS
@@ -40642,7 +40653,8 @@ const gpioSpeedIsChoice = () => gpioSpeeds().length > 1;
 // The speed name to USE for a pin, given whatever S.gpio[pin].speed holds. A part with
 // one speed always answers with that one, so a .wchproj saved when the app still offered
 // "High" opens as "30 MHz" rather than carrying a name the part cannot express.
-function gpioSpeedFor(stored) {
+function gpioSpeedFor(stored, claims) {
+  if (!stored && claims?.some(c => c.signal === 'RCC_MCO')) stored = M.codegen?.rcc?.mco?.speed;
   const list = gpioSpeeds();
   if (!list.length) return stored || null;
   if (list.length === 1) return list[0].name;
@@ -42135,7 +42147,7 @@ const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hclk : fir
  * feeding" is a DISPLAY fact (dashed and dimmed) — it never means the user may
  * not pick it.
  */
-function feedingSet(c, k) {
+function feedingSet(c, k, mcoSource) {
   const on = new Set(['SYSCLK']);
   const fp = firstPre(c);
   const plls = pllList(c);
@@ -42146,6 +42158,8 @@ function feedingSet(c, k) {
   //    SYSCLK comes from somewhere else (USB on the dummy part, USBFS on H417).
   const want = new Set();
   if (byOutput[k.sys]) want.add(byOutput[k.sys].id); else on.add(k.sys);
+  if (byOutput[mcoSource]) want.add(byOutput[mcoSource].id);
+  else if (mcoSource) on.add(mcoSource);
   for (const [name, v] of Object.entries(c.prescalers || {})) {
     const s = tapSource(v, name, k);
     if (s && byOutput[s]) want.add(byOutput[s].id);
@@ -42305,7 +42319,9 @@ function clockCalc(m = M, s = S) {
   out.PLLCLK = sysPll ? sysPll.out : 0;
   // Which nodes carry a clock decides whether an INPUT limit counts: a PLL nobody uses
   // is off, and its reference being wrong for it is not a fault of this configuration.
-  const on = feedingSet(c, k);
+  const mco = m.codegen?.rcc?.mco;
+  if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
+  const on = feedingSet(c, k, out.mcoSource);
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);
@@ -47670,7 +47686,7 @@ function gpioPlan() {
       const mode = eff.mode, inferred = eff.inferred;
       const pull = g.pull || 'No pull';
       const m2 = modeMacro(mode, pull);
-      const speed = gpioSpeedFor(g.speed);
+      const speed = gpioSpeedFor(g.speed, usable);
 
       // Constraints - the third consumer, and the last line of defence. The GPIO
       // table does not offer a forbidden value and `compute()` reports one that got
@@ -48107,6 +48123,13 @@ function rccWord(r) {
   const w = rccWordBuilder(c.register || 'RCC->CFGR0');
   const put = w.put, parts = w.parts;
   put(c.sw, k.sys, 'SYSCLK source');
+  if (c.mco?.sources) {
+    // RCC_MCOConfig writes the whole high byte, including the ADC source bit.
+    const choice = S.periph[c.mco.peripheral].settings[c.mco.setting];
+    put(c.mco, choice, 'MCO source');
+    const gate = c.mco.gates?.[choice];
+    if (gate) put(gate, 1, 'MCO clock gate');
+  }
   if (c.pllsrc && M.clock.pll) put(c.pllsrc, M.clock.pll.inputs[k.pllIn].source, 'PLL input');
   else if (!c.pllsrc && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
     // A part with a PLL and no `pllsrc:` encoding used to land here SILENTLY: the word
@@ -48557,6 +48580,7 @@ function rccStartupLines(spec, words, r) {
     done.add(node);
   }
   visit(k.sys);
+  visit(r.mcoSource);
   for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
     const ref = periphKernelClockRef(pid, c);
     visit(typeof ref === 'string' ? ref : ref?.source);
@@ -50364,7 +50388,7 @@ function pinRows() {
       signal: info ? info.label : (type === 'io' ? '' : type.toUpperCase()),
       mode: info ? (g.mode || (info.claims.some(c => c.who !== 'GPIO') ? 'Alternate Function Push Pull' : 'Input')) : '',
       pull: info ? (g.pull || 'No pull') : '',
-      speed: info ? (gpioSpeedFor(g.speed) || '') : '',
+      speed: info ? (gpioSpeedFor(g.speed, info.claims) || '') : '',
       label: g.label || '',
       conflict: !!(info && info.state === 'conflict'),
       planningOnly: !!(info && info.claims.some(c => planningOnlyPids.has(c.who))),
@@ -56100,7 +56124,7 @@ document.getElementById('cbody').addEventListener('change', e => {
 function gpioTable(pinsList) {
   const speeds = typeof gpioSpeeds === 'function' ? gpioSpeeds() : [];
   const speedIsChoice = typeof gpioSpeedIsChoice === 'function' ? gpioSpeedIsChoice() : speeds.length > 1;
-  const speedOf = g => (typeof gpioSpeedFor === 'function' ? gpioSpeedFor(g.speed) : g.speed) || (speeds[0] || {}).name || '';
+  const speedOf = (g, claims) => (typeof gpioSpeedFor === 'function' ? gpioSpeedFor(g.speed, claims) : g.speed) || (speeds[0] || {}).name || '';
   const rows = pinsList.slice().sort(pinSort).map(pin => {
     const i = E.pins[pin] || { state: '', label: '', claims: [] }, g = S.gpio[pin] || {}, num = pinNum(pin);
     // THE SAME derivation the conflict engine reports and the generator emits
@@ -56162,7 +56186,7 @@ function gpioTable(pinsList) {
         + `into the input mode macro, so this column applies to an input pin only`
         + `${g.pull ? ` (${g.pull} is remembered for when this pin is an input again)` : ''}`)}">—</td>`;
     const speedCell = !speeds.length ? ''
-      : (speedIsChoice || untouched) ? cell('speed', speedOf(g))
+      : (speedIsChoice || untouched) ? cell('speed', speedOf(g, i.claims))
         : `<td class="fixedval" title="${attr(`${M.mcu.name} has one output speed${speeds[0].macro ? ` (${speeds[0].macro})` : ''}, so there is nothing to choose`)}">${esc(speedOf(g))}</td>`;
     return `<tr><td>${pinLabel(pin)} <span style="color:var(--muted)">(${num})</span></td><td${i.state === 'conflict' ? ' style="color:var(--bad)"' : ''}>${i.label}</td>
       ${cell('mode', g.mode || defMode)}${pullCell}${speedCell}

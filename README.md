@@ -85,6 +85,10 @@ configuring wake sources. On CH32L103, check `WCHCube_RTC_Ready` before using RT
 the first setup uses the selected LSE crystal or otherwise LSI. For a nominal
 1 Hz tick set the prescaler to 32767 (LSE) or 39999 (40 kHz LSI).
 
+On CH32H417, select **Master Clock Output (MCO)** in RCC to drive PB0 (AF0).
+The generator starts the selected source and preserves the ADC clock selection.
+Check the board oscillator before using HSE or a PLL fed by HSE.
+
 On CH32H417, the USART preview follows the EVT driver's divider rounding.
 Problems warns when the requested rate exceeds the 16x sampling budget
 (HCLK/16). The saved request is not clamped.

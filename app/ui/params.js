@@ -723,7 +723,7 @@ document.getElementById('cbody').addEventListener('change', e => {
 function gpioTable(pinsList) {
   const speeds = typeof gpioSpeeds === 'function' ? gpioSpeeds() : [];
   const speedIsChoice = typeof gpioSpeedIsChoice === 'function' ? gpioSpeedIsChoice() : speeds.length > 1;
-  const speedOf = g => (typeof gpioSpeedFor === 'function' ? gpioSpeedFor(g.speed) : g.speed) || (speeds[0] || {}).name || '';
+  const speedOf = (g, claims) => (typeof gpioSpeedFor === 'function' ? gpioSpeedFor(g.speed, claims) : g.speed) || (speeds[0] || {}).name || '';
   const rows = pinsList.slice().sort(pinSort).map(pin => {
     const i = E.pins[pin] || { state: '', label: '', claims: [] }, g = S.gpio[pin] || {}, num = pinNum(pin);
     // THE SAME derivation the conflict engine reports and the generator emits
@@ -785,7 +785,7 @@ function gpioTable(pinsList) {
         + `into the input mode macro, so this column applies to an input pin only`
         + `${g.pull ? ` (${g.pull} is remembered for when this pin is an input again)` : ''}`)}">—</td>`;
     const speedCell = !speeds.length ? ''
-      : (speedIsChoice || untouched) ? cell('speed', speedOf(g))
+      : (speedIsChoice || untouched) ? cell('speed', speedOf(g, i.claims))
         : `<td class="fixedval" title="${attr(`${M.mcu.name} has one output speed${speeds[0].macro ? ` (${speeds[0].macro})` : ''}, so there is nothing to choose`)}">${esc(speedOf(g))}</td>`;
     return `<tr><td>${pinLabel(pin)} <span style="color:var(--muted)">(${num})</span></td><td${i.state === 'conflict' ? ' style="color:var(--bad)"' : ''}>${i.label}</td>
       ${cell('mode', g.mode || defMode)}${pullCell}${speedCell}
