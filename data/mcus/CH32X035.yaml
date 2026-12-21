@@ -3735,6 +3735,19 @@ nvic:
 # Code generation - the family-level names, every one checked against the X035 EVT
 # headers by tools/verify_sdk_names.py.
 codegen:
+  # ch32x035_tim.c:124-132,173-178,218-223 (TIM1 and TIM2).
+  mode_bindings:
+    TIM1: &advanced_pwm
+      Channel1:
+        PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &pair_pwm { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+      Channel2:
+        PWM Generation CH2: *main_pwm
+        PWM Generation CH2 CH2N: *pair_pwm
+      Channel3:
+        PWM Generation CH3: *main_pwm
+        PWM Generation CH3 CH3N: *pair_pwm
+    TIM2: *advanced_pwm
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }

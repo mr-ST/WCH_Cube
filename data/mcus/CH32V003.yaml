@@ -2797,6 +2797,21 @@ gpio:
 # -----------------------------------------------------------------------------
 # Code generation — register encodings the generator cannot derive from the model.
 codegen:
+  # ch32v00x_tim.c:117-125 (CC1E and CC1NE).
+  mode_bindings:
+    TIM1:
+      Channel1:
+        PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &pair_pwm { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+        PWM Generation CH1N only: &n_pwm { outputstate: Disable, outputnstate: Enable, ocmode: *pwm }
+      Channel2:
+        PWM Generation CH2: *main_pwm
+        PWM Generation CH2 CH2N: *pair_pwm
+        PWM Generation CH2N only: *n_pwm
+      Channel3:
+        PWM Generation CH3: *main_pwm
+        PWM Generation CH3 CH3N: *pair_pwm
+        PWM Generation CH3N only: *n_pwm
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
