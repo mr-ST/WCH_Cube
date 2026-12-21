@@ -108,5 +108,6 @@ export function snapshot(S) {
 
 const registry = [];
 export function test(name, fn) { registry.push({ name, fn }); }
+export function perfTest(name, fn) { registry.push({ name, fn, perf: true }); }
 export function collected() { return registry; }
 export function currentFile(url) { return path.relative(ROOT, fileURLToPath(url)).replace(/\\/g, '/'); }

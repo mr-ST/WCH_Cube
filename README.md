@@ -322,13 +322,16 @@ count matches the pin table. Use `--strict` to treat warnings as errors.
 
 ```bash
 npm install     # jsdom + js-yaml, test-only
-npm test        # builds, then runs every suite (about a minute)
+npm test        # builds, then runs functional checks
 npm run test:full  # also builds every fixture's project with PlatformIO
+npm run test:perf  # serial timing checks only; exits nonzero on a missed budget
 ```
 
 `npm test` runs `node tests/run.js`, which executes the engine unit tests in `app/tests/` and
 the QA suites in `tests/` — around seventy suites in all. Each file runs in its own process,
-several at once (`WCHCUBE_JOBS` sets how many); the timing checks run alone at the end. The
+several at once (`WCHCUBE_JOBS` sets how many). The separate `--perf` run checks
+5 ms for `compute()` and 100 ms for jsdom rendering (not browser paint). CI reports
+timings in an advisory job. They do not block functional checks, firmware or releases. The
 PlatformIO builds are `slowTest()`s: only `--full` runs them. The ones worth knowing about:
 
 | Suite | What it protects |
