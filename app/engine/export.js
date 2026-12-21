@@ -1047,6 +1047,12 @@ function readmeMd(t) {
   L.push('| `src/main.c` | **You**, after the first generation. Code between `/* USER CODE BEGIN x */` and `/* USER CODE END x */` survives regeneration. |');
   L.push('| `platformio.ini` | **You.** Written once. |');
   L.push('');
+  const actions = (E || compute()).resourceIssues.filter(i => i.kind === 'manual');
+  if (actions.length) {
+    L.push('## Manual firmware steps', '');
+    for (const action of actions) L.push(`- ${action.text}`);
+    L.push('');
+  }
   L.push('## The clock, and why it is set twice');
   L.push('');
   L.push('The board file gives `SystemInit()` a SYSCLK before `main()` runs, then');

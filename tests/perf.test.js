@@ -35,7 +35,7 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, assert, fresh, eng, ROOT } from '../app/tests/_harness.js';
+import { test, perfTest, assert, fresh, ROOT } from '../app/tests/_harness.js';
 import { boot } from './lib/app.js';
 
 const COMPUTE_BUDGET_MS = 5;
@@ -43,7 +43,7 @@ const RENDER_BUDGET_MS = 100;
 
 /** Every real, shipped part's largest package — `WCH-DUMMY32-C8` excluded, the
  *  same filter `glossary.test.js`/`power.test.js` use for "a real part". */
-function largestRealPackage() {
+function largestRealPackage(eng) {
   let best = { mcu: null, pkg: null, pins: 0 };
   for (const f of fs.readdirSync(path.join(ROOT, 'data', 'mcus'))) {
     if (!f.endsWith('.yaml')) continue;
@@ -73,9 +73,9 @@ function machineLine() {
   return `${cpu.model || 'unknown CPU'} x${os.cpus().length}, node ${process.version}, ${process.platform}/${process.arch}`;
 }
 
-test('compute() on the largest real package stays well under budget', () => {
+perfTest('compute() on the largest real package stays well under budget', () => {
   const e = fresh();
-  const { mcu, pkg, pins } = largestRealPackage();
+  const { mcu, pkg, pins } = largestRealPackage(e);
   assert.ok(mcu, 'no real part found under data/mcus/ - largestRealPackage() found nothing to measure');
   e.loadMcu(mcu);
   e.setPackage(pkg);
@@ -95,14 +95,19 @@ test('compute() on the largest real package stays well under budget', () => {
     `compute() fastest run ${s.min.toFixed(2)}ms exceeds the ${COMPUTE_BUDGET_MS}ms budget on ${mcu}/${pkg} (${fmt(s)})`);
 });
 
-test('a full render (jsdom, no layout engine) on the largest real package stays well under budget', () => {
-  const { mcu, pkg, pins } = largestRealPackage();
+function renderLargest(measure) {
+  const { mcu, pkg, pins } = largestRealPackage(fresh());
   assert.ok(mcu, 'no real part found under data/mcus/ - largestRealPackage() found nothing to measure');
 
   const a = boot({ viewport: { width: 1920, height: 1080 } });
   try {
     a.loadMcu(mcu);
     a.setPackage(pkg);
+    if (!measure) {
+      a.ev('renderAll(true)');
+      assert.deepEqual(a.problems(), []);
+      return;
+    }
     for (let i = 0; i < 5; i++) a.ev('renderAll(true)');   // warm-up, discarded
 
     const N = 30;
@@ -120,4 +125,7 @@ test('a full render (jsdom, no layout engine) on the largest real package stays 
   } finally {
     a.close();
   }
-});
+}
+
+test('the largest real package renders without console problems', () => renderLargest(false));
+perfTest('a full render (jsdom, no layout engine) on the largest real package stays well under budget', () => renderLargest(true));

@@ -1,11 +1,11 @@
 // engine.js — the conflict engine. This is the feature the whole app exists for,
 // so every branch of compute() has a case here.
-import { test, assert, fresh, rng } from './_harness.js';
+import { test, perfTest, assert, fresh, rng } from './_harness.js';
 
 const pinsOf = (e, pid) => Object.entries(e.E.pins)
   .filter(([, v]) => v.claims.some(c => c.who === pid)).map(([k]) => k).sort();
 
-test('compute() stays under 5 ms on the biggest bundled package', () => {
+function computeFullyEnabled(measure) {
   const e = fresh();
   let worst = 0, worstWhere = '';
   for (const mcu of Object.keys(e.MCU_FILES)) {
@@ -20,11 +20,16 @@ test('compute() stays under 5 ms on the biggest bundled package', () => {
       }
     }
     e.compute();
+    if (!measure) continue;
     const per = fastestMs(e.compute);
+    console.log(`      ${mcu} ${biggest}, all enabled: ${per.toFixed(2)} ms`);
     if (per > worst) { worst = per; worstWhere = `${mcu} ${biggest}`; }
   }
-  assert.ok(worst < 5, `compute() took ${worst.toFixed(2)} ms on ${worstWhere} (budget 5 ms)`);
-});
+  if (measure) assert.ok(worst < 5, `compute() took ${worst.toFixed(2)} ms on ${worstWhere} (budget 5 ms)`);
+}
+
+test('compute() handles all settings on the biggest bundled packages', () => computeFullyEnabled(false));
+perfTest('compute() stays under 5 ms on the biggest bundled package', () => computeFullyEnabled(true));
 
 test('a freshly opened part has no conflicts', () => {
   const e = fresh();
@@ -348,7 +353,7 @@ function bigPart() {
   return { mcu: { name: 'BIG144', default_package: 'LQFP144' }, packages, pins, peripherals };
 }
 
-test('compute() stays under 5 ms on a 144-pin part with everything switched on', () => {
+function loaded144() {
   const e = fresh();
   e.loadMcu(bigPart());
   assert.equal(Object.keys(e.pkgPins()).length, 144);
@@ -356,8 +361,15 @@ test('compute() stays under 5 ms on a 144-pin part with everything switched on',
   const E = e.compute();
   assert.ok(Object.keys(E.pins).length > 50, 'the part is actually loaded up');
   assert.ok(E.conflicts.length > 0, 'and contended, which is the expensive path');
+  return e;
+}
 
+test('compute() detects contention on a fully enabled 144-pin part', loaded144);
+
+perfTest('compute() stays under 5 ms on a 144-pin part with everything switched on', () => {
+  const e = loaded144();
   for (let i = 0; i < 5; i++) e.compute();                 // warm up
   const per = fastestMs(e.compute);
+  console.log(`      synthetic 144-pin, all enabled: ${per.toFixed(2)} ms`);
   assert.ok(per < 5, `compute() took ${per.toFixed(2)} ms on a 144-pin part (budget 5 ms)`);
 });

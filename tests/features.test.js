@@ -299,6 +299,22 @@ test('code comparisons distinguish generation from the previous edit and reset o
   } finally { a.close(); }
 });
 
+test('Problems links a manual firmware step to its owner and clears it on disable', () => {
+  const a = boot();
+  try {
+    a.window.setSetting('USBFS', 'Mode', 'Device (FS)');
+    a.window.renderAll();
+    a.document.getElementById('issues-btn').click();
+    const panel = a.document.getElementById('issues-pop');
+    assert.match(panel.textContent, /Configure in firmware:.*pull-up/);
+    panel.querySelector('[data-iss-jump="USBFS"]').click();
+    assert.match(a.document.getElementById('ptitle').textContent, /USBFS/);
+    a.window.setSetting('USBFS', 'Mode', 'Disable');
+    a.window.renderAll();
+    assert.equal(a.document.getElementById('issues-btn').hidden, true);
+  } finally { a.close(); }
+});
+
 test('Problems panel lists warnings, jumps to owner, and runs one-click fixes', () => {
   const a = boot();
   try {

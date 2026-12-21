@@ -1657,6 +1657,12 @@ bus. `backup_rtc_lsi: RTC` selects LSI on an unconfigured domain only. Retained
 LSI resumes without rewriting the alarm or prescaler; other sources are left
 to the application. No backup reset is generated.
 
+`manual_steps` maps peripheral IDs to firmware instructions for enabled blocks.
+`single_bank` identifies a chip-select checkbox setting, its NORSRAM choices
+and the scalar bank parameter. Additional selected banks need manual init.
+These warnings and applicable `sdk_manual`/`sdk_none` fields appear in Problems
+and the generated README, not as compiler errors.
+
 `mode_bindings` maps peripheral → setting → choice → parameter keys and values.
 Instance settings target their declared instance (including zero); other settings
 target the peripheral. A list preserves any listed value, otherwise the first

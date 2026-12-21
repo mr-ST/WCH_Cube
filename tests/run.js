@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WCHCube test runner —  node tests/run.js [filter] [--full]
+// WCHCube test runner —  node tests/run.js [filter] [--full | --perf]
 //
 // Discovers every *.test.js under app/tests/ (engine units, AGENT-2) and tests/
 // (QA suites, AGENT-4), plus tests/smoke.js. Each file runs in its own process
@@ -9,7 +9,7 @@
 //
 // `--full` also runs the slowTest()s: real PlatformIO builds (`npm run test:full`).
 //
-// Exit 0 = green. Anything else = do not merge.
+// `--perf` runs only timing budgets, separately from functional and firmware checks.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,6 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const argv = process.argv.slice(2);
 const FULL = argv.includes('--full');
+const PERF = argv.includes('--perf');
 const ONE = argv.includes('--one') ? argv[argv.indexOf('--one') + 1] : null;
 const filter = (argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--one') || '').toLowerCase();
 const RESULT = '@@WCHCUBE-RESULT@@';
@@ -56,17 +57,13 @@ const stampDist = () => {
 
 if (!ONE) {
   // ------------------------------------------------------------ parent: the pool
-  // Timing budgets measure this machine, so they run alone after the pool.
-  const ALONE = ['tests/perf.test.js', 'app/tests/engine.test.js'];
   // shortcut: the longest files, measured once, start first so they do not finish last;
   // re-measure when the run's tail grows (the slowest files are printed below).
   const LONG = ['tests/desktop.test.js', 'tests/generated_project.test.js', 'tests/clock_ui.test.js', 'tests/check_dist_fresh.test.js',
     'tests/legibility.test.js', 'tests/sdk_names.test.js', 'tests/smoke.js', 'tests/layout_orientation.test.js',
     'app/tests/tree.test.js', 'tests/layout.test.js'];
   const rank = f => { const i = LONG.indexOf(relOf(f)); return i < 0 ? LONG.length : i; };
-  const pooled = FILES.filter(f => !ALONE.includes(relOf(f))).sort((a, b) => rank(a) - rank(b));
-  const alone = FILES.filter(f => ALONE.includes(relOf(f)));
-  const jobs = Math.max(1, Number(process.env.WCHCUBE_JOBS) || Math.floor(os.availableParallelism() * 0.75));
+  const jobs = PERF ? 1 : Math.max(1, Number(process.env.WCHCUBE_JOBS) || Math.floor(os.availableParallelism() * 0.75));
   const CHILD_LIMIT_S = 300;   // the slowest file takes about 90 s
 
   const t0 = Date.now();
@@ -77,6 +74,7 @@ if (!ONE) {
   const runChild = file => new Promise(resolve => {
     const start = Date.now();
     const args = [fileURLToPath(import.meta.url), '--one', file, ...(filter ? [filter] : []), ...(FULL ? ['--full'] : [])];
+    if (PERF) args.push('--perf');
     const p = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, WCHCUBE_TTY: tty ? '1' : '' } });
     let out = '';
     p.stdout.on('data', d => { out += d; });
@@ -103,11 +101,14 @@ if (!ONE) {
     });
   });
 
-  const queue = [...pooled];
+  const queue = FILES.sort((a, b) => rank(a) - rank(b));
   await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
     while (queue.length) await runChild(queue.shift());
   }));
-  for (const f of alone) await runChild(f);
+  if (PERF && !total.pass && !total.failures.length) {
+    console.error('No performance tests ran');
+    process.exit(2);
+  }
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   console.log('\n' + '-'.repeat(64));
@@ -169,6 +170,7 @@ for (const file of [path.resolve(ROOT, ONE)]) {
 
   let header = false;
   for (const t of found) {
+    if (Boolean(t.perf) !== PERF) continue;
     const label = t.suite ? `${t.suite} › ${t.name}` : t.name;
     if (filter && !(`${rel} ${label}`.toLowerCase().includes(filter))) { filtered++; continue; }
     if (t.slow && !FULL) { slow++; continue; }

@@ -24,7 +24,7 @@ import {
 } from './model.js';
 import { record, batch } from './history.js';
 import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
-import { adcPair, paramDefaults, paramValue, channelParamValue, setParam, setChannelParam,
+import { adcPair, paramDefaults, paramDefs, paramApplies, paramValue, channelParamValue, setParam, setChannelParam,
   channelParamBlocks, paramInstances } from './params.js';
 import { hseFeedsSysclk, pllList, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
@@ -86,7 +86,12 @@ export function compute() {
       }
     }
   }
+  for (const [pid, defs] of generationChecks()) {
+    if (isEnabled(pid)) addGenerationIssues(pid, defs, resources.issues);
+  }
   for (const r of resources.issues) {
+    // Firmware tasks belong in Problems, not in the configuration errors used by --strict.
+    if (r.kind === 'manual') continue;
     for (const owner of r.owners) {
       if (owner === 'GPIO' || !M.peripherals[owner]) continue;
       (issues[owner] ||= []).push(r.text);
@@ -428,6 +433,45 @@ function findSetting(pid, setting) {
   const s = (p.settings || []).find(x => x.name === setting);
   if (!s) throw new Error(`${pid} has no setting "${setting}"`);
   return s;
+}
+
+// Index only model data. Applicability and selected values can change on every edit.
+const generationIndex = new WeakMap();
+function generationChecks() {
+  if (generationIndex.has(M)) return generationIndex.get(M);
+  const checks = new Map();
+  const cfg = M.codegen || {};
+  for (const pid of Object.keys(M.peripherals)) {
+    const defs = paramDefs(pid).filter(d => !d.readonly && (d.sdk_manual || d.sdk_none ||
+      cfg.init_structs?.[d.struct]?.setting_fields));
+    if (defs.length || cfg.manual_steps?.[pid] || cfg.single_bank?.[pid]) checks.set(pid, defs);
+  }
+  generationIndex.set(M, checks);
+  return checks;
+}
+
+function addGenerationIssues(pid, candidates, issues) {
+  const settings = S.periph[pid].settings;
+  const cfg = M.codegen || {};
+  const defs = candidates.filter(d => paramApplies(pid, d));
+  for (const struct of new Set(defs.map(d => d.struct).filter(Boolean))) {
+    const bindings = cfg.init_structs?.[struct]?.setting_fields;
+    for (const [name, choices] of Object.entries(bindings || {})) {
+      const error = choices[settings[name]]?.error;
+      if (error) issues.push({ kind: 'setting', severity: 'conflict', owners: [pid], text: `${pid}: ${error}` });
+    }
+  }
+  const warn = text => issues.push({ kind: 'manual', severity: 'warning', owners: [pid], text: `${pid}: ${text}` });
+  const manual = defs.filter(d => d.sdk_manual || d.sdk_none);
+  if (manual.length) warn(`Configure in firmware: ${manual.map(d => d.name).join(', ')}. See Parameter Settings for details.`);
+  const note = cfg.manual_steps?.[pid];
+  if (note) warn(note);
+  const bank = cfg.single_bank?.[pid];
+  if (bank) {
+    const selected = paramValue(pid, bank.param);
+    const extra = [...settings[bank.setting]].filter(cs => bank.choices.includes(cs) && cs !== selected);
+    if (extra.length) warn(`Only ${selected} is initialized for NORSRAM. Change the bank or initialize ${extra.join(', ')} separately.`);
+  }
 }
 
 function modeBindings(pid, setting, choice) {

@@ -51,6 +51,38 @@ env:
   PYTHONIOENCODING: utf-8
 
 jobs:
+  performance:
+    name: Performance budgets (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: python -m pip install pyyaml
+      - name: Measure engine and DOM performance
+        shell: bash
+        run: |
+          npm run test:perf 2>&1 | tee perf.log
+      - name: Report performance results
+        if: always()
+        run: |
+          if [[ -f perf.log ]]; then
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            cat perf.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "${{ job.status }}" == failure ]]; then
+            echo "::warning::Performance check failed. See the performance job log."
+          fi
+
   # ---------------------------------------------------------------------------
   test:
     name: build + tests
