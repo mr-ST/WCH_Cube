@@ -141,6 +141,9 @@ peripherals:
       it_break: 'No'
       it_com: 'No'
     channel_params:
+      '1':
+        outputstate: Enable
+        outputnstate: Enable
       '2':
         ic_polarity: Falling edge
         ic_prescaler: Every 2nd edge (/2)

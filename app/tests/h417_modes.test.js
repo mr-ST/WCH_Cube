@@ -19,6 +19,39 @@ function checkModes(e, pid, setting, cases) {
   }
 }
 
+test('H417 CAN modes select BTIMR bits and refuse contradictory saved parameters', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pid of ['CAN1', 'CAN2', 'CAN3']) {
+    checkModes(e, pid, 'Mode', {
+      Silent: { CAN_Mode: 'CAN_Mode_Silent' },
+      'Loopback and Silent': { CAN_Mode: 'CAN_Mode_Silent_LoopBack' },
+      Loopback: { CAN_Mode: 'CAN_Mode_LoopBack' },
+      Normal: { CAN_Mode: 'CAN_Mode_Normal' },
+    });
+    e.setSetting(pid, 'Mode', 'Disable');
+  }
+  e.setSetting('CAN1', 'Mode', 'Silent');
+  e.setParam('CAN1', 'mode', 'Normal');
+  e.projectApply(e.projectSerialize());
+  e.compute();
+  assert.match(e.cSource(), /#error .*CAN1.*Silent.*Normal/);
+});
+
+test('H417 PWM selects only the requested outputs and restores both bits on undo', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pid of ['TIM1', 'TIM8']) {
+    checkModes(e, pid, 'Channel1', {
+      'PWM Generation CH1 CH1N': { TIM_OutputState: 'TIM_OutputState_Enable', TIM_OutputNState: 'TIM_OutputNState_Enable' },
+      'PWM Generation CH1': { TIM_OutputState: 'TIM_OutputState_Enable', TIM_OutputNState: 'TIM_OutputNState_Disable' },
+    });
+    e.undo();
+    assert.match(initBody(e, pid), /\.TIM_OutputNState = TIM_OutputNState_Enable;/);
+  }
+  checkModes(e, 'TIM1', 'Channel1', {
+    'PWM Generation CH1N only': { TIM_OutputState: 'TIM_OutputState_Disable', TIM_OutputNState: 'TIM_OutputNState_Enable' },
+  });
+});
+
 test('H417 SDMMC width follows the selected bus through changes and reload', () => {
   const e = fresh('CH32H417', 'QFN128');
   checkModes(e, 'SDMMC', 'Mode', {

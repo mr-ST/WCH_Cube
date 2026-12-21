@@ -15117,6 +15117,33 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
+  mode_bindings:
+    CAN1: &can_modes
+      Mode:
+        Normal: { mode: Normal }
+        Loopback: { mode: Loopback }
+        Silent: { mode: Silent }
+        Loopback and Silent: { mode: Silent loopback }
+    CAN2: *can_modes
+    CAN3: *can_modes
+    TIM1: &advanced_outputs
+      Channel1:
+        PWM Generation CH1: &main_only { outputstate: Enable, outputnstate: Disable }
+        PWM Generation CH1 CH1N: &both_outputs { outputstate: Enable, outputnstate: Enable }
+        PWM Generation CH1N only: &complement_only { outputstate: Disable, outputnstate: Enable }
+        Output Compare CH1: *main_only
+      Channel2:
+        PWM Generation CH2: *main_only
+        PWM Generation CH2 CH2N: *both_outputs
+        PWM Generation CH2N only: *complement_only
+        Output Compare CH2: *main_only
+      Channel3:
+        PWM Generation CH3: *main_only
+        PWM Generation CH3 CH3N: *both_outputs
+        PWM Generation CH3N only: *complement_only
+        Output Compare CH3: *main_only
+    TIM8: *advanced_outputs
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }

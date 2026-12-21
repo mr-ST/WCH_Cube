@@ -1652,6 +1652,12 @@ QFN20 and QFN12 packages by name while both bond PC16 and PC17.
 
 ## `codegen`
 
+`mode_bindings` maps peripheral → setting → choice → parameter keys and values.
+`ChannelN` targets channel N; other settings target the peripheral. Selecting a
+choice applies its fields as one undo step. Loading a project never enables an
+output implicitly: conflicting stored values produce a Problems entry and C
+`#error`. Select the intended mode again or correct the conflicting field.
+
 Everything the C generator cannot work out from the model: which register field a remap
 index is written to, which signals are analog, and how the clock choices encode. The
 generator never guesses a bit position — without this block it emits a `TODO` naming

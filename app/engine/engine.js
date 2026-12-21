@@ -24,7 +24,7 @@ import {
 } from './model.js';
 import { record, batch } from './history.js';
 import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
-import { adcPair, paramDefaults } from './params.js';
+import { adcPair, paramDefaults, paramValue, channelParamValue, setParam, setChannelParam } from './params.js';
 import { hseFeedsSysclk, pllList, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
@@ -74,6 +74,18 @@ export function compute() {
 
   // Conflicts that are not about pins: EXTI lines and DMA channels.
   const resources = resourceState();
+  for (const [pid, settings] of Object.entries(M.codegen?.mode_bindings || {})) {
+    for (const setting of Object.keys(settings)) {
+      const choice = S.periph[pid].settings[setting];
+      for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
+        const actual = channel ? channelParamValue(pid, channel, key) : paramValue(pid, key);
+        if (actual !== value) resources.issues.push({
+          kind: 'mode', severity: 'conflict', owners: [pid],
+          text: `${pid} ${setting}: ${choice} requires ${key} = ${value}, not ${actual}. Re-select the mode or correct the parameter.`,
+        });
+      }
+    }
+  }
   for (const r of resources.issues) {
     for (const owner of r.owners) {
       if (owner === 'GPIO' || !M.peripherals[owner]) continue;
@@ -418,6 +430,12 @@ function findSetting(pid, setting) {
   return s;
 }
 
+function modeBindings(pid, setting, choice) {
+  const fields = M.codegen?.mode_bindings?.[pid]?.[setting]?.[choice];
+  const channel = /^Channel(\d+)$/.exec(setting)?.[1];
+  return Object.entries(fields || {}).map(([key, value]) => ({ channel, key, value }));
+}
+
 // A dropdown setting: "Mode" -> "Asynchronous".
 export function setSetting(pid, setting, choice) {
   const s = findSetting(pid, setting);
@@ -427,9 +445,14 @@ export function setSetting(pid, setting, choice) {
   if (s.type === 'checkboxes')
     throw new Error(`${pid}.${setting} is a checkbox setting — use toggleSetting(pid, setting, choice, on), not setSetting`);
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
-  record(`${pid} ${setting}`);
-  S.periph[pid].settings[setting] = choice;
-  syncAdcMode(pid, setting);
+  batch(`${pid} ${setting}`, () => {
+    S.periph[pid].settings[setting] = choice;
+    for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
+      if (channel) setChannelParam(pid, channel, key, value);
+      else setParam(pid, key, value);
+    }
+    syncAdcMode(pid, setting);
+  });
 }
 
 // An ADC's Mode select and its channel boxes both say "on" (CH32H417, CH32L103), so they
