@@ -58308,10 +58308,10 @@ async function pmGenerate() {
 
   if (pmIsDesktop()) {
     try {
-      const res = await window.desktopWriteProject(name, flat);
+      const res = await window.desktopWriteProject(name, flat, { skipped: [...PM.skip] });
       if (!res || project !== snapshots.project) return;
       pmShowWritten(res.root, res.written);
-      rememberGeneration(flat, project);
+      rememberGeneration(res.output || flat, project);
       toast(`Wrote ${res.written.length} file(s)${warn}`);
     } catch (e) { toast(String(e && e.message ? e.message : e)); }
     return;
@@ -58328,10 +58328,11 @@ async function pmGenerate() {
       } catch (e) { if (!e || e.name !== 'NotFoundError') throw e; }
       if (existing && !window.confirm(`"${name}" already exists in ${PM.outDir.name} and is not empty. Overwrite the generated files in it?`)) return;
       const root = await PM.outDir.getDirectoryHandle(name, { create: true });
-      const written = await pmWriteToDir(root, flat);
+      const output = await pmWriteToDir(root, flat, [...PM.skip]);
+      const written = output.map(f => f.path);
       if (project !== snapshots.project) return;
       pmShowWritten(`${PM.outDir.name}/${name}`, written, { nameOnly: true });
-      rememberGeneration(flat, project);
+      rememberGeneration(output, project);
       toast(`Wrote ${written.length} file(s) to ${PM.outDir.name}/${name}${warn}`);
     } catch (e) { toast(`Could not write the project: ${e && e.message ? e.message : e}`); }
     return;
@@ -58389,9 +58390,35 @@ async function pmChooseOutDir() {
     toast(`Could not open that folder: ${e && e.message ? e.message : e}`);
   }
 }
-async function pmWriteToDir(dir, files) {
-  const written = [];
+async function pmWriteToDir(dir, files, skipped = []) {
+  const previous = new Map();
+  const folders = new Map();
   for (const f of files) {
+    const prefix = f.path.slice(0, f.path.lastIndexOf('/') + 1);
+    if (!folders.has(prefix)) folders.set(prefix, new Set());
+    folders.get(prefix).add(f.path.slice(prefix.length));
+  }
+  for (const [prefix, names] of folders) {
+    let d = dir;
+    try {
+      for (const seg of prefix.split('/').filter(Boolean)) d = await d.getDirectoryHandle(seg);
+    } catch (err) {
+      if (err.name === 'NotFoundError') continue;
+      throw err;
+    }
+    for await (const name of d.keys()) {
+      const path = prefix + name;
+      if (skipped.includes(path)) continue;
+      if (!names.has(name) && !/^wchcube_\w+\.[ch](?:\.bak(?:\.\d+)?)?$/.test(name)) continue;
+      if (name.includes('.bak')) previous.set(path, '');
+      else {
+        const handle = await d.getFileHandle(name);
+        previous.set(path, await (await handle.getFile()).text());
+      }
+    }
+  }
+  const output = planRegeneration(files, previous);
+  for (const f of output) {
     const parts = f.path.split('/').filter(Boolean);
     let d = dir;
     for (const seg of parts.slice(0, -1)) d = await d.getDirectoryHandle(seg, { create: true });
@@ -58399,9 +58426,8 @@ async function pmWriteToDir(dir, files) {
     const w = await fh.createWritable();
     await w.write(f.text);
     await w.close();
-    written.push(f.path);
   }
-  return written;
+  return output;
 }
 /** One sentence for the panel: where a generate will put things, given the current state. */
 function pmWhereText() {

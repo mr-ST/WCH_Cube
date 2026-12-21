@@ -249,6 +249,28 @@ test('the bridge hands write_project a relative-path file list and a folder name
   } finally { a.close(); }
 });
 
+test('desktop regeneration confirms and merges the native snapshot before committing', async () => {
+  const path = 'wchcube_init.c';
+  const text = '/* USER CODE BEGIN Init */\n/* USER CODE END Init */';
+  const previous = { [path]: text.replace('\n', '\nrun();\n') };
+  const t = fakeTauri({
+    list_mcus: [],
+    write_project: () => ({ root: 'Demo', previous }),
+    finish_project: ({ root }) => ({ root, written: [path] }),
+  });
+  const a = bootWithBridge(t);
+  try {
+    await settle();
+    a.window.confirm = () => false;
+    assert.equal(await a.window.desktopWriteProject('Demo', [{ path, text }]), null);
+    assert.ok(!t.calls.some(c => c.cmd === 'finish_project'));
+    a.window.confirm = () => true;
+    await a.window.desktopWriteProject('Demo', [{ path, text }]);
+    const commit = t.calls.find(c => c.cmd === 'finish_project');
+    assert.equal(commit.args.files[0].text, previous[path]);
+  } finally { a.close(); }
+});
+
 test('a cancelled folder picker is not an error', async () => {
   // Rust returns Ok(None) when the user closes the dialog. The bridge must treat
   // that as "nothing happened", not as a failure to report.
