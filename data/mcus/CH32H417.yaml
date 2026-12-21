@@ -547,7 +547,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -621,7 +621,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -695,7 +695,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -13458,7 +13458,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -13533,7 +13533,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -13608,7 +13608,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -13683,7 +13683,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -13758,7 +13758,7 @@ peripherals:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
@@ -16145,6 +16145,8 @@ clock:
 
   # Bus membership from those same three registers. A peripheral in the wrong list makes
   # its USART baud readout and its timer frequency wrong - numbers the UI prints as fact.
+  # ch32h417_usart.c:152-167 uses HCLK and truncates USARTDIV to hundredths before rounding BRR.
+  usart_brr: { oversampling: 16, divider_scale: 100 }
   buses:
     HB:
       - CRC

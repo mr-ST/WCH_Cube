@@ -1,5 +1,27 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 USART diagnostics follow HCLK and the EVT intermediate divider precision', () => {
+  const e = fresh('CH32H417');
+  for (const pid of ['USART1', 'USART8']) {
+    e.setSetting(pid, 'Mode', 'Asynchronous');
+    e.setParam(pid, 'baud', 1350000);
+    assert.equal(e.usartBaud(pid).brr, 18); // EVT: 1.15 * 16, not round(25 MHz / 1.35 MBd)
+    e.setParam(pid, 'baud', 1562500);
+    assert.equal(e.usartBaud(pid).actual, 1562500);
+    e.setParam(pid, 'baud', 1562501);
+    e.compute();
+    assert.equal(e.usartBaud(pid).actual, null);
+    assert.ok(e.E.issues[pid].some(m => m.includes('HCLK/16 = 1562500 Bd')));
+    e.setClock({ sys: 'PLLCLK' });
+    e.compute();
+    assert.ok(!e.E.issues[pid]?.some(m => m.includes('sampling limit')));
+    e.setClock({ sys: 'HSI' });
+    e.setSetting(pid, 'Mode', 'Disable');
+    e.compute();
+    assert.ok(!e.E.issues[pid]?.some(m => m.includes('sampling limit')));
+  }
+});
+
 test('H417 restricts the encoded PPRE2 bits on both ADC paths only for active TIM1/8/9/10', () => {
   const e = fresh('CH32H417', 'QFN128');
   const blocked = () => {

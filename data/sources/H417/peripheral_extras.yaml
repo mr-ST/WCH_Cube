@@ -62,7 +62,7 @@ _params:
         min: 110
         max: 25000000
         unit: Bd
-        help: "USART_BRR. Ceiling is fCK/16; this part's clock tree is not modelled yet, so the bound is the documented peripheral maximum rather than a computed one."
+        help: "USART_BRR. Check the 16x sampling limit (HCLK/16) and actual baud rate for the selected clock."
       - key: word
         name: Word length
         struct: USART_InitTypeDef
