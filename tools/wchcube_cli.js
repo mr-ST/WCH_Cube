@@ -166,7 +166,7 @@ function writeBatch(root, files, o) {
   const previous = new Map();
   for (const f of files) {
     const dest = path.join(root, f.path);
-    if (/\.[ch]$/.test(dest) && fs.existsSync(dest)) previous.set(f.path, fs.readFileSync(dest, 'utf8'));
+    if (fs.existsSync(dest)) previous.set(f.path, /\.[ch]$/.test(dest) ? fs.readFileSync(dest, 'utf8') : '');
     if (!/(^|\/)wchcube_init\.[ch]$/.test(f.path) || !fs.existsSync(path.dirname(dest))) continue;
     for (const name of fs.readdirSync(path.dirname(dest))) {
       if (!/^wchcube_\w+\.[ch](?:\.bak(?:\.\d+)?)?$/.test(name)) continue;
@@ -174,7 +174,11 @@ function writeBatch(root, files, o) {
       previous.set(rel, name.includes('.bak') ? '' : fs.readFileSync(path.join(root, rel), 'utf8'));
     }
   }
-  for (const f of eng.planRegeneration(files, previous)) {
+  const plan = eng.planRegeneration(files, previous);
+  for (const f of files) {
+    if (!o.quiet && !plan.some(p => p.path === f.path)) process.stderr.write(`preserved ${f.path}\n`);
+  }
+  for (const f of plan) {
     const dest = path.join(root, f.path);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, f.text, 'utf8');
@@ -237,8 +241,7 @@ function report() {
  * work - and unlike `--pio`, which updates a drop zone inside a project that is
  * already theirs, this owns the whole folder.
  *
- * USER CODE in an existing src/main.c is still carried across, so --force on a
- * project you generated before is a regeneration rather than a reset.
+ * Existing application files are left intact even when --force is supplied.
  */
 function writeNewProject(o) {
   let files;

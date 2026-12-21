@@ -268,6 +268,9 @@ download cannot read your existing files; extract it into a new directory.
 When switching layouts, peripheral sections follow their tags. Obsolete split
 sources and headers are copied to `.bak` (numbered if needed) and replaced by
 inactive placeholders so the build does not compile duplicate definitions.
+Existing `src/main.c`, `platformio.ini` and `.gitignore` are never regenerated
+in place. Review them after a board or clock change. Use a fresh folder for
+a new application template. Keep custom sources outside the generated library.
 
 One button, on the **Project Settings** tab, producing one of two scopes.
 
