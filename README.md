@@ -261,6 +261,8 @@ MCU file has to be loaded first — bundled, in your override folder, or via **O
 When regenerating C files, keep application code inside the `USER CODE` markers.
 If a section disappears, the CLI saves it under `USER CODE ORPHANED` and restores
 it when the tag returns. Remove an archived block if you move its code manually.
+Keep markers on separate lines. Duplicate, mismatched or incomplete markers
+stop CLI regeneration before any output file is written, even with `--force`.
 
 One button, on the **Project Settings** tab, producing one of two scopes.
 
