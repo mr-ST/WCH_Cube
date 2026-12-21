@@ -56,6 +56,11 @@ The inspector remembers the selected tab per device. On the Parameter tab, filte
 or show only modified fields. Search includes collapsed groups. Focus a field for its
 description and numeric range. Regular and injected ADC channels have separate full-width groups.
 
+Use **Layers** to control pin labels, numbers, assignments and supply pins. The orientation
+button mirrors the package for PCB inspection. **BOTTOM VIEW** marks the mirrored side.
+Opening a project restores Top at 0°. The interactive pin card shows the physical pad number;
+standalone SVG exports use native tooltips instead.
+
 **Configuration** — the chip drawn to scale for the package, the peripheral tree, and
 the GPIO table. Hovering a peripheral says what its name stands for (`SDIO` → *SD input/output
 interface*) and selecting it describes what that kind of block does; hovering a pin says what

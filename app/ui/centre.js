@@ -117,6 +117,16 @@ function filterParameters() {
   }
 }
 document.getElementById('param-filter').addEventListener('input', filterParameters);
+document.getElementById('mode').addEventListener('focusin', e => {
+  if (!e.target.matches('select[data-afsig]')) return;
+  const choices = new Set([...e.target.options].filter(o => !o.disabled && !o.selected).map(o => o.value));
+  for (const pin of svg.querySelectorAll('.pin')) {
+    pin.classList.toggle('alternative', groupOf(pin.dataset.pin).some(n => choices.has(n)));
+  }
+});
+document.getElementById('mode').addEventListener('focusout', () => {
+  svg.querySelectorAll('.alternative').forEach(p => p.classList.remove('alternative'));
+});
 function describeParameter(e) {
   const row = e.target.closest('tr');
   if (!row || row.classList.contains('grp') || ctab !== 'param') return;

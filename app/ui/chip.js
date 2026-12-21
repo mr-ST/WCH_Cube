@@ -188,26 +188,23 @@ function renderChip() {
     let cls = 'pin ' + (t === 'io' ? 'io' : t);
     if (info) cls += ' ' + info.state;
     if (info && info.state === 'conflict' && fresh.has(name)) cls += ' newconflict';
-    if (S.selPin === name) cls += ' selected';
+    if (S.selPin === name || info?.claims?.some(c => c.who === S.sel)) cls += ' selected';
     if (U.focus === name) cls += ' focused';
     if (hidden) cls += ' dim';
     const w = p.w, h = p.h;                      // set in layout(), so rotation carries it
-    // The same words the hover card shows, on separate lines. A `<title>` is the only
-    // description a screen reader or a keyboard user gets for SVG, and a supply pin's
-    // note is a sentence per pin - run together on one line it is unreadable. The card
-    // is decoration on top of this, not a replacement for it.
+    // Keep the accessible name here. Only the standalone export needs a native tooltip.
     const tip = [`${grp.join('/')} — pin ${p.num}`,
       PIN_KIND[t] || t,
       ...grp.map(n => (M.pins[n] || {}).notes).filter(Boolean),
       info ? `Currently: ${info.label}${info.state === 'conflict' ? ' (CONFLICT)' : ''}` : (t === 'io' ? 'Unassigned' : ''),
       ul ? `Label: "${ul}"` : '',
     ].filter(Boolean).join('\n');
-    g.push(`<g class="${cls}" data-pin="${esc(name)}" data-num="${p.num}" role="${t === 'io' ? 'button' : 'img'}" aria-label="${attr(tip)}"><title>${esc(tip)}</title>`);
+    g.push(`<g class="${cls}" data-pin="${esc(name)}" data-num="${p.num}" role="${t === 'io' ? 'button' : 'img'}" aria-label="${attr(tip)}">`);
     g.push(`<rect x="${p.x}" y="${p.y}" width="${w}" height="${h}" rx="2"/>`);
     const cx = p.x + w / 2, cy = p.y + h / 2;
     // Never below MIN_FS here: a name shrunk to 6 px is not readable, so the fitting
     // pass abbreviates ("PD7/PA4" -> "PD7+") instead of shrinking further. The full
-    // pair stays in the <title> above and in the picker.
+    // pair stays in the accessible name and in the picker.
     const fs = shown.length > 4 ? ` style="font-size:${Math.max(MIN_FS, 9.5 - (shown.length - 4) * 0.9)}px"` : '';
     // the text runs along the pin's long axis, which rotation may have swapped
     const fit = ` data-fitw="${Math.max(8, (vert(p) ? h : w) - 4)}" data-alt="${attr(grp.length > 1 ? grp[0] + '+' : grp[0])}"`;
@@ -229,7 +226,7 @@ function renderChip() {
       // `.userlabel` is free to be renamed or restyled; this attribute is not \u2014 treat a
       // rename here as a breaking change to another agent's test, the same as a public
       // export.
-      const txt = (info ? esc(info.label) : '')
+      const txt = (info ? `<tspan class="assigned">${esc(info.label)}</tspan>` : '')
         + (info && ul ? `<tspan class="lsep">\u00a0\u00b7\u00a0</tspan>` : '')
         + (ul ? `<tspan class="userlabel" data-test="pin-user-label">${esc(ul)}</tspan>` : '');
       const off = 22;
@@ -368,7 +365,8 @@ function zoomAt(f, cx, cy) {
   });
   c.addEventListener('contextmenu', e => { const pinEl = e.target.closest('.pin'); if (!pinEl) return; e.preventDefault(); U.focus = pinEl.dataset.pin; openPinMenu(pinEl.dataset.pin, e.clientX, e.clientY); });
   c.addEventListener('wheel', e => { e.preventDefault(); const r = c.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  c.addEventListener('mouseover', e => { const p = e.target.closest('.pin'); if (p) { p.classList.add('hover'); showPinHover(p.dataset.pin, e); } });
+  c.addEventListener('mouseover', e => { const p = e.target.closest('.pin'); if (p) { p.classList.add('hover'); showPinHover(p, e); } });
+  c.addEventListener('dblclick', e => { if (!e.target.closest('.pin')) fitChip(); });
   c.addEventListener('mouseout', e => { const p = e.target.closest('.pin'); if (p) { p.classList.remove('hover'); hidePinHover(); } });
   document.getElementById('z-in').onclick = () => zoomAt(1.25, c.clientWidth / 2, c.clientHeight / 2);
   document.getElementById('z-out').onclick = () => zoomAt(1 / 1.25, c.clientWidth / 2, c.clientHeight / 2);
@@ -378,7 +376,7 @@ function zoomAt(f, cx, cy) {
 
 // ---------- pin hover card ----------------------------------------------------
 /**
- * What a pin IS, on hover - the readable form of the `<title>` the SVG already carries.
+ * What a pin IS, on hover. Power pads can share a name but not a package number.
  *
  * The words come from three places and none of them is invented here:
  *   * `pins.<NAME>.notes` in the MCU file, which is where a supply pin says its voltage,
@@ -389,14 +387,14 @@ function zoomAt(f, cx, cy) {
  *
  * The `type:` meanings are the one thing spelled in code — see PIN_KIND above.
  */
-function pinHoverHTML(pin) {
+function pinHoverHTML(pin, number = pinNum(pin)) {
   // `groupOf` returns the pads shorted to this one, which can be EMPTY for a pin that is
   // not bonded on the current package - so an empty answer falls back to the pin itself
   // rather than rendering "pin N of nothing".
   const g = groupOf(pin);
   const grp = Array.isArray(g) && g.length ? g : [pin];
   const t = pinType(pin), info = E.pins[canon(pin)], ul = userLabel(pin);
-  let h = `<h5>${esc(grp.join(' / '))} <span class="num">pin ${pinNum(pin)}</span></h5>`
+  let h = `<h5>${esc(grp.join(' / '))} <span class="num">pin ${esc(number)}</span></h5>`
     + `<div class="kind">${esc(PIN_KIND[t] || t)}</div>`;
   if (grp.length > 1) {
     h += `<div class="n bad">${esc(grp.join(' and '))} are shorted inside this package — one physical pad.</div>`;
@@ -427,10 +425,10 @@ function supplyOfPin(pin) {
   return null;
 }
 
-function showPinHover(pin, ev) {
+function showPinHover(padElement, ev) {
   const el = document.getElementById('pinhover');
-  if (!el || !M || !E || !pin) return;
-  el.innerHTML = pinHoverHTML(pin);
+  if (!el || !M || !E || !padElement) return;
+  el.innerHTML = pinHoverHTML(padElement.dataset.pin, padElement.dataset.num);
   el.hidden = false;
   // Clamp into the viewport: a card that runs off the right edge is unreadable, and the
   // notes are long enough that this happens at 1280 px with the panel open.

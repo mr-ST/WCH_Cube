@@ -490,6 +490,17 @@
   .chipbar .spacer{flex:1}
   .chipbar .sep{width:1px;height:18px;background:var(--line);margin:0 2px}
   .chipbar .ic.on{background:var(--blue-pale)}
+  .chipbar #c-flip{font-size:12px;border:1px solid var(--line)}
+  #bottom-view{position:absolute;top:36px;left:50%;transform:translateX(-50%);background:var(--warn-bg);color:var(--warn-ink);padding:3px 9px;border:1px solid currentColor;pointer-events:none}
+  .sysmode :is(#bottom-view,#layers){display:none}
+  #layers summary{cursor:pointer;color:var(--link)}
+  #layers>div{position:absolute;bottom:100%;right:0;padding:8px;background:var(--panel);border:1px solid var(--line);box-shadow:0 3px 10px var(--shadow);z-index:4}
+  #layers{position:relative}
+  #layers label{display:block;white-space:nowrap;padding:3px}
+  .hide-names .pin [data-alt],.hide-numbers .pinnum,.hide-supply .pin:is(.power,.ground),
+  .hide-signals :is(.assigned,.lsep),.hide-labels :is(.userlabel,.lsep){display:none}
+  .dim-unused .pin.io:not(.set,.conflict,.found,.alternative,.selected,.hover,.focused){opacity:.3}
+  .pin.alternative rect{stroke:var(--blue);stroke-width:2px;stroke-dasharray:4 2}
   /* pin search: a real result list, not just a counter */
   .findwrap{position:relative;display:inline-block}
   .findlist{position:absolute;left:0;top:calc(100% + 3px);z-index:55;min-width:250px;max-height:260px;overflow:auto;

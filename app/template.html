@@ -130,11 +130,20 @@
         <button class="ic" id="z-out" title="Zoom out">⊖</button>
         <span class="sep" aria-hidden="true"></span>
         <button class="ic" id="c-rot" title="Rotate the package 90° clockwise">⟳</button>
-        <button class="ic" id="c-flip" title="Mirror the package left to right">⇄</button>
+        <button class="ic" id="c-flip" title="Mirror the package left to right" aria-pressed="false">Top · 0°</button>
+        <strong id="bottom-view" hidden>BOTTOM VIEW</strong>
         <button class="ic" id="c-svg" title="Export this pinout drawing as an SVG file">⤓</button>
         <label class="sr" for="pkgsel">Package</label><select id="pkgsel" title="Package"></select>
         <label class="sr" for="pin-search">Find a pin or signal</label><span class="findwrap"><input id="pin-search" placeholder="🔍 find pin or signal" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pin-results" style="width:170px"><div class="findlist" id="pin-results" role="listbox" hidden></div></span><span class="hits" id="pin-hits" role="status" aria-live="polite"></span>
-        <label class="flt" title="Hide pins that have no signal and no user label"><input type="checkbox" id="only-mod">Only modified</label>
+        <details id="layers"><summary>Layers</summary><div>
+          <label><input type="checkbox" data-layer="names" checked>Pin names</label>
+          <label><input type="checkbox" data-layer="numbers" checked>Pin numbers</label>
+          <label><input type="checkbox" data-layer="signals" checked>Assigned functions</label>
+          <label><input type="checkbox" data-layer="labels" checked>User labels</label>
+          <label><input type="checkbox" data-layer="supply" checked>Power pins</label>
+          <label><input type="checkbox" id="only-mod">Only modified</label>
+          <label><input type="checkbox" id="dim-unused">Dim unused pins</label>
+        </div></details>
         <div class="spacer"></div>
         <div class="unused">Unused GPIOs:<b id="unused">0 / 0</b></div>
       </div>
