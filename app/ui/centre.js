@@ -260,7 +260,7 @@ function renderCentre() {
   const canReset = pid && typeof peripheralModified === 'function' && typeof resetPeripheral === 'function';
   const mod = canReset && peripheralModified(pid);
   const resetBtn = canReset
-    ? `<button type="button" class="preset-btn" data-reset-periph="${attr(pid)}"${mod ? '' : ' disabled'} title="Reset ${attr(pid)} to default settings">Reset</button>`
+    ? `<button type="button" class="periph-reset-btn" data-reset-periph="${attr(pid)}"${mod ? '' : ' disabled'} title="Reset ${attr(pid)} to default settings">Reset peripheral</button>`
     : '';
   document.getElementById('ptitle').innerHTML = (pid
     ? `<div class="ptitle-row"><span class="ptitle-txt">${esc(pid)} Mode and Configuration</span>${resetBtn}</div>`

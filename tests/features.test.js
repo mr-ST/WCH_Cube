@@ -11,6 +11,23 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('color theme follows the system unless the user overrides it', () => {
+  const a = boot();
+  try {
+    const theme = a.document.getElementById('m-theme');
+    const root = a.document.documentElement;
+    assert.equal(theme.value, 'system');
+    for (const choice of ['dark', 'light', 'system']) {
+      theme.value = choice;
+      theme.dispatchEvent(new a.window.Event('change'));
+      const expected = choice === 'system'
+        ? (a.window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : choice;
+      assert.equal(root.dataset.theme, expected);
+    }
+  } finally { a.close(); }
+});
+
 test('a user label set on a pin shows on the chip and in the export', () => {
   const a = boot();
   try {
@@ -171,6 +188,7 @@ test('per-peripheral Reset button disables at defaults and resets a configured p
 
     let btn = a.document.querySelector('#ptitle button[data-reset-periph]');
     assert.ok(btn, 'peripheral header has no Reset button');
+    assert.equal(btn.textContent, 'Reset peripheral', 'the button label must distinguish it from the project reset');
     assert.equal(btn.disabled, true, 'Reset button should be disabled when peripheral is at defaults');
 
     const sel = a.document.querySelector('#mode select[data-s]');

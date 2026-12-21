@@ -1,30 +1,33 @@
   :root{
-    --navy:#03234b; --blue:#1f8fd3; --blue-lt:#39a9dc; --blue-pale:#e6f2fa;
-    --bg:#f2f2f2; --panel:#ffffff; --line:#c8cfd6; --text:#1c1c1c; --muted:#5f6772;
-    --chip:#6d737b; --chip-dk:#565b62;
+    --navy:#24344c; --blue:#2563eb; --blue-lt:#2563eb; --blue-pale:#e9f0ff;
+    --bg:#f3f4f6; --panel:#ffffff; --line:#d9dee5; --text:#202630; --muted:#596473;
+    --chip:#344155; --chip-dk:#273348;
     --pin-unused:#a4a8ad; --pin-io:#c4c7cb; --pin-set:#43b127; --pin-power:#f2e18c;
     --pin-gnd:#e7d77a; --pin-sys:#c1b45b; --pin-conflict:#f29b00; --pin-hover:#2f7fd9;
     --ok:#1f9d2a; --warn:#e0a000; --bad:#c62828;
     /* surfaces and ink - every themed colour goes through one of these */
-    --head:#4b5563; --bar:#fafafa; --tab-off:#e9ecef; --line-soft:#eef0f2;
+    --head:#4b5563; --bar:#f8f9fb; --tab-off:#e9ecef; --line-soft:#eef0f2;
     --link:#0b57a4; --on-accent:#ffffff; --warn-bg:#fff3e0; --bad-bg:#fdecec;
     /* Ink for the pin colours and the badges. Those fills are CubeMX's and stay put in
        both themes, so the TEXT on them cannot come from --text (which flips) — it is a
        fixed near-black that clears 4.5:1 on every one of them. --warn-ink is the amber
        status glyph darkened until it passes on a white panel. */
-    --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#8a6200; --ok-ink:#157a1e; --on-res:#ffffff;
+    --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#a34a05; --ok-ink:#15803d; --on-res:#ffffff;
     /* shared-resource issues (EXTI lines, DMA channels) - never orange, they are not pin conflicts */
     --res:#5a4fcf; --res-bg:#efedfc;
     --chip-text:#ffffff; --chip-sub:#ffffff; --chip-dot:#d0d4d8;
     --sys-na:#e3e6ea; --sys-na-fg:#98a1aa; --sys-off:#eceff1; --sys-off-fg:#4b5563;
     --shadow:rgba(0,0,0,.25); --ink-strong:#03234b;
     /* surfaces that carry white text - darker than --blue-lt so the text passes AA */
-    --blue-hdr:#1573ad;
-    --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --blue-hdr:#215bd5; --modified:#7c3aed;
+    --font:"Segoe UI",Inter,system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:"Cascadia Mono",Consolas,monospace;
   }
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;font:13px/1.35 var(--font);color:var(--text);background:var(--bg);overflow:hidden}
   button,select,input{font:inherit}
+  body{font-variant-numeric:tabular-nums}
+  .params input[type=number],.params .val,code,pre{font-family:var(--mono)}
   button{cursor:pointer}
   .app{display:grid;grid-template-rows:44px 30px 32px 1fr;height:100%}
 
@@ -40,13 +43,14 @@
   .menubar{display:flex;align-items:center;gap:4px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);overflow:hidden}
   .menubar>*{flex:0 0 auto}
   .logo{display:flex;align-items:center;gap:8px;margin-right:16px}
-  .logo .cube{width:26px;height:26px;background:linear-gradient(135deg,var(--blue-lt),var(--navy));border-radius:4px;flex:0 0 auto}
+  .logo .cube{width:26px;height:26px;background:var(--blue-hdr);border-radius:4px;flex:0 0 auto}
   .logo b{color:var(--ink-strong);font-size:15px;display:block;line-height:1.15;white-space:nowrap}
   .logo small{display:block;color:var(--muted);font-size:10px;line-height:1.2;white-space:nowrap}
   .menu{padding:6px 12px;border:0;background:none;color:var(--text);border-radius:3px;white-space:nowrap;line-height:1.35}
   .menu:hover{background:var(--blue-pale)}
-  .menu[disabled]{opacity:.38;cursor:default;background:none}
+  .menu[disabled]{color:var(--muted);cursor:default;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
   .menu.icon{padding:6px 9px;font-size:15px;line-height:1}
+  .menu.icon svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   /* Short labels are the narrow-window spelling; one of the pair is always hidden. */
   .menu .lbl-short{display:none}
   .menubar .spacer{flex:1 1 0;min-width:4px}
@@ -133,14 +137,14 @@
   /* centre */
   .centre{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--bg)}
   .ptitle{background:var(--panel);border-bottom:1px solid var(--line);text-align:center;padding:5px;font-size:13.5px}
-  .ptitle-row{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;padding:0 54px}
+  .ptitle-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px;padding:0 4px}
   .ptitle-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .preset-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:3px;padding:1px 8px;font:inherit;font-size:11.5px;cursor:pointer}
-  .preset-btn:hover:not(:disabled){background:var(--blue-pale);border-color:var(--blue)}
-  .preset-btn:disabled{opacity:.42;cursor:default}
+  .periph-reset-btn{border:1px solid var(--blue);background:var(--panel);color:var(--text);border-radius:3px;padding:3px 8px;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+  .periph-reset-btn:hover:not(:disabled){background:var(--blue-pale)}
+  .periph-reset-btn:disabled{border-color:var(--muted);background:var(--bg);color:var(--muted);cursor:default}
   .section-h{background:var(--head);color:#fff;text-align:center;font-size:12.5px;padding:3px}
   .mode{background:var(--panel);padding:12px 16px;min-height:100px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center;overflow:auto;max-height:42%}
-  .mode label{background:#f6d03d;padding:2px 6px;border-radius:2px;font-weight:500}
+  .mode label{padding:2px 6px;font-weight:500}
   .mode select{width:100%;padding:3px 6px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
   .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 12px}
   .checks label{background:none;font-weight:400}
@@ -265,7 +269,7 @@
   table.params tr.grp.closed td::before{content:"▸ "}
   table.params tr:not(.grp):hover td{background:var(--blue-pale)}
   table.params tr.off td{color:var(--muted);font-style:italic}
-  table.params tr.mod td:first-child{font-weight:600}
+  table.params tr.mod td:first-child{font-weight:600;box-shadow:inset 3px 0 var(--modified)}
   .pmod-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin-right:5px;vertical-align:middle}
   .preset{border:0;background:none;color:var(--muted);font-size:12px;line-height:1;padding:0 4px;margin-right:4px;border-radius:3px;cursor:pointer;vertical-align:middle}
   .preset:hover{background:var(--blue-pale);color:var(--blue)}
@@ -890,25 +894,23 @@
     .pmprev{min-height:460px}
   }
 
-  /* Dark theme. Off by default; the toggle in the menu bar sets data-theme on <html>. */
+  /* The toolbar resolves the system preference to a concrete theme for SVG exports. */
   :root[data-theme="dark"]{
-    --navy:#0f1923; --blue:#3aa3dd; --blue-lt:#2f8fc4; --blue-pale:#1d3345;
-    --bg:#1a1e23; --panel:#23282e; --line:#3b434c; --text:#e4e8ec; --muted:#98a3ae;
-    --chip:#596069; --chip-dk:#464c54;
+    --navy:#0f1923; --blue:#60a5fa; --blue-lt:#60a5fa; --blue-pale:#203955;
+    --bg:#181b20; --panel:#22262d; --line:#373d46; --text:#e2e6ec; --muted:#a0aab8;
+    --chip:#39475b; --chip-dk:#273348; --modified:#a78bfa;
     --pin-unused:#7e858d; --pin-io:#878d94; --pin-power:#b9a94f; --pin-gnd:#a89a48;
     --pin-sys:#8d8442; --pin-conflict:#e08900; --pin-hover:#5aa9f0; --pin-set:#3a9a22;
     --ok:#4cc85a; --warn:#e0a000; --bad:#ff7a7a;
-    --head:#343c45; --bar:#1f2429; --tab-off:#2b3138; --line-soft:#2e343b;
+    --head:#343c45; --bar:#1d2127; --tab-off:#2b3138; --line-soft:#2e343b;
     --link:#6cb8ee; --on-accent:#ffffff; --warn-bg:#3a2c1a; --bad-bg:#3a2323;
     --res:#a79cff; --res-bg:#2a2740;
     --chip-text:#f2f5f7; --chip-sub:#f2f5f7; --chip-dot:#aeb5bc;
     --sys-na:#2b3138; --sys-na-fg:#7d868f; --sys-off:#2b3138; --sys-off-fg:#c3cad1;
     --shadow:rgba(0,0,0,.6); --ink-strong:#cfe2f2; --blue-hdr:#1c6f9f;
-    --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#e0a000; --ok-ink:#4cc85a; --on-res:#1a1e23;
+    --on-pin:#141414; --on-badge:#1c1c1c; --warn-ink:#fbbf24; --ok-ink:#4ade80; --on-res:#1a1e23;
   }
-  :root[data-theme="dark"] .mode label{background:#c9a92b;color:#1a1e23}
-  :root[data-theme="dark"] .mode .checks label{background:none;color:inherit}
-  :root[data-theme="dark"] .gen:hover{background:var(--blue)}
+  :root[data-theme="dark"] .gen:hover{background:var(--blue-hdr)}
   :root[data-theme="dark"] .variants label.on,:root[data-theme="dark"] .item.selected{color:#fff}
   :root[data-theme="dark"] img,:root[data-theme="dark"] .cube{filter:none}
 
