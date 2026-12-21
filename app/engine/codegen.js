@@ -1318,7 +1318,13 @@ function applySettingFields(pid, block, bindings, calls) {
 }
 
 export function initPlan(pid) {
-  const defs = paramDefs(pid).filter(d => !d.readonly && paramApplies(pid, d));
+  const problems = [];
+  const defs = paramDefs(pid).filter(d => {
+    // Keep malformed controls visible in the editor, but never run a gated call unconditionally.
+    const errors = depProblems(pid, d);
+    problems.push(...errors);
+    return !errors.length && !d.readonly && paramApplies(pid, d);
+  });
   // A param consumed via `$PARAM.<key>` in another param's sdk_args (e.g. AWD low threshold)
   // is already applied by that call, so it needs no struct:/sdk_call: of its own.
   const usedByParam = new Set(defs.flatMap(x => (Array.isArray(x.sdk_args) ? x.sdk_args : [])
@@ -1467,13 +1473,6 @@ export function initPlan(pid) {
       name: `${block.struct} (embed: ${block.embed})`, pointer: true,
     });
   }
-  // A `when:` that cannot be resolved against this MCU file is a data defect with a
-  // silent failure mode, so it becomes a TODO - see `depProblems()` in params.js for the
-  // three ways it was measured to go wrong. Checked over EVERY param, not only the
-  // applicable ones: a broken dependency is exactly the case that is applicable for the
-  // wrong reason.
-  const problems = [];
-  for (const d of paramDefs(pid)) problems.push(...depProblems(pid, d));
 
   // ---- one OR MORE structs, applied once PER INSTANCE -------------------------
   // `channel_params` (params.js). Every block is filled and applied once for each LIVE

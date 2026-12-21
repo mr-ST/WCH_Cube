@@ -857,6 +857,10 @@ depends_on: { channels_any: [IN16 (temperature sensor, internal)] }   # one of t
 depends_on: { injected: true }                  # a `group: injected` channel is ticked
 ```
 
+An unresolved peripheral parameter dependency produces a TODO and excludes that
+parameter from initialization. Use `sdk_manual` for runtime actions such as
+entering STOP after wake sources are ready, not an initialization call.
+
 `channels_any` names choices of the peripheral's `checkboxes` settings (either group); the
 validator rejects a name that is not one. A `depends_on: { param: ... }` row also stops
 applying when the param it names does not apply.
