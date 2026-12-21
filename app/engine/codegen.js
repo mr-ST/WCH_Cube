@@ -2584,7 +2584,7 @@ function dmaSection() {
         L.push(`        ${d.sdk_call}(${args.join(', ')});   /* ${d.name} */`);
       }
       if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
-      if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
+      if ((!M.peripherals[r.owner] || isEnabled(r.owner)) && defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
         const call = dmaRequestEnable(r);
         if (call && !starts.includes(`    ${call};`)) starts.push(`    ${call};`);
         else if (call === null) starts.push(`    /* USER ACTION: enable the ${r.request} DMA request in ${r.owner} — this part's codegen.dma_request_enable names no call for it. */`);

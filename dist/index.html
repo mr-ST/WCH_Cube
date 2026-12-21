@@ -40871,6 +40871,7 @@ function setPackage(pkg) {
 
 
 
+
 // export.js already owns the name `num` at top level, and the browser bundle is one scope.
 const toNumber = v => (typeof v === 'number' ? v : Number(String(v).trim()));
 
@@ -41157,7 +41158,7 @@ function paramApplies(pid, def, instanceN, seen = new Set()) {
       if (instanceN === undefined) return true;
       have = st[dep.name.replace('{n}', instanceN)];
     } else if (dep.kind === 'dma') {
-      return ((S.dma && S.dma.requests) || []).some(r => r.request === pid) === dep.value;
+      return ((S.dma && S.dma.requests) || []).some(r => r.request === pid && dmaControllerOn(r.channel)) === dep.value;
     } else if (dep.kind === 'channels') {
       return sampledChannels(pid).some(c => dep.value.includes(c));
     } else if (dep.kind === 'injected') {
@@ -49909,7 +49910,7 @@ function dmaSection() {
         L.push(`        ${d.sdk_call}(${args.join(', ')});   /* ${d.name} */`);
       }
       if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
-      if (defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
+      if ((!M.peripherals[r.owner] || isEnabled(r.owner)) && defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
         const call = dmaRequestEnable(r);
         if (call && !starts.includes(`    ${call};`)) starts.push(`    ${call};`);
         else if (call === null) starts.push(`    /* USER ACTION: enable the ${r.request} DMA request in ${r.owner} — this part's codegen.dma_request_enable names no call for it. */`);

@@ -852,7 +852,7 @@ happens to line up.
 when: { Mode: Asynchronous }
 depends_on: { param: crc, equals: true }
 depends_on: { param: trig, ne: Software trigger (SWSTART) }
-depends_on: { dma: true }                       # a DMA request names this peripheral
+depends_on: { dma: true }                       # a request on an enabled DMA controller names this peripheral
 depends_on: { channels_any: [IN16 (temperature sensor, internal)] }   # one of these is ticked
 depends_on: { injected: true }                  # a `group: injected` channel is ticked
 ```
@@ -1196,6 +1196,8 @@ The transfer count is an optional row: `key: count`, `sdk_field: DMA_BufferSize`
 `default: 0`. At 0 the generator leaves it in the USER ACTION comment. Set, the
 generator writes it, and the Waveforms tab uses it for the half- and full-transfer points.
 
+Turning off the owner keeps the channel configuration but suppresses the peripheral
+request write. Turning off the controller also omits the channel itself.
 The peripheral side of a request is an optional bool row with `request_enable: true` and
 no `sdk_field:` (`key: start`, "Start request after init", `default: false`). When it is
 on, the generator writes the peripheral's own enable after `DMA_Cmd`. It finds that call in
