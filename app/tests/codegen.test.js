@@ -1690,8 +1690,8 @@ test('a gate that names a setting that does not exist is loud, not silently open
   const e = twoStructs('{ Modee: Synchronous }');
   e.setSetting('USART9', 'Mode', 'Asynchronous');
   e.compute();
-  assert.ok(structsOf(e).includes('USART_ClockInitTypeDef'),
-    'setup: the typo opens the gate, which is why it needs saying');
+  assert.ok(!structsOf(e).includes('USART_ClockInitTypeDef'),
+    'an unknown setting must not enable the clock structure');
   const todos = todosOf(e);
   assert.equal(todos.length, 1);
   assert.match(todos[0], /Modee/);

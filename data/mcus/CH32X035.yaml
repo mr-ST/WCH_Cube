@@ -3195,8 +3195,8 @@ peripherals:
     params:
       - key: stop_entry
         name: Stop mode entry
-        sdk_call: PWR_EnterSTOPMode
-        sdk_args: [$VALUE]
+        sdk_manual: true
+        sdk_note: "Call PWR_EnterSTOPMode with the selected WFI/WFE entry only after configuring wake sources in application code (ch32x035_pwr.c:68-84)."
         type: enum
         group: Advanced
         default: WFI
@@ -3204,10 +3204,11 @@ peripherals:
           - { name: WFI, value: 1, sdk: PWR_STOPEntry_WFI }
           - { name: WFE, value: 2, sdk: PWR_STOPEntry_WFE }
         help: "Which instruction puts the core to sleep when entering Stop. Only meaningful when the low power mode is Stop."
-        when: { setting: Low power mode, is: Stop }
+        when: { Low power mode: Stop }
       - key: pvd_level
         name: PVD threshold
         sdk_call: PWR_PVDLevelConfig
+        when: { Programmable Voltage Detector (PVD): Enabled }
         sdk_args: [$VALUE]
         type: enum
         group: Basic
