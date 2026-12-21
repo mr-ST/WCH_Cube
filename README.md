@@ -68,6 +68,13 @@ range from the first to the last changed line. Snapshots are in memory, not in t
 project. Browser ZIP generation records the snapshot when the download starts, not when
 the browser finishes saving it.
 
+Use **Ctrl+Shift+P** for commands or **Ctrl+Shift+F** to search the workspace.
+Prefix searches with `>` for commands, `@` for peripherals, `#` for pins or `:` for
+parameters. **F1** lists shortcuts. **Ctrl+B** toggles the tree, **Ctrl+J** toggles the
+bottom panel, and **F4** switches between the inspector and Pinout on narrow displays.
+The layout and Custom divider positions stay on this computer, separate from the project.
+Click clock, GPIO, DMA and IRQ values in the status bar to inspect the corresponding settings.
+
 **Configuration** — the chip drawn to scale for the package, the peripheral tree, and
 the GPIO table. Hovering a peripheral says what its name stands for (`SDIO` → *SD input/output
 interface*) and selecting it describes what that kind of block does; hovering a pin says what

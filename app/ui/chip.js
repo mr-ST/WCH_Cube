@@ -593,7 +593,7 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 window.addEventListener('keydown', e => {
   if (!M || !E) return;
   if (!document.getElementById('view-pinout').classList.contains('active')) return;
-  if (document.querySelector('.modal.show')) return;
+  if (document.querySelector('.modal.show,dialog[open],#keyshelp')) return;
   const el = e.target, tag = (el.tagName || '').toUpperCase();
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;

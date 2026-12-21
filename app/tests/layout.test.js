@@ -32,6 +32,30 @@ import { skip } from '../../tests/lib/harness.js';
 const WHY = 'no Chrome or Edge on this machine (set WCHCUBE_BROWSER to one)';
 const PARTS = () => mcuNames().filter(n => !/DUMMY/i.test(n));
 
+test('workspace search opens the requested parameter and pin on a narrow screen', async () => {
+  if (!browserAvailable()) return skip(WHY);
+  await withPage(async page => {
+    await page.viewport(1280, 720, 1.5);
+    const result = await page.eval(`
+      openMcu(MCU_FILES.CH32H417);
+      setPackage('QFN128');
+      setSetting('USART1','Mode','Asynchronous'); renderAll(true);
+      const search = value => {
+        window.dispatchEvent(new KeyboardEvent('keydown', {key:'F',ctrlKey:true,shiftKey:true}));
+        const input = document.getElementById('palette-input');
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'}));
+      };
+      search(':USART1 · Baud rate');
+      const param = document.getElementById('param-search').value;
+      search('#PB14');
+      return [param, S.sel, U.focus, document.getElementById('canvas').clientWidth > 0, PROJECT.dirty];
+    `);
+    assert.deepEqual(result, ['Baud rate', 'USART1', 'PB14', true, false]);
+  });
+});
+
 test('H417 ADC channel labels clear the mode selector, adjacent groups and warnings', async () => {
   if (!browserAvailable()) return skip(WHY);
   await withPage(async page => {

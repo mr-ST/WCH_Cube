@@ -503,7 +503,7 @@ async function pmGenerate() {
   if (pmIsDesktop()) {
     try {
       const res = await window.desktopWriteProject(name, flat);
-      if (!res) return;                                  // the user cancelled the picker
+      if (!res || project !== snapshots.project) return;
       pmShowWritten(res.root, res.written);
       rememberGeneration(flat, project);
       toast(`Wrote ${res.written.length} file(s)${warn}`);
@@ -523,6 +523,7 @@ async function pmGenerate() {
       if (existing && !window.confirm(`"${name}" already exists in ${PM.outDir.name} and is not empty. Overwrite the generated files in it?`)) return;
       const root = await PM.outDir.getDirectoryHandle(name, { create: true });
       const written = await pmWriteToDir(root, flat);
+      if (project !== snapshots.project) return;
       pmShowWritten(`${PM.outDir.name}/${name}`, written, { nameOnly: true });
       rememberGeneration(flat, project);
       toast(`Wrote ${written.length} file(s) to ${PM.outDir.name}/${name}${warn}`);

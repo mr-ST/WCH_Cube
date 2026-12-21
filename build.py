@@ -33,7 +33,7 @@ ENGINE_MODULES = ["util.js", "zip.js", "inherit.js", "history.js", "model.js", "
 # their top-level statements run in this order, exactly as when they were one file.
 UI_MODULES = ["core.js", "chip.js", "system.js", "toolbar.js", "tree.js", "centre.js",
               "dma-nvic.js", "params.js", "clock.js", "plotnav.js", "timers.js", "pioc.js", "project.js", "tools.js", "pm.js",
-              "newproject.js", "diagnostics.js", "main.js"]
+              "newproject.js", "diagnostics.js", "workspace.js", "main.js"]
 
 IMPORT_RE = re.compile(r"^import\s[\s\S]*?from\s+['\"][^'\"]+['\"];[ \t]*$", re.M)
 EXPORT_RE = re.compile(r"^export\s+(?=(?:const|let|var|function|class|async))", re.M)

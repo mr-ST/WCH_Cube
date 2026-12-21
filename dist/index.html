@@ -145,6 +145,34 @@
   #view-pinout.expanded{grid-template-columns:1fr}
   #view-pinout.expanded .chipwrap{grid-column:1}
   #view-pinout.expanded :is(.tree,.centre){display:none}
+  #view-pinout.tree-hidden{--tree:0px!important}
+  #view-pinout.tree-hidden .tree,#mobile-pin{display:none}
+  #view-pinout.tree-hidden:not(.expanded,.swapped) .centre{grid-column:2}
+  #view-pinout.tree-hidden:not(.expanded,.swapped) .chipwrap{grid-column:3}
+  #view-pinout.tree-hidden.swapped:not(.expanded) .centre{grid-column:3}
+  #workspace-status{display:flex;align-items:center;overflow:auto;margin-left:auto;white-space:nowrap}
+  #workspace-status button{font:12px var(--mono);border-left:1px solid var(--line)}
+  #palette{width:min(540px,90vw);margin:12vh auto;padding:8px;color:var(--text);background:var(--panel);border:1px solid var(--line)}
+  #palette::backdrop{background:rgba(0,0,0,.28)}
+  #palette input,#palette button{display:block;width:100%;text-align:left;padding:7px;background:var(--panel);color:var(--text);border:0}
+  #palette input{border:1px solid var(--line)}
+  #palette-results{max-height:55vh;overflow:auto}
+  #palette button:is(:hover,.current){background:var(--blue-pale);color:var(--link)}
+  @media(max-width:1279px){
+    #view-pinout.tree-hidden{--editor:380px}
+    .actions .tab{padding:0 6px}
+  }
+  @media(max-width:1023px){
+    .dockbar button,#workspace-status button{padding:3px 4px}
+    #workspace-status button:last-child{display:none}
+    #mobile-pin{display:block}
+    #view-pinout:not(.expanded){position:relative;grid-template-columns:1fr}
+    #view-pinout:not(.expanded) .chipwrap,#view-pinout .divider,.menubar .logo{display:none}
+    #view-pinout.active:not(.expanded) .centre{grid-column:1!important}
+    #view-pinout .tree{position:absolute;inset:0 auto 0 0;width:285px;z-index:10;box-shadow:4px 0 10px var(--shadow)}
+    .menubar summary{padding:4px}
+    .actions .tab{padding:0 4px}
+  }
   .tree,.centre{position:relative}
   .divider{position:absolute;inset:0 0 0 auto;width:5px;cursor:col-resize;touch-action:none;z-index:2}
   .swapped .centre .divider{left:0;right:auto}
@@ -51836,6 +51864,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
       <button id="m-new">New project</button>
       <button id="m-openproj">Open project…</button>
       <button data-command="m-save">Save project</button>
+      <button id="save-as">Save as…</button>
       <button id="m-open">Import MCU file…</button>
     </div></details>
     <details><summary>Edit</summary><div class="commands">
@@ -51844,6 +51873,9 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
       <button id="reset-selected">Reset peripheral</button>
     </div></details>
     <details><summary>View</summary><div class="commands">
+      <button id="commands">Command palette</button>
+      <button id="global-search">Search workspace</button>
+      <button id="fullscreen">Full screen</button>
       <button id="swap-panels">Swap Configuration and Pinout</button>
       <button id="reset-layout">Reset layout</button>
       <button data-command="expand-pin">Expand / restore Pinout</button>
@@ -51878,6 +51910,8 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
   </div>
 
   <div class="actions">
+    <button class="menu" id="toggle-tree" title="Toggle peripherals (Ctrl+B)">Tree</button>
+    <button class="menu" id="mobile-pin" data-command="expand-pin">Pinout</button>
     <button class="menu" id="m-save" title="Save project (Ctrl+S)">Save</button>
     <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
     <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
@@ -52002,6 +52036,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
       <button data-panel="problems">Problems</button>
       <button data-panel="output">Output</button>
       <button data-panel="code">Code</button>
+      <div id="workspace-status" aria-label="Workspace status"></div>
       <button id="dock-expand" aria-pressed="false">Maximize</button>
       <button id="dock-close">Close</button>
     </div>
@@ -52018,6 +52053,10 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     </div>
   </section>
 </div>
+  <dialog id="palette" aria-label="Workspace search">
+    <input id="palette-input" aria-label="Search workspace" placeholder="Search: > commands, @ devices, # pins, : parameters" autocomplete="off">
+    <div id="palette-results"></div>
+  </dialog>
 <div class="pmprev" id="preview">
         <div class="preview-bar">
           <select id="compare" aria-label="Compare generated files">
@@ -52732,7 +52771,7 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 window.addEventListener('keydown', e => {
   if (!M || !E) return;
   if (!document.getElementById('view-pinout').classList.contains('active')) return;
-  if (document.querySelector('.modal.show')) return;
+  if (document.querySelector('.modal.show,dialog[open],#keyshelp')) return;
   const el = e.target, tag = (el.tagName || '').toUpperCase();
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -52879,7 +52918,25 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
   const view = document.getElementById('view-pinout');
   const layout = document.getElementById('workspace-layout');
   const expand = document.getElementById('expand-pin');
-  let custom;
+  const treeButton = document.getElementById('toggle-tree');
+  let custom, hideTree;
+  const compact = window.matchMedia?.('(max-width: 1279px)');
+  function saveLayout() {
+    try { localStorage.setItem('wchcube.layout', JSON.stringify({ name: layout.value, custom, hideTree })); }
+    catch (err) { toast(`Cannot save layout: ${err.message}`); }
+  }
+  function syncTree() {
+    const hidden = hideTree ?? !!compact?.matches;
+    view.classList.toggle('tree-hidden', hidden);
+    treeButton.setAttribute('aria-pressed', String(!hidden && !view.classList.contains('expanded')));
+  }
+  compact?.addEventListener('change', syncTree);
+  treeButton.onclick = () => {
+    document.querySelector('[data-view="pinout"]').click();
+    hideTree = !view.classList.contains('expanded') && !view.classList.contains('tree-hidden');
+    if (view.classList.contains('expanded')) expand.click();
+    syncTree(); saveLayout(); fitChip();
+  };
   function applyLayout() {
     const name = layout.value;
     const c = name === 'custom' ? custom : null;
@@ -52890,7 +52947,8 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
     view.classList.remove('expanded');
     expand.textContent = 'Expand';
     expand.setAttribute('aria-pressed', 'false');
-    fitChip();
+    syncTree();
+    if (typeof E !== 'undefined' && E) fitChip();
   }
   function customize(tree, editor, swap) {
     const left = Math.min(28, Math.max(16, tree));
@@ -52898,9 +52956,22 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
     layout.querySelector('[value="custom"]').disabled = false;
     layout.value = 'custom';
     applyLayout();
+    saveLayout();
   }
-  layout.onchange = applyLayout;
-  const reset = () => { layout.value = 'expert'; applyLayout(); };
+  layout.onchange = () => { applyLayout(); saveLayout(); };
+  const reset = () => { hideTree = undefined; layout.value = 'expert'; layout.onchange(); };
+  try {
+    const saved = JSON.parse(localStorage.getItem('wchcube.layout') || '{}');
+    const c = saved.custom;
+    if (c && Number.isFinite(c.tree) && Number.isFinite(c.editor) && typeof c.swap === 'boolean' &&
+        c.tree >= 16 && c.tree <= 28 && c.editor >= 30 && c.editor <= 74 - c.tree) {
+      custom = c;
+      layout.querySelector('[value="custom"]').disabled = false;
+    }
+    if (typeof saved.hideTree === 'boolean') hideTree = saved.hideTree;
+    if (['expert', 'pin', 'config'].includes(saved.name) || (custom && saved.name === 'custom')) layout.value = saved.name;
+  } catch (err) { toast(`Cannot restore layout: ${err.message}`); }
+  applyLayout();
   document.getElementById('reset-layout').onclick = reset;
   const tree = view.querySelector('.tree'), editor = view.querySelector('.centre');
   document.getElementById('swap-panels').onclick = () => {
@@ -52927,6 +52998,7 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
     const full = view.classList.toggle('expanded');
     expand.textContent = full ? 'Restore' : 'Expand';
     expand.setAttribute('aria-pressed', String(full));
+    syncTree();
     fitChip();
   };
   const menus = document.querySelectorAll('.menubar details');
@@ -53015,12 +53087,7 @@ function renderIssuesBar() {
     if (jumpBtn) {
       const pid = jumpBtn.dataset.issJump;
       if (pid && (pid === 'GPIO' || pid === 'NVIC' || M.peripherals[pid])) {
-        const pinTab = document.querySelector('.tab[data-view="pinout"]');
-        if (pinTab && !pinTab.classList.contains('active')) pinTab.click();
-        S.sel = pid;
-        maximizeDock(false);
-        if (document.getElementById('view-pinout').classList.contains('expanded')) document.getElementById('expand-pin').click();
-        renderAll();
+        showInspector(pid);
         document.querySelector('#mode input[data-c], #mode select[data-s]')?.focus();
       }
     }
@@ -57417,7 +57484,7 @@ async function pmGenerate() {
   if (pmIsDesktop()) {
     try {
       const res = await window.desktopWriteProject(name, flat);
-      if (!res) return;                                  // the user cancelled the picker
+      if (!res || project !== snapshots.project) return;
       pmShowWritten(res.root, res.written);
       rememberGeneration(flat, project);
       toast(`Wrote ${res.written.length} file(s)${warn}`);
@@ -57437,6 +57504,7 @@ async function pmGenerate() {
       if (existing && !window.confirm(`"${name}" already exists in ${PM.outDir.name} and is not empty. Overwrite the generated files in it?`)) return;
       const root = await PM.outDir.getDirectoryHandle(name, { create: true });
       const written = await pmWriteToDir(root, flat);
+      if (project !== snapshots.project) return;
       pmShowWritten(`${PM.outDir.name}/${name}`, written, { nameOnly: true });
       rememberGeneration(flat, project);
       toast(`Wrote ${written.length} file(s) to ${PM.outDir.name}/${name}${warn}`);
@@ -57847,7 +57915,6 @@ document.getElementById('projinput').onchange = e => {
   f.text().then(t => { try { applyProjectFile(t); toast(`Opened ${f.name}`); } catch (err) { alert('Could not open project: ' + err.message); } });
   e.target.value = '';
 };
-window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveProject(); } if ((e.ctrlKey || e.metaKey) && e.key === 'n') { e.preventDefault(); openNewProject(); } });
 window.addEventListener('beforeunload', e => { if (PROJECT.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 const dock = document.getElementById('dock');
@@ -57873,13 +57940,14 @@ function trackConfiguration() {
   const state = projectObject();
   delete state.saved;
   const key = JSON.stringify(state);
-  if (key === snapshots.key) return;
+  if (key === snapshots.key) return false;
   snapshots.change = snapshots.current;
   const missing = !generatorOption('pin_map_only') && pioTarget().missing;
   snapshots.current = missing ? null : pmFileList();
   snapshots.key = key;
   logOutput(missing ? `Preview unavailable: ${missing}` :
     snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
+  return true;
 }
 
 function rememberGeneration(files, project) {
@@ -57897,6 +57965,7 @@ function maximizeDock(full) {
 }
 
 function showDock(panel) {
+  if (panel) dock.dataset.last = panel;
   dock.dataset.open = panel;
   document.getElementById('dock-body').hidden = !panel;
   if (!panel) maximizeDock(false);
@@ -57957,12 +58026,174 @@ document.getElementById('code-device').onclick = () => {
   document.getElementById('code-find').value = S.sel;
   findCode();
 };
+function showInspector(pid) {
+  document.querySelector('[data-view="pinout"]').click();
+  const view = document.getElementById('view-pinout');
+  if (view.classList.contains('expanded')) document.getElementById('expand-pin').click();
+  if (innerWidth < 1024 && !view.classList.contains('tree-hidden')) document.getElementById('toggle-tree').click();
+  selectPeripheral(pid);
+}
+
+function renderWorkspaceStatus() {
+  const status = document.getElementById('workspace-status');
+  const clocks = M.clock ? clockCalc() : {};
+  const dma = dmaState();
+  const irq = nvicState();
+  const clockText = ['SYSCLK', 'HCLK', 'CORE1'].filter(k => Number.isFinite(clocks[k]))
+    .map(k => `${k} ${+clocks[k].toFixed(3)}`).join(' / ');
+  status.replaceChildren();
+  function item(text, action) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.onclick = action;
+    status.appendChild(b);
+  }
+  if (clockText) item(`${clockText} MHz`, () => document.querySelector('[data-view="clock"]').click());
+  item(`GPIO ${document.getElementById('unused').textContent} free`, () => showInspector('GPIO'));
+  if (dma) item(`DMA ${dmaRequests().length}`, () => showInspector(dma.enabledControllers[0] || dma.controllers[0]));
+  if (irq) item(`IRQ ${irq.vectors.filter(v => v.enabled).length}`, () => showInspector('NVIC'));
+  item(`${M.mcu.name} ${S.pkg}`, () => document.getElementById('crumb-mcu').click());
+  const count = E.conflictList.length + E.resourceIssues.length;
+  dock.querySelector('[data-panel="problems"]').textContent = count ? `Problems (${count})` : 'Problems';
+}
+
+(() => {
+  const byId = id => document.getElementById(id);
+  const palette = byId('palette'), input = byId('palette-input'), results = byId('palette-results');
+  const view = byId('view-pinout');
+  let selected, entries;
+
+  function buildEntries() {
+    const list = [];
+    for (const b of document.querySelectorAll('.menubar .commands button')) {
+      const target = b.dataset.command ? byId(b.dataset.command) : b;
+      if (target.id === 'reset-selected') {
+        if (document.querySelector('[data-reset-periph]:enabled')) list.push(['>', b.textContent, () => document.querySelector('[data-reset-periph]').click()]);
+        continue;
+      }
+      if (!target.disabled) list.push(['>', b.textContent, () => target.click()]);
+    }
+    for (const b of dock.querySelectorAll('[data-panel]')) list.push(['>', b.textContent, () => showDock(b.dataset.panel)]);
+    for (const pid of Object.keys(M.peripherals)) {
+      list.push(['@', pid, () => showInspector(pid)]);
+      for (const row of paramRows(pid)) {
+        if (!row.name || row.applicable === false) continue;
+        list.push([':', `${pid} · ${row.name}`, () => {
+          showInspector(pid);
+          document.querySelector('[data-ctab="param"]')?.click();
+          byId('param-modified').checked = false;
+          byId('param-search').value = row.name;
+          filterParameters();
+          byId('param-search').focus();
+        }]);
+      }
+    }
+    for (const pad of svg.querySelectorAll('.pin')) {
+      const name = pad.dataset.pin;
+      if (pinType(name) !== 'io') continue;
+      list.push(['#', `${name} · ${pad.dataset.num} ${E.pins[name]?.label || ''}`, () => {
+        document.querySelector('[data-view="pinout"]').click();
+        if (innerWidth < 1024 && !view.classList.contains('expanded')) byId('expand-pin').click();
+        document.querySelector('[data-cview="pinout"]').click();
+        byId('pin-search').value = name;
+        gotoPin(name);
+      }, name]);
+    }
+    return list;
+  }
+  function search() {
+    const raw = input.value.trim().toLowerCase();
+    const prefix = /^[>@#:]/.test(raw) ? raw[0] : '';
+    const query = raw.slice(prefix.length).trim();
+    selected = 0;
+    results.replaceChildren();
+    for (const [kind, text, action, pin] of entries) {
+      if (prefix && prefix !== kind) continue;
+      if (!text.toLowerCase().includes(query) && !(pin && pinMatches(pin, query))) continue;
+      const b = document.createElement('button');
+      b.textContent = `${kind} ${text}`;
+      b.onclick = () => { palette.close(); action(); };
+      results.appendChild(b);
+    }
+    if (results.firstChild) results.firstChild.classList.add('current');
+    else results.textContent = 'No results';
+    results.scrollTop = 0;
+  }
+  function open(prefix) {
+    entries = buildEntries();
+    input.value = prefix;
+    search();
+    palette.showModal();
+    input.focus();
+  }
+  byId('commands').onclick = () => open('>');
+  byId('global-search').onclick = () => open('');
+  input.oninput = search;
+  input.onkeydown = e => {
+    const rows = results.children;
+    if (!rows.length) return;
+    if (e.key === 'Enter') { e.preventDefault(); rows[selected].click(); return; }
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    rows[selected].classList.remove('current');
+    selected = (selected + (e.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length;
+    rows[selected].classList.add('current');
+    rows[selected].scrollIntoView({ block: 'nearest' });
+  };
+  byId('save-as').onclick = () => {
+    const name = prompt('Project name', PROJECT.name)?.trim();
+    if (!name) return;
+    setProject({ name, dirty: true });
+    renderAll();
+    byId('m-save').click();
+  };
+  byId('fullscreen').onclick = async () => {
+    if (!document.fullscreenEnabled) { toast('Full screen is not available'); return; }
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (err) { toast(err.message); }
+  };
+  view.querySelector('.tree').addEventListener('click', e => {
+    if (innerWidth < 1024 && e.target.closest('[data-p],[data-device]')) byId('toggle-tree').click();
+  });
+  window.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.altKey || e.target.isContentEditable || e.target.matches?.('input,select,textarea') ||
+        document.querySelector('.modal.show,dialog[open],#keyshelp')) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (!ctrl && key === 'escape') {
+      if (dock.dataset.open) showDock('');
+      else if (view.classList.contains('expanded')) byId('expand-pin').click();
+      return;
+    }
+    if (ctrl && !e.shiftKey && key === 'f') {
+      e.preventDefault();
+      if (dock.dataset.open === 'code' || byId('view-pm').classList.contains('active')) byId('code-find').focus();
+      else if (dock.dataset.open === 'problems') byId('issue-query').focus();
+      else if (view.classList.contains('active') && (innerWidth >= 1024 || view.classList.contains('expanded'))) byId('pin-search').focus();
+      else open('');
+      return;
+    }
+    if (ctrl && !e.shiftKey && key === 'j') {
+      e.preventDefault(); showDock(dock.dataset.open ? '' : dock.dataset.last || 'problems'); return;
+    }
+    if (ctrl && e.shiftKey && key === 'm') { e.preventDefault(); showDock('problems'); return; }
+    const keys = !ctrl ? { f1: 'm-keys', f4: 'expand-pin', f11: 'fullscreen' } :
+      e.shiftKey ? { s: 'save-as', p: 'commands', f: 'global-search', z: 'm-redo' } :
+      { n: 'm-new', o: 'm-openproj', s: 'm-save', g: 'generate', b: 'toggle-tree', z: 'm-undo', y: 'm-redo' };
+    if (keys[key]) { e.preventDefault(); byId(keys[key]).click(); }
+  });
+})();
 // ---------- 7c. keyboard shortcuts -------------------------------------------
 // Read off the handlers themselves, not from memory: every row below is a key this
 // file actually binds. Press ? to see it.
 const SHORTCUTS = [
   ['Project', [
     [['Ctrl', 'N'], 'New project'],
+    [['Ctrl', 'O'], 'Open project'],
+    [['Ctrl', 'Shift', 'S'], 'Save as'],
+    [['Ctrl', 'G'], 'Generate'],
     [['Ctrl', 'S'], 'Save project'],
     [['Ctrl', 'Z'], 'Undo the last change'],
     [['Ctrl', 'Y'], 'Redo'],
@@ -57977,12 +58208,20 @@ const SHORTCUTS = [
     [['Wheel'], 'Zoom; drag to pan'],
   ]],
   ['Finding things', [
+    [['Ctrl', 'F'], 'Find in the current view'],
+    [['Ctrl', 'Shift', 'F'], 'Search workspace'],
+    [['Ctrl', 'Shift', 'P'], 'Command palette'],
+    [['Ctrl', 'B'], 'Toggle peripherals'],
+    [['Ctrl', 'J'], 'Toggle bottom panel'],
+    [['Ctrl', 'Shift', 'M'], 'Problems'],
+    [['F4'], 'Expand or restore Pinout'],
+    [['F11'], 'Full screen'],
     [['↓', '↑'], 'Walk the pin-search results'],
     [['Enter'], 'Jump to the highlighted result'],
     [['Esc'], 'Close the result list, then clear the box'],
   ]],
   ['This dialog', [
-    [['?'], 'Open this list'],
+    [['F1', '?'], 'Open this list'],
     [['Esc'], 'Close it'],
   ]],
 ];
@@ -58013,40 +58252,27 @@ window.addEventListener('keydown', e => {
   if (e.key !== '?') return;
   const el = e.target, tag = (el.tagName || '').toUpperCase();
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable) return;
-  if (document.querySelector('.modal.show')) return;
+  if (document.querySelector('.modal.show, dialog[open]')) return;
   e.preventDefault();
   openKeysHelp();
 });
 
 // ---------- 8. glue -----------------------------------------------------------
-let lastConflicts = '', firstRender = true;
+let lastConflicts = '';
 function renderAll(fit) {
-  if (!firstRender && !fit) { PROJECT.dirty = true; }
-  firstRender = false; updateCrumb();
   compute();
-  trackConfiguration();
+  if (trackConfiguration() && !fit) PROJECT.dirty = true;
+  updateCrumb();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
+  renderWorkspaceStatus();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
   lastConflicts = key;
 }
 function toast(msg, ms = 2200) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
-
-// Undo / redo (engine: app/engine/history.js). Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
-// Ignored while typing, so the user label editor keeps its own undo.
-// One implementation: runHistory() in section 4b also backs the menu-bar buttons.
-window.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  const el = e.target;
-  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  const k = e.key.toLowerCase();
-  if (k !== 'z' && k !== 'y') return;
-  e.preventDefault();
-  runHistory(k === 'y' || (k === 'z' && e.shiftKey));
-});
 
 document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   maximizeDock(false);
