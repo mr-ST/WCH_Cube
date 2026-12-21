@@ -691,6 +691,13 @@ test('legacy orphan archives restore multiple blocks without consuming nested di
   assert.deepEqual(eng.userSections(merged.text).sections, { A: '#ifdef X\nx();\n#endif', B: 'y();' });
 });
 
+test('regeneration rejects a truncated archive before replacing any source', () => {
+  const path = 'wchcube_init.c';
+  const old = '/*\n * USER CODE ORPHANED\n */\n#if 0\n/* was: USER CODE A */\nkeep();';
+  assert.throws(() => eng.planRegeneration([{ path, text: 'new' }], new Map([[path, old]])),
+    /wchcube_init.c.*Incomplete USER CODE ORPHANED/);
+});
+
 test('merging twice is stable — regeneration is not a ratchet', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.compute();

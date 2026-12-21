@@ -669,8 +669,8 @@ export function userSections(text) {
     if (depth || !key) issues.push('Incomplete USER CODE ORPHANED archive');
   }
   let tag = null, body = [], startLine = 0;
-  const beginRe = /\/\*\s*USER CODE BEGIN\s+(\S+)\s*\*\//;
-  const endRe = /\/\*\s*USER CODE END\s+(\S+)\s*\*\//;
+  const beginRe = /^\s*\/\*\s*USER CODE BEGIN\s+(\S+)\s*\*\/\s*$/;
+  const endRe = /^\s*\/\*\s*USER CODE END\s+(\S+)\s*\*\/\s*$/;
   lines.forEach((line, i) => {
     const b = beginRe.exec(line);
     const e = endRe.exec(line);
@@ -687,6 +687,7 @@ export function userSections(text) {
       tag = null;
       return;
     }
+    if (/\/\*\s*USER CODE (BEGIN|END)\b/.test(line)) issues.push(`Malformed USER CODE marker at line ${i + 1}`);
     if (tag !== null) body.push(line);
   });
   if (tag !== null) issues.push(`USER CODE BEGIN ${tag} at line ${startLine} is never closed`);
@@ -700,7 +701,9 @@ export function userSections(text) {
  */
 export function mergeUserCode(previous, next) {
   const { sections, issues } = userSections(previous);
+  issues.push(...userSections(next).issues);
   const kept = [], orphaned = [];
+  if (issues.length) return { text: previous, kept, orphaned, issues };
   const tags = Object.keys(sections);
   if (!tags.length) return { text: next, kept, orphaned, issues };
 
@@ -750,6 +753,16 @@ export function mergeUserCode(previous, next) {
     out.push('');
   }
   return { text: out.join('\n'), kept, orphaned, issues };
+}
+
+/** Plan the entire batch before opening a single writable file. */
+export function planRegeneration(files, previous) {
+  return files.map(file => {
+    if (!previous.has(file.path) || !/\.[ch]$/.test(file.path)) return file;
+    const merged = mergeUserCode(previous.get(file.path), file.text);
+    if (merged.issues.length) throw new Error(`${file.path}: ${merged.issues.join('; ')}. Nothing was written.`);
+    return { ...file, ...merged };
+  });
 }
 
 /**

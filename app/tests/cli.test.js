@@ -19,6 +19,24 @@ function run(args, opts) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
+test('a malformed last file stops the entire CLI batch even in quiet mode', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-preflight-'));
+  try {
+    const src = path.join(dir, 'wchcube_init.c'), header = path.join(dir, 'wchcube_init.h');
+    fs.writeFileSync(header, 'unchanged');
+    for (const broken of ['/* USER CODE BEGIN Init */\nwork();',
+      '/* USER CODE BEGIN Init */\nwork();\n/* USER CODE END PV */',
+      '/* USER CODE BEGIN Init */\nwork();\n/* USER CODE END Init */\n'.repeat(2)]) {
+      fs.writeFileSync(src, broken);
+      const r = run(['CH32V003', '--format', 'c', '--out', dir, '--quiet']);
+      assert.notEqual(r.code, 0);
+      assert.match(r.err, /wchcube_init.c.*USER CODE/);
+      assert.equal(fs.readFileSync(src, 'utf8'), broken);
+      assert.equal(fs.readFileSync(header, 'utf8'), 'unchanged');
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('--list names every MCU file with its packages', () => {
   const r = run(['--list']);
   assert.equal(r.code, 0, r.err);
