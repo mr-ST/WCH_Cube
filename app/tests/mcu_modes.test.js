@@ -34,6 +34,35 @@ test('USART emits both directions, hardware flow and clock before TX/RX where su
   }
 });
 
+test('SPI uses the requested role, direction and NSS; L103 applies both secondary bus structs', () => {
+  for (const part of parts) {
+    const e = fresh(part);
+    for (const pid of part === 'CH32L103' ? ['SPI1', 'SPI2'] : ['SPI1']) {
+      const [mode, nss] = e.M.peripherals[pid].settings;
+      for (const { name } of mode.choices.slice(1)) {
+        e.setSetting(pid, 'Mode', name);
+        const body = init(e, pid);
+        const role = name.endsWith('Master') ? 'Master' : 'Slave';
+        const direction = name.startsWith('Full') ? '2Lines_FullDuplex' : name.startsWith('Half') ? '1Line_Rx'
+          : name.startsWith('Receive') ? '2Lines_RxOnly' : '1Line_Tx';
+        assert.ok(body.includes(`SPI_Mode = SPI_Mode_${role};`));
+        assert.ok(body.includes(`SPI_Direction = SPI_Direction_${direction};`));
+        assert.ok(body.includes(`SPI_Init(${pid}, &SPI_InitStructure);`));
+      }
+      if (nss) {
+        e.setSetting(pid, 'Mode', 'Full-Duplex Master');
+        assert.match(init(e, pid), /SPI_NSS = SPI_NSS_Soft;/);
+        e.setSetting(pid, nss.name, nss.choices.find(c => c.name.includes('Output')).name);
+        assert.match(init(e, pid), /SPI_NSS = SPI_NSS_Hard;[\s\S]*SPI_SSOutputCmd\(SPI1, ENABLE\)/);
+      }
+    }
+    if (part === 'CH32L103') {
+      e.setSetting('I2C2', 'Mode', 'I2C');
+      assert.match(init(e, 'I2C2'), /I2C_Init\(I2C2, &I2C_InitStructure\);/);
+    }
+  }
+});
+
 test('PWM selects the main, paired and N-only outputs on each advanced channel', () => {
   for (const part of parts) {
     const e = fresh(part);
