@@ -42842,6 +42842,11 @@ function usartBaud(pid, m = M, s = S, clockResult) {
     return { requested, clockMhz: mhz, brr: null, actual: null, errorPct: null,
              note: `${requested} Bd is faster than this clock can divide down to` };
   }
+  // BRR has a 12-bit mantissa and a 4-bit fraction (RM §19.11.3).
+  if (sdk && brr > 0xFFFF) {
+    return { requested, clockMhz: mhz, brr: null, actual: null, errorPct: null,
+      note: `BRR ${brr} exceeds 16-bit maximum (65535)` };
+  }
   const actual = fck / brr;
   const errorPct = ((actual - requested) / requested) * 100;
   return {

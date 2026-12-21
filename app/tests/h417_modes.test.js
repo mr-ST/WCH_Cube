@@ -22,6 +22,29 @@ test('H417 USART diagnostics follow HCLK and the EVT intermediate divider precis
   }
 });
 
+test('H417 USART preview rejects rates that overflow the 16-bit BRR', () => {
+  const e = fresh('CH32H417');
+  for (const pid of ['USART1', 'USART8']) {
+    e.setSetting(pid, 'Mode', 'Asynchronous');
+    e.setParam(pid, 'baud', 381);
+    e.compute();
+    const invalid = e.usartBaud(pid);
+    assert.equal(invalid.requested, 381);
+    assert.equal(invalid.brr, null);
+    assert.equal(invalid.actual, null);
+    assert.equal(invalid.errorPct, null);
+    assert.match(invalid.note, /BRR .* exceeds 16-bit maximum/);
+    assert.equal(e.paramValue(pid, 'baud'), 381);
+    assert.ok(e.E.issues[pid].some(m => m.includes('exceeds 16-bit maximum')));
+
+    e.setParam(pid, 'baud', 382);
+    e.compute();
+    assert.equal(e.usartBaud(pid).brr, 0xFFA5);
+    assert.equal(e.usartBaud(pid).actual, 382);
+    assert.ok(!e.E.issues[pid]?.some(m => m.includes('exceeds 16-bit maximum')));
+  }
+});
+
 test('H417 restricts the encoded PPRE2 bits on both ADC paths only for active TIM1/8/9/10', () => {
   const e = fresh('CH32H417', 'QFN128');
   const blocked = () => {
