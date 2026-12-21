@@ -3,7 +3,7 @@
 //  No DOM. Owned by AGENT-2 (ENGINE).
 //
 //  Public state:
-//    M  parsed MCU model + derived maps (_pinSignals, _phys, _alias, _src)
+//    M  parsed MCU model + derived maps (_pinSignals, _phys, _alias, _pinNum, _src)
 //    S  configuration state { pkg, periph, manual, gpio, sel, selPin, clock, zoom, panX, panY }
 //  The UI reads M/S/E as globals in the browser bundle and as live ES module
 //  bindings in Node tests. Never reassign M or S from outside this module.
@@ -73,12 +73,17 @@ export function deriveMcu(y) {
   }
   y._phys = {};                                         // package -> {pin number: [names]}
   y._alias = {};                                        // package -> {name: canonical name}
+  y._pinNum = {};
   for (const [pk, map] of Object.entries(y.packages)) {
     y._phys[pk] = {}; y._alias[pk] = {};
+    y._pinNum[pk] = Object.create(null);
     for (const [num, v] of Object.entries(map)) {
       const names = Array.isArray(v) ? v : [v];
       y._phys[pk][num] = names;
-      for (const n of names) y._alias[pk][n] = names[0];   // shorted pins share one canonical name
+      for (const n of names) {
+        y._alias[pk][n] = names[0];   // shorted pins share one canonical name
+        y._pinNum[pk][n] ??= num;     // repeated supply names resolve to the first pad
+      }
     }
   }
   return y;
@@ -177,7 +182,7 @@ export const pkgPins  = () => M._phys[S.pkg];
 export const canon    = name => M._alias[S.pkg][name] || name;
 export const pinExists = name => name in M._alias[S.pkg];
 export const pinType  = name => (M.pins[name] || {}).type || 'io';
-export const pinNum   = name => Object.keys(pkgPins()).find(n => pkgPins()[n].includes(name));
+export const pinNum   = name => M._pinNum[S.pkg][name];
 export const pinLabel = name => { const num = pinNum(name); return num === undefined ? name : pkgPins()[num].join('/'); };
 export const groupOf  = name => { const num = pinNum(name); return num === undefined ? [name] : pkgPins()[num]; };
 export const sigName  = (pid, sig) => `${pid}_${sig}`;
