@@ -1677,7 +1677,10 @@ output implicitly: conflicting stored values produce a Problems entry and C
 
 `init_structs.*.setting_fields` maps setting → choice → SPL member assignments.
 Reserved entries: `enable` calls an SPL function with the handle and ENABLE,
-`clock` configures synchronous USART clock output and `error` blocks compilation.
+`clock` configures synchronous USART clock output before enabling TX/RX and `error`
+blocks compilation. A separate clock structure can use `init_first: true` to
+precede the main structure. An enum option's `sdk` may combine macros with `|`;
+the SDK checker verifies each operand.
 Half-duplex SPI starts in receive
 direction. The legacy `SMBus` choice preserves pin routing but needs an explicit
 `SMBus Host` or `SMBus Device` selection before compilation.

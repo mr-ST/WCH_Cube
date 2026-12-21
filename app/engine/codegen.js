@@ -1309,10 +1309,11 @@ function applySettingFields(pid, block, bindings, calls) {
     for (const [member, text] of Object.entries(fields)) block.fields.push({ member, text: String(text), name, value });
     if (enable) after(`${enable}(${block.handle}, ENABLE);`);
     if (clock) {
-      after('USART_ClockInitTypeDef clock = {0};');
-      after('USART_ClockStructInit(&clock);');
-      after(`clock.USART_Clock = ${clock};`);
-      after(`USART_ClockInit(${block.handle}, &clock);`);
+      const before = text => calls.push({ order: 'before', text, name: `${pid} ${value}` });
+      before('USART_ClockInitTypeDef clock = {0};');
+      before('USART_ClockStructInit(&clock);');
+      before(`clock.USART_Clock = ${clock};`);
+      before(`USART_ClockInit(${block.handle}, &clock);`);
     }
   }
 }
@@ -1366,7 +1367,7 @@ export function initPlan(pid) {
     if (!block) {
       // A single-instance peripheral's Init takes the struct ALONE: OPA_Init(&s), not
       // OPA_Init(OPA, &s) (ch32v00X_opa.h). The data says so; it is not guessable.
-      structs.push(block = {
+      block = {
         struct: d.struct, fn: spec.fn || null,
         noHandle: !!spec.no_handle, handle: spec.no_handle ? null : (handle || null),
         // WHY the handle is absent, when the data tried to give one. A by_choice block
@@ -1379,7 +1380,9 @@ export function initPlan(pid) {
         // `embed:` names a real `codegen.init_structs.<struct>.embed.<key>` entry: the
         // block it is a pointer INTO. Left null for an ordinary (non-nested) struct.
         embed: d.embed || null, embedInto: null,
-      });
+      };
+      if (spec.init_first) structs.unshift(block);
+      else structs.push(block);
     }
     // `call_arg: true` — a param whose value is a SCALAR ARGUMENT the struct's own apply
     // call needs beside the struct pointer, not a struct member at all. CH32H417 ETH is
