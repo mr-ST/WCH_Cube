@@ -7,6 +7,7 @@ import { M, S, PACKAGES, pinType, gpioSpeedFor, signalAf, sigName } from './mode
 import { validateParam } from './params.js';
 import { record } from './history.js';
 import { E, compute } from './engine.js';
+import { dmaIrqHandlers, nvicVectors } from './resources.js';
 import { clockCalc, firstPre, hclkTap, tapSetting } from './clock.js';
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
@@ -1047,6 +1048,15 @@ function readmeMd(t) {
   L.push('| `src/main.c` | **You**, after the first generation. Code between `/* USER CODE BEGIN x */` and `/* USER CODE END x */` survives regeneration. |');
   L.push('| `platformio.ini` | **You.** Written once. |');
   L.push('');
+  const handlers = dmaIrqHandlers(nvicVectors());
+  if (handlers.size) {
+    L.push('## Generated DMA interrupts', '',
+      'Each handler clears the pending flag before application code runs. To supply your own handler, add the corresponding build flag.', '');
+    for (const [handler, flags] of handlers) {
+      L.push(`- \`${handler}\`: ${[...flags.keys()].join(', ')}. Override: \`-DWCHCUBE_EXTERNAL_${handler}\`.`);
+    }
+    L.push('');
+  }
   const actions = (E || compute()).resourceIssues.filter(i => i.kind === 'manual');
   if (actions.length) {
     L.push('## Manual firmware steps', '');

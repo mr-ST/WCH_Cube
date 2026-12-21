@@ -133,6 +133,26 @@ test('DMA handlers acknowledge only enabled events before their individual user 
   }
 });
 
+test('project export distinguishes generated DMA handlers from application interrupts', () => {
+  const { e, id, vector } = spiTx('CH32V003');
+  e.setNvicVector(vector.name, { enabled: true });
+  const spi = e.nvicVectors().find(v => v.peripheral === 'SPI1');
+  e.setNvicVector(spi.name, { enabled: true });
+  const readme = () => {
+    e.compute();
+    return e.projectFiles().find(f => f.path === 'README.md').text;
+  };
+  assert.ok(readme().includes(`Provide ${vector.handler}`));
+  e.setDmaParam(id, 'teie', true);
+  const text = readme();
+  assert.ok(text.includes(`-DWCHCUBE_EXTERNAL_${vector.handler}`));
+  assert.ok(!text.includes(`Provide ${vector.handler}`));
+  assert.ok(text.includes(`Provide ${spi.handler}`));
+  assert.ok(!generated(e).includes(`void ${spi.handler}(`));
+  e.setNvicVector(spi.name, { enabled: false });
+  assert.ok(!readme().includes(`Provide ${spi.handler}`));
+});
+
 test('a clean configuration has no resource issues', () => {
   const e = fresh();
   assert.deepEqual(e.E.resourceIssues, []);

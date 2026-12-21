@@ -23,6 +23,7 @@
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
 import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
+import { piocProvidesHandler } from './piocbench.js';
 import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam, activeInstances, channelParamValue, setChannelParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
@@ -1318,6 +1319,18 @@ function busTimingWarnings(clock) {
   return busTimingCacheIssues;
 }
 
+function manualInterruptSteps(vectors) {
+  const enabled = vectors.filter(v => v.enabled && !v.fixed && v.irqn);
+  if (!enabled.length) return [];
+  const generated = dmaIrqHandlers(enabled);
+  return enabled.filter(v => !generated.has(v.handler) &&
+    !(v.irqn === 'PIOC_IRQn' && M.peripherals.PIOC && isEnabled('PIOC') && piocProvidesHandler()))
+    .map(v => ({
+      kind: 'manual', severity: 'warning', owners: [v.peripheral || 'NVIC'],
+      text: `${v.name}: Provide ${v.handler || `the startup handler for ${v.irqn}`} in firmware and acknowledge the interrupt source. No handler is generated.`,
+    }));
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 export function resourceState() {
   const exti = extiState();
@@ -1342,6 +1355,7 @@ export function resourceState() {
     ...dmaManualSteps(),
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
+    ...manualInterruptSteps(nvic?.vectors || []),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),

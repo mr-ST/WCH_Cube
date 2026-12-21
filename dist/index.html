@@ -44001,6 +44001,7 @@ function adcLane(pid, sim, W) {
 
 
 
+
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 function extiLineOf(pin) {
   const lines = (M.exti || {}).lines || {};
@@ -45289,6 +45290,18 @@ function busTimingWarnings(clock) {
   return busTimingCacheIssues;
 }
 
+function manualInterruptSteps(vectors) {
+  const enabled = vectors.filter(v => v.enabled && !v.fixed && v.irqn);
+  if (!enabled.length) return [];
+  const generated = dmaIrqHandlers(enabled);
+  return enabled.filter(v => !generated.has(v.handler) &&
+    !(v.irqn === 'PIOC_IRQn' && M.peripherals.PIOC && isEnabled('PIOC') && piocProvidesHandler()))
+    .map(v => ({
+      kind: 'manual', severity: 'warning', owners: [v.peripheral || 'NVIC'],
+      text: `${v.name}: Provide ${v.handler || `the startup handler for ${v.irqn}`} in firmware and acknowledge the interrupt source. No handler is generated.`,
+    }));
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 function resourceState() {
   const exti = extiState();
@@ -45313,6 +45326,7 @@ function resourceState() {
     ...dmaManualSteps(),
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
+    ...manualInterruptSteps(nvic?.vectors || []),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),
@@ -50168,6 +50182,7 @@ function cComplaints(files = cFiles()) {
 
 
 
+
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
 
@@ -51207,6 +51222,15 @@ function readmeMd(t) {
   L.push('| `src/main.c` | **You**, after the first generation. Code between `/* USER CODE BEGIN x */` and `/* USER CODE END x */` survives regeneration. |');
   L.push('| `platformio.ini` | **You.** Written once. |');
   L.push('');
+  const handlers = dmaIrqHandlers(nvicVectors());
+  if (handlers.size) {
+    L.push('## Generated DMA interrupts', '',
+      'Each handler clears the pending flag before application code runs. To supply your own handler, add the corresponding build flag.', '');
+    for (const [handler, flags] of handlers) {
+      L.push(`- \`${handler}\`: ${[...flags.keys()].join(', ')}. Override: \`-DWCHCUBE_EXTERNAL_${handler}\`.`);
+    }
+    L.push('');
+  }
   const actions = (E || compute()).resourceIssues.filter(i => i.kind === 'manual');
   if (actions.length) {
     L.push('## Manual firmware steps', '');
@@ -52432,10 +52456,19 @@ const PIOC_HOST = [['cycle', 'RGB1W_SendRAM bit cycle: a bit lasts cycle + 1 PIO
  * (setPiocGenerate()); null otherwise. Throws on a bad input or source.
  * Returns { bench, path, words, consts: [[key, value, note]] }.
  */
+function selectedPiocExample() {
+  const examples = piocExamples();
+  return examples.find(x => x.id === S.pioc.bench) || examples[0];
+}
+
+function piocProvidesHandler() {
+  return S.pioc.gen && ['uart-tx', 'uart-rx', 'nec', 'i2c-master', 'i2c-slave'].includes(selectedPiocExample()?.id);
+}
+
 function piocGenerated() {
   const p = S.pioc;
   if (!p.gen) return null;
-  const b = piocExamples().find(x => x.id === p.bench) || piocExamples()[0];
+  const b = selectedPiocExample();
   const v = piocBenchParams(b, p.raw[b.id]);
   const table = { tx: 0, rx: 1 };
   const consts = PIOC_HOST.filter(([k]) => k in v)

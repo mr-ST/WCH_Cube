@@ -85,6 +85,13 @@ configuring wake sources. On CH32L103, check `WCHCube_RTC_Ready` before using RT
 the first setup uses the selected LSE crystal or otherwise LSI. For a nominal
 1 Hz tick set the prescaler to 32767 (LSE) or 39999 (40 kHz LSI).
 
+For DMA, enable both the channel event (TC, HT or TE) and its NVIC vector.
+The generated handler clears each selected flag before its USER CODE section.
+If your application already defines the handler, use the build flag listed in
+the exported README, e.g. `-DWCHCUBE_EXTERNAL_DMA1_Channel3_IRQHandler`.
+Problems lists enabled vectors that still need a firmware handler. A successful
+build alone does not mean that the startup default handler has been replaced.
+
 Compare the selected file with **Last change** or **Last generation**. A diff shows the
 range from the first to the last changed line. Snapshots are in memory, not in the saved
 project. Browser ZIP generation records the snapshot when the download starts, not when
