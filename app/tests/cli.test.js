@@ -23,7 +23,8 @@ test('a malformed last file stops the entire CLI batch even in quiet mode', () =
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-preflight-'));
   try {
     const src = path.join(dir, 'wchcube_init.c'), header = path.join(dir, 'wchcube_init.h');
-    fs.writeFileSync(header, 'unchanged');
+    const original = '/* USER CODE BEGIN Prototypes */\nvoid app(void);\n/* USER CODE END Prototypes */';
+    fs.writeFileSync(header, original);
     for (const broken of ['/* USER CODE BEGIN Init */\nwork();',
       '/* USER CODE BEGIN Init */\nwork();\n/* USER CODE END PV */',
       '/* USER CODE BEGIN Init */\nwork();\n/* USER CODE END Init */\n'.repeat(2)]) {
@@ -32,8 +33,22 @@ test('a malformed last file stops the entire CLI batch even in quiet mode', () =
       assert.notEqual(r.code, 0);
       assert.match(r.err, /wchcube_init.c.*USER CODE/);
       assert.equal(fs.readFileSync(src, 'utf8'), broken);
-      assert.equal(fs.readFileSync(header, 'utf8'), 'unchanged');
+      assert.equal(fs.readFileSync(header, 'utf8'), original);
     }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('--force preserves complete application files, including edits outside markers', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wchcube-owned-'));
+  try {
+    const args = ['CH32V003', '--new-project', dir];
+    const first = run(args);
+    assert.equal(first.code, 0, first.err);
+    const paths = ['platformio.ini', 'src/main.c', '.gitignore'];
+    for (const p of paths) fs.writeFileSync(path.join(dir, p), `my ${p}\r\n`);
+    const again = run([...args, '--force']);
+    assert.equal(again.code, 0, again.err);
+    for (const p of paths) assert.equal(fs.readFileSync(path.join(dir, p), 'utf8'), `my ${p}\r\n`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
