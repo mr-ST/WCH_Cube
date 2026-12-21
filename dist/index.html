@@ -16345,6 +16345,33 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
+  mode_bindings:
+    CAN1: &can_modes
+      Mode:
+        Normal: { mode: Normal }
+        Loopback: { mode: Loopback }
+        Silent: { mode: Silent }
+        Loopback and Silent: { mode: Silent loopback }
+    CAN2: *can_modes
+    CAN3: *can_modes
+    TIM1: &advanced_outputs
+      Channel1:
+        PWM Generation CH1: &main_only { outputstate: Enable, outputnstate: Disable }
+        PWM Generation CH1 CH1N: &both_outputs { outputstate: Enable, outputnstate: Enable }
+        PWM Generation CH1N only: &complement_only { outputstate: Disable, outputnstate: Enable }
+        Output Compare CH1: *main_only
+      Channel2:
+        PWM Generation CH2: *main_only
+        PWM Generation CH2 CH2N: *both_outputs
+        PWM Generation CH2N only: *complement_only
+        Output Compare CH2: *main_only
+      Channel3:
+        PWM Generation CH3: *main_only
+        PWM Generation CH3 CH3N: *both_outputs
+        PWM Generation CH3N only: *complement_only
+        Output Compare CH3: *main_only
+    TIM8: *advanced_outputs
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
@@ -45790,6 +45817,18 @@ function compute() {
 
   // Conflicts that are not about pins: EXTI lines and DMA channels.
   const resources = resourceState();
+  for (const [pid, settings] of Object.entries(M.codegen?.mode_bindings || {})) {
+    for (const setting of Object.keys(settings)) {
+      const choice = S.periph[pid].settings[setting];
+      for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
+        const actual = channel ? channelParamValue(pid, channel, key) : paramValue(pid, key);
+        if (actual !== value) resources.issues.push({
+          kind: 'mode', severity: 'conflict', owners: [pid],
+          text: `${pid} ${setting}: ${choice} requires ${key} = ${value}, not ${actual}. Re-select the mode or correct the parameter.`,
+        });
+      }
+    }
+  }
   for (const r of resources.issues) {
     for (const owner of r.owners) {
       if (owner === 'GPIO' || !M.peripherals[owner]) continue;
@@ -46134,6 +46173,12 @@ function findSetting(pid, setting) {
   return s;
 }
 
+function modeBindings(pid, setting, choice) {
+  const fields = M.codegen?.mode_bindings?.[pid]?.[setting]?.[choice];
+  const channel = /^Channel(\d+)$/.exec(setting)?.[1];
+  return Object.entries(fields || {}).map(([key, value]) => ({ channel, key, value }));
+}
+
 // A dropdown setting: "Mode" -> "Asynchronous".
 function setSetting(pid, setting, choice) {
   const s = findSetting(pid, setting);
@@ -46143,9 +46188,14 @@ function setSetting(pid, setting, choice) {
   if (s.type === 'checkboxes')
     throw new Error(`${pid}.${setting} is a checkbox setting — use toggleSetting(pid, setting, choice, on), not setSetting`);
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
-  record(`${pid} ${setting}`);
-  S.periph[pid].settings[setting] = choice;
-  syncAdcMode(pid, setting);
+  batch(`${pid} ${setting}`, () => {
+    S.periph[pid].settings[setting] = choice;
+    for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
+      if (channel) setChannelParam(pid, channel, key, value);
+      else setParam(pid, key, value);
+    }
+    syncAdcMode(pid, setting);
+  });
 }
 
 // An ADC's Mode select and its channel boxes both say "on" (CH32H417, CH32L103), so they
@@ -48090,6 +48140,9 @@ function cSource() {
   for (const c of dmaConflicts().filter(c => dmaControllerOn(c.channel))) {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
+  }
+  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode')) {
+    L.push(`#error "WCHCube: ${issue.text.replace(/"/g, "'")}"`, '');
   }
   if (e.conflictList.length) {
     L.push(`#error "WCHCube: ${e.conflictList.length} unresolved pin conflict(s) — ${e.conflictList.map(c => c.text).join('; ')}"`);
