@@ -698,6 +698,36 @@ test('regeneration rejects a truncated archive before replacing any source', () 
     /wchcube_init.c.*Incomplete USER CODE ORPHANED/);
 });
 
+test('layout changes move peripheral code, isolate main and retire stale definitions with backups', () => {
+  const e = fresh('CH32V003');
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  const disk = new Map();
+  const generate = split => {
+    e.setGeneratorOption('split_peripherals', split);
+    e.compute();
+    for (const f of e.planRegeneration(e.projectFiles(), disk)) disk.set(f.path, f.text);
+  };
+  const init = 'lib/wchcube_generated/src/wchcube_init.c', spi = init.replace('init.c', 'spi1.c');
+  generate(false);
+  const edit = (path, tag, code) => disk.set(path, disk.get(path).replace(`/* USER CODE BEGIN ${tag} */`, `$&\n${code}`));
+  edit(init, 'Periph_SPI1', 'start();');
+  edit(init, 'PV', 'int init_var;');
+  edit('src/main.c', 'PV', 'int main_var;');
+  generate(true);
+  assert.equal(e.userSections(disk.get(spi)).sections.Periph_SPI1, 'start();');
+  assert.ok(!disk.get(init).includes('start();'));
+  edit(spi, 'Includes_SPI1', '#include "local.h"');
+  const old = disk.get(spi);
+  generate(false);
+  assert.equal(disk.get(`${spi}.bak`), old);
+  assert.ok(!disk.get(spi).includes('WCHCube_SPI1_Init'));
+  assert.equal(e.userSections(disk.get(init)).sections.Periph_SPI1, 'start();');
+  generate(true);
+  assert.equal(e.userSections(disk.get(spi)).sections.Includes_SPI1, '#include "local.h"');
+  assert.equal(e.userSections(disk.get('src/main.c')).sections.PV, 'int main_var;');
+  assert.equal(e.userSections(disk.get(init)).sections.PV, 'int init_var;');
+});
+
 test('merging twice is stable — regeneration is not a ratchet', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.compute();

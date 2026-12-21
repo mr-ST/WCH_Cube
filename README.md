@@ -263,6 +263,9 @@ If a section disappears, the CLI saves it under `USER CODE ORPHANED` and restore
 it when the tag returns. Remove an archived block if you move its code manually.
 Keep markers on separate lines. Duplicate, mismatched or incomplete markers
 stop CLI regeneration before any output file is written, even with `--force`.
+When switching layouts, peripheral sections follow their tags. Obsolete split
+sources and headers are copied to `.bak` (numbered if needed) and replaced by
+inactive placeholders so the build does not compile duplicate definitions.
 
 One button, on the **Project Settings** tab, producing one of two scopes.
 
