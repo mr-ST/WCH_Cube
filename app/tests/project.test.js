@@ -125,6 +125,29 @@ test('a file that is not a project is rejected', () => {
   assert.throws(() => e.projectApply('hello: world\n'), /Not a WCHCube project file/);
 });
 
+test('a failed import after DMA setup leaves the entire current document and history live', () => {
+  const e = fresh('CH32V003');
+  const broken = e.projectObject();
+  broken.name = 'Broken';
+  broken.dma = [{ request: 'ADC1' }];
+  broken.peripherals.ADC1 = null;
+  fresh('CH32V006');
+  e.setProject({ name: 'Live', dirty: true });
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  e.addDmaRequest('SPI1_TX');
+  e.undo();
+  const before = [e.M, e.S, e.compute()];
+  assert.throws(() => e.projectApply(broken), /ADC1: expected a mapping/);
+  assert.equal(e.M, before[0]);
+  assert.equal(e.S, before[1]);
+  assert.equal(e.E, before[2]);
+  assert.equal(e.PROJECT.name, 'Live');
+  assert.ok(e.PROJECT.dirty);
+  assert.deepEqual(e.historyDepth(), { undo: 1, redo: 1 });
+  e.redo();
+  assert.equal(e.dmaRequests()[0].request, 'SPI1_TX');
+});
+
 test('unknown peripherals, settings and remap indices in a project are ignored, not fatal', () => {
   const e = fresh();
   configure(e);
@@ -133,7 +156,15 @@ test('unknown peripherals, settings and remap indices in a project are ignored, 
   obj.peripherals.USART1.settings['No Such Setting'] = 'x';
   obj.peripherals.USART1.settings.Mode = 'No Such Mode';
   obj.peripherals.I2C1.remap = 99;
+  obj.peripherals.SPI1.remap = -1;
+  obj.peripherals.ADC1.settings.Channels = ['IN2', 'IN999'];
   e.projectApply(obj);
+  assert.equal(e.S.periph.SPI1.remap, 0);
+  assert.deepEqual([...e.S.periph.ADC1.settings.Channels], ['IN2']);
+  for (const field of ['NOSUCHPERIPH', 'No Such Setting', 'No Such Mode', 'IN999', 'remap -1', 'remap 99']) {
+    assert.ok(e.PROJECT.warnings.some(w => w.includes(field)), field);
+  }
+  assert.ok(e.PROJECT.dirty);
   assert.equal(e.S.periph.USART1.settings.Mode, 'Disable', 'an unknown choice falls back to the default');
   assert.equal(e.S.periph.I2C1.remap, 0, 'an out-of-range remap index is ignored');
   assert.equal(e.S.periph.NOSUCHPERIPH, undefined);
@@ -146,6 +177,7 @@ test('a project saved for a package the MCU does not have keeps the default pack
   obj.package = 'LQFP144';
   e.projectApply(obj);
   assert.equal(e.S.pkg, 'TSSOP20');
+  assert.ok(e.PROJECT.warnings.some(w => w.includes('LQFP144')));
 });
 
 // ---------------------------------------------------------------- format versioning
