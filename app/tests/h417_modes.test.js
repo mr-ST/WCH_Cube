@@ -1,5 +1,20 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 project round trip keeps EXTI inputs, trigger and both interrupt groups', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pin of ['PB0', 'PA8']) e.assignSignal(pin, { gpio: 'GPIO_EXTI' });
+  e.setSetting('EXTI', 'EXTI trigger edge', 'Both edges');
+  for (const name of ['EXTI7_0', 'EXTI15_8']) e.setNvicVector(name, { enabled: true });
+  const saved = e.projectSerialize();
+  e.loadMcu('CH32V003');
+  e.projectApply(saved);
+  assert.deepEqual(e.gpioPlan().filter(p => p.signal === 'GPIO_EXTI').map(p => [p.pin, p.mode]),
+    [['PA8', 'Input'], ['PB0', 'Input']]);
+  assert.equal(e.S.periph.EXTI.settings['EXTI trigger edge'], 'Both edges');
+  assert.deepEqual(e.nvicVectors().filter(v => v.lines && v.enabled).map(v => v.name).sort(),
+    ['EXTI15_8', 'EXTI7_0']);
+});
+
 function initBody(e, pid) {
   e.compute();
   const source = e.cSource().replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
