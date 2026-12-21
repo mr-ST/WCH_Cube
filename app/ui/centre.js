@@ -396,6 +396,11 @@ function renderCentre() {
       }
     }
   }
+  if (pid === 'EXTI' && M.codegen?.exti) {
+    for (const { vector, pins } of E.resources.nvic.extiVectors) {
+      h += `<div class="hint">${esc(pins.join(', '))} &rarr; ${esc(vector.name)} (NVIC ${vector.enabled ? 'on' : 'off'})</div>`;
+    }
+  }
   // Shared-resource issues arrive folded into E.issues[pid] as plain text; pull them
   // back out so they read as what they are, and never print the same line twice.
   const mine = (E.resourceIssues || []).filter(r => (r.owners || []).includes(pid));

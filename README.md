@@ -85,6 +85,10 @@ configuring wake sources. On CH32L103, check `WCHCube_RTC_Ready` before using RT
 the first setup uses the selected LSE crystal or otherwise LSI. For a nominal
 1 Hz tick set the prescaler to 32767 (LSE) or 39999 (40 kHz LSI).
 
+On CH32H417, assign `GPIO_EXTI` on the pinout, select the common trigger edge
+in EXTI and enable the matching NVIC group. Only one port can drive each line.
+Resolve conflicts before generating: ambiguous lines are not routed.
+
 For DMA, enable both the channel event (TC, HT or TE) and its NVIC vector.
 The generated handler clears each selected flag before its USER CODE section.
 If your application already defines the handler, use the build flag listed in

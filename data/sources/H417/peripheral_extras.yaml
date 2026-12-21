@@ -4356,6 +4356,11 @@ extras:
         in the USER CODE block before starting a conversion. The three rows above are the
         whole of what is a configuration rather than a transfer.
 
+  EXTI:
+    yaml: |
+      notes: Assign GPIO_EXTI on the pinout. The trigger applies to all assigned lines.
+        Enable the corresponding interrupt groups in NVIC.
+
   USART4: { yaml: *usart_params }
   USART5: { yaml: *usart_params }
   USART6: { yaml: *usart_params }

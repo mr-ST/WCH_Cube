@@ -6942,8 +6942,8 @@ peripherals:
           - { name: "Falling edge" }
           - { name: "Both edges" }
     pins: { none: true, source: "CH32H417DS0.md Table 2-1-1 and Tables 2-2-x: no pin row carries a function of this peripheral (checked by tools/coverage.py)" }
-    notes: This peripheral holds no pin on any package; it is configured
-      through its own registers and the clock tree only.
+    notes: Assign GPIO_EXTI on the pinout. The trigger applies to all assigned lines.
+      Enable the corresponding interrupt groups in NVIC.
   FLASH:
     category: System Core
     settings:
@@ -16449,6 +16449,12 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  # CH32H417RM.md:7347, ch32h417_exti.c:45-68 and ch32h417_gpio.c:555-571.
+  exti:
+    route: GPIO_EXTILineConfig
+    init: EXTI_Init
+    setting: EXTI trigger edge
+    triggers: { "Rising edge": EXTI_Trigger_Rising, "Falling edge": EXTI_Trigger_Falling, "Both edges": EXTI_Trigger_Rising_Falling }
   dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit, controller_arg: true }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
@@ -44075,11 +44081,19 @@ function extiState() {
     if (users.length < 2) continue;
     const names = users.map(u => u.pin);
     issues.push({
-      kind: 'exti', severity: 'conflict', pins: names, owners: ['GPIO'], line,
+      kind: 'exti', severity: 'conflict', pins: names, owners: M.codegen?.exti ? ['GPIO', 'EXTI'] : ['GPIO'], line,
       text: `${names.join(' and ')} both need ${line} — AFIO_EXTICR selects one port per line, so only one of them can be an external interrupt`,
     });
   }
   return { lines, issues };
+}
+
+function extiRoutes() {
+  if (!M.codegen?.exti) return [];
+  return Object.entries(extiState().lines)
+    .filter(([, users]) => users.length === 1)
+    .map(([line, users]) => ({ bit: Number(line.slice(4)), pin: users[0].pin }))
+    .sort((a, b) => a.bit - b.bit);
 }
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
@@ -44902,7 +44916,7 @@ function extiVectorWarnings() {
   for (const row of extiVectorsNeeded()) {
     if (row.vector.enabled) continue;
     out.push({
-      kind: 'nvic', severity: 'warning', owners: ['EXTI', row.vector.peripheral].filter(Boolean),
+      kind: 'nvic', severity: 'warning', owners: [...new Set(['EXTI', row.vector.peripheral].filter(Boolean))],
       text: `${row.pins.join(', ')} ${row.pins.length === 1 ? 'is an external interrupt' : 'are external interrupts'}`
         + ` but ${row.vector.name} is not enabled — nothing will fire.`
         + ` One vector covers line${row.vector.lines[0] === row.vector.lines[1] ? '' : 's'}`
@@ -48144,6 +48158,7 @@ function skipNote(left) {
 
 function gpioSection() {
   const plan = gpioPlan();
+  const routes = extiRoutes();
   const left = skippedPins();
   const unparsed = unparsedGpioPins();
   const sc = settingCalls();
@@ -48169,7 +48184,7 @@ function gpioSection() {
   const gc = cfg().gpio_clock;
   // AFIO registers ignore writes while the AFIO clock is off, so every PCFR writer
   // needs it: the register word, the macro remap calls and the setting calls.
-  const afio = !!(remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
+  const afio = !!(routes.length || remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
   if (!ports.length && !afio) {
     // Every claimed io pin failed to parse - `unparsed.length` is why this function
     // was even called - so there is no port to enable a clock for and no
@@ -48242,6 +48257,20 @@ function gpioSection() {
     }
   }
 
+  if (routes.length) {
+    const spec = cfg().exti;
+    const trigger = spec.triggers[S.periph.EXTI.settings[spec.setting]];
+    if (!trigger) throw new Error(`Missing EXTI trigger for ${spec.setting}`);
+    for (const { pin, bit } of routes) {
+      L.push(`    ${spec.route}(GPIO_PortSourceGPIO${pin[1]}, GPIO_PinSource${bit});`);
+    }
+    L.push('    EXTI_InitTypeDef exti = {0};',
+      `    exti.EXTI_Line = ${routes.map(r => `EXTI_Line${r.bit}`).join(' | ')};`,
+      '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
+      `    exti.EXTI_Trigger = ${trigger};`,
+      '    exti.EXTI_LineCmd = ENABLE;',
+      `    ${spec.init}(&exti);`, '');
+  }
   if (left.length) L.push(...skipNote(left));
 
   if (unparsed.length) {
@@ -54921,6 +54950,11 @@ function renderCentre() {
               + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${gone ? ' — not bonded' : ''}</option>`;
           }).join('') + '</select></div>';
       }
+    }
+  }
+  if (pid === 'EXTI' && M.codegen?.exti) {
+    for (const { vector, pins } of E.resources.nvic.extiVectors) {
+      h += `<div class="hint">${esc(pins.join(', '))} &rarr; ${esc(vector.name)} (NVIC ${vector.enabled ? 'on' : 'off'})</div>`;
     }
   }
   // Shared-resource issues arrive folded into E.issues[pid] as plain text; pull them

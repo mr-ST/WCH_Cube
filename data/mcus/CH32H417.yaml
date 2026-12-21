@@ -5714,8 +5714,8 @@ peripherals:
           - { name: "Falling edge" }
           - { name: "Both edges" }
     pins: { none: true, source: "CH32H417DS0.md Table 2-1-1 and Tables 2-2-x: no pin row carries a function of this peripheral (checked by tools/coverage.py)" }
-    notes: This peripheral holds no pin on any package; it is configured
-      through its own registers and the clock tree only.
+    notes: Assign GPIO_EXTI on the pinout. The trigger applies to all assigned lines.
+      Enable the corresponding interrupt groups in NVIC.
   FLASH:
     category: System Core
     settings:
@@ -15221,6 +15221,12 @@ codegen:
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  # CH32H417RM.md:7347, ch32h417_exti.c:45-68 and ch32h417_gpio.c:555-571.
+  exti:
+    route: GPIO_EXTILineConfig
+    init: EXTI_Init
+    setting: EXTI trigger edge
+    triggers: { "Rising edge": EXTI_Trigger_Rising, "Falling edge": EXTI_Trigger_Falling, "Both edges": EXTI_Trigger_Rising_Falling }
   dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit, controller_arg: true }
   # Peripheral-side DMA request enables for dma.channel_params `start`. `match` is a
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
