@@ -15206,6 +15206,9 @@ codegen:
   # regex on the request name, $HANDLE the owner's periph_handle, $1 its first group.
   # The same call is emitted once (I2C_DMACmd covers RX and TX). No match: USER ACTION.
   # No `call:` means the owner's own init already enables the request.
+  dma_request_owners:
+    DAC1: { peripheral: DAC, setting: Channel 1 }
+    DAC2: { peripheral: DAC, setting: Channel 2 }
   dma_request_enable:
     - { match: '^ADC[0-9]+$' }   # no call: the ADC's own `dma_en` row already emits ADC_DMACmd
     - { match: '^TIM[0-9]+_UP$',        call: 'TIM_DMACmd($HANDLE, TIM_DMA_Update, ENABLE)' }

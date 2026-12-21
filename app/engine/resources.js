@@ -70,7 +70,21 @@ export function extiState() {
 }
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
-const requestOwner = name => (M.peripherals[name] ? name : String(name).split('_')[0]);
+const requestOwner = name => M.codegen?.dma_request_owners?.[name]?.peripheral ||
+  (M.peripherals[name] ? name : String(name).split('_')[0]);
+
+export function dmaOwnerOn(request) {
+  const pid = requestOwner(request);
+  if (!M.peripherals[pid]) return false;
+  const setting = M.codegen?.dma_request_owners?.[request]?.setting;
+  if (!setting) return isEnabled(pid);
+  const row = M.peripherals[pid].settings.find(s => s.name === setting);
+  return !!row && S.periph[pid].settings[setting] !== neutralChoice(row).name;
+}
+
+export function dmaEnableRule(request) {
+  return M.codegen?.dma_request_enable?.find(rule => new RegExp(rule.match).test(request));
+}
 
 // =============================================================================
 //  Multiple controllers — CH32H417 is the first part with two (DMA1 and DMA2,
@@ -149,10 +163,7 @@ export function dmaState() {
     // those on one channel are dmaConflicts()' hard conflict.
     if (!d.requests) continue;
     for (const [ch, requests] of Object.entries(d.requests)) {
-      const live = (requests || []).filter(r => {
-        const pid = requestOwner(r);
-        return M.peripherals[pid] && isEnabled(pid);
-      });
+      const live = (requests || []).filter(dmaOwnerOn);
       channels[ch] = { requests: requests || [], live };
     }
   }
@@ -193,7 +204,7 @@ export function dmaMuxChannels(controller) {
   let resetRequest = null;
   for (const [name, id] of Object.entries(catalogue)) if (Number(id) === 1) { resetRequest = name; break; }
   const resetOwner = resetRequest ? requestOwner(resetRequest) : null;
-  const resetLive = !!(resetOwner && M.peripherals[resetOwner] && isEnabled(resetOwner));
+  const resetLive = !!resetRequest && dmaOwnerOn(resetRequest);
   const configuredByChannel = {};
   for (const r of dmaRequests()) (configuredByChannel[r.channel] ||= []).push(r);
   const out = [];
@@ -544,11 +555,20 @@ function dmaDirectionWarnings(r) {
 /** A request the user configured on a peripheral that is now off: the channel is still
  * set up, but nothing raises the request — the NVIC rule (nvicIssues) for DMA. */
 function dmaOwnerOffWarnings() {
-  return dmaRequests().filter(r => M.peripherals[r.owner] && !isEnabled(r.owner)).map(r => ({
+  return dmaRequests().filter(r => !dmaOwnerOn(r.request)).map(r => ({
     kind: 'dma', severity: 'warning', channel: r.channel,
     owners: [r.owner, (dmaControllerFor(r.channel) || {}).controller].filter(Boolean),
-    text: `DMA ${r.request} is configured but ${r.owner} is switched off — the channel is set up, and nothing will ever trigger it`,
+    text: `DMA ${r.request} is configured but ${[r.owner, M.codegen?.dma_request_owners?.[r.request]?.setting].filter(Boolean).join(' ')} is switched off — nothing will trigger it`,
     fix: { label: `Remove DMA ${r.request}`, op: 'dmaRemove', args: [r.id] },
+  }));
+}
+
+function dmaManualSteps() {
+  return dmaRequests().filter(r => dmaControllerOn(r.channel) && dmaOwnerOn(r.request) &&
+    dmaParamDefs(r.channel).some(d => d.request_enable && dmaParamValue(r.id, d.key)) &&
+    !dmaEnableRule(r.request)).map(r => ({
+    kind: 'manual', severity: 'warning', owners: [r.owner],
+    text: `${r.owner}: Enable the ${r.request} DMA request in firmware after configuring the channel and buffer.`,
   }));
 }
 
@@ -1300,6 +1320,7 @@ export function resourceState() {
     ...hard,
     ...dmaCouplingWarnings(),
     ...dmaOwnerOffWarnings(),
+    ...dmaManualSteps(),
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
     ...paramReachWarnings(),

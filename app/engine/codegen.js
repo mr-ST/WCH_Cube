@@ -41,7 +41,7 @@ import {
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
-  dmaControllers, dmaControllerFor, dmaControllerOn,
+  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule,
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -2452,15 +2452,13 @@ function dmaChannelHandle(controller, channel) {
 // call text, '' when the owner's own init already enables it (a rule with no `call:`),
 // or null when no rule matches or the owner has no register-block handle.
 export function dmaRequestEnable(r) {
-  for (const rule of cfg().dma_request_enable || []) {
-    const m = new RegExp(rule.match).exec(r.request);
-    if (!m) continue;
-    if (!rule.call) return '';
-    const handle = periphHandle(r.owner).handle;
-    if (rule.call.includes('$HANDLE') && !handle) return null;
-    return rule.call.replace('$HANDLE', handle).replace('$1', m[1] || '');
-  }
-  return null;
+  const rule = dmaEnableRule(r.request);
+  if (!rule) return null;
+  if (!rule.call) return '';
+  const handle = periphHandle(r.owner).handle;
+  if (rule.call.includes('$HANDLE') && !handle) return null;
+  const match = new RegExp(rule.match).exec(r.request);
+  return rule.call.replace('$HANDLE', handle).replace('$1', match[1] || '');
 }
 
 function dmaSection() {
@@ -2584,7 +2582,7 @@ function dmaSection() {
         L.push(`        ${d.sdk_call}(${args.join(', ')});   /* ${d.name} */`);
       }
       if (spec.cmd) starts.push(`    ${spec.cmd}(${handle}, ENABLE);`);
-      if ((!M.peripherals[r.owner] || isEnabled(r.owner)) && defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
+      if (dmaOwnerOn(r.request) && defs.some(d => d.request_enable && dmaParamValue(r.id, d.key))) {
         const call = dmaRequestEnable(r);
         if (call && !starts.includes(`    ${call};`)) starts.push(`    ${call};`);
         else if (call === null) starts.push(`    /* USER ACTION: enable the ${r.request} DMA request in ${r.owner} — this part's codegen.dma_request_enable names no call for it. */`);

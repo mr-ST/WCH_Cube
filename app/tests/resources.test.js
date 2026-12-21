@@ -85,6 +85,28 @@ test('DMA direction fixes restore the request direction without changing the per
   }
 });
 
+test('DAC requests follow the selected output, not just the shared controller', () => {
+  const e = fresh('CH32H417');
+  for (const n of [1, 2]) e.setDmaParam(e.addDmaRequest(`DAC${n}`, String(n)), 'start', true);
+  e.setSetting('DAC', 'Channel 2', 'Output on pin');
+  const c = generated(e);
+  assert.match(c, /DAC_DMACmd\(DAC_Channel_2, ENABLE\)/);
+  assert.doesNotMatch(c, /DAC_DMACmd\(DAC_Channel_1/);
+  assert.deepEqual(e.dmaRequests().map(r => r.owner), ['DAC', 'DAC']);
+  assert.ok(issuesOf(e, 'dma').some(i => i.text.includes('DAC Channel 1 is switched off')));
+});
+
+test('manual DMA enables are visible only for requested, active transfers', () => {
+  const e = fresh('CH32H417');
+  e.setSetting('SDIO', 'Mode', 'SD 1-bit');
+  const id = e.addDmaRequest('SDIO', '1');
+  for (const start of [true, false]) {
+    e.setDmaParam(id, 'start', start);
+    e.compute();
+    assert.equal(issuesOf(e, 'manual').some(i => i.text.includes('SDIO DMA request')), start);
+  }
+});
+
 test('a clean configuration has no resource issues', () => {
   const e = fresh();
   assert.deepEqual(e.E.resourceIssues, []);

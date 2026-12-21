@@ -1198,6 +1198,9 @@ generator writes it, and the Waveforms tab uses it for the half- and full-transf
 
 Turning off the owner keeps the channel configuration but suppresses the peripheral
 request write. Turning off the controller also omits the channel itself.
+Use `codegen.dma_request_owners` for requests that name a channel rather than a
+peripheral, e.g. `DAC1: { peripheral: DAC, setting: Channel 1 }`. The named
+selector must be non-neutral for that channel to be active.
 For RX, TX, ADC and DAC requests, `request_defaults.dir` also supplies the expected
 direction in Problems. A mismatch offers a fix without changing a saved project.
 The peripheral side of a request is an optional bool row with `request_enable: true` and
