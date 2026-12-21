@@ -19,7 +19,6 @@ import {
   setChannelOrder, channelOrderObject,
   setInjectedChannelOrder, injectedChannelOrderObject,
 } from './params.js';
-import { clearHistory } from './history.js';
 import { pllList, tapSources, clockCalc } from './clock.js';
 import { compute, normaliseAdcModes } from './engine.js';
 import { setPiocSource, setPiocBench, setPiocParams, setPiocGenerate } from './piocbench.js';
@@ -349,29 +348,61 @@ export function projectApply(src) {
   const raw = typeof src === 'string' ? yamlLoad(src) : src;
   const legacyDma = raw && Number(raw.wchproj) === 1;
   const obj = migrateProject(raw);
-  const mcuSrc = MCU_FILES[obj.mcu];
+  const mcuSrc = Object.hasOwn(MCU_FILES, obj.mcu) && MCU_FILES[obj.mcu];
   if (!mcuSrc) throw new Error(`This project is for "${obj.mcu}", which is not loaded. Use "Open MCU file…" to load its YAML first, then open the project again.`);
 
-  loadMcu(mcuSrc);
-  PROJECT.name = obj.name || 'Untitled';
-  PROJECT.variant = obj.variant || null;
-  if (obj.package in M.packages) S.pkg = obj.package;
-  applyPackageRemaps();
-
   const dropped = [];
+  loadMcu(mcuSrc, () => {
+    applyDocument(obj, legacyDma, dropped);
+    compute();
+  });
+  setProject({ name: obj.name || 'Untitled', variant: obj.variant || null,
+    dirty: dropped.length > 0, warnings: dropped });
+  return PROJECT;
+}
+
+function requireMap(value, field) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${field}: expected a mapping`);
+}
+
+function applyDocument(obj, legacyDma, dropped) {
+  for (const field of ['peripherals', 'gpio_manual', 'gpio_settings', 'generator', 'clock', 'nvic', 'pioc']) {
+    if (field === 'clock' && obj.clock === null && !M.clock) continue;
+    if (obj[field] !== undefined) requireMap(obj[field], field);
+  }
+  if (obj.dma !== undefined && !Array.isArray(obj.dma)) throw new Error('dma: expected a list');
+  if (obj.name != null && typeof obj.name !== 'string') throw new Error('name: expected text');
+  if (Object.hasOwn(M.packages, obj.package)) S.pkg = obj.package;
+  else if (obj.package !== undefined) dropped.push(`Unknown package ${obj.package}; using ${S.pkg}`);
+  applyPackageRemaps();
   // Before the peripherals: adding a request switches its controller on, and the
   // controller's own saved setting below must have the last word.
   const dmaDropped = applyDma(obj.dma);
   for (const [pid, st] of Object.entries(obj.peripherals || {})) {
-    if (!S.periph[pid]) continue;
+    if (!Object.hasOwn(S.periph, pid)) { dropped.push(`${pid}: unknown peripheral`); continue; }
+    requireMap(st, `peripherals.${pid}`);
+    if (st.settings !== undefined) requireMap(st.settings, `${pid}.settings`);
     const P = M.peripherals[pid];
+    for (const name of Object.keys(st.settings || {})) {
+      if (!(P.settings || []).some(s => s.name === name)) dropped.push(`${pid}.${name}: unknown setting`);
+    }
     for (const s of P.settings || []) {
       const v = (st.settings || {})[s.name];
       if (v === undefined) continue;
-      if (s.type === 'checkboxes') S.periph[pid].settings[s.name] = new Set(Array.isArray(v) ? v : []);
-      else if (s.choices.some(c => c.name === v)) S.periph[pid].settings[s.name] = v;
+      const checkbox = s.type === 'checkboxes';
+      if (checkbox && !Array.isArray(v)) throw new Error(`${pid}.${s.name}: expected a list`);
+      const valid = (checkbox ? v : [v]).filter(choice => {
+        if (s.choices.some(c => c.name === choice)) return true;
+        dropped.push(`${pid}.${s.name}: unknown choice ${choice}`);
+        return false;
+      });
+      if (checkbox) S.periph[pid].settings[s.name] = new Set(valid);
+      else if (valid.length) S.periph[pid].settings[s.name] = v;
     }
-    if (Number.isInteger(st.remap) && P.remaps && st.remap < P.remaps.length) S.periph[pid].remap = st.remap;
+    if (st.remap !== undefined) {
+      if (Number.isInteger(st.remap) && st.remap >= 0 && st.remap < (P.remaps?.length || 1)) S.periph[pid].remap = st.remap;
+      else dropped.push(`${pid}: invalid remap ${st.remap}`);
+    }
     // A saved pin the part no longer lists for that signal is DROPPED and named, never
     // carried: the same contract gpioSpeedFor() applies to a speed the part no longer
     // offers. Silently keeping it would put a pin the data does not allow into the
@@ -392,8 +423,8 @@ export function projectApply(src) {
       try { setInjectedChannelOrder(pid, st.injected_order); } catch (e) { dropped.push(e.message); }
     }
   }
-  S.manual = obj.gpio_manual || {};
-  S.gpio = obj.gpio_settings || {};
+  S.manual = deepClone(obj.gpio_manual || {});
+  S.gpio = deepClone(obj.gpio_settings || {});
   const adcFixes = normaliseAdcModes();
   dropped.push(...adcFixes);
   dropped.push(...normaliseGpioSpeeds());
@@ -409,13 +440,6 @@ export function projectApply(src) {
   dropped.push(...applyGenerator(obj.generator));
   dropped.push(...applyClock(obj.clock));
   dropped.push(...applyPioc(obj.pioc));
-  clearHistory();            // loadMcu already cleared it; be explicit
-  PROJECT.dirty = adcFixes.length + dmaFixes.length > 0;     // the state now differs from the file
-  // A project saved against an older MCU file may name parameters that no longer
-  // exist or values now out of range. Those are dropped, never applied, and listed
-  // here so the UI can say so instead of opening a file that silently lost settings.
-  PROJECT.warnings = dropped;
-  return PROJECT;
 }
 
 // =============================================================================

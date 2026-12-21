@@ -10,7 +10,7 @@
 // =============================================================================
 import { defaultClock } from './clock.js';
 import { resolveInherits } from './inherit.js';
-import { record, clearHistory } from './history.js';
+import { record, startDocument } from './history.js';
 import { isConstParam } from './util.js';
 
 export const PACKAGES = {};          // package id -> geometry (from data/packages/packages.yaml)
@@ -163,17 +163,26 @@ export function mcuModel(source) {
 
 // Load an MCU: accepts a registered mcu.name, YAML text, or a parsed object.
 // Pure — no DOM.
-export function loadMcu(source) {
+export function loadMcu(source, initialize) {
   const y = mcuModel(source);
   if (!y || !y.mcu || !y.packages || !y.pins || !y.peripherals)
     throw new Error('Not an MCU file (needs mcu, packages, pins, peripherals)');
   const src = typeof source === 'string' ? (MCU_FILES[source] || source) : yamlDump(y);
-  M = deriveMcu(y);
-  M._src = src;
+  const oldModel = M, oldState = S;
+  try {
+    startDocument(() => {
+      M = deriveMcu(y);
+      M._src = src;
+      S = initState(M);
+      applyPackageRemaps();
+      if (initialize) initialize();
+    });
+  } catch (error) {
+    M = oldModel;
+    S = oldState;
+    throw error;
+  }
   MCU_FILES[y.mcu.name] ||= src;
-  S = initState(M);
-  applyPackageRemaps();
-  clearHistory();            // a different part is a different document
   return M;
 }
 

@@ -37,6 +37,19 @@ function restore(state) {
 
 export function clearHistory() { undoStack = []; redoStack = []; }
 
+export function startDocument(initialize) {
+  const undo = undoStack, redo = redoStack;
+  clearHistory();
+  try {
+    initialize();
+    clearHistory();
+  } catch (error) {
+    undoStack = undo;
+    redoStack = redo;
+    throw error;
+  }
+}
+
 export function record(label) {
   if (!S || batching) return;      // inside batch(), the group's own record() already fired
   undoStack.push({ label, state: snap() });
