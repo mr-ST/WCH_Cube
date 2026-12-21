@@ -3274,7 +3274,23 @@ codegen:
           CTS only: { USART_HardwareFlowControl: USART_HardwareFlowControl_CTS }
           RTS only: { USART_HardwareFlowControl: USART_HardwareFlowControl_RTS }
           CTS/RTS: { USART_HardwareFlowControl: USART_HardwareFlowControl_RTS_CTS }
-    SPI_InitTypeDef:           { fn: SPI_Init }           # ch32v00X_spi.h:129
+    # ch32v00X_spi.h:57-80,137; ch32v00X_spi.c:99
+    SPI_InitTypeDef:
+      fn: SPI_Init
+      setting_fields:
+        Mode:
+          Full-Duplex Master: { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_2Lines_FullDuplex }
+          Full-Duplex Slave: { SPI_Mode: SPI_Mode_Slave, SPI_Direction: SPI_Direction_2Lines_FullDuplex }
+          Half-Duplex Master: { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_1Line_Rx }
+          Half-Duplex Slave: { SPI_Mode: SPI_Mode_Slave, SPI_Direction: SPI_Direction_1Line_Rx }
+          Receive Only Master: { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_2Lines_RxOnly }
+          Receive Only Slave: { SPI_Mode: SPI_Mode_Slave, SPI_Direction: SPI_Direction_2Lines_RxOnly }
+          Transmit Only Master: { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_1Line_Tx }
+          Transmit Only Slave: { SPI_Mode: SPI_Mode_Slave, SPI_Direction: SPI_Direction_1Line_Tx }
+        Hardware NSS Signal:
+          Disable (software NSS): { SPI_NSS: SPI_NSS_Soft, SPI_CRCPolynomial: 7 }
+          Hardware NSS Input: { SPI_NSS: SPI_NSS_Hard, SPI_CRCPolynomial: 7 }
+          Hardware NSS Output: { SPI_NSS: SPI_NSS_Hard, SPI_CRCPolynomial: 7, enable: SPI_SSOutputCmd }
     I2C_InitTypeDef:           { fn: I2C_Init }           # ch32v00X_i2c.h:287
     ADC_InitTypeDef:           { fn: ADC_Init }           # ch32v00X_adc.h:156
     # `cmd:`/`deinit:` MISSING until 2026-09-14 - a real, SILENT defect, not cosmetic:

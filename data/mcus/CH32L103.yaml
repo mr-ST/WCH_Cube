@@ -4515,6 +4515,11 @@ gpio:
 codegen:
   # ch32l103_tim.c:130-138 (CC1E and CC1NE).
   mode_bindings:
+    SPI1: &spi_role
+      Mode:
+        Full-Duplex Master: { mode: Master, direction: Full-duplex }
+        Full-Duplex Slave: { mode: Slave, direction: Full-duplex }
+    SPI2: *spi_role
     USART1: &serial_flow
       Hardware Flow Control:
         Disable: { flow: None }
@@ -4622,7 +4627,8 @@ codegen:
     # shifts 1, 9 and 17 (ch32l103_opa.c). Hence `no_handle: true`, and hence the
     # `const: CMP_NUM` row that now heads all three comparators' params.
     CMP_InitTypeDef:         { fn: OPA_CMP_Init, no_handle: true }
-  periph_handle: { DMA1: DMA1, USART1: USART1, USART2: USART2, USART3: USART3, USART4: USART4, SPI1: SPI1, I2C1: I2C1, TIM1: TIM1, TIM2: TIM2, TIM3: TIM3, TIM4: TIM4, ADC1: ADC1, CAN1: CAN1, LPTIM: LPTIM }
+  # ch32l103.h:814,819
+  periph_handle: { DMA1: DMA1, USART1: USART1, USART2: USART2, USART3: USART3, USART4: USART4, SPI1: SPI1, SPI2: SPI2, I2C1: I2C1, I2C2: I2C2, TIM1: TIM1, TIM2: TIM2, TIM3: TIM3, TIM4: TIM4, ADC1: ADC1, CAN1: CAN1, LPTIM: LPTIM }
   # ch32l103_rcc.h:113-144, read off the macro VALUES rather than transcribed: the
   # bit is `value.bit_length()-1` for each single-bit macro the header defines. The
   # register names are the ones in RM 3.4.6-3.4.8.
