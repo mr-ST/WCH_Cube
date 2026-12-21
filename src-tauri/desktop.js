@@ -65,8 +65,8 @@
       try {
         const f = await invoke('open_mcu');
         if (!f) return;
+        if (!window.openMcu(f.yaml)) return;
         register(f.name, f.yaml);
-        window.openMcu(f.yaml);
         const sel = document.getElementById('mcusel');
         if (sel) sel.value = f.name;
         say(`Loaded ${f.name}`);
@@ -79,10 +79,10 @@
       window.saveProject = async () => {
         try {
           const project = G('PROJECT') || { name: 'Untitled' };
+          const point = window.savePoint();
           const written = await invoke('save_project', { name: project.name || 'Untitled', yaml: window.projectSerialize() });
           if (!written) return;                       // cancelled
-          project.dirty = false;
-          if (typeof window.updateCrumb === 'function') window.updateCrumb();
+          if (!window.markSaved(point)) return;
           say('Saved ' + written.replace(/^.*[\\/]/, ''));
         } catch (e) { alert('Could not save: ' + e); }
       };
@@ -137,8 +137,7 @@
       try {
         const text = await invoke('open_project');
         if (!text) return;
-        window.applyProjectFile(text);
-        say('Project opened');
+        if (window.applyProjectFile(text) && !G('PROJECT').warnings.length) say('Project opened');
       } catch (e) { alert('Could not open project: ' + e); }
     };
 
@@ -148,12 +147,12 @@
         await listen('mcu-changed', event => {
           const f = event.payload;
           if (!f || !f.yaml) return;
-          register(f.name, f.yaml);
           if (f.name === currentMcuName()) {
             const state = G('S');
             const pkg = state ? state.pkg : null;
             try {
-              window.openMcu(f.yaml);                   // re-parse and re-render
+              if (!window.openMcu(f.yaml)) return;
+              register(f.name, f.yaml);
               const s = G('S');
               if (pkg && s && f.yaml.includes(pkg) && typeof window.setPackage === 'function') {
                 try { window.setPackage(pkg); window.renderAll(true); } catch { /* package is gone: keep the default */ }
@@ -163,6 +162,7 @@
               say(`${f.name} has an error: ${e.message}`);
             }
           } else {
+            register(f.name, f.yaml);
             say(`${f.name} updated on disk`);
           }
         });

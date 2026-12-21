@@ -271,6 +271,7 @@ test('CH32H417: peripheral kernel-clock muxes sit in the card grid, live, and of
     assert.ok(r.hbTree && !r.hbGrid, 'the HB bus prescaler must stay in the tree');
     assert.equal(r.state, r.pick, 'the USBFS divider in the grid is a dead control');
 
+    await page.eval(`markSaved(savePoint()); return true;`);
     await onClockTab(page, 'CH32V006');
     assert.notOk(await page.eval(`return !!document.querySelector('.cgrid')`),
       'CH32V006 has no off-chain peripheral muxes, so it must have no grid');

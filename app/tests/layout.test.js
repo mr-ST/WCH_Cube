@@ -40,6 +40,7 @@ test('workspace search opens the requested parameter and pin on a narrow screen'
       openMcu(MCU_FILES.CH32H417);
       setPackage('QFN128');
       setSetting('USART1','Mode','Asynchronous'); renderAll(true);
+      markSaved(savePoint());
       const search = value => {
         window.dispatchEvent(new KeyboardEvent('keydown', {key:'F',ctrlKey:true,shiftKey:true}));
         const input = document.getElementById('palette-input');

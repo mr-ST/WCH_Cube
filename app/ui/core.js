@@ -23,10 +23,12 @@ document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => {
 
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) {
+  if (!confirmReplaceProject()) return false;
   loadMcu(source);
   syncMcuUi();
-  setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false });
+  setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false, warnings: [] });
   renderAll(true);
+  return true;
 }
 function syncMcuUi() {
   resetSnapshots();

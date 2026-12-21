@@ -249,6 +249,8 @@ open and the part reloads in place, keeping your package selection.
 Opening a malformed project leaves the current configuration and undo history
 intact. Review import warnings before saving: unsupported choices, remaps and
 packages are reported and the adjusted project is marked as modified.
+Undo and Redo compare the configuration with the last saved version. Cancel
+the discard prompt to keep your changes when switching projects or MCUs.
 
 **New project** — pick the MCU, then the exact part number and package. The dialog shows
 flash, SRAM, I/O count and temperature grade for each variant.

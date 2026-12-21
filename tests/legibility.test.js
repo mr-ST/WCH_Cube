@@ -470,6 +470,7 @@ test('every part on every package draws labels that are inside, legible and not 
     const parts = await page.eval(`return [...document.getElementById('mcusel').options].map(o => o.value)`);
     const out = [];
     for (const part of parts) {
+      await page.eval(`markSaved(savePoint()); return true;`);
       await page.setValue('#mcusel', part);
       const pkgs = await page.eval(`return [...document.getElementById('pkgsel').options].map(o => o.value)`);
       for (const pkg of pkgs) {

@@ -53022,10 +53022,12 @@ document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => {
 
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
 function openMcu(source) {
+  if (!confirmReplaceProject()) return false;
   loadMcu(source);
   syncMcuUi();
-  setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false });
+  setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false, warnings: [] });
   renderAll(true);
+  return true;
 }
 function syncMcuUi() {
   resetSnapshots();
@@ -56076,7 +56078,7 @@ function gpioTable(pinsList) {
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target; if (!el.dataset.pin) return;
   setGpioField(el.dataset.pin, el.dataset.k, el.value);
-  PROJECT.dirty = true; updateCrumb();
+  trackConfiguration(); updateCrumb();
   if (el.dataset.k === 'label') renderChip();          // labels show on the chip; don't redraw the table under the cursor
 });
 function pinSort(a, b) { const m = s => s.match(/^([A-Z]+)(\d+)$/); const x = m(a), y = m(b); if (x && y) return x[1] === y[1] ? +x[2] - +y[2] : x[1].localeCompare(y[1]); return a.localeCompare(b); }
@@ -57675,14 +57677,20 @@ function pioAsm() {
   });
 }
 // ---------- 7b. projects (dialogs and files; state is app/engine/project.js) --
+function confirmReplaceProject() {
+  return !PROJECT.dirty || confirm(`Discard unsaved changes to "${PROJECT.name}"? Cancel to keep editing or save first.`);
+}
+
 // Restore a saved project, then resync every part of the shell it can change.
 function applyProjectFile(text) {
+  if (!confirmReplaceProject()) return false;
   projectApply(text);
   syncMcuUi();
   updateCrumb();
   renderAll(true);
   const w = PROJECT.warnings || [];
   if (w.length) toast(`Opened with ${w.length} change${w.length > 1 ? 's' : ''}: ${w.join(' · ')}`, 8000);
+  return true;
 }
 function updateCrumb() {
   document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''}`;
@@ -57699,7 +57707,7 @@ function downloadText(filename, text, mime = 'text/plain') {
 }
 function saveProject() {
   const name = downloadText(`${PROJECT.name.replace(/[^\w.-]+/g, '_')}.wchproj`, projectSerialize(), 'application/x-yaml');
-  PROJECT.dirty = false; updateCrumb(); toast(`Saved ${name}`);
+  markSaved(savePoint()); toast(`Downloaded ${name}`);
 }
 // ---------- 7b2. Tools: what this MCU file says, and what it does not -----------
 //
@@ -57996,7 +58004,7 @@ function renderPmConfig(files) {
   const box = document.getElementById('pm-config');
   box.innerHTML = h;
   const name = box.querySelector('#pm-name');
-  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled', dirty: true }); updateCrumb(); trackConfiguration(); renderProjectManager(); };
+  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); trackConfiguration(); updateCrumb(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
     cb.checked ? PM.skip.delete(cb.dataset.pmfile) : PM.skip.add(cb.dataset.pmfile);
     renderProjectManager();
@@ -58751,10 +58759,11 @@ function npClose() {
 function npCreate() {
   const r = NP.pick;
   if (!r) { toast('Pick a part first'); return; }
+  if (!confirmReplaceProject()) return;
   loadMcu(MCU_FILES[r.mcu]);
   setPackage(r.pkg);
   syncMcuUi();
-  setProject({ name: document.getElementById('np-name').value.trim() || 'Untitled', variant: r.variant, dirty: false });
+  setProject({ name: document.getElementById('np-name').value.trim() || 'Untitled', variant: r.variant, dirty: false, warnings: [] });
   npClose(); updateCrumb(); renderAll(true);
   toast(`New project: ${PROJECT.name} — ${r.part} on ${r.pkg}`);
 }
@@ -58816,7 +58825,9 @@ document.getElementById('m-save').onclick = saveProject;
 document.getElementById('m-openproj').onclick = () => document.getElementById('projinput').click();
 document.getElementById('projinput').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  f.text().then(t => { try { applyProjectFile(t); toast(`Opened ${f.name}`); } catch (err) { alert('Could not open project: ' + err.message); } });
+  f.text().then(t => {
+    if (applyProjectFile(t) && !PROJECT.warnings.length) toast(`Opened ${f.name}`);
+  }).catch(err => alert('Could not open project: ' + err.message));
   e.target.value = '';
 };
 window.addEventListener('beforeunload', e => { if (PROJECT.dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -58824,7 +58835,7 @@ window.addEventListener('beforeunload', e => { if (PROJECT.dirty) { e.preventDef
 const dock = document.getElementById('dock');
 const compareFiles = document.getElementById('compare');
 const outputLog = document.getElementById('output-log');
-const snapshots = { current: null, change: null, generation: null, key: null, project: 0 };
+const snapshots = { current: null, change: null, generation: null, key: null, saved: null, project: 0 };
 
 function logOutput(message) {
   const line = document.createElement('div');
@@ -58836,14 +58847,33 @@ function logOutput(message) {
 function resetSnapshots() {
   snapshots.project++;
   snapshots.current = snapshots.change = snapshots.generation = snapshots.key = null;
+  snapshots.saved = null;
   compareFiles.value = 'preview';
   outputLog.replaceChildren();
 }
 
-function trackConfiguration() {
+function configurationKey() {
   const state = projectObject();
   delete state.saved;
-  const key = JSON.stringify(state);
+  return JSON.stringify(state);
+}
+
+function savePoint() {
+  return { project: snapshots.project, key: configurationKey() };
+}
+
+function markSaved(point) {
+  if (point.project !== snapshots.project) return false;
+  snapshots.saved = point.key;
+  PROJECT.dirty = configurationKey() !== point.key;
+  updateCrumb();
+  return true;
+}
+
+function trackConfiguration() {
+  const key = configurationKey();
+  if (snapshots.key === null && !PROJECT.dirty) snapshots.saved = key;
+  PROJECT.dirty = key !== snapshots.saved;
   if (key === snapshots.key) return false;
   snapshots.change = snapshots.current;
   const missing = !generatorOption('pin_map_only') && pioTarget().missing;
@@ -59165,7 +59195,7 @@ window.addEventListener('keydown', e => {
 let lastConflicts = '';
 function renderAll(fit) {
   compute();
-  if (trackConfiguration() && !fit) PROJECT.dirty = true;
+  trackConfiguration();
   updateCrumb();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
@@ -59197,7 +59227,6 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
 document.getElementById('pkgsel').onchange = e => {
   closePicker();
   const dropped = setPackage(e.target.value);   // engine: keeps what still exists
-  PROJECT.dirty = true;
   renderAll(true);
   const msgs = [];
   if (dropped.length) msgs.push(`not bonded on ${S.pkg}: ${dropped.join(', ')}`);
@@ -59209,7 +59238,8 @@ document.getElementById('fileinput').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   f.text().then(t => {
     try {
-      registerMcuFile(t); openMcu(t);
+      if (!openMcu(t)) return;
+      registerMcuFile(t);
       if (![...ms.options].some(o => o.value === M.mcu.name)) { const o = document.createElement('option'); o.value = o.textContent = M.mcu.name; ms.appendChild(o); }
       ms.value = M.mcu.name;
       toast(`Loaded ${f.name}`);
@@ -59219,14 +59249,16 @@ document.getElementById('fileinput').onchange = e => {
 };
 document.getElementById('m-reset').onclick = () => {
   if (!confirm('Reset all pin and peripheral settings?')) return;
-  const pk = S.pkg; loadMcu(M._src); setPackage(pk); syncMcuUi();
+  const pk = S.pkg, saved = snapshots.saved;
+  loadMcu(M._src); setPackage(pk); syncMcuUi();
+  snapshots.saved = saved;
   PROJECT.dirty = true; renderAll(true);
 };
 document.getElementById('m-keys').onclick = openKeysHelp;
 document.getElementById('m-help').onclick = () => alert('WCHCube\n\n• Click a pin → choose a GPIO mode or an alternate function.\n• Right-click a pin → user label, reset, copy name.\n• Arrow keys move between pins, Enter opens the picker, L sets a label, Del resets.\n• "Only modified" hides every pin without a signal or a label.\n• Left tree → configure peripheral modes and AFIO remap; the orange badge counts conflicts.\n• Orange pin = two signals want the same pin. Click a signal in the banner to jump to its peripheral.\n• ⊘ = peripheral has no usable pin mapping on this package.\n• Open MCU file… loads any YAML in the same format as data/mcus/*.yaml.');
 const ms = document.getElementById('mcusel');
 for (const k of Object.keys(MCU_FILES)) { const o = document.createElement('option'); o.value = k; o.textContent = k; ms.appendChild(o); }
-ms.onchange = () => openMcu(MCU_FILES[ms.value]);
+ms.onchange = () => { if (!openMcu(MCU_FILES[ms.value])) ms.value = M.mcu.name; };
 /**
  * Which part opens on a cold start. It used to be whichever name sorted first, which
  * made it CH32V005 — a part DERIVED from CH32V006 through `inherits:`, with TKEY and

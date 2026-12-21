@@ -76,7 +76,8 @@ test('CH32H417: the PIOC tab appears with PIOC, runs an example at 100 MHz and s
       go(src.replace(/HIGH BYTE\\s+BP2F/, m => m.replace('BP2F', ';BP2F')));
       out.badEdited = bad() > 0;
       out.title = q('.pio-src summary').textContent;
-      applyProjectFile(projectSerialize());
+      markSaved(savePoint());
+      if (!applyProjectFile(projectSerialize())) throw new Error('Project did not reopen');
       out.reopened = q('.pio-src summary').textContent === out.title && bad() > 0 && S.pioc.src[piocSourcePath(PIOC_BENCH[0])] !== undefined;
       q('[data-pio-revert]').click();
       out.badBack = bad();
