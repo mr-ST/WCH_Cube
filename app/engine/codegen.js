@@ -1166,7 +1166,7 @@ export function cSource() {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
-  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode')) {
+  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode' || (i.kind === 'clock' && i.severity === 'conflict'))) {
     L.push(`#error "WCHCube: ${issue.text.replace(/"/g, "'")}"`, '');
   }
   if (e.conflictList.length) {

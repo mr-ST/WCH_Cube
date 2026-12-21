@@ -1,5 +1,31 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 restricts the encoded PPRE2 bits on both ADC paths only for active TIM1/8/9/10', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  const blocked = () => {
+    e.compute();
+    const problem = e.E.issues.RCC?.some(m => m.includes('PPRE2=')) || false;
+    assert.equal(/#error .*PPRE2=/.test(e.cSource()), problem);
+    return problem;
+  };
+  for (const pid of ['TIM1', 'TIM8', 'TIM9', 'TIM10', 'TIM2']) {
+    e.loadMcu('CH32H417');
+    e.setSetting(pid, 'Channel1', 'PWM Generation CH1');
+    for (const div of [1, 2, 4, 8, 16]) {
+      e.setClock({ pre: { PPRE2: div } });
+      assert.equal(blocked(), pid !== 'TIM2' && div > 2, `${pid} /${div}`);
+    }
+    e.setSetting(pid, 'Channel1', 'Disable');
+    assert.equal(blocked(), false);
+  }
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  e.setClock({ preSrc: { ADC: 'ADC_PLL' } });
+  for (const div of [9, 10, 11, 12, 13, 36]) {
+    e.setClock({ pre: { ADC_PLL: div } });
+    assert.equal(blocked(), [10, 11, 12, 36].includes(div));
+  }
+});
+
 test('H417 shares one handler per enabled EXTI group and acknowledges only assigned lines', () => {
   const e = fresh('CH32H417', 'QFN128');
   for (const pin of ['PB0', 'PA7', 'PA8']) e.assignSignal(pin, { gpio: 'GPIO_EXTI' });

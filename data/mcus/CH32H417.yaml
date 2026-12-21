@@ -15427,6 +15427,8 @@ codegen:
     sources:
       ADC: { lsb: 31, bits: 1, values: { ADCPRE: 0, ADC_PLL: 1 } }
     # ch32h417_rcc.c:633-642 decodes the same five bits in two different ways.
+    # CH32H417RM.md:2276-2278,2322-2324: applies to the encoded bits on both ADC paths.
+    ppre2_restricted_timers: [TIM1, TIM8, TIM9, TIM10]
     mux_prescalers:
       ADC:
         ADCPRE:

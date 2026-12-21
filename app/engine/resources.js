@@ -28,6 +28,7 @@ import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies,
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
+import { rccWord } from './codegen.js';
 import { timerLinks, timerMoeWarnings, timerDeadtimeNs, adcTrigger } from './timeline.js';
 import { adcTiming, clockCalc, timerFrequency, usartBaud, spiClock, periphClockMhz } from './clock.js';
 
@@ -1203,6 +1204,19 @@ function timerIrqWarnings() {
  */
 function timerSafetyWarnings() {
   const out = [];
+  const restricted = M.codegen?.rcc?.ppre2_restricted_timers;
+  const active = restricted?.filter(pid => M.peripherals[pid] && isEnabled(pid));
+  if (active?.length) {
+    // ADC_PLL reuses these bits, so the saved PPRE2 menu value can be inactive.
+    const bits = (rccWord().value >>> 11) & 7;
+    if (bits >= 5) out.push({
+      kind: 'clock', severity: 'conflict', owners: ['RCC', ...active],
+      text: `${active.join(', ')} cannot use PPRE2=${bits.toString(2)}. `
+        + (S.clock.preSrc.ADC === 'ADC_PLL'
+          ? 'Change the USBHS PLL ADC divider so CFGR0[13:11] is below 101.'
+          : 'Select PPRE2 /1 or /2.'),
+    });
+  }
   for (const [pid, P] of Object.entries(M.peripherals)) {
     if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
     const st = (S.periph[pid] || {}).settings || {};
