@@ -50821,6 +50821,27 @@ function userSections(text) {
   const sections = {};
   const issues = [];
   const lines = String(text == null ? '' : text).split(/\r?\n/);
+  // Older exports stored the last section up to the outer #endif, with no END tag.
+  const archive = lines.findIndex(line => line.trim() === '* USER CODE ORPHANED');
+  if (archive >= 0) {
+    const start = lines.indexOf('#if 0', archive);
+    let depth = 1, key = null, first = 0;
+    for (let i = start + 1; start >= 0 && i < lines.length; i++) {
+      const marker = /^\/\* was: USER CODE (\S+) \*\/$/.exec(lines[i]);
+      if (/^\s*#\s*if(n?def)?\b/.test(lines[i])) depth++;
+      if (/^\s*#\s*endif\b/.test(lines[i])) depth--;
+      if (!depth || (marker && depth === 1)) {
+        if (key !== null) {
+          if (Object.hasOwn(sections, key)) issues.push(`Duplicate archived USER CODE ${key}`);
+          sections[key] = lines.slice(first, i).join('\n');
+        }
+        if (!depth) break;
+        key = marker[1];
+        first = i + 1;
+      }
+    }
+    if (depth || !key) issues.push('Incomplete USER CODE ORPHANED archive');
+  }
   let tag = null, body = [], startLine = 0;
   const beginRe = /\/\*\s*USER CODE BEGIN\s+(\S+)\s*\*\//;
   const endRe = /\/\*\s*USER CODE END\s+(\S+)\s*\*\//;
@@ -50891,8 +50912,8 @@ function mergeUserCode(previous, next) {
     out.push(' *');
     out.push(' * These blocks were in the previous version of this file and the tags they were');
     out.push(' * in no longer exist. They are kept here, commented out, because deleting code');
-    out.push(' * somebody wrote is not something a generator gets to do quietly. Move what you');
-    out.push(' * need into a live USER CODE section and delete the rest.');
+    out.push(' * somebody wrote is not something a generator gets to do quietly. These blocks');
+    out.push(' * return automatically when their tags reappear. Remove any you move manually.');
     out.push(' * ' + '='.repeat(74) + ' */');
     out.push('#if 0');
     for (const tag of orphaned) {

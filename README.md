@@ -258,6 +258,10 @@ MCU file has to be loaded first — bundled, in your override folder, or via **O
 
 ## Generate
 
+When regenerating C files, keep application code inside the `USER CODE` markers.
+If a section disappears, the CLI saves it under `USER CODE ORPHANED` and restores
+it when the tag returns. Remove an archived block if you move its code manually.
+
 One button, on the **Project Settings** tab, producing one of two scopes.
 
 **The project** (default) is a PlatformIO folder you can open and flash:

@@ -675,6 +675,20 @@ test('DMA callbacks survive regeneration and remain recoverable when the vector 
   const removed = e.mergeUserCode(kept.text, e.cSource());
   assert.deepEqual(removed.orphaned, [tag]);
   assert.ok(removed.text.includes(body));
+  const again = e.mergeUserCode(removed.text, e.cSource());
+  assert.equal(again.text, removed.text);
+  e.setNvicVector('DMA1_CH3', { enabled: true });
+  e.compute();
+  const restored = e.mergeUserCode(again.text, e.cSource());
+  assert.equal(e.userSections(restored.text).sections[tag], body);
+  assert.ok(!restored.text.includes('USER CODE ORPHANED'));
+});
+
+test('legacy orphan archives restore multiple blocks without consuming nested directives', () => {
+  const previous = '/*\n * USER CODE ORPHANED\n */\n#if 0\n/* was: USER CODE A */\n#ifdef X\nx();\n#endif\n/* was: USER CODE B */\ny();\n#endif\n';
+  const next = ['A', 'B'].map(k => eng.userSection(k).join('\n')).join('\n');
+  const merged = eng.mergeUserCode(previous, next);
+  assert.deepEqual(eng.userSections(merged.text).sections, { A: '#ifdef X\nx();\n#endif', B: 'y();' });
 });
 
 test('merging twice is stable — regeneration is not a ratchet', () => {
