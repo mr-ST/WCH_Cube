@@ -430,6 +430,8 @@ SETTINGS: dict[str, list[dict]] = {
             # hand-written blocks above already offered this; the generated I2C3/I2C4 did
             # not, which left their SMBA pads unreachable.
             {"name": "SMBus", "signals": ["SCL", "SDA", "SMBA"]},
+            {"name": "SMBus Device", "signals": ["SCL", "SDA", "SMBA"]},
+            {"name": "SMBus Host", "signals": ["SCL", "SDA", "SMBA"]},
         ],
     }],
     "TIM_ADV": [{
