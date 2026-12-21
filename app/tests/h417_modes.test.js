@@ -87,6 +87,7 @@ test('H417 SMBus requires a role instead of silently producing I2C', () => {
   for (const pid of ['I2C1', 'I2C2', 'I2C3', 'I2C4']) {
     e.setSetting(pid, 'Mode', 'SMBus');
     assert.match(initBody(e, pid), /#error .*SMBus Device or SMBus Host/);
+    assert.ok(e.E.resourceIssues.some(i => i.owners.includes(pid) && i.severity === 'conflict' && /SMBus Host/.test(i.text)));
     checkModes(e, pid, 'Mode', {
       'SMBus Device': { I2C_Mode: 'I2C_Mode_SMBusDevice' },
       'SMBus Host': { I2C_Mode: 'I2C_Mode_SMBusHost' },
@@ -105,6 +106,25 @@ test('H417 RTC gates both interfaces, synchronizes writes and preserves a retain
   assert.match(body, /PWR_BackupAccessCmd\(ENABLE\);[\s\S]*LSIRDY[\s\S]*RCC_RTCCLKConfig[\s\S]*RCC_RTCCLKCmd[\s\S]*RTC_WaitForSynchro/);
   assert.match(body, /if \(source == RCC_RTCSEL_NOCLOCK\) \{\s*RTC_SetPrescaler\(40000\);\s*RTC_WaitForLastTask\(\);\s*RTC_SetAlarm\(0\);\s*RTC_WaitForLastTask\(\);\s*\}/);
   assert.doesNotMatch(body, /BackupReset|BKP_DeInit|RTC_SetCounter/);
+});
+
+test('H417 manual integration survives export without strict errors and excludes NAND from NORSRAM', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setProject({ variant: 'CH32H417QEU6' });
+  e.setSetting('USBFS', 'Mode', 'Device (FS)');
+  e.compute();
+  assert.match(e.projectFiles().find(f => f.path === 'README.md').text, /Manual firmware steps[\s\S]*USBFS:.*pull-up/);
+  assert.equal(e.cComplaints().length, 0);
+  e.setSetting('USBFS', 'Mode', 'Disable');
+  e.toggleSetting('FMC', 'Chip select', 'NCE2 (NAND)', true);
+  e.compute();
+  assert.ok(!e.E.resourceIssues.some(i => i.kind === 'manual'));
+  e.toggleSetting('FMC', 'Chip select', 'NE2', true);
+  e.compute();
+  assert.ok(e.E.resourceIssues.some(i => i.kind === 'manual' && /NE1.*NE2/.test(i.text)));
+  e.setParam('FMC', 'bank', 'NE2');
+  e.compute();
+  assert.ok(!e.E.resourceIssues.some(i => i.kind === 'manual'));
 });
 
 test('H417 FMC presets select the NORSRAM bank and bus width together', () => {

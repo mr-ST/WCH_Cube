@@ -16353,6 +16353,16 @@ codegen:
   # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
   backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
+  single_bank:
+    FMC: { setting: Chip select, param: bank, choices: [NE1, NE2, NE3, NE4] }
+  manual_steps:
+    PIOC: "Only the peripheral clock is enabled. Load and start the PIOC program in firmware."
+    RNG: "Only the peripheral clock is enabled. Start the generator in firmware before reading data."
+    HSEM: "No semaphore initialization is generated. Manage ownership in firmware."
+    DBGMCU: "Apply the low-power debug selection in firmware."
+    TKEY: "Configure touch sensing in firmware. Pin selection alone does not start measurements."
+    LPTIM1: &lptim_step "Channel choices route pins. Check the shared PWM output setting and configure channel operation in firmware."
+    LPTIM2: *lptim_step
   mode_bindings:
     # ch32h417_fmc.h:256-259,278-280; ch32h417_dfsdm.h:164-167; ch32h417_sai.h:144-145.
     FMC:
@@ -45912,7 +45922,12 @@ function compute() {
       }
     }
   }
+  for (const pid of Object.keys(M.peripherals)) {
+    if (isEnabled(pid)) addGenerationIssues(pid, resources.issues);
+  }
   for (const r of resources.issues) {
+    // Firmware tasks belong in Problems, not in the configuration errors used by --strict.
+    if (r.kind === 'manual') continue;
     for (const owner of r.owners) {
       if (owner === 'GPIO' || !M.peripherals[owner]) continue;
       (issues[owner] ||= []).push(r.text);
@@ -46254,6 +46269,30 @@ function findSetting(pid, setting) {
   const s = (p.settings || []).find(x => x.name === setting);
   if (!s) throw new Error(`${pid} has no setting "${setting}"`);
   return s;
+}
+
+function addGenerationIssues(pid, issues) {
+  const settings = S.periph[pid].settings;
+  const cfg = M.codegen || {};
+  const defs = paramDefs(pid).filter(d => !d.readonly && paramApplies(pid, d));
+  for (const struct of new Set(defs.map(d => d.struct).filter(Boolean))) {
+    const bindings = cfg.init_structs?.[struct]?.setting_fields;
+    for (const [name, choices] of Object.entries(bindings || {})) {
+      const error = choices[settings[name]]?.error;
+      if (error) issues.push({ kind: 'setting', severity: 'conflict', owners: [pid], text: `${pid}: ${error}` });
+    }
+  }
+  const warn = text => issues.push({ kind: 'manual', severity: 'warning', owners: [pid], text: `${pid}: ${text}` });
+  const manual = defs.filter(d => d.sdk_manual || d.sdk_none);
+  if (manual.length) warn(`Configure in firmware: ${manual.map(d => d.name).join(', ')}. See Parameter Settings for details.`);
+  const note = cfg.manual_steps?.[pid];
+  if (note) warn(note);
+  const bank = cfg.single_bank?.[pid];
+  if (bank) {
+    const selected = paramValue(pid, bank.param);
+    const extra = [...settings[bank.setting]].filter(cs => bank.choices.includes(cs) && cs !== selected);
+    if (extra.length) warn(`Only ${selected} is initialized for NORSRAM. Change the bank or initialize ${extra.join(', ')} separately.`);
+  }
 }
 
 function modeBindings(pid, setting, choice) {
@@ -50845,6 +50884,12 @@ function readmeMd(t) {
   L.push('| `src/main.c` | **You**, after the first generation. Code between `/* USER CODE BEGIN x */` and `/* USER CODE END x */` survives regeneration. |');
   L.push('| `platformio.ini` | **You.** Written once. |');
   L.push('');
+  const actions = (E || compute()).resourceIssues.filter(i => i.kind === 'manual');
+  if (actions.length) {
+    L.push('## Manual firmware steps', '');
+    for (const action of actions) L.push(`- ${action.text}`);
+    L.push('');
+  }
   L.push('## The clock, and why it is set twice');
   L.push('');
   L.push('The board file gives `SystemInit()` a SYSCLK before `main()` runs, then');

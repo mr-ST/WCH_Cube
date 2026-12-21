@@ -15125,6 +15125,16 @@ codegen:
   # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
   backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
+  single_bank:
+    FMC: { setting: Chip select, param: bank, choices: [NE1, NE2, NE3, NE4] }
+  manual_steps:
+    PIOC: "Only the peripheral clock is enabled. Load and start the PIOC program in firmware."
+    RNG: "Only the peripheral clock is enabled. Start the generator in firmware before reading data."
+    HSEM: "No semaphore initialization is generated. Manage ownership in firmware."
+    DBGMCU: "Apply the low-power debug selection in firmware."
+    TKEY: "Configure touch sensing in firmware. Pin selection alone does not start measurements."
+    LPTIM1: &lptim_step "Channel choices route pins. Check the shared PWM output setting and configure channel operation in firmware."
+    LPTIM2: *lptim_step
   mode_bindings:
     # ch32h417_fmc.h:256-259,278-280; ch32h417_dfsdm.h:164-167; ch32h417_sai.h:144-145.
     FMC:

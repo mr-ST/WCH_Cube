@@ -63,6 +63,11 @@ standalone SVG exports use native tooltips instead.
 
 The bottom panel provides **Problems**, **Output** and **Code**. Filter problems by severity
 or text and select the owning device. The code viewer is shared with Project Settings.
+Manual firmware steps also appear in the generated project README. These warnings
+do not block compilation. For example, H417 FMC initializes one NORSRAM bank;
+additional chip selects need separate initialization. Conflicting mode parameters
+and an unspecified SMBus role produce a compilation error instead.
+
 Compare the selected file with **Last change** or **Last generation**. A diff shows the
 range from the first to the last changed line. Snapshots are in memory, not in the saved
 project. Browser ZIP generation records the snapshot when the download starts, not when
