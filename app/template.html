@@ -20,6 +20,7 @@
       <button id="m-new">New project</button>
       <button id="m-openproj">Open project…</button>
       <button data-command="m-save">Save project</button>
+      <button id="save-as">Save as…</button>
       <button id="m-open">Import MCU file…</button>
     </div></details>
     <details><summary>Edit</summary><div class="commands">
@@ -28,6 +29,9 @@
       <button id="reset-selected">Reset peripheral</button>
     </div></details>
     <details><summary>View</summary><div class="commands">
+      <button id="commands">Command palette</button>
+      <button id="global-search">Search workspace</button>
+      <button id="fullscreen">Full screen</button>
       <button id="swap-panels">Swap Configuration and Pinout</button>
       <button id="reset-layout">Reset layout</button>
       <button data-command="expand-pin">Expand / restore Pinout</button>
@@ -62,6 +66,8 @@
   </div>
 
   <div class="actions">
+    <button class="menu" id="toggle-tree" title="Toggle peripherals (Ctrl+B)">Tree</button>
+    <button class="menu" id="mobile-pin" data-command="expand-pin">Pinout</button>
     <button class="menu" id="m-save" title="Save project (Ctrl+S)">Save</button>
     <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
     <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
@@ -186,6 +192,7 @@
       <button data-panel="problems">Problems</button>
       <button data-panel="output">Output</button>
       <button data-panel="code">Code</button>
+      <div id="workspace-status" aria-label="Workspace status"></div>
       <button id="dock-expand" aria-pressed="false">Maximize</button>
       <button id="dock-close">Close</button>
     </div>
@@ -202,6 +209,10 @@
     </div>
   </section>
 </div>
+  <dialog id="palette" aria-label="Workspace search">
+    <input id="palette-input" aria-label="Search workspace" placeholder="Search: > commands, @ devices, # pins, : parameters" autocomplete="off">
+    <div id="palette-results"></div>
+  </dialog>
 <div class="pmprev" id="preview">
         <div class="preview-bar">
           <select id="compare" aria-label="Compare generated files">

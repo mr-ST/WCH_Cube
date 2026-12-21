@@ -128,11 +128,11 @@
     }
 
     const openProjBtn = document.getElementById('m-openproj');
-    if (openProjBtn && typeof window.projectApply === 'function') openProjBtn.onclick = async () => {
+    if (openProjBtn && typeof window.applyProjectFile === 'function') openProjBtn.onclick = async () => {
       try {
         const text = await invoke('open_project');
         if (!text) return;
-        window.projectApply(window.jsyaml.load(text));
+        window.applyProjectFile(text);
         say('Project opened');
       } catch (e) { alert('Could not open project: ' + e); }
     };

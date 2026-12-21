@@ -4,6 +4,9 @@
 const SHORTCUTS = [
   ['Project', [
     [['Ctrl', 'N'], 'New project'],
+    [['Ctrl', 'O'], 'Open project'],
+    [['Ctrl', 'Shift', 'S'], 'Save as'],
+    [['Ctrl', 'G'], 'Generate'],
     [['Ctrl', 'S'], 'Save project'],
     [['Ctrl', 'Z'], 'Undo the last change'],
     [['Ctrl', 'Y'], 'Redo'],
@@ -18,12 +21,20 @@ const SHORTCUTS = [
     [['Wheel'], 'Zoom; drag to pan'],
   ]],
   ['Finding things', [
+    [['Ctrl', 'F'], 'Find in the current view'],
+    [['Ctrl', 'Shift', 'F'], 'Search workspace'],
+    [['Ctrl', 'Shift', 'P'], 'Command palette'],
+    [['Ctrl', 'B'], 'Toggle peripherals'],
+    [['Ctrl', 'J'], 'Toggle bottom panel'],
+    [['Ctrl', 'Shift', 'M'], 'Problems'],
+    [['F4'], 'Expand or restore Pinout'],
+    [['F11'], 'Full screen'],
     [['↓', '↑'], 'Walk the pin-search results'],
     [['Enter'], 'Jump to the highlighted result'],
     [['Esc'], 'Close the result list, then clear the box'],
   ]],
   ['This dialog', [
-    [['?'], 'Open this list'],
+    [['F1', '?'], 'Open this list'],
     [['Esc'], 'Close it'],
   ]],
 ];
@@ -54,40 +65,27 @@ window.addEventListener('keydown', e => {
   if (e.key !== '?') return;
   const el = e.target, tag = (el.tagName || '').toUpperCase();
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable) return;
-  if (document.querySelector('.modal.show')) return;
+  if (document.querySelector('.modal.show, dialog[open]')) return;
   e.preventDefault();
   openKeysHelp();
 });
 
 // ---------- 8. glue -----------------------------------------------------------
-let lastConflicts = '', firstRender = true;
+let lastConflicts = '';
 function renderAll(fit) {
-  if (!firstRender && !fit) { PROJECT.dirty = true; }
-  firstRender = false; updateCrumb();
   compute();
-  trackConfiguration();
+  if (trackConfiguration() && !fit) PROJECT.dirty = true;
+  updateCrumb();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
+  renderWorkspaceStatus();
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));
   lastConflicts = key;
 }
 function toast(msg, ms = 2200) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
-
-// Undo / redo (engine: app/engine/history.js). Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z.
-// Ignored while typing, so the user label editor keeps its own undo.
-// One implementation: runHistory() in section 4b also backs the menu-bar buttons.
-window.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  const el = e.target;
-  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-  const k = e.key.toLowerCase();
-  if (k !== 'z' && k !== 'y') return;
-  e.preventDefault();
-  runHistory(k === 'y' || (k === 'z' && e.shiftKey));
-});
 
 document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   maximizeDock(false);

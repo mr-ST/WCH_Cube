@@ -320,6 +320,5 @@ document.getElementById('projinput').onchange = e => {
   f.text().then(t => { try { applyProjectFile(t); toast(`Opened ${f.name}`); } catch (err) { alert('Could not open project: ' + err.message); } });
   e.target.value = '';
 };
-window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveProject(); } if ((e.ctrlKey || e.metaKey) && e.key === 'n') { e.preventDefault(); openNewProject(); } });
 window.addEventListener('beforeunload', e => { if (PROJECT.dirty) { e.preventDefault(); e.returnValue = ''; } });
 

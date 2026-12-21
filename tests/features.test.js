@@ -269,15 +269,21 @@ test('per-peripheral Reset button disables at defaults and resets a configured p
   } finally { a.close(); }
 });
 
-test('code comparisons distinguish generation from the previous edit and reset on project load', () => {
+test('code comparisons distinguish generation from the previous edit and reset on project load', async () => {
   const a = boot();
   try {
     a.loadMcu('CH32H417');
-    a.ev(`setSetting('USART1','Mode','Asynchronous'); renderAll();
-      rememberGeneration(pmFileList(), snapshots.project);
+    a.window.desktopWriteProject = async (root, files) => ({ root, written: files.map(f => f.path) });
+    await a.ev(`setSetting('USART1','Mode','Asynchronous'); renderAll(); pmGenerate()`);
+    a.ev(`
       setParam('USART1','baud',57600); renderAll();
       setParam('USART1','baud',9600); renderAll(); selectPeripheral('ADC1');
       PM.pick = pmFileList().find(f => f.name === 'wchcube_init.c').path; showDock('code');`);
+    a.window.desktopWriteProject = async () => null;
+    await a.ev('pmGenerate()');
+    a.window.desktopWriteProject = async () => { throw new Error('Write failed'); };
+    await a.ev('pmGenerate()');
+    assert.includes(a.document.getElementById('toast').textContent, 'Write failed');
     const compare = a.document.getElementById('compare');
     const code = a.document.getElementById('pm-code');
     for (const [mode, before] of [['change', '57600'], ['generation', '115200']]) {

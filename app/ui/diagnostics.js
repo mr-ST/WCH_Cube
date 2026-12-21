@@ -21,13 +21,14 @@ function trackConfiguration() {
   const state = projectObject();
   delete state.saved;
   const key = JSON.stringify(state);
-  if (key === snapshots.key) return;
+  if (key === snapshots.key) return false;
   snapshots.change = snapshots.current;
   const missing = !generatorOption('pin_map_only') && pioTarget().missing;
   snapshots.current = missing ? null : pmFileList();
   snapshots.key = key;
   logOutput(missing ? `Preview unavailable: ${missing}` :
     snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
+  return true;
 }
 
 function rememberGeneration(files, project) {
@@ -45,6 +46,7 @@ function maximizeDock(full) {
 }
 
 function showDock(panel) {
+  if (panel) dock.dataset.last = panel;
   dock.dataset.open = panel;
   document.getElementById('dock-body').hidden = !panel;
   if (!panel) maximizeDock(false);

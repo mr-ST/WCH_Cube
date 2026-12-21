@@ -133,6 +133,34 @@
   #view-pinout.expanded{grid-template-columns:1fr}
   #view-pinout.expanded .chipwrap{grid-column:1}
   #view-pinout.expanded :is(.tree,.centre){display:none}
+  #view-pinout.tree-hidden{--tree:0px!important}
+  #view-pinout.tree-hidden .tree,#mobile-pin{display:none}
+  #view-pinout.tree-hidden:not(.expanded,.swapped) .centre{grid-column:2}
+  #view-pinout.tree-hidden:not(.expanded,.swapped) .chipwrap{grid-column:3}
+  #view-pinout.tree-hidden.swapped:not(.expanded) .centre{grid-column:3}
+  #workspace-status{display:flex;align-items:center;overflow:auto;margin-left:auto;white-space:nowrap}
+  #workspace-status button{font:12px var(--mono);border-left:1px solid var(--line)}
+  #palette{width:min(540px,90vw);margin:12vh auto;padding:8px;color:var(--text);background:var(--panel);border:1px solid var(--line)}
+  #palette::backdrop{background:rgba(0,0,0,.28)}
+  #palette input,#palette button{display:block;width:100%;text-align:left;padding:7px;background:var(--panel);color:var(--text);border:0}
+  #palette input{border:1px solid var(--line)}
+  #palette-results{max-height:55vh;overflow:auto}
+  #palette button:is(:hover,.current){background:var(--blue-pale);color:var(--link)}
+  @media(max-width:1279px){
+    #view-pinout.tree-hidden{--editor:380px}
+    .actions .tab{padding:0 6px}
+  }
+  @media(max-width:1023px){
+    .dockbar button,#workspace-status button{padding:3px 4px}
+    #workspace-status button:last-child{display:none}
+    #mobile-pin{display:block}
+    #view-pinout:not(.expanded){position:relative;grid-template-columns:1fr}
+    #view-pinout:not(.expanded) .chipwrap,#view-pinout .divider,.menubar .logo{display:none}
+    #view-pinout.active:not(.expanded) .centre{grid-column:1!important}
+    #view-pinout .tree{position:absolute;inset:0 auto 0 0;width:285px;z-index:10;box-shadow:4px 0 10px var(--shadow)}
+    .menubar summary{padding:4px}
+    .actions .tab{padding:0 4px}
+  }
   .tree,.centre{position:relative}
   .divider{position:absolute;inset:0 0 0 auto;width:5px;cursor:col-resize;touch-action:none;z-index:2}
   .swapped .centre .divider{left:0;right:auto}

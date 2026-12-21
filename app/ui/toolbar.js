@@ -23,7 +23,25 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
   const view = document.getElementById('view-pinout');
   const layout = document.getElementById('workspace-layout');
   const expand = document.getElementById('expand-pin');
-  let custom;
+  const treeButton = document.getElementById('toggle-tree');
+  let custom, hideTree;
+  const compact = window.matchMedia?.('(max-width: 1279px)');
+  function saveLayout() {
+    try { localStorage.setItem('wchcube.layout', JSON.stringify({ name: layout.value, custom, hideTree })); }
+    catch (err) { toast(`Cannot save layout: ${err.message}`); }
+  }
+  function syncTree() {
+    const hidden = hideTree ?? !!compact?.matches;
+    view.classList.toggle('tree-hidden', hidden);
+    treeButton.setAttribute('aria-pressed', String(!hidden && !view.classList.contains('expanded')));
+  }
+  compact?.addEventListener('change', syncTree);
+  treeButton.onclick = () => {
+    document.querySelector('[data-view="pinout"]').click();
+    hideTree = !view.classList.contains('expanded') && !view.classList.contains('tree-hidden');
+    if (view.classList.contains('expanded')) expand.click();
+    syncTree(); saveLayout(); fitChip();
+  };
   function applyLayout() {
     const name = layout.value;
     const c = name === 'custom' ? custom : null;
@@ -34,7 +52,8 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
     view.classList.remove('expanded');
     expand.textContent = 'Expand';
     expand.setAttribute('aria-pressed', 'false');
-    fitChip();
+    syncTree();
+    if (typeof E !== 'undefined' && E) fitChip();
   }
   function customize(tree, editor, swap) {
     const left = Math.min(28, Math.max(16, tree));
@@ -42,9 +61,22 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
     layout.querySelector('[value="custom"]').disabled = false;
     layout.value = 'custom';
     applyLayout();
+    saveLayout();
   }
-  layout.onchange = applyLayout;
-  const reset = () => { layout.value = 'expert'; applyLayout(); };
+  layout.onchange = () => { applyLayout(); saveLayout(); };
+  const reset = () => { hideTree = undefined; layout.value = 'expert'; layout.onchange(); };
+  try {
+    const saved = JSON.parse(localStorage.getItem('wchcube.layout') || '{}');
+    const c = saved.custom;
+    if (c && Number.isFinite(c.tree) && Number.isFinite(c.editor) && typeof c.swap === 'boolean' &&
+        c.tree >= 16 && c.tree <= 28 && c.editor >= 30 && c.editor <= 74 - c.tree) {
+      custom = c;
+      layout.querySelector('[value="custom"]').disabled = false;
+    }
+    if (typeof saved.hideTree === 'boolean') hideTree = saved.hideTree;
+    if (['expert', 'pin', 'config'].includes(saved.name) || (custom && saved.name === 'custom')) layout.value = saved.name;
+  } catch (err) { toast(`Cannot restore layout: ${err.message}`); }
+  applyLayout();
   document.getElementById('reset-layout').onclick = reset;
   const tree = view.querySelector('.tree'), editor = view.querySelector('.centre');
   document.getElementById('swap-panels').onclick = () => {
@@ -71,6 +103,7 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
     const full = view.classList.toggle('expanded');
     expand.textContent = full ? 'Restore' : 'Expand';
     expand.setAttribute('aria-pressed', String(full));
+    syncTree();
     fitChip();
   };
   const menus = document.querySelectorAll('.menubar details');
@@ -159,12 +192,7 @@ function renderIssuesBar() {
     if (jumpBtn) {
       const pid = jumpBtn.dataset.issJump;
       if (pid && (pid === 'GPIO' || pid === 'NVIC' || M.peripherals[pid])) {
-        const pinTab = document.querySelector('.tab[data-view="pinout"]');
-        if (pinTab && !pinTab.classList.contains('active')) pinTab.click();
-        S.sel = pid;
-        maximizeDock(false);
-        if (document.getElementById('view-pinout').classList.contains('expanded')) document.getElementById('expand-pin').click();
-        renderAll();
+        showInspector(pid);
         document.querySelector('#mode input[data-c], #mode select[data-s]')?.focus();
       }
     }
