@@ -22641,6 +22641,8 @@ peripherals:
       # settings that mean different voltages on this silicon.
       - key: pvd_level
         name: PVD threshold
+        sdk_call: PWR_PVDLevelConfig
+        sdk_args: [$VALUE]
         type: enum
         group: Basic
         default: 2.85 V rising / 2.7 V falling
@@ -22656,8 +22658,16 @@ peripherals:
         when:
           Power voltage detector (PVD): Enable
         help: "PWR_CTLR PLS[7:5], RM 2.4.1. The two figures are the rising and falling thresholds — the gap is the comparator's hysteresis, not a tolerance. Every threshold here is above the part's 2.7 V minimum supply."
+      - key: pvd_enable
+        name: Enable voltage detector
+        when: { Power voltage detector (PVD): Enable }
+        const: ENABLE
+        sdk_call: PWR_PVDCmd
+        sdk_args: [$VALUE]
       - key: awu_prescaler
         name: Auto wake-up prescaler
+        sdk_manual: true
+        sdk_note: "Configure the AWU prescaler after starting LSI and before enabling automatic wake-up (RM 2.4)."
         type: enum
         group: Basic
         default: /4096
@@ -22682,6 +22692,8 @@ peripherals:
         help: "PWR_AWUPSC[3:0], counting off the 128 kHz LSI. Codes 0000 and 0001 both mean \"prescaler off\", so only one Off entry is offered. The last two steps are 10240 and 61440, not the powers of two the rest of the list suggests."
       - key: awu_window
         name: Auto wake-up window
+        sdk_manual: true
+        sdk_note: "Set the wake-up window and configure the wake source before entering standby (RM 2.4)."
         type: int
         group: Basic
         default: 63
@@ -22729,6 +22741,8 @@ peripherals:
       # manual calls invalid.
       - key: latency
         name: Wait states
+        sdk_manual: true
+        sdk_note: "Check FLASH_ACTLR against SYSCLK before increasing the clock. This selection does not write latency or program option bytes."
         type: enum
         group: Basic
         default: 1 wait state
@@ -26022,19 +26036,30 @@ peripherals:
     params:
       - key: pvd_level
         name: PVD threshold
+        sdk_call: PWR_PVDLevelConfig
+        sdk_args: [$VALUE]
         type: enum
         group: Basic
         default: 2.43 V rising / 2.41 V falling
         options:
-          - { name: 1.87 V rising / 1.85 V falling, value: 0 }
-          - { name: 2.23 V rising / 2.21 V falling, value: 1 }
-          - { name: 2.43 V rising / 2.41 V falling, value: 2 }
-          - { name: 2.66 V rising / 2.60 V falling, value: 3 }
+          # ch32v00X_pwr.h:23-26,53-54
+          - { name: 1.87 V rising / 1.85 V falling, value: 0, sdk: PWR_PVDLevel_0 }
+          - { name: 2.23 V rising / 2.21 V falling, value: 1, sdk: PWR_PVDLevel_1 }
+          - { name: 2.43 V rising / 2.41 V falling, value: 2, sdk: PWR_PVDLevel_2 }
+          - { name: 2.66 V rising / 2.60 V falling, value: 3, sdk: PWR_PVDLevel_3 }
         when:
           Power voltage detector (PVD): Enable
         help: "PWR_CTLR PLS[6:5]. The two figures are the rising and falling thresholds - the gap is the comparator's hysteresis, not a tolerance. RM 2.4.1 notes these levels apply to CH32V002/005/006/007 and M007."
+      - key: pvd_enable
+        name: Enable voltage detector
+        when: { Power voltage detector (PVD): Enable }
+        const: ENABLE
+        sdk_call: PWR_PVDCmd
+        sdk_args: [$VALUE]
       - key: ldo_mode
         name: Voltage regulator mode
+        sdk_manual: true
+        sdk_note: "Review PWR_CTLR.LDO_MODE and flash execution constraints in RM 2.4.1 before changing regulator mode in firmware."
         type: enum
         group: Advanced
         default: Normal - LDO 1.2 V
@@ -26045,6 +26070,8 @@ peripherals:
         help: "PWR_CTLR LDO_MODE[3:2], reset 10b. Code 00 is documented as \"unable to configure\" and is deliberately not offered. RM 2.4.1: standby turns low-power mode on in hardware regardless, and running code from flash in energy-saving mode is not recommended."
       - key: awu_prescaler
         name: Auto wake-up prescaler
+        sdk_manual: true
+        sdk_note: "Configure the AWU prescaler after starting LSI and before enabling automatic wake-up (ch32v00X_pwr.h:55-57)."
         type: enum
         group: Basic
         default: /4096
@@ -26069,6 +26096,8 @@ peripherals:
         help: "PWR_AWUPSC[3:0], counting off the 128 kHz LSI. Codes 0000 and 0001 both mean \"prescaler off\", so only one Off entry is offered. The last two steps are 10240 and 61440, not the powers of two the rest of the list suggests."
       - key: awu_window
         name: Auto wake-up window
+        sdk_manual: true
+        sdk_note: "Set the wake-up window and configure the wake source before entering standby (RM 2.4.4)."
         type: int
         group: Basic
         default: 63
@@ -26108,6 +26137,8 @@ peripherals:
     params:
       - key: latency
         name: Wait states
+        sdk_manual: true
+        sdk_note: "Check FLASH_ACTLR against SYSCLK before increasing the clock. This selection does not write latency or program option bytes."
         type: enum
         group: Basic
         default: 2 wait states

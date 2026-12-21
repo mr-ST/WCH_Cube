@@ -67,6 +67,12 @@ Manual firmware steps also appear in the generated project README. These warning
 do not block compilation. For example, H417 FMC initializes one NORSRAM bank;
 additional chip selects need separate initialization. Conflicting mode parameters
 and an unspecified SMBus role produce a compilation error instead.
+On CH32V003/005/006, PVD setup applies the threshold before enabling detection.
+Flash wait states, automatic wake-up and, where available, regulator mode require
+firmware integration. On CH32X035, enter STOP from application code only after
+configuring wake sources. On CH32L103, check `WCHCube_RTC_Ready` before using RTC;
+the first setup uses the selected LSE crystal or otherwise LSI. For a nominal
+1 Hz tick set the prescaler to 32767 (LSE) or 39999 (40 kHz LSI).
 
 Compare the selected file with **Last change** or **Last generation**. A diff shows the
 range from the first to the last changed line. Snapshots are in memory, not in the saved

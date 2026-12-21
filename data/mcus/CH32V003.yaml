@@ -387,6 +387,8 @@ peripherals:
       # settings that mean different voltages on this silicon.
       - key: pvd_level
         name: PVD threshold
+        sdk_call: PWR_PVDLevelConfig
+        sdk_args: [$VALUE]
         type: enum
         group: Basic
         default: 2.85 V rising / 2.7 V falling
@@ -402,8 +404,16 @@ peripherals:
         when:
           Power voltage detector (PVD): Enable
         help: "PWR_CTLR PLS[7:5], RM 2.4.1. The two figures are the rising and falling thresholds — the gap is the comparator's hysteresis, not a tolerance. Every threshold here is above the part's 2.7 V minimum supply."
+      - key: pvd_enable
+        name: Enable voltage detector
+        when: { Power voltage detector (PVD): Enable }
+        const: ENABLE
+        sdk_call: PWR_PVDCmd
+        sdk_args: [$VALUE]
       - key: awu_prescaler
         name: Auto wake-up prescaler
+        sdk_manual: true
+        sdk_note: "Configure the AWU prescaler after starting LSI and before enabling automatic wake-up (RM 2.4)."
         type: enum
         group: Basic
         default: /4096
@@ -428,6 +438,8 @@ peripherals:
         help: "PWR_AWUPSC[3:0], counting off the 128 kHz LSI. Codes 0000 and 0001 both mean \"prescaler off\", so only one Off entry is offered. The last two steps are 10240 and 61440, not the powers of two the rest of the list suggests."
       - key: awu_window
         name: Auto wake-up window
+        sdk_manual: true
+        sdk_note: "Set the wake-up window and configure the wake source before entering standby (RM 2.4)."
         type: int
         group: Basic
         default: 63
@@ -475,6 +487,8 @@ peripherals:
       # manual calls invalid.
       - key: latency
         name: Wait states
+        sdk_manual: true
+        sdk_note: "Check FLASH_ACTLR against SYSCLK before increasing the clock. This selection does not write latency or program option bytes."
         type: enum
         group: Basic
         default: 1 wait state
