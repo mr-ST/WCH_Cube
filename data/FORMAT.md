@@ -1198,6 +1198,8 @@ generator writes it, and the Waveforms tab uses it for the half- and full-transf
 
 Turning off the owner keeps the channel configuration but suppresses the peripheral
 request write. Turning off the controller also omits the channel itself.
+For RX, TX, ADC and DAC requests, `request_defaults.dir` also supplies the expected
+direction in Problems. A mismatch offers a fix without changing a saved project.
 The peripheral side of a request is an optional bool row with `request_enable: true` and
 no `sdk_field:` (`key: start`, "Start request after init", `default: false`). When it is
 on, the generator writes the peripheral's own enable after `DMA_Cmd`. It finds that call in

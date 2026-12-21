@@ -57,6 +57,34 @@ test('switching off the owner or DMA controller suppresses peripheral DMA writes
   }
 });
 
+test('DMA direction fixes restore the request direction without changing the peripheral', () => {
+  for (const part of dmaParts) {
+    const { e, id } = spiTx(part);
+    e.setDmaParam(id, 'dir', 'Peripheral to memory');
+    e.compute();
+    const wrong = issuesOf(e, 'dma').find(i => i.text.includes('expects Memory to peripheral'));
+    assert.ok(wrong, part);
+    e.applyFix(wrong.fix);
+    assert.match(generated(e), /DMA_DIR = DMA_DIR_PeripheralDST/);
+    if (part === 'CH32L103') {
+      e.setSetting('USART1', 'Mode', 'Asynchronous');
+      e.setParam('USART1', 'mode', 'RX only');
+      e.addDmaRequest('USART1_TX');
+    } else e.setSetting('SPI1', 'Mode', 'Receive Only Master');
+    e.compute();
+    const clash = issuesOf(e, 'dma').find(i => i.text.includes('_TX is incompatible'));
+    assert.ok(clash, part);
+    e.applyFix(clash.fix);
+    e.compute();
+    assert.ok(!issuesOf(e, 'dma').some(i => i.text.includes('incompatible')));
+    fresh(part);
+    e.addDmaRequest('ADC1', '1');
+    e.setDmaParam('ADC1', 'dir', 'Memory to peripheral');
+    e.compute();
+    assert.ok(issuesOf(e, 'dma').some(i => i.text.includes('expects Peripheral to memory')), part);
+  }
+});
+
 test('a clean configuration has no resource issues', () => {
   const e = fresh();
   assert.deepEqual(e.E.resourceIssues, []);
