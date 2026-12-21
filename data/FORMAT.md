@@ -1658,7 +1658,9 @@ LSI resumes without rewriting the alarm or prescaler; other sources are left
 to the application. No backup reset is generated.
 
 `mode_bindings` maps peripheral → setting → choice → parameter keys and values.
-`ChannelN` targets channel N; other settings target the peripheral. Selecting a
+Instance settings target their declared instance (including zero); other settings
+target the peripheral. A list preserves any listed value, otherwise the first
+value is applied. Selecting a
 choice applies its fields as one undo step. Loading a project never enables an
 output implicitly: conflicting stored values produce a Problems entry and C
 `#error`. Select the intended mode again or correct the conflicting field.

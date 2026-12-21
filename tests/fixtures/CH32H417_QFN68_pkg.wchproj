@@ -477,6 +477,7 @@ peripherals:
       Extended Mode: Disable
     remap: 0
     params:
+      bank: NE1
       data_address_mux: false
       memory_type: SRAM
       memory_data_width: 8-bit

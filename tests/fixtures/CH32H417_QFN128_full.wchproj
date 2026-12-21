@@ -142,7 +142,6 @@ peripherals:
       it_com: 'No'
     channel_params:
       '1':
-        outputstate: Enable
         outputnstate: Enable
       '2':
         ic_polarity: Falling edge
@@ -494,6 +493,7 @@ peripherals:
       Extended Mode: Disable
     remap: 0
     params:
+      bank: NE1
       data_address_mux: false
       memory_type: SRAM
       memory_data_width: 8-bit
