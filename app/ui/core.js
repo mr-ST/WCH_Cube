@@ -22,8 +22,14 @@ document.querySelectorAll('script[id^="yaml-mcu-"]').forEach(s => {
 document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => { PIOC_FILES[s.dataset.file] = s.textContent; });
 
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
-function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
+function openMcu(source) {
+  loadMcu(source);
+  syncMcuUi();
+  setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false });
+  renderAll(true);
+}
 function syncMcuUi() {
+  resetSnapshots();
   U.rot = 0;
   U.flip = false;
   syncOrientation();

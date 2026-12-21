@@ -65,6 +65,7 @@ function renderAll(fit) {
   if (!firstRender && !fit) { PROJECT.dirty = true; }
   firstRender = false; updateCrumb();
   compute();
+  trackConfiguration();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
@@ -89,6 +90,8 @@ window.addEventListener('keydown', e => {
 });
 
 document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
+  maximizeDock(false);
+  if (b.dataset.view === 'pm' && dock.dataset.open === 'code') showDock('');
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
   document.querySelectorAll('.tab[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
@@ -120,8 +123,7 @@ document.getElementById('fileinput').onchange = e => {
       registerMcuFile(t); openMcu(t);
       if (![...ms.options].some(o => o.value === M.mcu.name)) { const o = document.createElement('option'); o.value = o.textContent = M.mcu.name; ms.appendChild(o); }
       ms.value = M.mcu.name;
-      setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false });
-      updateCrumb(); toast(`Loaded ${f.name}`);
+      toast(`Loaded ${f.name}`);
     } catch (err) { alert('Could not load: ' + err.message); }
   });
   e.target.value = '';
@@ -135,7 +137,7 @@ document.getElementById('m-keys').onclick = openKeysHelp;
 document.getElementById('m-help').onclick = () => alert('WCHCube\n\n• Click a pin → choose a GPIO mode or an alternate function.\n• Right-click a pin → user label, reset, copy name.\n• Arrow keys move between pins, Enter opens the picker, L sets a label, Del resets.\n• "Only modified" hides every pin without a signal or a label.\n• Left tree → configure peripheral modes and AFIO remap; the orange badge counts conflicts.\n• Orange pin = two signals want the same pin. Click a signal in the banner to jump to its peripheral.\n• ⊘ = peripheral has no usable pin mapping on this package.\n• Open MCU file… loads any YAML in the same format as data/mcus/*.yaml.');
 const ms = document.getElementById('mcusel');
 for (const k of Object.keys(MCU_FILES)) { const o = document.createElement('option'); o.value = k; o.textContent = k; ms.appendChild(o); }
-ms.onchange = () => { openMcu(MCU_FILES[ms.value]); setProject({ name: `${ms.value}_${S.pkg}`, variant: null, dirty: false }); updateCrumb(); };
+ms.onchange = () => openMcu(MCU_FILES[ms.value]);
 /**
  * Which part opens on a cold start. It used to be whichever name sorted first, which
  * made it CH32V005 — a part DERIVED from CH32V006 through `inherits:`, with TKEY and
@@ -156,4 +158,3 @@ function defaultMcuName() {
     || names[0];
 }
 openMcu(MCU_FILES[defaultMcuName()]);
-setProject({ name: `${M.mcu.name}_${S.pkg}`, dirty: false }); updateCrumb();

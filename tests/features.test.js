@@ -269,7 +269,31 @@ test('per-peripheral Reset button disables at defaults and resets a configured p
   } finally { a.close(); }
 });
 
-test('global issues popover lists warnings, jumps to owner, and runs one-click fixes', () => {
+test('code comparisons distinguish generation from the previous edit and reset on project load', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`setSetting('USART1','Mode','Asynchronous'); renderAll();
+      rememberGeneration(pmFileList(), snapshots.project);
+      setParam('USART1','baud',57600); renderAll();
+      setParam('USART1','baud',9600); renderAll(); selectPeripheral('ADC1');
+      PM.pick = pmFileList().find(f => f.name === 'wchcube_init.c').path; showDock('code');`);
+    const compare = a.document.getElementById('compare');
+    const code = a.document.getElementById('pm-code');
+    for (const [mode, before] of [['change', '57600'], ['generation', '115200']]) {
+      compare.value = mode;
+      compare.dispatchEvent(new a.window.Event('change'));
+      assert.includes(code.textContent, before);
+      assert.includes(code.textContent, '9600');
+    }
+    a.ev('applyProjectFile(projectSerialize())');
+    assert.equal(a.ev('snapshots.generation'), null);
+    assert.equal(a.ev('snapshots.change'), null);
+    assert.empty(a.problems(), 'code preview errors');
+  } finally { a.close(); }
+});
+
+test('Problems panel lists warnings, jumps to owner, and runs one-click fixes', () => {
   const a = boot();
   try {
     const btn = a.document.getElementById('issues-btn');
@@ -285,15 +309,14 @@ test('global issues popover lists warnings, jumps to owner, and runs one-click f
     assert.equal(btn.hidden, false, 'warning makes the issues button visible');
     assert.match(btn.textContent, /1 warning/);
     btn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
-    assert.equal(pop.hidden, false, 'clicking the issues button opens the popover');
+    assert.equal(pop.hidden, false, 'clicking the issues button opens Problems');
 
     const jumpBtn = pop.querySelector('button[data-iss-jump="TIM1"]');
     assert.ok(jumpBtn, 'popover exposes jump button for TIM1');
     jumpBtn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
     assert.equal(a.document.getElementById('ptitle').textContent.includes('TIM1'), true, 'jump button selects TIM1');
 
-    // Reopen popover and apply the one-click fix
-    btn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(pop.hidden, false, 'Problems stays open when navigating');
     const fixBtn = pop.querySelector('button[data-iss-fix]');
     assert.ok(fixBtn, 'popover exposes the one-click Fix button');
     fixBtn.dispatchEvent(new a.window.MouseEvent('click', { bubbles: true }));

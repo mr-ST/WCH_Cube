@@ -75,7 +75,6 @@
     <div class="spacer"></div>
     <button type="button" class="issues-btn" id="issues-btn" hidden aria-expanded="false" aria-controls="issues-pop"></button>
     <button class="gen" id="generate">Generate</button>
-    <div class="issues-pop" id="issues-pop" role="region" aria-label="Configuration issues" hidden></div>
   </div>
 
   <!-- ================= PINOUT VIEW ================= -->
@@ -175,24 +174,50 @@
     <div class="tools" id="tools"></div>
   </div>
 
-  <!-- ================= PROJECT MANAGER VIEW =================
-       Left: what is generated and where. Right: the actual text of it, before the user
-       takes it. Two of round 3's P0 bugs were single wrong identifiers in generated C;
-       the right-hand panel is what puts those in front of a human. Both halves are
-       painted by renderProjectManager(). -->
+  <!-- ================= PROJECT SETTINGS ================= -->
   <div class="view" id="view-pm">
     <div class="pm">
       <div class="pmcfg" id="pm-config"></div>
-      <div class="pmprev">
-        <div class="section-h">Preview — this is exactly what Generate writes</div>
+      <div id="preview-home"></div>
+    </div>
+  </div>
+  <section id="dock" aria-label="Project diagnostics">
+    <div class="dockbar">
+      <button data-panel="problems">Problems</button>
+      <button data-panel="output">Output</button>
+      <button data-panel="code">Code</button>
+      <button id="dock-expand" aria-pressed="false">Maximize</button>
+      <button id="dock-close">Close</button>
+    </div>
+    <div id="dock-body" hidden>
+      <div id="issues-pop" data-content="problems" hidden>
+        <div class="iss-head">
+          <select id="issue-severity" aria-label="Issue severity"><option value="">All</option><option value="bad">Conflicts</option><option value="warn">Warnings</option></select>
+          <input type="search" id="issue-query" placeholder="Filter by device or message" aria-label="Filter issues">
+        </div>
+        <div class="iss-list"></div>
+      </div>
+      <div id="output-log" data-content="output" role="log" hidden></div>
+      <div id="code-home" data-content="code" hidden></div>
+    </div>
+  </section>
+</div>
+<div class="pmprev" id="preview">
+        <div class="preview-bar">
+          <select id="compare" aria-label="Compare generated files">
+            <option value="preview">Preview</option>
+            <option value="generation">Diff: Last generation</option>
+            <option value="change">Diff: Last change</option>
+          </select>
+          <input type="search" id="code-find" placeholder="Find in file" aria-label="Find in file">
+          <button id="code-next">Next</button>
+          <button id="code-device">Selected device</button>
+        </div>
         <div class="pmprevbody">
           <div class="pmfiles" id="pm-files" role="listbox" aria-label="Generated files"></div>
           <div class="pmtext">
             <div class="pmtexthead" id="pm-texthead"></div>
             <div class="pmcode" id="pm-code" tabindex="0" role="document" aria-label="Generated file contents"></div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </div>
@@ -202,10 +227,7 @@
 <div id="print-pinout"></div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<!-- What a pin is, on hover. The SVG `<title>` above still carries the same words for
-     the keyboard and for a screen reader; this is the readable version of it, because a
-     native tooltip is one line, styled by the OS, and appears a second late. It is
-     `hidden` until a pin is hovered, so nothing measures or paints it on load. -->
+<!-- Interactive pins use aria-label and this card. Only exported pins get SVG titles. -->
 <div class="pinhover" id="pinhover" role="tooltip" hidden></div>
 <input type="file" id="fileinput" accept=".yaml,.yml">
 <input type="file" id="projinput" accept=".wchproj,.yaml,.yml" style="display:none">
