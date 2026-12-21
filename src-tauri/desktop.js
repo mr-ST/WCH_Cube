@@ -104,9 +104,14 @@
     // `subfolder: false` writes loose files straight into the picked folder (the
     // Project Manager's GENERATE CODE); the default nests a whole project under
     // `<picked>/<name>/`.
-    window.desktopWriteProject = async (name, files, { overwrite = false, subfolder = true } = {}) => {
+    window.desktopWriteProject = async (name, files, { overwrite = false, subfolder = true, skipped = [] } = {}) => {
       const res = await invoke('write_project', { name, files, overwrite, subfolder });
-      return res;                                     // null when the user cancelled
+      if (!res?.previous) return res;
+      if (!overwrite && !window.confirm(`${res.root} already exists and is not empty. Regenerate files and preserve USER CODE sections?`)) return null;
+      const previous = new Map(Object.entries(res.previous).filter(([path]) => !skipped.includes(path)));
+      const output = window.planRegeneration(files, previous);
+      const done = await invoke('finish_project', { root: res.root, files: output, overwrite: true });
+      return { ...done, output };
     };
 
     if (typeof window.generateProjectFiles === 'function') {

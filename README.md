@@ -262,7 +262,9 @@ When regenerating C files, keep application code inside the `USER CODE` markers.
 If a section disappears, the CLI saves it under `USER CODE ORPHANED` and restores
 it when the tag returns. Remove an archived block if you move its code manually.
 Keep markers on separate lines. Duplicate, mismatched or incomplete markers
-stop CLI regeneration before any output file is written, even with `--force`.
+stop regeneration before any output file is written, even with `--force`.
+CLI, browser folder writes and Desktop use the same section merger. A ZIP
+download cannot read your existing files; extract it into a new directory.
 When switching layouts, peripheral sections follow their tags. Obsolete split
 sources and headers are copied to `.bak` (numbered if needed) and replaced by
 inactive placeholders so the build does not compile duplicate definitions.

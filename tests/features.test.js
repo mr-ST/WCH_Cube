@@ -11,6 +11,32 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('browser folder generation preserves edits and preflights every selected file', async () => {
+  const a = boot();
+  try {
+    const text = '/* USER CODE BEGIN Init */\n/* USER CODE END Init */';
+    const edited = text.replace('\n', '\nrun();\n');
+    const disk = new Map([['wchcube_init.c', edited], ['wchcube_init.h', '/* USER CODE BEGIN Bad */']]);
+    let writes = 0;
+    a.window.folder = {
+      keys: () => disk.keys(),
+      getFileHandle: async name => ({
+        getFile: async () => ({ text: async () => disk.get(name) }),
+        createWritable: async () => ({ write: async s => { writes++; disk.set(name, s); }, close: async () => {} }),
+      }),
+    };
+    a.window.batchFiles = [{ path: 'wchcube_init.c', text }, { path: 'wchcube_init.h', text: '' }];
+    const generate = () => a.ev('pmWriteToDir(window.folder, window.batchFiles)');
+    let error;
+    try { await generate(); } catch (e) { error = e; }
+    assert.includes(error.message, 'wchcube_init.h');
+    assert.equal(writes, 0);
+    disk.delete('wchcube_init.h');
+    await generate();
+    assert.equal(disk.get('wchcube_init.c'), edited);
+  } finally { a.close(); }
+});
+
 test('color theme follows the system unless the user overrides it', () => {
   const a = boot();
   try {

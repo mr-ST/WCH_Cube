@@ -10,6 +10,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fs;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -207,6 +209,71 @@ struct GeneratedFile {
 struct WriteResult {
     root: String,
     written: Vec<String>,
+    previous: Option<BTreeMap<String, String>>,
+}
+
+struct PendingWrite {
+    root: PathBuf,
+    paths: BTreeSet<String>,
+    previous: BTreeMap<String, String>,
+}
+
+type PendingProject = Mutex<Option<PendingWrite>>;
+
+fn previous_files(root: &Path, paths: &BTreeSet<String>) -> Result<BTreeMap<String, String>, String> {
+    let mut names = paths.clone();
+    for path in paths {
+        let rel = safe_relative(path)?;
+        let name = rel.file_name().unwrap().to_string_lossy();
+        if name != "wchcube_init.c" && name != "wchcube_init.h" { continue; }
+        let folder = rel.parent().unwrap();
+        if !root.join(folder).exists() { continue; }
+        for entry in fs::read_dir(root.join(folder)).map_err(|e| e.to_string())? {
+            let name = entry.map_err(|e| e.to_string())?.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with("wchcube_") && (s.ends_with(".c") || s.ends_with(".h") || s.contains(".bak")) {
+                names.insert(folder.join(&name).to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    let mut previous = BTreeMap::new();
+    for name in names {
+        let file = root.join(safe_relative(&name)?);
+        if !file.try_exists().map_err(|e| e.to_string())? { continue; }
+        let text = if name.contains(".bak") { String::new() } else {
+            fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?
+        };
+        previous.insert(name, text);
+    }
+    Ok(previous)
+}
+
+#[tauri::command]
+fn finish_project(
+    pending: tauri::State<'_, PendingProject>, root: String, files: Vec<GeneratedFile>, overwrite: bool,
+) -> Result<WriteResult, String> {
+    let plan = pending.lock().map_err(|e| e.to_string())?.take().ok_or("Choose the output directory again")?;
+    if !overwrite || plan.root != PathBuf::from(root.as_str()) || previous_files(&plan.root, &plan.paths)? != plan.previous {
+        return Err("Output changed. Nothing written; generate again.".into());
+    }
+    let mut written = Vec::new();
+    for f in &files {
+        safe_relative(&f.path)?;
+        let backup = f.path.split_once(".bak").is_some_and(|(src, tail)| {
+            (tail.is_empty() || tail.strip_prefix('.').is_some_and(|n| n.parse::<u32>().is_ok()))
+                && !plan.previous.contains_key(&f.path) && plan.previous.get(src) == Some(&f.text)
+        });
+        if !backup && !plan.paths.contains(&f.path) && !plan.previous.contains_key(&f.path) {
+            return Err(format!("Unexpected output: {}", f.path));
+        }
+    }
+    for f in files {
+        let dest = plan.root.join(safe_relative(&f.path)?);
+        fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::write(&dest, f.text).map_err(|e| format!("{}: {e}", dest.display()))?;
+        written.push(f.path);
+    }
+    Ok(WriteResult { root, written, previous: None })
 }
 
 /// Reject a relative path that could escape the project root, or is not relative.
@@ -257,6 +324,7 @@ fn safe_relative(rel: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 fn write_project(
     app: AppHandle,
+    pending: tauri::State<'_, PendingProject>,
     name: String,
     files: Vec<GeneratedFile>,
     overwrite: bool,
@@ -287,7 +355,17 @@ fn write_project(
 
     let Some(parent) = picked else { return Ok(None) };
     let parent = parent.into_path().map_err(|e| e.to_string())?;
+    if subfolder && (folder.contains(['/', '\\']) || safe_relative(&folder)?.components().count() != 1) {
+        return Err("Expected a single project folder name".into());
+    }
     let root = if subfolder { parent.join(&folder) } else { parent };
+    let paths = files.iter().map(|f| f.path.clone()).collect();
+    let previous = previous_files(&root, &paths)?;
+    if !previous.is_empty() {
+        let result = WriteResult { root: root.to_string_lossy().into(), written: vec![], previous: Some(previous.clone()) };
+        *pending.lock().map_err(|e| e.to_string())? = Some(PendingWrite { root, paths, previous });
+        return Ok(Some(result));
+    }
 
     if subfolder {
         if root.exists() {
@@ -324,7 +402,7 @@ fn write_project(
         fs::write(&dest, &f.text).map_err(|e| format!("{}: {e}", dest.display()))?;
         written.push(rel.to_string_lossy().replace('\\', "/"));
     }
-    Ok(Some(WriteResult { root: root.to_string_lossy().into(), written }))
+    Ok(Some(WriteResult { root: root.to_string_lossy().into(), written, previous: None }))
 }
 
 /// Where the user's own MCU files go. Created on demand so the folder exists
@@ -394,6 +472,7 @@ fn spawn_watcher(app: AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .manage(PendingProject::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             list_mcus,
@@ -402,6 +481,7 @@ fn main() {
             save_project,
             open_project,
             write_project,
+            finish_project,
             user_mcu_folder,
         ])
         .setup(|app| {
@@ -423,6 +503,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::mcu_name_of;
+
+    #[test]
+    fn regeneration_snapshot_detects_edits_and_discovers_split_files() {
+        let dir = std::env::temp_dir().join(format!("wchcube-snapshot-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let paths = ["wchcube_init.c".to_owned()].into_iter().collect();
+        let file = dir.join("wchcube_spi1.c");
+        std::fs::write(&file, "first").unwrap();
+        let old = super::previous_files(&dir, &paths).unwrap();
+        assert_eq!(old["wchcube_spi1.c"], "first");
+        std::fs::write(&file, "second").unwrap();
+        assert_ne!(old, super::previous_files(&dir, &paths).unwrap());
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn reads_the_mcu_name_out_of_a_file() {
