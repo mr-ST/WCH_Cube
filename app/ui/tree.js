@@ -27,7 +27,7 @@ const byPeripheral = (a, b) => synRank(a) - synRank(b) || periphOrder(a, b);
 // is the "can see the peripherals and not open one" finding this fixes. `rows:` is the
 // flat, ordered list of what is visible right now (built fresh each render) - the
 // keydown handler below walks it instead of re-deriving the same filter twice.
-const TREE = { sort: 'cat', enabledOnly: false, issuesOnly: false, focus: null, rows: [] };
+const TREE = { sort: 'cat', filter: 'all', focus: null, rows: [] };
 const isEnabledPeriph = pid => pid === 'GPIO' ? Object.keys(S.manual).length > 0
   // NVIC has no on/off of its own: it is "enabled" while something that owns a vector is.
   : pid === 'NVIC' ? ((M.nvic || {}).vectors || []).some(v => v.peripheral && isEnabledPeriph(v.peripheral))
@@ -42,6 +42,68 @@ function periphHasSignal(pid, q) {
   if (Object.keys(P.signal_pins || {}).some(sig => sigName(pid, sig).toLowerCase().includes(q))) return true;
   return (P.remaps || []).some(r => Object.keys(r.pins || {}).some(sig => sigName(pid, sig).toLowerCase().includes(q)));
 }
+function activePeriph(pid) {
+  return pid !== 'NVIC' && isEnabledPeriph(pid) &&
+    (pid === 'GPIO' || M.peripherals[pid]?.category !== 'System Core' || peripheralModified(pid));
+}
+
+function quickSetting(pid) {
+  const timer = /^TIM\d/.test(pid) && timerFrequency(pid);
+  if (timer?.hz) return { label: 'Hz', value: +timer.hz.toFixed(2), timer };
+  const keys = { baud: 'Baud', speed: 'Bus Hz', prescaler: 'Divider', sample: 'Sample', lowspeed: 'Low speed' };
+  const row = paramRows(pid).find(r => Object.hasOwn(keys, paramKey(r)) && !paramReadonly(r) && r.applicable !== false);
+  if (!row) return null;
+  const value = row.type === 'bool' ? (row.value ? 'On' : 'Off') : String(row.value).split(' ')[0];
+  return { label: keys[paramKey(row)], value, row };
+}
+
+function renderActive(conf, res, searching) {
+  const panel = document.getElementById('active-peripherals');
+  const list = Object.keys(M.peripherals).filter(activePeriph).sort(periphOrder);
+  panel.hidden = searching || TREE.filter !== 'all' || !list.length;
+  if (panel.hidden) { document.getElementById('active-rows').replaceChildren(); return; }
+  document.getElementById('active-count').textContent = list.length;
+  document.getElementById('active-rows').innerHTML = list.map(pid => {
+    const quick = quickSetting(pid);
+    const label = quick?.label || 'Mode';
+    const value = String(quick?.value ?? S.periph[pid].settings.Mode ?? 'Enabled');
+    const issue = conf[pid] || res[pid];
+    return `<tr aria-current="${pid === S.sel}"><td><button data-device="${attr(pid)}">`
+      + `${issue ? '<span class="st warn" aria-label="Issues">⚠</span>' : '<span class="st ok">●</span>'} ${esc(pid)}</button></td>`
+      + `<td>${esc(label)}</td><td>${quick
+        ? `<button data-quick="${attr(pid)}" aria-label="${attr(`${pid} ${label} ${value}`)}">${esc(value)}</button>`
+        : esc(value)}</td></tr>`;
+  }).join('');
+}
+
+document.getElementById('active-rows').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.device) { selectPeripheral(b.dataset.device); return; }
+  const pid = b.dataset.quick, { row, timer } = quickSetting(pid);
+  if (timer) {
+    Object.assign(b.dataset, { tp: pid, tt: 'hz', tv: timer.hz });
+    openTarget(b, renderTree);
+    return;
+  }
+  const cell = b.parentElement;
+  cell.innerHTML = paramEditor(pid, row, true);
+  const input = cell.querySelector('input,select');
+  input.setAttribute('aria-label', `${pid} ${paramLabel(row)}`);
+  input.onchange = () => {
+    try { setParam(pid, paramKey(row), input.type === 'checkbox' ? input.checked : input.value); }
+    catch (err) { toast(err.message); }
+    renderAll();
+  };
+  input.onkeydown = ev => {
+    if (ev.key === 'Escape') { ev.preventDefault(); cell.replaceChildren(b); b.focus(); }
+    if (ev.key === 'Enter' && input.type === 'number') input.blur();
+  };
+  input.onblur = () => { if (input.isConnected) cell.replaceChildren(b); };
+  input.focus();
+  if (input.type === 'number') input.select();
+});
+
 function renderTree() {
   const q = document.getElementById('tree-search').value.trim().toLowerCase();
   document.querySelectorAll('.treebar .seg button').forEach(b => {
@@ -49,7 +111,7 @@ function renderTree() {
     b.classList.toggle('on', on);
     b.setAttribute('aria-checked', String(on));
   });
-  document.getElementById('tree-gear').classList.toggle('on', TREE.enabledOnly);
+  document.querySelectorAll('#tree-filters button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === TREE.filter)));
   const conf = {};                    // pid -> how many physical pins it fights over
   for (const c of E.conflictList || []) for (const who of new Set(c.owners)) conf[who] = (conf[who] || 0) + 1;
   const res = {};                     // pid -> shared resources it contends for (EXTI line, DMA channel)
@@ -57,15 +119,16 @@ function renderTree() {
   const issBtn = document.getElementById('tree-issues');
   if (issBtn) {
     const hasAny = Object.keys(conf).length > 0 || Object.keys(res).length > 0;
-    issBtn.classList.toggle('on', TREE.issuesOnly);
+    issBtn.classList.toggle('on', TREE.filter === 'issues');
     issBtn.classList.toggle('has-issues', hasAny);
-    issBtn.setAttribute('aria-pressed', String(TREE.issuesOnly));
   }
+  renderActive(conf, res, !!q);
   const ST = { ok: '✔', warn: '⚠', na: '⊘', '': '' };
   const shown = pid => (!q || pid.toLowerCase().includes(q) || peripheralLabel(M, pid).toLowerCase().includes(q)
       || peripheralName(M, pid).what.toLowerCase().includes(q) || periphHasSignal(pid, q))
-    && (!TREE.enabledOnly || isEnabledPeriph(pid))
-    && (!TREE.issuesOnly || !!(conf[pid] || res[pid]));
+    && (TREE.filter !== 'active' || activePeriph(pid))
+    && (TREE.filter !== 'modified' || peripheralModified(pid))
+    && (TREE.filter !== 'issues' || !!(conf[pid] || res[pid]));
 
   const rows = [];
   if (TREE.sort === 'az') {
@@ -144,8 +207,7 @@ function renderTree() {
 }
 
 function emptyTree(q) {
-  if (TREE.issuesOnly) return `<div class="treenone">No peripherals have issues${q ? ' matching “' + esc(q) + '”' : ''}.<br>Turn off the ⚠ filter to see every peripheral.</div>`;
-  if (TREE.enabledOnly) return `<div class="treenone">Nothing is switched on yet${q ? ' that matches “' + esc(q) + '”' : ''}.<br>Turn “Show enabled only” off in ⚙ to see every peripheral.</div>`;
+  if (TREE.filter !== 'all') return `<div class="treenone">No matches for this filter. Select All to clear it.</div>`;
   return `<div class="treenone">No peripheral matches “${esc(q)}”.</div>`;
 }
 
@@ -180,8 +242,9 @@ document.querySelector('.treebar .seg').addEventListener('click', e => {
   TREE.sort = b.dataset.sort;
   renderTree();
 });
-document.getElementById('tree-issues').addEventListener('click', () => {
-  TREE.issuesOnly = !TREE.issuesOnly;
+document.getElementById('tree-filters').addEventListener('click', e => {
+  if (!e.target.dataset.filter) return;
+  TREE.filter = TREE.filter === e.target.dataset.filter ? 'all' : e.target.dataset.filter;
   renderTree();
 });
 
@@ -196,18 +259,11 @@ document.getElementById('tree-gear').addEventListener('click', e => {
   d.className = 'treemenu'; d.id = 'treemenu'; d.setAttribute('role', 'menu');
   d.innerHTML =
     `<div class="mi" data-a="expand" role="menuitem"><span class="tick"></span>Expand all</div>` +
-    `<div class="mi" data-a="collapse" role="menuitem"><span class="tick"></span>Collapse all</div>` +
-    `<div class="sep"></div>` +
-    `<div class="mi" data-a="enabled" role="menuitemcheckbox" aria-checked="${TREE.enabledOnly}">` +
-    `<span class="tick">${TREE.enabledOnly ? '✔' : ''}</span>Show enabled only</div>` +
-    `<div class="mi" data-a="issues" role="menuitemcheckbox" aria-checked="${TREE.issuesOnly}">` +
-    `<span class="tick">${TREE.issuesOnly ? '✔' : ''}</span>Show issues only</div>`;
+    `<div class="mi" data-a="collapse" role="menuitem"><span class="tick"></span>Collapse all</div>`;
   d.addEventListener('click', ev => {
     const mi = ev.target.closest('.mi'); if (!mi) return;
     if (mi.dataset.a === 'expand') { collapsed.clear(); TREE.sort = 'cat'; }
     if (mi.dataset.a === 'collapse') { cats.forEach(c => collapsed.add(c)); TREE.sort = 'cat'; }
-    if (mi.dataset.a === 'enabled') TREE.enabledOnly = !TREE.enabledOnly;
-    if (mi.dataset.a === 'issues') TREE.issuesOnly = !TREE.issuesOnly;
     closeTreeMenu(); renderTree();
   });
   document.body.appendChild(d);

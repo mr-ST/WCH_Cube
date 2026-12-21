@@ -179,6 +179,26 @@ test('the system view lists the peripherals that are switched on', () => {
   } finally { a.close(); }
 });
 
+test('an active USART can be edited and undone without switching the inspector', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`setSetting('USART1','Mode','Asynchronous'); selectPeripheral('ADC1')`);
+    const quick = () => a.document.querySelector('[data-quick="USART1"]');
+    quick().click();
+    const input = a.document.querySelector('#active-rows input');
+    input.value = '57600';
+    input.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+    assert.equal(a.S.sel, 'ADC1');
+    assert.equal(a.S.periph.USART1.params.baud, 57600);
+    a.window.runHistory(false);
+    assert.equal(quick().textContent, '115200');
+    a.window.runHistory(false);
+    assert.equal(quick(), null);
+    assert.empty(a.problems(), 'quick edit errors');
+  } finally { a.close(); }
+});
+
 test('per-peripheral Reset button disables at defaults and resets a configured peripheral', () => {
   const a = boot();
   try {

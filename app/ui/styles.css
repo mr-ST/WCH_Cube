@@ -124,6 +124,21 @@
   .divider:hover{background:var(--blue)}
 
   /* left tree */
+  #tree-filters{display:flex;gap:2px;padding:4px;border-bottom:1px solid var(--line)}
+  #tree-filters button,#active-rows button{background:none;color:var(--text);border:0;padding:3px;font-size:12px}
+  #tree-filters button{flex:1}
+  #tree-filters [aria-pressed=true],#tree-filters button:hover,#active-rows tr[aria-current=true],#active-rows tr:hover{background:var(--blue-pale);color:var(--link)}
+  #active-peripherals{flex:none;max-height:34%;overflow:auto;border-bottom:1px solid var(--line)}
+  #active-peripherals summary{position:sticky;top:0;background:var(--panel);cursor:pointer;font-weight:600;padding:5px 7px}
+  #active-peripherals table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px}
+  #active-peripherals :is(td,th){text-align:left;padding:0 3px;height:22px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-bottom:1px solid var(--line-soft)}
+  #active-peripherals th{color:var(--muted);font-weight:500;background:var(--bar)}
+  #active-peripherals :is(td,th):last-child{text-align:right}
+  #active-rows [data-quick]{font:12px var(--mono);color:var(--link);text-decoration:underline dotted;text-underline-offset:3px}
+  #active-rows :is(select,input:not([type=checkbox])){width:100%;font:12px var(--mono);appearance:textfield}
+  #active-rows .unit{display:none}
+  #active-rows .warn{color:var(--warn-ink)}
+  #active-rows .ok{color:var(--ok-ink)}
   .tree{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
   .tree .search{display:flex;gap:6px;padding:6px 8px;border-bottom:3px solid var(--blue-lt)}
   .tree .search input{flex:1;padding:3px 6px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--text)}

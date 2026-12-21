@@ -47,6 +47,11 @@ Four tabs, and each answers a different question.
 Configuration. Drag a divider or use Swap to create a Custom layout. Double-click a divider
 to restore Expert. Expand gives the pinout the full workspace.
 
+**Active peripherals** lists enabled devices above the catalog. Click a device name to
+configure it or an underlined value to edit in place. Enter commits a number and Escape
+cancels. A timer frequency target adjusts the prescaler and period together. The Active,
+Modified and Issues filters distinguish enabled devices from non-default settings and warnings.
+
 **Configuration** — the chip drawn to scale for the package, the peripheral tree, and
 the GPIO table. Hovering a peripheral says what its name stands for (`SDIO` → *SD input/output
 interface*) and selecting it describes what that kind of block does; hovering a pin says what
