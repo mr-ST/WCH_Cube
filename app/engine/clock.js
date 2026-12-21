@@ -762,6 +762,14 @@ export function periphClockMhz(pid, m = M, s = S, r) {
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
 }
 
+export function periphKernelClockRef(pid, c) {
+  const explicit = c.peripherals?.[pid];
+  if (explicit) return explicit;
+  const fam = pid.replace(/\d+$/, '');
+  const p = c.prescalers || {};
+  return p[pid] ? pid : fam && p[fam] ? fam : null;
+}
+
 /**
  * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
  * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its
@@ -876,8 +884,7 @@ export function periphClocks(pid, m = M, s = S, clockResult) {
   if (explicit) {
     kernEntry = resolveRef(explicit);
   } else {
-    const fam = String(pid).replace(/\d+$/, '');
-    const ktap = p[pid] ? pid : (fam && p[fam] ? fam : null);
+    const ktap = periphKernelClockRef(pid, c);
     if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
   }
 

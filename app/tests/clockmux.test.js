@@ -389,6 +389,57 @@ test('the RCC word of a part with one register is byte-for-byte what it was', ()
   }
 });
 
+test('CH32H417 emits all CFGR2 muxes and encodes only the selected ADC divider path', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({
+    preSrc: {
+      USBFS: 'USBHS_PLL_CLK', RNG: 'PLLCLK', I2S2: 'PLLCLK', I2S3: 'PLLCLK',
+      HSADC: 'ETH_PLL_CLK', UHSIF: 'USBHS_PLL_CLK', LTDC: 'SERDES_PLL clock / 2',
+      ETH1G: 'USBSS_PLL_CLK', ADC: 'ADC_PLL',
+    },
+    pre: { USBFS: 7.5, UHSIF: 64, LTDC: 2, ADC_PLL: 36, PPRE2: 4, ADCPRE: 6 },
+  });
+  const field = (w, mask, shift) => (w.value & mask) >>> shift;
+  const [cfgr0, , , cfgr2] = e.rccWords();
+  assert.equal(cfgr2.register, 'RCC->CFGR2');
+  assert.equal(cfgr2.mask >>> 0, 0xF39FFFFF);
+  assert.equal(cfgr2.value >>> 0, 0x739E41BF);
+  assert.equal(field(cfgr0, 0x8000F800, 11), 0x10001F);
+  e.setClock({ preSrc: { ADC: 'ADCPRE' } });
+  assert.equal(field(e.rccWord(), 0x8000F800, 11), 0b10101);
+  assert.doesNotMatch(e.cSource(), /not written:|no encoding for/);
+});
+
+test('CH32H417 starts PLLs in dependency order before switching SYSCLK', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'PLLCLK', pllIn: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+  assert.equal(e.clockCalc().HCLK, 100);
+  assert.equal(e.rccWords()[1].value & 0x3FFF, 0x30);
+  const base = e.cSource();
+  assert.match(base, /RCC_HSEConfig\(RCC_HSE_ON\)[\s\S]*RCC_HSERDY[\s\S]*RCC->CTLR \|= RCC_PLLON;/);
+  assert.doesNotMatch(base, /RCC->CTLR \|= RCC_ETH_PLLON;/, 'disabled ETH does not need its default clock');
+  assert.doesNotMatch(base, /RCC->CTLR \|= RCC_USBHS_PLLON;/, 'disabled USBFS does not need its default clock');
+  e.setSetting('USBFS', 'Mode', 'Device (FS)');
+  assert.match(e.cSource(), /RCC->CTLR \|= RCC_USBHS_PLLON;/, 'enabled USBFS starts its selected clock');
+
+  const input = e.M.clock.plls.USBHS_PLL.inputs.findIndex(i => i.name === 'PLLCLK /16');
+  e.setClock({ sys: 'USBHS_PLL_CLK', pre: { CORE1: 2, HB: 2 }, plls: { USBHS_PLL: { in: input } } });
+  const r = e.clockCalc();
+  assert.equal(r.CORE1, 240);
+  assert.equal(r.HCLK, 120);
+  const [, pll, pll2] = e.rccWords();
+  assert.equal(pll.value >>> 28, 4, 'SYSPLL_SEL selects USBHS');
+  assert.equal(pll2.value & 0x1F0F, 0x0F03, 'USBHS takes PLLCLK /16 at 25 MHz');
+  assert.match(e.cSource(), /RCC->CFGR0 &= ~0x00000003U;[\s\S]*RCC->PLLCFGR2 = [^\n]+[\s\S]*RCC->CTLR \|= RCC_PLLON;[\s\S]*RCC_PLLRDY[\s\S]*RCC->CTLR \|= RCC_USBHS_PLLON;[\s\S]*RCC_USBHS_PLLRDY[\s\S]*RCC->PLLCFGR \|= RCC_SYSPLL_GATE;[\s\S]*RCC->CFGR0 = [^\n]+[\s\S]*RCC_SWS\) != 0x00000008U/);
+});
+
+test('CH32H417 rejects an unencodable active USBHS PLL reference', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'USBHS_PLL_CLK', hse: 26, pre: { CORE1: 2, HB: 2 }, plls: { USBHS_PLL: { in: 1 } } });
+  assert.match(e.cSource(), /#error "WCHCube RCC: invalid USBHS_PLL clock configuration"/);
+  assert.doesNotMatch(e.cSource(), /RCC->CTLR \|= RCC_USBHS_PLLON;/);
+});
+
 test('a PLL wired to itself reports nothing rather than hanging', () => {
   const e = fresh();
   e.registerMcuFile(PLLS.replace('{ name: HSE, source: HSE, div: 1 }\n        - { name: "SYS PLL /2", source: PLLCLK, div: 2 }\n      multipliers',

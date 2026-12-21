@@ -1709,6 +1709,23 @@ distinction the category fallback cannot make.
       Crystal / ceramic resonator: { HSEON: 1, HSEBYP: 0 }
 ```
 
+**Multi-register RCC.** `rcc.extra` lists additional register specs. `sources` maps a
+tap's selected mux leg to a field; `sysclk` maps the selected system source to a
+secondary selector. `mux_prescalers` maps a tap and selected leg to the divider
+fields that apply on that leg, for hardware with shared bits. A numeric field may
+use `offset` for encodings such as divider minus one. `plls` is keyed by clock PLL ID
+(`PLL` for the system PLL); `div_in_source` restricts a divider to its actual mux
+leg, and `ref_mhz` encodes the computed PLL reference frequency.
+
+`rcc.startup` opts into the HSI-safe startup sequence used by H417. It supplies
+the system clock status field, PLL gate and per-PLL enable/ready bits, HSE bypass
+choice/range, and the flash HCLK threshold. Call the generated initialization
+before starting peripherals on either core. It selects HSI, stops and configures
+the PLLs, then starts the sources required by SYSCLK and enabled peripherals in
+dependency order. A required oscillator or PLL must report ready before the
+sequence can continue. Boards still need an oscillator and SDK clock constants
+that agree with the project.
+
 **`header:` is the part's own main SPL header, spelled exactly as the file is spelled.**
 This is not cosmetic and it has already shipped wrong once. The SDK carries a series
 `ch32v00Xx` (header `ch32v00X.h`, CH32V005/CH32V006) *and* a series `ch32v00x` (header

@@ -16415,14 +16415,24 @@ codegen:
     fn: GPIO_PinAFConfig          # (GPIOx, GPIO_PinSource<n>, GPIO_AF<n>) - ch32h417_gpio.h:160
     macro: GPIO_AF$AF             # GPIO_AF0..GPIO_AF15 - ch32h417_gpio.h:129-145
 
-  # RCC_CFGR0 - RM 3.4.2, offset 0x04, reset 0x00000000. Only SW, HPRE and FPRE are
-  # encoded; the PLL, PPRE2/ADCPRE/ADCSRC (the ADC clock) and SYSPLL_SEL are absent:
-  # the first is in RCC_PLLCFGR, the ADC fields share bits between two paths. The
-  # generator writes what it is given and reports what it is not, so a missing field is
-  # a named TODO rather than a wrong bit.
+  # RCC clock registers: RM 3.4.2/3/13/14; ch32h417.h:7411-7686,7912-8234.
   rcc:
     register: "RCC->CFGR0"
-    sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2 } }     # SW[1:0]; 11 is "not available"
+    sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, USBSS_PLL_CLK: 2 } }
+    startup:
+      status_mask: RCC_SWS
+      status_lsb: 2
+      gate_register: "RCC->PLLCFGR"
+      gate_mask: RCC_SYSPLL_GATE
+      hse_bypass_choice: BYPASS clock source
+      hse_bypass_max_mhz: 25   # RM 3.3.2 (external clock); DS lists 32 MHz
+      flash_div1_max_mhz: 75   # RM 46.4.1 (read threshold)
+      plls:
+        PLL: { enable: RCC_PLLON, ready: RCC_PLLRDY }
+        USBHS_PLL: { enable: RCC_USBHS_PLLON, ready: RCC_USBHS_PLLRDY }
+        USBSS_PLL: { enable: RCC_USBSS_PLLON, ready: RCC_USBSS_PLLRDY }
+        ETH_PLL: { enable: RCC_ETH_PLLON, ready: RCC_ETH_PLLRDY }
+        SERDES_PLL: { enable: RCC_SERDES_PLLON, ready: RCC_SERDES_PLLRDY }
     prescalers:
       # HPRE[3:0], and the run is NOT the CH32V00x one. Codes 0xxx all mean "no
       # prescaling", then 1000..1111 are /2, /4, /8, /16, /64, /128, /256, /512 -
@@ -16434,6 +16444,49 @@ codegen:
                values: { 1: 0, 2: 8, 4: 9, 8: 10, 16: 11, 64: 12, 128: 13, 256: 14, 512: 15 } }
       # FPRE[17:16]: 00 /1, 01 /2, 1x /4 (10 is written for /4).
       HB: { lsb: 16, bits: 2, values: { 1: 0, 2: 1, 4: 2 } }
+    sources:
+      ADC: { lsb: 31, bits: 1, values: { ADCPRE: 0, ADC_PLL: 1 } }
+    # ch32h417_rcc.c:633-642 decodes the same five bits in two different ways.
+    mux_prescalers:
+      ADC:
+        ADCPRE:
+          PPRE2: { lsb: 11, bits: 3, values: { 1: 0, 2: 4, 4: 5, 8: 6, 16: 7 } }
+          ADCPRE: { lsb: 14, bits: 2, values: { 2: 0, 4: 1, 6: 2, 8: 3 } }
+        ADC_PLL:
+          ADC_PLL: { lsb: 11, bits: 5, offset: -5 }
+    extra:
+      - register: "RCC->PLLCFGR"
+        sysclk: { lsb: 28, bits: 3, values: { HSI: 0, HSE: 0, PLLCLK: 0, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, USBSS_PLL_CLK: 7 } }
+        plls:
+          PLL:
+            src: { lsb: 5, bits: 3, values: { HSI: 0, HSE: 1, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, USBSS_PLL_CLK: 6, SERDES_PLL_CLK: 7 } }
+            div_in: { lsb: 8, bits: 6, offset: -1 }
+            mul: { lsb: 0, bits: 5, values: { 4: 0, 6: 1, 7: 2, 8: 3, 8.5: 4, 9: 5, 9.5: 6, 10: 7, 10.5: 8, 11: 9, 11.5: 10, 12: 11, 12.5: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20, 22: 21, 24: 22, 26: 23, 28: 24, 30: 25, 32: 26, 34: 27, 36: 28, 38: 29, 40: 30, 59: 31 } }
+      - register: "RCC->PLLCFGR2"
+        plls:
+          USBHS_PLL:
+            src: { lsb: 0, bits: 2, values: { HSE: 0, HSI: 1, ETH_PLL_CLK: 2, PLLCLK: 3 } }
+            ref_mhz: { lsb: 2, bits: 2, values: { 25: 0, 20: 1, 24: 2, 32: 3 } }
+            div_in_source: PLLCLK
+            div_in: { lsb: 8, bits: 5, offset: -1 }
+          USBSS_PLL:
+            ref_mhz: { lsb: 4, bits: 3, values: { 20: 0, 24: 1, 25: 2, 30: 3, 32: 4, 40: 5, 60: 6, 80: 7 } }
+          SERDES_PLL:
+            mul: { lsb: 16, bits: 4, values: { 25: 0, 28: 1, 30: 2, 32: 3, 35: 4, 38: 5, 40: 6, 45: 7, 50: 8, 56: 9, 60: 10, 64: 11, 70: 12, 76: 13, 80: 14, 90: 15 } }
+      - register: "RCC->CFGR2"
+        sources:
+          USBFS: { lsb: 20, bits: 1, values: { PLLCLK: 0, USBHS_PLL_CLK: 1 } }
+          RNG: { lsb: 23, bits: 1, values: { SYSCLK: 0, PLLCLK: 1 } }
+          I2S2: { lsb: 24, bits: 1, values: { SYSCLK: 0, PLLCLK: 1 } }
+          I2S3: { lsb: 25, bits: 1, values: { SYSCLK: 0, PLLCLK: 1 } }
+          HSADC: { lsb: 28, bits: 2, values: { SYSCLK: 0, PLLCLK: 1, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 3 } }
+          UHSIF: { lsb: 6, bits: 2, values: { SYSCLK: 0, PLLCLK: 1, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 3 } }
+          LTDC: { lsb: 14, bits: 2, values: { PLLCLK: 0, "SERDES_PLL clock / 2": 1, ETH_PLL_CLK: 2, USBHS_PLL_CLK: 3 } }
+          ETH1G: { lsb: 30, bits: 2, values: { PLLCLK: 0, USBSS_PLL_CLK: 1, "ETH_PLL clock / 4": 2, "SERDES_PLL clock / 8": 3 } }
+        prescalers:
+          USBFS: { lsb: 16, bits: 4, values: { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 6, 10: 7, 1.5: 8, 2.5: 9, 3.5: 10, 4.5: 11, 5.5: 12, 6.5: 13, 7.5: 14, 9.5: 15 } }
+          UHSIF: { lsb: 0, bits: 6, offset: -1 }
+          LTDC: { lsb: 8, bits: 6, offset: -1 }
 
   # Which SDK function applies each init struct, and what it applies it TO. The
   # generator refuses to derive a function name from a struct name, and I3C is why
@@ -17200,13 +17253,9 @@ clock:
     present with all eight sources (`peripherals.RCC.settings`), not a `clock.prescalers`
     tap, and the register-field encoding to let codegen WRITE the chosen source is a
     separate, params/codegen-shaped gap (see the FINDING at `agents/BOARD.md`
-    2026-09-14T02:10Z). Likewise, NO `codegen.rcc.extra` register encoding exists yet for
-    ANY of RM 3.4.13's eight muxes or the four newly-modelled PLLs' own enable bits -
-    `clock.plls`/`clock.prescalers` make the CLOCK TAB compute the right numbers (this
-    file's stated acceptance bar, met the same way USBHS_PLL's was on 2026-09-13), but the
-    generated C still names the gap out loud rather than writing nothing silently
-    ("not written: ... Add a codegen.rcc.extra entry"). Landing that encoding is
-    follow-on work, not blocked by anything above.
+    2026-09-14T02:10Z). RCC code generation writes all eight peripheral muxes and both
+    ADC paths. It starts only the PLLs needed by SYSCLK and enabled peripherals,
+    after leaving the SDK's boot clock and before switching to the requested SYSCLK.
 
     A wrong clock number is worse than a missing one - round 5's rule. A computed 48 MHz
     that is really 24 reaches the generated C and the SDI banner as a stated fact, so a
@@ -42165,6 +42214,14 @@ function periphClockMhz(pid, m = M, s = S, r) {
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
 }
 
+function periphKernelClockRef(pid, c) {
+  const explicit = c.peripherals?.[pid];
+  if (explicit) return explicit;
+  const fam = pid.replace(/\d+$/, '');
+  const p = c.prescalers || {};
+  return p[pid] ? pid : fam && p[fam] ? fam : null;
+}
+
 /**
  * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
  * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its
@@ -42279,8 +42336,7 @@ function periphClocks(pid, m = M, s = S, clockResult) {
   if (explicit) {
     kernEntry = resolveRef(explicit);
   } else {
-    const fam = String(pid).replace(/\d+$/, '');
-    const ktap = p[pid] ? pid : (fam && p[fam] ? fam : null);
+    const ktap = periphKernelClockRef(pid, c);
     if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
   }
 
@@ -47206,6 +47262,7 @@ function rccWordBuilder(register) {
     let anyExplicit = false;
     for (const sl of slices) {
       let field = sl.values ? sl.values[raw] : raw;
+      if (field !== undefined && sl.offset !== undefined) field += sl.offset;
       if (field !== undefined) anyExplicit = true;
       else if (sl.default !== undefined) field = sl.default;
       else if (slices.length > 1) field = 0;   // a split field: the slice that does not
@@ -47255,9 +47312,10 @@ function rccWordBuilder(register) {
 // The fields any one register spec can carry. `sources:` and `plls:` are what the
 // second-PLL / source-mux schema added; a register that names none of them writes
 // nothing, which is what every part but CH32H417 does today.
-function rccFill(w, spec, k) {
-  const named = pllList(M.clock).filter(p => !p.sys);
+function rccFill(w, spec, k, r) {
+  const named = pllList(M.clock);
   const byId = Object.fromEntries(named.map(p => [p.id, p]));
+  if (spec.sysclk) w.put(spec.sysclk, k.sys, 'System PLL source');
   for (const [name, sp] of Object.entries(spec.sources || {})) {
     const v = (M.clock.prescalers || {})[name];
     if (!v) continue;
@@ -47270,6 +47328,12 @@ function rccFill(w, spec, k) {
     w.put(sp, chosen ? chosen.name : null, `${name} clock source`);
   }
   for (const [name, sp] of Object.entries(spec.prescalers || {})) w.put(sp, (k.pre || {})[name], `${name} prescaler`);
+  for (const [name, legs] of Object.entries(spec.mux_prescalers || {})) {
+    const chosen = tapSourceEntry(M.clock.prescalers[name], name, k);
+    for (const [tap, field] of Object.entries(legs[chosen.name] || {})) {
+      w.put(field, k.pre[tap], `${tap} prescaler`);
+    }
+  }
   for (const [id, sp] of Object.entries(spec.plls || {})) {
     const p = byId[id];
     if (!p || !sp) continue;
@@ -47277,8 +47341,15 @@ function rccFill(w, spec, k) {
     // `src:` is keyed on the input's SOURCE, not on its index: an index is a position in
     // a list the data may reorder, and the register field names a clock.
     const inp = (p.def.inputs || [])[st.in || 0] || {};
-    if (sp.src) w.put(sp.src, inp.source, `${id} source`);
-    if (sp.div_in) w.put(sp.div_in, inp.div || 1, `${id} input divider`);
+    if (sp.src) w.put(sp.src, inp.source, p.sys ? 'PLL input' : `${id} source`);
+    if (sp.div_in && (!sp.div_in_source || inp.source === sp.div_in_source)) {
+      w.put(sp.div_in, p.sys ? (st.pre || 1) : (inp.div || 1), `${id} input divider`);
+    }
+    if (sp.ref_mhz) {
+      const input = (r || clockCalc()).plls[id].in;
+      const ref = Object.keys(sp.ref_mhz.values).find(f => Math.abs(Number(f) - input) < 1e-6);
+      if (ref !== undefined) w.put(sp.ref_mhz, ref, `${id} reference`);
+    }
     if (sp.mul) w.put(sp.mul, st.mul, `${id} multiplier`);
     if (sp.div) w.put(sp.div, st.div, `${id} divider`);
   }
@@ -47289,15 +47360,15 @@ function rccFill(w, spec, k) {
  * `codegen.rcc.extra:`. A part with one register gets a one-element list, which is
  * what `rccWord()` returns the head of.
  */
-function rccWords() {
-  const head = rccWord();
+function rccWords(r) {
+  const head = rccWord(r);
   if (!head) return [];
   const c = cfg().rcc, k = S.clock;
   const out = [head];
   for (const spec of c.extra || []) {
     if (!spec || !spec.register) continue;
     const w = rccWordBuilder(spec.register);
-    rccFill(w, spec, k);
+    rccFill(w, spec, k, r || (r = clockCalc()));
     if (w.parts.length) out.push(w);
   }
   // Anything the clock tab lets the user choose and NO register spec encodes. Without
@@ -47318,7 +47389,8 @@ function rccWords() {
   }
   for (const p of pllList(M.clock)) {
     if (p.sys) continue;
-    if (![`${p.id} source`, `${p.id} multiplier`, `${p.id} divider`].some(x => wrote.has(x))) missing.push(p.id);
+    if (!c.startup?.plls?.[p.id] &&
+        ![`${p.id} source`, `${p.id} multiplier`, `${p.id} divider`].some(x => wrote.has(x))) missing.push(p.id);
   }
   if (missing.length) {
     head.parts.push({
@@ -47332,7 +47404,7 @@ function rccWords() {
   return out;
 }
 
-function rccWord() {
+function rccWord(r) {
   const c = cfg().rcc;
   if (!c || !M.clock) return null;
   const k = S.clock;
@@ -47340,7 +47412,7 @@ function rccWord() {
   const put = w.put, parts = w.parts;
   put(c.sw, k.sys, 'SYSCLK source');
   if (c.pllsrc && M.clock.pll) put(c.pllsrc, M.clock.pll.inputs[k.pllIn].source, 'PLL input');
-  else if (!c.pllsrc && M.clock.pll && k.sys === 'PLLCLK') {
+  else if (!c.pllsrc && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
     // A part with a PLL and no `pllsrc:` encoding used to land here SILENTLY: the word
     // covered SW and the prescalers and said nothing about the input, while the header
     // comment above named the input the configuration asked for. On CH32H417 that is up
@@ -47363,7 +47435,7 @@ function rccWord() {
         + `part whose input carries a divider it is more than a source`,
     });
   }
-  rccFill(w, c, k);
+  rccFill(w, c, k, r);
   return { register: w.register, value: w.value >>> 0, mask: w.mask >>> 0, parts: w.parts };
 }
 
@@ -47737,6 +47809,91 @@ function gpioSection() {
   return L.join('\n');
 }
 
+function rccWordLines(w) {
+  return [
+    ...w.parts.map(p => p.note ? `    /* ${p.what}: ${p.note} */`
+      : `    /* ${p.what} = ${bin(p.field, p.bits)} (bit${p.bits > 1 ? `s ${p.lsb + p.bits - 1}:${p.lsb}` : ` ${p.lsb}`}) */`),
+    `    ${w.register} = (${w.register} & ~${hex(w.mask)}) | ${hex(w.value)};`,
+  ];
+}
+
+function rccStartupLines(spec, words, r) {
+  const c = M.clock, k = S.clock;
+  const byOutput = new Map(pllList(c).map(p => [p.output, p.id]));
+  const visiting = new Set(), done = new Set(), order = [];
+  let usesHse = false;
+  const errors = new Set();
+  function visit(node) {
+    if (done.has(node) || !node) return;
+    if (visiting.has(node)) {
+      errors.add(`clock dependency cycle at ${node}`);
+      return;
+    }
+    visiting.add(node);
+    const id = byOutput.get(node);
+    if (id) {
+      visit(r.plls[id].source);
+      if (!spec.plls[id] || r.over.includes(id) || !r.plls[id].source) errors.add(`invalid ${id} clock configuration`);
+      order.push(id);
+    } else if (node === 'HSE') {
+      usesHse = true;
+    } else if (c.prescalers[node]) {
+      visit(tapSource(c.prescalers[node], node, k));
+    }
+    visiting.delete(node);
+    done.add(node);
+  }
+  visit(k.sys);
+  for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
+    const ref = periphKernelClockRef(pid, c);
+    visit(typeof ref === 'string' ? ref : ref?.source);
+  }
+  for (const id of ['SYSCLK', hclkTap(c), firstPre(c)]) {
+    if (r.over.includes(id)) errors.add(`${id} is outside its clock limits`);
+  }
+  const hse = hseSetting();
+  const hseChoice = hse && S.periph[hse.pid].settings[hse.setting];
+  const bypass = hseChoice === spec.hse_bypass_choice;
+  if ((usesHse || (hse && hseChoice !== hse.neutral)) &&
+      (r.over.includes('HSE') || (bypass && k.hse > spec.hse_bypass_max_mhz))) {
+    errors.add('HSE is outside its clock limits');
+  }
+  if (errors.size) return [...errors].map(e => `#error "WCHCube RCC: ${e}"`);
+
+  const head = words[0], sw = cfg().rcc.sw;
+  const swMask = ((1 << sw.bits) - 1) << sw.lsb;
+  const swStatus = value => `    while ((${head.register} & ${spec.status_mask}) != ${hex(value << spec.status_lsb)}) {}`;
+  const wait = (ready, on) => `    while ((RCC->CTLR & ${ready}) ${on ? '==' : '!='} 0U) {}`;
+  const clocks = Object.values(spec.plls);
+  const L = [
+    '    /* Switch to HSI before changing PLLs that the SDK may have started. */',
+    '    RCC->CTLR |= RCC_HSION;',
+    wait('RCC_HSIRDY', true),
+    `    ${head.register} &= ~${hex(swMask)};`,
+    swStatus(0),
+    `    ${spec.gate_register} &= ~${spec.gate_mask};`,
+    `    RCC->CTLR &= ~(${clocks.map(p => p.enable).join(' | ')});`,
+    ...clocks.map(p => wait(p.ready, false)),
+  ];
+  if (usesHse || (hse && hseChoice !== hse.neutral)) {
+    const mode = bypass ? 'RCC_HSEBYP' : '0U';
+    L.push(`    if ((RCC->CTLR & (RCC_HSEON | RCC_HSEBYP)) != (RCC_HSEON | ${mode})) {`,
+      `        RCC_HSEConfig(${bypass ? 'RCC_HSE_Bypass' : 'RCC_HSE_ON'});`,
+      '    }', wait('RCC_HSERDY', true));
+  }
+  L.push(...words.slice(1).flatMap(rccWordLines));
+  for (const id of order) {
+    const { enable, ready } = spec.plls[id];
+    L.push(`    RCC->CTLR |= ${enable};`, wait(ready, true));
+  }
+  if (byOutput.has(k.sys)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
+  if (r.HCLK > spec.flash_div1_max_mhz) {
+    L.push(`    FLASH->ACTLR = (FLASH->ACTLR & ~0x3U) | FLASH_ACTLR_LATENCY_HCLK_DIV2;`);
+  }
+  L.push(...rccWordLines(head), swStatus((head.value & swMask) >>> sw.lsb));
+  return L;
+}
+
 function rccSection() {
   const L = [];
   L.push(banner('Clock tree'));
@@ -47774,19 +47931,15 @@ function rccSection() {
   }
   if (r.over.length) L.push(`    /* WARNING: out of specification: ${r.over.join(', ')} */`);
   L.push('');
-  const words = rccWords();
+  const words = rccWords(r);
   const rcc = words[0] || null;
-  if (rcc) {
+  if (rcc && cfg().rcc.startup) {
+    L.push(...rccStartupLines(cfg().rcc.startup, words, r));
+  } else if (rcc) {
     // One block per register: the fields that went into it, then the write. A part with
     // one register gets exactly what it got before; CH32H417 gets CFGR0, then CFGR2,
     // then PLLCFGR2, each under its own fields.
-    for (const w of words) {
-      for (const p of w.parts) {
-        L.push(p.note ? `    /* ${p.what}: ${p.note} */`
-          : `    /* ${p.what} = ${bin(p.field, p.bits)} (bit${p.bits > 1 ? `s ${p.lsb + p.bits - 1}:${p.lsb}` : ` ${p.lsb}`}) */`);
-      }
-      L.push(`    ${w.register} = (${w.register} & ~${hex(w.mask >>> 0)}) | ${hex(w.value >>> 0)};`);
-    }
+    for (const w of words) L.push(...rccWordLines(w));
     L.push('');
     // Name what THIS part has to start, not what CH32V006 has. A source the data marks
     // `fixed: true` runs from reset and needs no start-up; the rest do. A part with none
@@ -50342,6 +50495,7 @@ function mainC(t) {
   L.push(`       ${clockUpdate}() is called again below, before anything reads the clock. */`);
   L.push('    WCHCube_Init();');
   L.push(`    ${clockUpdate}();`);
+  if (cfg().rcc?.startup) L.push('    Delay_Init();   /* recalibrate for the generated HCLK */');
   L.push('');
   L.push(`    printf("\\r\\n${PROJECT.name} — ${t.variant} (${M.mcu.name}, ${t.package})\\r\\n");`);
   if (r) {
