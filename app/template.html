@@ -15,50 +15,71 @@
 
 <div class="app">
   <div class="menubar">
-    <div class="logo"><div class="cube"></div><div><b>WCHCube</b><small>pinout · peripherals · clocks</small></div></div>
-    <button class="menu" id="m-new" title="New project (Ctrl+N)" aria-label="New project"><span class="lbl-full">New project</span><span class="lbl-short">New</span></button>
-    <button class="menu" id="m-openproj" title="Open a saved .wchproj project" aria-label="Open project"><span class="lbl-full">Open project…</span><span class="lbl-short">Open…</span></button>
-    <button class="menu" id="m-save" title="Save this project as .wchproj (Ctrl+S)" aria-label="Save project"><span class="lbl-full">Save project</span><span class="lbl-short">Save</span></button>
-    <button class="menu" id="m-open" title="Open an MCU description file (the YAML format in data/mcus/)" aria-label="Open MCU file"><span class="lbl-full">Open MCU file…</span><span class="lbl-short">MCU file…</span></button>
-    <button class="menu" id="m-reset" title="Reset every pin and peripheral setting" aria-label="Reset configuration"><span class="lbl-full">Reset configuration</span><span class="lbl-short">Reset</span></button>
-    <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
-    <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
+    <div class="logo"><b>WCHCube</b></div>
+    <details><summary>File</summary><div class="commands">
+      <button id="m-new">New project</button>
+      <button id="m-openproj">Open project…</button>
+      <button data-command="m-save">Save project</button>
+      <button id="m-open">Import MCU file…</button>
+    </div></details>
+    <details><summary>Edit</summary><div class="commands">
+      <button data-command="m-undo">Undo</button>
+      <button data-command="m-redo">Redo</button>
+      <button id="reset-selected">Reset peripheral</button>
+    </div></details>
+    <details><summary>View</summary><div class="commands">
+      <button id="swap-panels">Swap Configuration and Pinout</button>
+      <button id="reset-layout">Reset layout</button>
+      <button data-command="expand-pin">Expand / restore Pinout</button>
+    </div></details>
+    <details><summary>Project</summary><div class="commands">
+      <button data-command="settings-tab">Project settings</button>
+      <button data-command="crumb-mcu">MCU overview</button>
+      <button data-command="generate">Generate project</button>
+      <button data-command="c-svg">Export pinout SVG</button>
+      <button id="m-reset">Reset configuration…</button>
+    </div></details>
+    <details><summary>Help</summary><div class="commands">
+      <button id="m-keys">Keyboard shortcuts</button>
+      <button id="m-help">Pinout help</button>
+    </div></details>
+    <div class="spacer"></div>
+    <select class="menu" id="workspace-layout" aria-label="Workspace layout">
+      <option value="expert">Expert</option><option value="pin">Pin planning</option>
+      <option value="config">Configuration</option><option value="custom" disabled>Custom</option>
+    </select>
+    <div class="spacer"></div>
+    <span id="crumb-proj"></span>
     <select class="menu" id="m-theme" aria-label="Color theme" title="Color theme">
       <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
     </select>
-    <button class="menu" id="m-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><span class="lbl-full">⌨ Shortcuts</span><span class="lbl-short">⌨</span></button>
-    <button class="menu" id="m-help">Help</button>
-    <div class="spacer"></div>
-    <!-- Labelled, because an unlabelled part name in a menu bar reads as "the part that
-         is loaded" and it is in fact "load a different part". It is kept in step with
-         M.mcu.name by syncShellSelectors() on every render. -->
-    <span class="mcusel-wrap"><span>Load part:</span><label class="sr" for="mcusel">Load a different MCU</label><select id="mcusel" class="menu" title="Load a different MCU part" style="border:1px solid var(--line)"></select></span>
-    <span class="mcu-name" id="mcu-meta"></span>
+    <button class="tab" id="crumb-mcu" data-view="tools" title="MCU overview"></button>
+    <details><summary aria-label="Change MCU">▾</summary><div class="commands part">
+      <label for="mcusel">Load a different MCU</label>
+      <select id="mcusel" class="menu"></select>
+      <span id="mcu-meta"></span>
+    </div></details>
   </div>
 
-  <div class="crumbs">
-    <span class="crumb">Home</span>
-    <span class="crumb" id="crumb-mcu">MCU</span>
-    <span class="crumb" id="crumb-proj">Untitled.wchproj - Pinout &amp; Configuration</span>
+  <div class="actions">
+    <button class="menu" id="m-save" title="Save project (Ctrl+S)">Save</button>
+    <button class="menu icon" id="m-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a7 7 0 0 1 7 7"/></svg></button>
+    <button class="menu icon" id="m-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10a7 7 0 0 0-7 7"/></svg></button>
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Configuration</button>
+      <button class="tab" data-view="clock" role="tab" aria-selected="false">Clocks</button>
+      <button class="tab" data-view="timers" role="tab" aria-selected="false">Waveforms</button>
+      <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
+      <button class="tab" id="settings-tab" data-view="pm" role="tab" aria-selected="false">Project Settings</button>
+    </div>
     <div class="spacer"></div>
     <button type="button" class="issues-btn" id="issues-btn" hidden aria-expanded="false" aria-controls="issues-pop"></button>
-    <button class="gen" title="Generate the whole PlatformIO project — one .zip in a browser, a folder on the desktop">GENERATE PROJECT</button>
+    <button class="gen" id="generate">Generate</button>
     <div class="issues-pop" id="issues-pop" role="region" aria-label="Configuration issues" hidden></div>
-  </div>
-
-  <div class="tabs" role="tablist" aria-label="Views">
-    <button class="tab active" data-view="pinout" role="tab" aria-selected="true">Pinout &amp; Configuration</button>
-    <button class="tab" data-view="clock" role="tab" aria-selected="false">Clock Configuration</button>
-        <button class="tab" data-view="timers" role="tab" aria-selected="false">Waveforms</button>
-        <button class="tab" data-view="pioc" role="tab" aria-selected="false" hidden>PIOC</button>
-    <button class="tab" data-view="pm" role="tab" aria-selected="false">Project Manager</button>
-    <button class="tab" data-view="tools" role="tab" aria-selected="false">Tools</button>
   </div>
 
   <!-- ================= PINOUT VIEW ================= -->
   <div class="view active" id="view-pinout">
-    <div class="subbar"><span>Software Packs</span><span>Pinout</span></div>
-
     <div class="tree">
       <div class="search"><label class="sr" for="tree-search">Search peripherals</label><input id="tree-search" placeholder="🔍 search peripherals"></div>
       <div class="treebar" role="toolbar" aria-label="Peripheral list options">
@@ -89,7 +110,7 @@
     </div>
 
     <div class="chipwrap">
-      <div class="chiptabs"><button class="on" data-cview="pinout">▦ Pinout view</button><button data-cview="system">☰ System view</button></div>
+      <div class="chiptabs"><button class="on" data-cview="pinout">Pinout</button><button data-cview="system">System</button><button data-command="swap-panels">Swap</button><button id="expand-pin" aria-pressed="false">Expand</button></div>
       <div class="canvas" id="canvas" tabindex="0" role="application" aria-label="Chip pinout. Arrow keys move between pins, Enter opens the signal picker, L sets a user label, Delete resets the pin."><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
       <div class="canvas" id="syscanvas" hidden><svg id="syssvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
       <div class="chipbar">

@@ -9,8 +9,8 @@ function applyProjectFile(text) {
   if (w.length) toast(`Opened with ${w.length} change${w.length > 1 ? 's' : ''}: ${w.join(' · ')}`, 8000);
 }
 function updateCrumb() {
-  document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''} - Pinout & Configuration`;
-  document.getElementById('crumb-mcu').textContent = PROJECT.variant || M.mcu.name;
+  document.getElementById('crumb-proj').textContent = `${PROJECT.name}.wchproj${PROJECT.dirty ? '*' : ''}`;
+  document.getElementById('crumb-mcu').textContent = `${PROJECT.variant || M.mcu.name} · ${S.pkg}`;
   document.title = `WCHCube — ${PROJECT.name} (${PROJECT.variant || M.mcu.name} ${S.pkg})`;
 }
 function downloadText(filename, text, mime = 'text/plain') {

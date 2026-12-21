@@ -1,10 +1,4 @@
-// Layout regression against agents/reference/cubemx.png.
-//
-// Structural, not pixel: jsdom has no layout engine and Playwright will not install on
-// this box, so instead of diffing images this locks in the SHAPE the reference shows -
-// menu bar, breadcrumb, four navy tabs, then three columns (peripheral tree, mode and
-// configuration, chip with its zoom bar). That is what actually regresses when someone
-// reorganises the markup, and it is checked at both required viewport sizes.
+// Structural checks for the Expert workspace. Browser tests cover pixel layout.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,33 +17,35 @@ const SIZES = [
 
 const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
 
-test('the frame is menu bar, breadcrumb, tab bar, views - in that order', () => {
+test('the Expert frame has two rows above the workspace', () => {
   const a = boot();
   try {
     const top = [...a.document.querySelector('.app').children].map(el => el.className.split(' ')[0]);
-    assert.deep(top.slice(0, 3), ['menubar', 'crumbs', 'tabs'], 'the chrome above the views is in the wrong order');
+    assert.deep(top.slice(0, 3), ['menubar', 'actions', 'view'], 'the chrome above the views is in the wrong order');
     assert.ok(top.includes('view'), 'no view panel');
   } finally { a.close(); }
 });
 
-test('the CubeMX tabs, Waveforms and PIOC are present, in order, with the first one active', () => {
+test('the workspace tabs are in order, with the first one active', () => {
   const a = boot();
   try {
     const tabs = [...a.document.querySelectorAll('.tabs .tab')];
-    assert.deep(tabs.map(text), ['Pinout & Configuration', 'Clock Configuration', 'Waveforms', 'PIOC', 'Project Manager', 'Tools']);
+    assert.deep(tabs.map(text), ['Configuration', 'Clocks', 'Waveforms', 'PIOC', 'Project Settings']);
     assert.ok(tabs[3].hidden, 'the PIOC tab shows only while PIOC is enabled');
     assert.ok(tabs[0].classList.contains('active'), 'Pinout & Configuration should be the tab you land on');
   } finally { a.close(); }
 });
 
-test('the breadcrumb reads Home / part / project, with Generate Project on the right', () => {
+test('the project and part stay in the menu row and the part opens MCU overview', () => {
   const a = boot();
   try {
-    const crumbs = [...a.document.querySelectorAll('.crumbs .crumb')].map(text);
-    assert.equal(crumbs[0], 'Home');
-    assert.equal(crumbs[1], a.M.mcu.name, 'the second crumb should be the part');
-    assert.match(crumbs[2], /\.wchproj/, 'the third crumb should be the project file');
-    const gen = a.document.querySelector('.crumbs .gen');
+    const part = a.document.querySelector('.menubar #crumb-mcu');
+    assert.includes(text(part), a.M.mcu.name);
+    assert.includes(text(part), a.S.pkg);
+    assert.match(text(a.document.querySelector('.menubar #crumb-proj')), /\.wchproj/);
+    part.click();
+    assert.ok(a.document.querySelector('#view-tools.active'));
+    const gen = a.document.querySelector('.actions .gen');
     assert.ok(gen, 'the GENERATE PROJECT button is missing');
     assert.match(text(gen), /generate/i);
   } finally { a.close(); }
@@ -59,8 +55,7 @@ test('the pinout view is three columns: tree, centre, chip', () => {
   const a = boot();
   try {
     const cols = [...a.document.querySelector('#view-pinout').children]
-      .map(el => el.className.split(' ')[0])
-      .filter(c => c !== 'subbar');
+      .map(el => el.className.split(' ')[0]);
     assert.deep(cols, ['tree', 'centre', 'chipwrap'], 'the three columns are missing or out of order');
 
     assert.ok(a.document.querySelector('.tree .search'), 'the peripheral search box is missing');
