@@ -179,6 +179,23 @@ test('the system view lists the peripherals that are switched on', () => {
   } finally { a.close(); }
 });
 
+test('parameter search reveals collapsed settings and restores the fold when cleared', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`setSetting('USART1','Mode','Asynchronous'); selectPeripheral('USART1')`);
+    const baud = a.document.querySelector('#cbody [data-pn="baud"]');
+    const search = a.document.getElementById('param-search');
+    a.document.querySelector('#cbody tr.grp').click();
+    assert.ok(baud.closest('tr').hidden);
+    for (const term of ['baud', '']) {
+      search.value = term;
+      search.dispatchEvent(new a.window.Event('input', { bubbles: true }));
+      assert.equal(baud.closest('tr').hidden, !term);
+    }
+  } finally { a.close(); }
+});
+
 test('an active USART can be edited and undone without switching the inspector', () => {
   const a = boot();
   try {

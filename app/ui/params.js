@@ -447,9 +447,8 @@ function paramTable(pid) {
 
   let h = '';
   for (const g of order) {
-    const key = `${pid}/${g}`, shut = g && paramsClosed.has(key);
-    if (g) h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(g)}</td></tr>`;
-    if (shut) continue;
+    const key = `${pid}/${g || 'Settings'}`;
+    h += `<tr class="grp" data-grp="${attr(key)}"><td colspan="2">${esc(g || 'Settings')}</td></tr>`;
     for (const r of groups.get(g)) {
       const on = paramActive(pid, r, byName);
       const mod = paramIsModified(r);
@@ -466,7 +465,6 @@ function paramTable(pid) {
   for (const g of insts) {
     const key = `${pid}/${g.name}`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(g.name)}</td></tr>`;
-    if (shut) continue;
     const byInstName = Object.fromEntries(g.rows.map(r => [paramLabel(r), r.value]));
     for (const r of g.rows) {
       const on = paramActive(pid, r, byInstName);
@@ -493,7 +491,6 @@ function paramTable(pid) {
   for (const r of perCh) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
-    if (shut) continue;
     // an injected-only value (JOFR) has one row per injected rank and none for the regular ones
     const injRep = r.sdk_repeat === 'injected';
     (injRep ? [] : sigs).forEach((sig, i) => {
@@ -643,7 +640,13 @@ document.getElementById('cbody').addEventListener('click', e => {
   const g = e.target.closest('tr.grp'); if (!g) return;
   const key = g.dataset.grp;
   paramsClosed.has(key) ? paramsClosed.delete(key) : paramsClosed.add(key);
+  if (ctab === 'param') { filterParameters(); return; }
   renderCentre();
+});
+document.getElementById('cbody').addEventListener('keydown', e => {
+  if (e.target.matches('tr.grp') && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault(); e.target.click();
+  }
 });
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target;

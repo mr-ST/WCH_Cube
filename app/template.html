@@ -111,8 +111,12 @@
              use, in CubeMX's order. A tab with nothing to put in it is absent, never
              disabled - round-2's rule about controls that cannot do anything. -->
         <div class="ctabs" id="ctabs" role="tablist" aria-label="Configuration"></div>
+        <div id="param-filter" hidden>
+          <input type="search" id="param-search" aria-label="Filter parameters" placeholder="Filter parameters">
+          <label><input type="checkbox" id="param-modified"> Modified</label>
+        </div>
         <div class="cbody" id="cbody"></div>
-        <div class="foot">Click a pin to assign a signal · right-click for label &amp; reset · <span class="kbd">←↑↓→</span> move <span class="kbd">Enter</span> open <span class="kbd">L</span> label <span class="kbd">Del</span> reset · drag to pan, wheel to zoom.</div>
+        <details id="description" open hidden><summary>Description</summary><div></div></details>
       </div>
     </div>
 

@@ -190,6 +190,20 @@
   .mode select{width:100%;padding:3px 6px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
   .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 12px}
   .checks label{background:none;font-weight:400}
+  .mode:has(.checks){grid-auto-rows:max-content;align-content:start}
+  .mode>label:has(+.checks){grid-column:1/-1;border-top:1px solid var(--line);font-weight:600}
+  .mode>.checks{grid-column:1/-1;min-width:0}
+  .mode>.checks label{display:flex;align-items:baseline;gap:5px;min-width:0;line-height:19px;overflow-wrap:anywhere;padding:0}
+  .mode>.checks input{flex:none;margin:0}
+  .mode>.checks:has(input[data-c="IN0"]){grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:2px 5px}
+  .mode>.checks label:has(input[data-c*="("]){grid-column:1/-1}
+  #param-filter:not([hidden]){display:flex;gap:8px;align-items:center;padding:4px 8px}
+  #param-search{flex:1;min-width:0;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:3px 6px}
+  #description{max-height:20%;overflow:auto;background:var(--bar);border-top:1px solid var(--line);font-size:12px;padding:5px 10px}
+  #description summary{font-weight:600;cursor:pointer}
+  #description div{color:var(--muted);overflow-wrap:anywhere}
+  #param-filter:not([hidden])+#cbody .pnote.def{display:none}
+  .mode:has(+.config #param-filter:not([hidden])) .pi-what{display:none}
   /* One row per signal on an AF-muxed part: the signal name, then its pin list. The
      name column is fixed so the selects line up however long the signal names are. */
   .afrow{display:grid;grid-template-columns:minmax(90px,auto) 1fr;align-items:center;gap:6px;margin:1px 0}
@@ -51887,8 +51901,12 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
              use, in CubeMX's order. A tab with nothing to put in it is absent, never
              disabled - round-2's rule about controls that cannot do anything. -->
         <div class="ctabs" id="ctabs" role="tablist" aria-label="Configuration"></div>
+        <div id="param-filter" hidden>
+          <input type="search" id="param-search" aria-label="Filter parameters" placeholder="Filter parameters">
+          <label><input type="checkbox" id="param-modified"> Modified</label>
+        </div>
         <div class="cbody" id="cbody"></div>
-        <div class="foot">Click a pin to assign a signal · right-click for label &amp; reset · <span class="kbd">←↑↓→</span> move <span class="kbd">Enter</span> open <span class="kbd">L</span> label <span class="kbd">Del</span> reset · drag to pan, wheel to zoom.</div>
+        <details id="description" open hidden><summary>Description</summary><div></div></details>
       </div>
     </div>
 
@@ -53520,11 +53538,19 @@ const engineNvicVectors = () => (hasNvic() ? nvicVectors() : []);
 const engineDmaRequests = () => (hasDma() ? dmaRequests() : []);
 const tabsFor = pid => (!pid ? [] : CTABS.filter(t => { try { return t.has(pid); } catch (e) { return false; } }));
 let ctab = 'gpio';
+const inspectorTabs = new Map();
+let inspectorDevice;
 function renderCtabs(pid) {
   const bar = document.getElementById('ctabs');
   const tabs = tabsFor(pid);
-  // The selected tab has to survive selecting another peripheral, but only if that
-  // peripheral has it; otherwise fall to the first one it does have.
+  if (inspectorDevice !== pid) {
+    inspectorDevice = pid;
+    ctab = inspectorTabs.get(pid) || 'param';
+    document.getElementById('param-search').value = '';
+    document.getElementById('param-modified').checked = false;
+    document.getElementById('mode').scrollTop = 0;
+    document.getElementById('cbody').scrollTop = 0;
+  }
   if (!tabs.some(t => t.id === ctab)) ctab = tabs.length ? tabs[0].id : null;
   // Four tabs of CubeMX's full names need ~536 px and the centre column is ~440 px at
   // 1280, so they wrapped to two lines. The word "Settings" is the same on all four and
@@ -53542,8 +53568,44 @@ function renderCtabs(pid) {
 }
 document.getElementById('ctabs').addEventListener('click', e => {
   const b = e.target.closest('.ctab'); if (!b) return;
-  ctab = b.dataset.ctab; renderCentre();
+  ctab = b.dataset.ctab;
+  inspectorTabs.set(S.sel, ctab);
+  renderCentre();
 });
+
+function filterParameters() {
+  const query = document.getElementById('param-search').value.trim().toLowerCase();
+  const modified = document.getElementById('param-modified').checked;
+  for (const table of document.querySelectorAll('#cbody table.params tbody')) {
+    let group, closed = false;
+    for (const row of table.rows) {
+      if (row.classList.contains('grp')) {
+        group = row;
+        closed = !query && !modified && paramsClosed.has(row.dataset.grp);
+        row.hidden = true;
+        row.classList.toggle('closed', closed);
+        row.tabIndex = 0;
+        row.setAttribute('aria-expanded', String(!closed));
+      } else {
+        const match = (!modified || row.classList.contains('mod')) && row.cells[0].textContent.toLowerCase().includes(query);
+        if (group && match) group.hidden = false;
+        row.hidden = !match || closed;
+      }
+    }
+  }
+}
+document.getElementById('param-filter').addEventListener('input', filterParameters);
+function describeParameter(e) {
+  const row = e.target.closest('tr');
+  if (!row || row.classList.contains('grp') || ctab !== 'param') return;
+  const field = row.querySelector('input[type=number]');
+  const range = field?.min && field.max ? `${field.min} … ${field.max}` : '';
+  const note = row.querySelector('.pnote')?.textContent;
+  const label = [...row.cells[0].childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+  document.querySelector('#description div').textContent = [label, range, note].filter(Boolean).join(' · ');
+}
+document.getElementById('cbody').addEventListener('focusin', describeParameter);
+document.getElementById('cbody').addEventListener('click', describeParameter);
 
 // conflict banner: every claimant is a link that jumps to its peripheral
 function conflictBanner() {
@@ -53727,6 +53789,8 @@ function renderCentre() {
     : 'Select a peripheral')
     + conflictBanner() + resourceBanner() + constraintBanner();
   renderCtabs(pid);
+  document.getElementById('param-filter').hidden = true;
+  document.getElementById('description').hidden = true;
   if (!pid) {
     mode.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick a peripheral on the left, or click a pin on the chip.</div>';
     body.innerHTML = gpioTable([...new Set([...Object.keys(E.pins), ...Object.keys(S.gpio).filter(p => userLabel(p) && pinExists(p))])]);
@@ -53833,6 +53897,12 @@ function renderCentre() {
         : ctab === 'dma' ? dmaTable(pid)
           : dmaCtl ? '' : nothing;
   if (dmaCtl) body.innerHTML += dmaChannelTable(dmaCtl);
+  if (ctab === 'param' && body.querySelector('table.params')) {
+    document.getElementById('param-filter').hidden = false;
+    document.getElementById('description').hidden = false;
+    document.querySelector('#description div').textContent = mode.querySelector('.pi-what')?.textContent || 'Select a parameter for details.';
+    filterParameters();
+  }
 }
 
 // ---- a DMA controller in System Core: every channel, what can use it, and what is
@@ -54613,9 +54683,8 @@ function paramTable(pid) {
 
   let h = '';
   for (const g of order) {
-    const key = `${pid}/${g}`, shut = g && paramsClosed.has(key);
-    if (g) h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(g)}</td></tr>`;
-    if (shut) continue;
+    const key = `${pid}/${g || 'Settings'}`;
+    h += `<tr class="grp" data-grp="${attr(key)}"><td colspan="2">${esc(g || 'Settings')}</td></tr>`;
     for (const r of groups.get(g)) {
       const on = paramActive(pid, r, byName);
       const mod = paramIsModified(r);
@@ -54632,7 +54701,6 @@ function paramTable(pid) {
   for (const g of insts) {
     const key = `${pid}/${g.name}`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(g.name)}</td></tr>`;
-    if (shut) continue;
     const byInstName = Object.fromEntries(g.rows.map(r => [paramLabel(r), r.value]));
     for (const r of g.rows) {
       const on = paramActive(pid, r, byInstName);
@@ -54659,7 +54727,6 @@ function paramTable(pid) {
   for (const r of perCh) {
     const key = `${pid}/${paramLabel(r)} per channel`, shut = paramsClosed.has(key);
     h += `<tr class="grp${shut ? ' closed' : ''}" data-grp="${attr(key)}"><td colspan="2">${esc(paramLabel(r))} per channel</td></tr>`;
-    if (shut) continue;
     // an injected-only value (JOFR) has one row per injected rank and none for the regular ones
     const injRep = r.sdk_repeat === 'injected';
     (injRep ? [] : sigs).forEach((sig, i) => {
@@ -54809,7 +54876,13 @@ document.getElementById('cbody').addEventListener('click', e => {
   const g = e.target.closest('tr.grp'); if (!g) return;
   const key = g.dataset.grp;
   paramsClosed.has(key) ? paramsClosed.delete(key) : paramsClosed.add(key);
+  if (ctab === 'param') { filterParameters(); return; }
   renderCentre();
+});
+document.getElementById('cbody').addEventListener('keydown', e => {
+  if (e.target.matches('tr.grp') && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault(); e.target.click();
+  }
 });
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target;
