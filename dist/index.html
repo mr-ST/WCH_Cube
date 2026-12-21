@@ -16453,6 +16453,8 @@ codegen:
   exti:
     route: GPIO_EXTILineConfig
     init: EXTI_Init
+    status: EXTI_GetITStatus
+    clear: EXTI_ClearITPendingBit
     setting: EXTI trigger edge
     triggers: { "Rising edge": EXTI_Trigger_Rising, "Falling edge": EXTI_Trigger_Falling, "Both edges": EXTI_Trigger_Rising_Falling }
   dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit, controller_arg: true }
@@ -45345,10 +45347,26 @@ function busTimingWarnings(clock) {
   return busTimingCacheIssues;
 }
 
+function generatedIrqHandlers(vectors) {
+  const handlers = new Map();
+  for (const [name, flags] of dmaIrqHandlers(vectors)) {
+    handlers.set(name, { spec: M.codegen.dma_irq, flags });
+  }
+  const spec = M.codegen?.exti;
+  if (!spec?.status || !spec.clear) return handlers;
+  for (const { bit } of extiRoutes()) {
+    const v = vectors.find(v => v.lines && bit >= v.lines[0] && bit <= v.lines[1]);
+    if (!v?.enabled || v.fixed || !v.handler || !v.irqn) continue;
+    if (!handlers.has(v.handler)) handlers.set(v.handler, { spec, flags: new Map() });
+    handlers.get(v.handler).flags.set(`EXTI_Line${bit}`, null);
+  }
+  return handlers;
+}
+
 function manualInterruptSteps(vectors) {
   const enabled = vectors.filter(v => v.enabled && !v.fixed && v.irqn);
   if (!enabled.length) return [];
-  const generated = dmaIrqHandlers(enabled);
+  const generated = generatedIrqHandlers(enabled);
   return enabled.filter(v => !generated.has(v.handler) &&
     !(v.irqn === 'PIOC_IRQn' && M.peripherals.PIOC && isEnabled('PIOC') && piocProvidesHandler()))
     .map(v => ({
@@ -50170,8 +50188,7 @@ function nvicSection() {
   if (L[L.length - 1] === '') L.pop();
   L.push(...user('NVIC', '    '));
   L.push('}');
-  const irq = cfg().dma_irq;
-  for (const [handler, flags] of dmaIrqHandlers(on)) {
+  for (const [handler, { spec: irq, flags }] of generatedIrqHandlers(on)) {
     L.push('', `#ifndef WCHCUBE_EXTERNAL_${handler}`,
       `void ${handler}(void) __attribute__((interrupt("WCH-Interrupt-fast")));`,
       `void ${handler}(void)`, '{');
@@ -51402,11 +51419,11 @@ function readmeMd(t) {
   L.push('| `src/main.c` | **You.** Written once. Review the startup code after changing hardware. |');
   L.push('| `platformio.ini` | **You.** Written once. |');
   L.push('');
-  const handlers = dmaIrqHandlers(nvicVectors());
+  const handlers = generatedIrqHandlers(nvicVectors());
   if (handlers.size) {
-    L.push('## Generated DMA interrupts', '',
+    L.push('## Generated interrupts', '',
       'Each handler clears the pending flag before application code runs. To supply your own handler, add the corresponding build flag.', '');
-    for (const [handler, flags] of handlers) {
+    for (const [handler, { flags }] of handlers) {
       L.push(`- \`${handler}\`: ${[...flags.keys()].join(', ')}. Override: \`-DWCHCUBE_EXTERNAL_${handler}\`.`);
     }
     L.push('');

@@ -15225,6 +15225,8 @@ codegen:
   exti:
     route: GPIO_EXTILineConfig
     init: EXTI_Init
+    status: EXTI_GetITStatus
+    clear: EXTI_ClearITPendingBit
     setting: EXTI trigger edge
     triggers: { "Rising edge": EXTI_Trigger_Rising, "Falling edge": EXTI_Trigger_Falling, "Both edges": EXTI_Trigger_Rising_Falling }
   dma_irq: { status: DMA_GetITStatus, clear: DMA_ClearITPendingBit, controller_arg: true }
