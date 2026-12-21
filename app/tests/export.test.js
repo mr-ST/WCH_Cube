@@ -653,6 +653,30 @@ test('an empty block whose tag disappeared is not reported as orphaned', () => {
   assert.equal(merged.text, 'int x;\n');
 });
 
+function dmaEdit() {
+  const e = fresh('CH32V003');
+  e.setSetting('SPI1', 'Mode', 'Full-Duplex Master');
+  e.addDmaRequest('SPI1_TX');
+  e.setDmaParam('SPI1_TX', 'tcie', true);
+  e.setNvicVector('DMA1_CH3', { enabled: true });
+  e.compute();
+  const tag = 'DMA1_IT_TC3';
+  const body = '        /* application */\n#if DEBUG\n        trace();\n#endif\n        complete();';
+  const edited = e.cSource().replace(`/* USER CODE BEGIN ${tag} */`, `$&\n${body}`);
+  return { e, tag, body, edited };
+}
+
+test('DMA callbacks survive regeneration and remain recoverable when the vector disappears', () => {
+  const { e, tag, body, edited } = dmaEdit();
+  const kept = e.mergeUserCode(edited.replace(/\n/g, '\r\n'), e.cSource());
+  assert.equal(e.userSections(kept.text).sections[tag], body);
+  e.setNvicVector('DMA1_CH3', { enabled: false });
+  e.compute();
+  const removed = e.mergeUserCode(kept.text, e.cSource());
+  assert.deepEqual(removed.orphaned, [tag]);
+  assert.ok(removed.text.includes(body));
+});
+
 test('merging twice is stable — regeneration is not a ratchet', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.compute();
