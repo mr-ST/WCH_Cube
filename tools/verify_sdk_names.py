@@ -695,8 +695,12 @@ def check_params(doc: dict, idx: Index, r: Report) -> None:
                    "saying where the bit is. An unexplained gap reads as an oversight.")
         for j, o in enumerate(p.get("options") or []):
             if isinstance(o, dict) and o.get("sdk"):
-                want(r, idx, f"{where}.options[{j}].sdk", o["sdk"],
-                     idx.macros_or_enums, "a defined macro or enum member")
+                option = f"{where}.options[{j}].sdk"
+                for token in str(o["sdk"]).split("|"):
+                    if not token.strip():
+                        r.error(option, "empty operand in SDK bit mask")
+                    else:
+                        want(r, idx, option, token, idx.macros_or_enums, "a defined macro or enum member")
 
     # `dma:` is one controller mapping on every part shipped before CH32H417, or a LIST
     # of controllers - CH32H417 has two real ones (DMA1, DMA2, RM ch.10). `(doc.get

@@ -9,6 +9,31 @@ function init(e, pid) {
   return body[1].replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
+test('USART emits both directions, hardware flow and clock before TX/RX where supported', () => {
+  for (const part of parts) {
+    const e = fresh(part);
+    for (const pid of Object.keys(e.M.peripherals).filter(id => /^USART/.test(id))) {
+      const [mode, flow] = e.M.peripherals[pid].settings;
+      e.setSetting(pid, 'Mode', 'Asynchronous');
+      e.setSetting(pid, flow.name, 'CTS/RTS');
+      const asyncBody = init(e, pid);
+      assert.match(asyncBody, /USART_Mode = USART_Mode_Rx \| USART_Mode_Tx;/);
+      assert.match(asyncBody, /USART_HardwareFlowControl = USART_HardwareFlowControl_RTS_CTS;/);
+      assert.doesNotMatch(asyncBody, /USART_ClockInit\(/);
+      if (mode.choices.some(c => c.name === 'Synchronous')) {
+        e.setSetting(pid, 'Mode', 'Synchronous');
+        assert.match(init(e, pid), /USART_ClockInit\([\s\S]*USART_Init\(/);
+      }
+      if (part.startsWith('CH32V')) {
+        e.setSetting(pid, 'Mode', 'Receive only');
+        assert.match(init(e, pid), /USART_Mode = USART_Mode_Rx;/);
+        e.setSetting(pid, 'Mode', 'LIN');
+        assert.match(init(e, pid), /USART_LINCmd\(USART\d, ENABLE\)/);
+      }
+    }
+  }
+});
+
 test('PWM selects the main, paired and N-only outputs on each advanced channel', () => {
   for (const part of parts) {
     const e = fresh(part);

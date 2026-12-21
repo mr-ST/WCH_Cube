@@ -401,12 +401,7 @@ peripherals:
         options:
           - { name: "TX only", value: 1, sdk: USART_Mode_Tx }
           - { name: "RX only", value: 2, sdk: USART_Mode_Rx }
-          - { name: "TX and RX", value: 3, sdk: USART_Mode_Tx }
-        sdk_note: >
-          USART_Mode is a BIT MASK in this SDK - 0x0008 for TX, 0x0004 for RX - so
-          "TX and RX" is both bits. The `value` here is the enumeration index the
-          app stores; `sdk` is what is emitted, which is USART_Mode_Tx because the
-          app composes it. USART_Init() is called with the stored bits.
+          - &both_directions { name: "TX and RX", value: 3, sdk: "USART_Mode_Rx | USART_Mode_Tx" }
       - key: flow
         name: Hardware flow control
         struct: USART_InitTypeDef
@@ -503,12 +498,7 @@ peripherals:
         options:
           - { name: "TX only", value: 1, sdk: USART_Mode_Tx }
           - { name: "RX only", value: 2, sdk: USART_Mode_Rx }
-          - { name: "TX and RX", value: 3, sdk: USART_Mode_Tx }
-        sdk_note: >
-          USART_Mode is a BIT MASK in this SDK - 0x0008 for TX, 0x0004 for RX - so
-          "TX and RX" is both bits. The `value` here is the enumeration index the
-          app stores; `sdk` is what is emitted, which is USART_Mode_Tx because the
-          app composes it. USART_Init() is called with the stored bits.
+          - *both_directions
       - key: flow
         name: Hardware flow control
         struct: USART_InitTypeDef
@@ -594,12 +584,7 @@ peripherals:
         options:
           - { name: "TX only", value: 1, sdk: USART_Mode_Tx }
           - { name: "RX only", value: 2, sdk: USART_Mode_Rx }
-          - { name: "TX and RX", value: 3, sdk: USART_Mode_Tx }
-        sdk_note: >
-          USART_Mode is a BIT MASK in this SDK - 0x0008 for TX, 0x0004 for RX - so
-          "TX and RX" is both bits. The `value` here is the enumeration index the
-          app stores; `sdk` is what is emitted, which is USART_Mode_Tx because the
-          app composes it. USART_Init() is called with the stored bits.
+          - *both_directions
       - key: flow
         name: Hardware flow control
         struct: USART_InitTypeDef
@@ -685,12 +670,7 @@ peripherals:
         options:
           - { name: "TX only", value: 1, sdk: USART_Mode_Tx }
           - { name: "RX only", value: 2, sdk: USART_Mode_Rx }
-          - { name: "TX and RX", value: 3, sdk: USART_Mode_Tx }
-        sdk_note: >
-          USART_Mode is a BIT MASK in this SDK - 0x0008 for TX, 0x0004 for RX - so
-          "TX and RX" is both bits. The `value` here is the enumeration index the
-          app stores; `sdk` is what is emitted, which is USART_Mode_Tx because the
-          app composes it. USART_Init() is called with the stored bits.
+          - *both_directions
       - key: flow
         name: Hardware flow control
         struct: USART_InitTypeDef
@@ -4535,6 +4515,13 @@ gpio:
 codegen:
   # ch32l103_tim.c:130-138 (CC1E and CC1NE).
   mode_bindings:
+    USART1: &serial_flow
+      Hardware Flow Control:
+        Disable: { flow: None }
+        CTS/RTS: { flow: RTS and CTS }
+    USART2: *serial_flow
+    USART3: *serial_flow
+    USART4: *serial_flow
     TIM1:
       Channel1:
         PWM Generation CH1: &main_pwm { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
@@ -4600,7 +4587,13 @@ codegen:
   # The struct -> apply-function map. A struct with no entry here cannot be emitted.
   init_structs:
     GPIO_InitTypeDef:        { fn: GPIO_Init }
-    USART_InitTypeDef:       { fn: USART_Init }
+    # ch32l103_usart.h:84-95,158
+    USART_InitTypeDef:
+      fn: USART_Init
+      setting_fields:
+        Mode:
+          Asynchronous: {}
+          Synchronous: { clock: USART_Clock_Enable }
     SPI_InitTypeDef:         { fn: SPI_Init }
     I2C_InitTypeDef:         { fn: I2C_Init }
     TIM_TimeBaseInitTypeDef: { fn: TIM_TimeBaseInit }

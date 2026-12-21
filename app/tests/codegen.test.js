@@ -564,7 +564,7 @@ test('every value emitted for an enum is a macro the MCU file gives, never a num
     if (!m) continue;
     const [, member, value] = m;
     if (/^-?\d+$/.test(value)) continue;                // a plain number is fine
-    assert.match(value, /^[A-Za-z_]\w*$/, `${member} = ${value} is neither a number nor a macro`);
+    assert.match(value, /^[A-Za-z_]\w*(?: \| [A-Za-z_]\w*)*$/, `${member} = ${value} is neither a number nor a macro mask`);
     // and the macro really came from the data, not from this generator's imagination
     assert.ok(data.includes(value), `${value} is in the generated C but not in the MCU file`);
     checked++;
@@ -1609,6 +1609,7 @@ const TWO_STRUCTS = when => `
 mcu:
   name: CH32V006-TWOSTRUCTS
   inherits: CH32V006
+  remove: [codegen.init_structs.USART_InitTypeDef.setting_fields]
 codegen:
   init_structs:
     USART_ClockInitTypeDef: { fn: USART_ClockInit }
