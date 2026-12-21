@@ -167,6 +167,12 @@ function writeBatch(root, files, o) {
   for (const f of files) {
     const dest = path.join(root, f.path);
     if (/\.[ch]$/.test(dest) && fs.existsSync(dest)) previous.set(f.path, fs.readFileSync(dest, 'utf8'));
+    if (!/(^|\/)wchcube_init\.[ch]$/.test(f.path) || !fs.existsSync(path.dirname(dest))) continue;
+    for (const name of fs.readdirSync(path.dirname(dest))) {
+      if (!/^wchcube_\w+\.[ch](?:\.bak(?:\.\d+)?)?$/.test(name)) continue;
+      const rel = f.path.replace(/[^/]+$/, name);
+      previous.set(rel, name.includes('.bak') ? '' : fs.readFileSync(path.join(root, rel), 'utf8'));
+    }
   }
   for (const f of eng.planRegeneration(files, previous)) {
     const dest = path.join(root, f.path);
