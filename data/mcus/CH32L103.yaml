@@ -3399,8 +3399,14 @@ peripherals:
           - { name: "2.72 V rising / 2.63 V falling", value: 5, sdk: PWR_PVDLevel_5 }
           - { name: "2.92 V rising / 2.83 V falling", value: 6, sdk: PWR_PVDLevel_6 }
           - { name: "3.10 V rising / 3.01 V falling", value: 7, sdk: PWR_PVDLevel_7 }
-        help: "PWR_CTLR PLS[2:0]. Raise the PWR setting's PVD to Enable for this to reach the silicon."
-        when: { Mode: Enabled }
+        help: "PWR_CTLR PLS[2:0]. Power interface sets the threshold. Enable the detector separately in firmware if needed."
+        when: { Mode: Power interface }
+      - key: wakeup_pin
+        name: Enable wake-up pin
+        const: ENABLE
+        sdk_call: PWR_WakeUpPinCmd
+        sdk_args: [$VALUE]
+        when: { Wake-up pin: "WKUP enabled (input, pull-down)" }
   FLASH:
     category: System
     pins: { none: true, source: "CH32L103DS0.md Table 2-1-1: no pin row carries a function of this peripheral (checked by tools/coverage.py)" }
@@ -3662,7 +3668,7 @@ peripherals:
         default: 32767
         min: 0
         max: 1048575
-        help: "20 bits. With the 32.768 kHz LSE the counter ticks once a second when this is 32767."
+        help: "20 bits. For a nominal 1 Hz tick use 32767 with LSE or 39999 with the 40 kHz LSI. Only written on first configuration."
       - key: alarm
         name: Alarm value
         sdk_call: RTC_SetAlarm
@@ -3679,7 +3685,8 @@ peripherals:
       output (BKP_OCTLR ASOE-ASOS-CCO), which DS Note 2 names as one of PC13's
       functions. The 32.768 kHz LSE crystal is on PC14/PC15 and is routed by
       RCC's `Low Speed Clock (LSE)` setting, not here: it is RCC_BDCTLR.LSEON
-      that decides whether those pads are LSE or GPIO.
+      that decides whether those pads are LSE or GPIO. With LSE disabled, a fresh
+      domain uses LSI. Existing clock sources, prescalers and alarms are preserved.
 
   BKP:
     category: System
@@ -4513,6 +4520,17 @@ gpio:
     - { name: Pull-down, macro: GPIO_Mode_IPD }
 
 codegen:
+  # EVT RTC/User/main.c:186-209; ch32l103_rcc.h:104-110; ch32l103_bkp.h:27-30,48.
+  backup_rtc:
+    peripheral: RTC
+    controller: RCC
+    setting: Low Speed Clock (LSE)
+    crystal: Crystal / ceramic resonator
+    output_setting: RTC output on PC13
+    outputs:
+      Alarm pulse: BKP_RTCOutputSource_Alarm
+      Second pulse: BKP_RTCOutputSource_Second
+      Calibration clock (RTC/64): BKP_RTCOutputSource_CalibClock
   # ch32l103_tim.c:130-138 (CC1E and CC1NE).
   mode_bindings:
     SPI1: &spi_role
@@ -4639,6 +4657,7 @@ codegen:
            bits: { AFIO: 0, GPIOA: 2, GPIOB: 3, GPIOC: 4, GPIOD: 5, ADC1: 9,
                    TIM1: 11, SPI1: 12, USART1: 14 } }
     PB1: { register: RCC_PB1PCENR, fn: RCC_PB1PeriphClockCmd, prefix: RCC_PB1Periph_,
+           combined: { RTC: [PWR, BKP] },
            bits: { TIM2: 0, TIM3: 1, TIM4: 2, WWDG: 11, SPI2: 14, USART2: 17,
                    USART3: 18, USART4: 19, I2C1: 21, I2C2: 22, CAN1: 25,
                    BKP: 27, PWR: 28, LPTIM: 31 } }

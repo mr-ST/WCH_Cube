@@ -89,6 +89,33 @@ test('PWM selects the main, paired and N-only outputs on each advanced channel',
   }
 });
 
+test('L103 selects the requested RTC oscillator without resetting a retained domain', () => {
+  const e = fresh('CH32L103', 'LQFP48');
+  e.setSetting('RTC', 'Mode', 'Enabled');
+  const lsi = init(e, 'RTC');
+  assert.match(lsi, /RCC_PB1Periph_PWR \| RCC_PB1Periph_BKP[\s\S]*PWR_BackupAccessCmd\(ENABLE\)[\s\S]*RCC_LSICmd/);
+  assert.match(lsi, /source != 0u && source != RCC_RTCCLKSource_LSI\) return;/);
+  assert.match(lsi, /RTC_WaitForSynchro\(\);[\s\S]*if \(source == 0u\) \{\s*RTC_SetPrescaler\(32767\);\s*RTC_WaitForLastTask\(\);\s*RTC_SetAlarm\(0\);\s*RTC_WaitForLastTask\(\);\s*\}/);
+  e.setSetting('RCC', 'Low Speed Clock (LSE)', 'Crystal / ceramic resonator');
+  e.setSetting('RTC', 'RTC output on PC13', 'Second pulse');
+  const lse = init(e, 'RTC');
+  assert.match(lse, /RCC_LSEON[\s\S]*RCC_FLAG_LSERDY[\s\S]*if \(!polls\)[\s\S]*PWR_BackupAccessCmd\(DISABLE\);\s*return;/);
+  assert.match(lse, /RCC_RTCCLKConfig\(RCC_RTCCLKSource_LSE\)[\s\S]*BKP_RTCOutputConfig\(BKP_RTCOutputSource_Second\)[\s\S]*WCHCube_RTC_Ready = 1/);
+  assert.doesNotMatch(lsi + lse, /BKP_DeInit|BackupReset|RTC_SetCounter/);
+  assert.match(e.cHeader(), /extern uint8_t WCHCube_RTC_Ready;/);
+});
+
+test('L103 wake-up routing does not set the PVD threshold without the power interface', () => {
+  const e = fresh('CH32L103', 'LQFP48');
+  e.setSetting('PWR', 'Wake-up pin', 'WKUP enabled (input, pull-down)');
+  const wake = init(e, 'PWR');
+  assert.match(wake, /PWR_WakeUpPinCmd\(ENABLE\)/);
+  assert.doesNotMatch(wake, /PVDLevelConfig/);
+  e.setSetting('PWR', 'Mode', 'Power interface');
+  assert.match(init(e, 'PWR'), /PWR_PVDLevelConfig\(PWR_PVDLevel_2\)/);
+  assert.deepEqual(e.initPlan('PWR').problems, []);
+});
+
 test('X035 never enters STOP at startup and only sets a requested PVD threshold', () => {
   const e = fresh('CH32X035', 'LQFP64M');
   e.setSetting('PWR', 'Programmable Voltage Detector (PVD)', 'Enabled');
