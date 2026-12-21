@@ -1733,6 +1733,14 @@ export function initPeripherals() {
 export function clockBitOf(pid) {
   for (const [bus, spec] of Object.entries(cfg().periph_clock || {})) {
     if (!spec || typeof spec !== 'object' || !spec.bits) continue;
+    const gates = spec.combined?.[pid];
+    if (gates) {
+      const macro = gates.map(gate => {
+        if (spec.bits[gate] === undefined) throw new Error(`${pid}: unknown ${bus} gate ${gate}`);
+        return `${spec.prefix || ''}${spec.sdk?.[gate] || gate}`;
+      }).join(' | ');
+      return { bus, fn: spec.fn, macro, register: spec.register };
+    }
     if (spec.bits[pid] === undefined) continue;
     // The bit's key names the peripheral, and the macro is built from it. Those two are
     // usually the same word and sometimes are not: on CH32H417 the USB full-speed
@@ -1827,6 +1835,20 @@ function periphBlock(pid) {
   L.push(`    /* ---- ${pid} ${'-'.repeat(Math.max(0, 58 - pid.length))} */`);
   if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
+  const backup = cfg().backup_rtc_lsi === pid;
+  if (backup) L.push(
+    '    const uint32_t source = RCC->BDCTLR & RCC_RTCSEL;',
+    '    /* USER ACTION: a retained LSE/HSE domain belongs to the application. Never erase it. */',
+    '    if (source != RCC_RTCSEL_NOCLOCK && source != RCC_RTCSEL_LSI) return;',
+    '    const uint32_t writable = PWR->CTLR & PWR_CTLR_DBP;',
+    '    PWR_BackupAccessCmd(ENABLE);',
+    '    RCC_LSICmd(ENABLE);',
+    '    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {}',
+    '    if (source == RCC_RTCSEL_NOCLOCK) RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);',
+    '    RCC_RTCCLKCmd(ENABLE);',
+    '    RTC_WaitForSynchro();',
+    '    RTC_WaitForLastTask();',
+    '    if (source == RCC_RTCSEL_NOCLOCK) {');
 
   // `sdk_call_order: before_structs` calls run here — before any struct in this
   // peripheral is filled and applied, per the data's own declaration that a struct
@@ -1892,7 +1914,14 @@ function periphBlock(pid) {
   // Every OTHER call — today's original behaviour, unchanged: after every struct block,
   // in declaration order. `order === 'before'` ones already ran above and are skipped
   // here rather than repeated; `start` ones run in startCalls().
-  for (const c of plan.calls) if (c.order === 'after') emitCall(c, L);
+  for (const c of plan.calls) if (c.order === 'after') {
+    emitCall(c, L);
+    if (backup) {
+      L[L.length - 1] = '    ' + L[L.length - 1];
+      L.push('        RTC_WaitForLastTask();');
+    }
+  }
+  if (backup) L.push('    }', '    if (!writable) PWR_BackupAccessCmd(DISABLE);');
   for (const p of plan.problems) L.push(`    /* TODO: ${p}. */`);
   for (const n of plan.notes) L.push(`    /* ${n} */`);
   if (L.length === 1) L.push(`    /* nothing to configure */`);
