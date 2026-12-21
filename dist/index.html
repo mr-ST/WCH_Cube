@@ -2169,6 +2169,8 @@ peripherals:
           - { name: Disable }
           - { name: I2C, signals: [SCL, SDA] }
           - { name: SMBus, signals: [SCL, SDA, SMBA] }
+          - { name: SMBus Device, signals: [SCL, SDA, SMBA] }
+          - { name: SMBus Host, signals: [SCL, SDA, SMBA] }
     signal_pins:
       SCL: [{ pin: PB6, af: 4 }, { pin: PB8, af: 4 }]
       SDA: [{ pin: PB7, af: 4 }, { pin: PB9, af: 4 }]
@@ -2222,6 +2224,8 @@ peripherals:
           - { name: Disable }
           - { name: I2C, signals: [SCL, SDA] }
           - { name: SMBus, signals: [SCL, SDA, SMBA] }
+          - { name: SMBus Device, signals: [SCL, SDA, SMBA] }
+          - { name: SMBus Host, signals: [SCL, SDA, SMBA] }
     signal_pins:
       SCL: [{ pin: PC0, af: 9 }, { pin: PB10, af: 4 }]
       SDA: [{ pin: PC1, af: 9 }, { pin: PB11, af: 4 }]
@@ -8060,6 +8064,8 @@ peripherals:
           - { name: Disable }
           - { name: I2C, signals: [SCL, SDA] }
           - { name: SMBus, signals: [SCL, SDA, SMBA] }
+          - { name: "SMBus Device", signals: [SCL, SDA, SMBA] }
+          - { name: "SMBus Host", signals: [SCL, SDA, SMBA] }
     signal_pins:
       SCL: [{ pin: PA14, af: 7 }, { pin: PA8, af: 4 }]
       SDA: [{ pin: PA13, af: 7 }, { pin: PC9, af: 4 }]
@@ -8117,6 +8123,8 @@ peripherals:
           - { name: Disable }
           - { name: I2C, signals: [SCL, SDA] }
           - { name: SMBus, signals: [SCL, SDA, SMBA] }
+          - { name: "SMBus Device", signals: [SCL, SDA, SMBA] }
+          - { name: "SMBus Host", signals: [SCL, SDA, SMBA] }
     signal_pins:
       SCL: [{ pin: PD12, af: 4 }, { pin: PB6, af: 6 }, { pin: PF12, af: 2 }, { pin: PB8, af: 6 }]
       SDA: [{ pin: PD13, af: 4 }, { pin: PB7, af: 6 }, { pin: PF13, af: 2 }, { pin: PB9, af: 6 }]
@@ -16617,9 +16625,47 @@ codegen:
   # same shape OPA_Init has on CH32V006. Every line below is from the EVT headers.
   init_structs:
     GPIO_InitTypeDef:        { fn: GPIO_Init }          # ch32h417_gpio.h:148
-    USART_InitTypeDef:       { fn: USART_Init }         # ch32h417_usart.h:184
-    SPI_InitTypeDef:         { fn: SPI_Init }           # ch32h417_spi.h:198
-    I2C_InitTypeDef:         { fn: I2C_Init }           # ch32h417_i2c.h:302
+    # ch32h417_usart.h:91-102,186-203; ch32h417_spi.h:80-103,209;
+    # ch32h417_spi.c:211; ch32h417_i2c.h:45-47.
+    USART_InitTypeDef:
+      fn: USART_Init
+      setting_fields:
+        Mode:
+          Asynchronous: { USART_Mode: &rx_tx "USART_Mode_Rx | USART_Mode_Tx" }
+          Transmit only: { USART_Mode: USART_Mode_Tx }
+          Receive only: { USART_Mode: USART_Mode_Rx }
+          Single Wire (Half-Duplex): { USART_Mode: *rx_tx, enable: USART_HalfDuplexCmd }
+          LIN: { USART_Mode: *rx_tx, enable: USART_LINCmd }
+          Synchronous: { USART_Mode: *rx_tx, clock: USART_Clock_Enable }
+        Hardware Flow Control:
+          Disable: { USART_HardwareFlowControl: USART_HardwareFlowControl_None }
+          CTS only: { USART_HardwareFlowControl: USART_HardwareFlowControl_CTS }
+          RTS only: { USART_HardwareFlowControl: USART_HardwareFlowControl_RTS }
+          CTS/RTS: { USART_HardwareFlowControl: USART_HardwareFlowControl_RTS_CTS }
+    SPI_InitTypeDef:
+      fn: SPI_Init
+      setting_fields:
+        Mode:
+          Full-Duplex Master: { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_2Lines_FullDuplex }
+          Full-Duplex Slave: { SPI_Mode: SPI_Mode_Slave, SPI_Direction: SPI_Direction_2Lines_FullDuplex }
+          Half-Duplex Master: { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_1Line_Rx }
+          Half-Duplex Slave: { SPI_Mode: SPI_Mode_Slave, SPI_Direction: SPI_Direction_1Line_Rx }
+          Receive Only Master: &rx_master { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_2Lines_RxOnly }
+          Transmit Only Master: &tx_master { SPI_Mode: SPI_Mode_Master, SPI_Direction: SPI_Direction_1Line_Tx }
+          Receive only Master: *rx_master
+          Transmit only Master: *tx_master
+        Hardware NSS Signal:
+          Disable (software NSS): { SPI_NSS: SPI_NSS_Soft, SPI_CRCPolynomial: 7 }
+          Hardware NSS Input: { SPI_NSS: SPI_NSS_Hard, SPI_CRCPolynomial: 7 }
+          Hardware NSS Output: { SPI_NSS: SPI_NSS_Hard, SPI_CRCPolynomial: 7, enable: SPI_SSOutputCmd }
+    I2C_InitTypeDef:
+      fn: I2C_Init
+      setting_fields:
+        Mode:
+          I2C: { I2C_Mode: I2C_Mode_I2C }
+          SMBus: { error: "choose SMBus Device or SMBus Host" }
+          SMBus Device: { I2C_Mode: I2C_Mode_SMBusDevice }
+          SMBus Host: { I2C_Mode: I2C_Mode_SMBusHost }
     ADC_InitTypeDef:         { fn: ADC_Init }          # ch32h417_adc.h:174
     # MISSING UNTIL 2026-09-14 - real defect, not a cosmetic gap: with no entry here,
     # `dmaSection()` (app/engine/codegen.js) never emits DMA_Init() OR DMA_Cmd() for
@@ -48292,6 +48338,23 @@ function periphHandle(pid) {
   };
 }
 
+function applySettingFields(pid, block, bindings, calls) {
+  for (const [name, choices] of Object.entries(bindings)) {
+    const value = S.periph[pid].settings[name];
+    const after = text => calls.push({ order: 'after', text, name: `${pid} ${value}` });
+    const { error, enable, clock, ...fields } = choices[value] || { error: `unsupported ${name}: ${value}` };
+    if (error) after(`#error "${pid}: ${error}"`);
+    for (const [member, text] of Object.entries(fields)) block.fields.push({ member, text: String(text), name, value });
+    if (enable) after(`${enable}(${block.handle}, ENABLE);`);
+    if (clock) {
+      after('USART_ClockInitTypeDef clock = {0};');
+      after('USART_ClockStructInit(&clock);');
+      after(`clock.USART_Clock = ${clock};`);
+      after(`USART_ClockInit(${block.handle}, &clock);`);
+    }
+  }
+}
+
 function initPlan(pid) {
   const defs = paramDefs(pid).filter(d => !d.readonly && paramApplies(pid, d));
   // A param consumed via `$PARAM.<key>` in another param's sdk_args (e.g. AWD low threshold)
@@ -48549,6 +48612,10 @@ function initPlan(pid) {
           + 'and this generator does not paste a function name together from a number');
       }
     }
+  }
+  for (const block of structs) {
+    const bindings = cg.init_structs?.[block.struct]?.setting_fields;
+    if (bindings) applySettingFields(pid, block, bindings, calls);
   }
   return { pid, structs, calls, notes, handle: handle || null, problems };
 }

@@ -1300,6 +1300,23 @@ export function periphHandle(pid) {
   };
 }
 
+function applySettingFields(pid, block, bindings, calls) {
+  for (const [name, choices] of Object.entries(bindings)) {
+    const value = S.periph[pid].settings[name];
+    const after = text => calls.push({ order: 'after', text, name: `${pid} ${value}` });
+    const { error, enable, clock, ...fields } = choices[value] || { error: `unsupported ${name}: ${value}` };
+    if (error) after(`#error "${pid}: ${error}"`);
+    for (const [member, text] of Object.entries(fields)) block.fields.push({ member, text: String(text), name, value });
+    if (enable) after(`${enable}(${block.handle}, ENABLE);`);
+    if (clock) {
+      after('USART_ClockInitTypeDef clock = {0};');
+      after('USART_ClockStructInit(&clock);');
+      after(`clock.USART_Clock = ${clock};`);
+      after(`USART_ClockInit(${block.handle}, &clock);`);
+    }
+  }
+}
+
 export function initPlan(pid) {
   const defs = paramDefs(pid).filter(d => !d.readonly && paramApplies(pid, d));
   // A param consumed via `$PARAM.<key>` in another param's sdk_args (e.g. AWD low threshold)
@@ -1557,6 +1574,10 @@ export function initPlan(pid) {
           + 'and this generator does not paste a function name together from a number');
       }
     }
+  }
+  for (const block of structs) {
+    const bindings = cg.init_structs?.[block.struct]?.setting_fields;
+    if (bindings) applySettingFields(pid, block, bindings, calls);
   }
   return { pid, structs, calls, notes, handle: handle || null, problems };
 }

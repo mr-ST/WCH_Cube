@@ -52,6 +52,50 @@ test('H417 PWM selects only the requested outputs and restores both bits on undo
   });
 });
 
+test('H417 USART directions, clock and handshake follow the selected mode', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (let i = 1; i <= 8; i++) {
+    const pid = `USART${i}`;
+    checkModes(e, pid, 'Mode', {
+      Asynchronous: { USART_Mode: 'USART_Mode_Rx | USART_Mode_Tx' },
+      'Transmit only': { USART_Mode: 'USART_Mode_Tx' },
+      'Receive only': { USART_Mode: 'USART_Mode_Rx' },
+      Synchronous: { USART_Clock: 'USART_Clock_Enable' },
+    });
+    e.setSetting(pid, 'Hardware Flow Control', 'CTS/RTS');
+    assert.match(initBody(e, pid), /USART_HardwareFlowControl_RTS_CTS/);
+    e.setSetting(pid, 'Mode', 'Disable');
+  }
+});
+
+test('H417 SPI role, direction and NSS do not inherit zeroed slave defaults', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pid of ['SPI1', 'SPI2', 'SPI3', 'SPI4']) {
+    checkModes(e, pid, 'Mode', {
+      'Full-Duplex Master': { SPI_Mode: 'SPI_Mode_Master', SPI_NSS: 'SPI_NSS_Soft' },
+      'Half-Duplex Slave': { SPI_Mode: 'SPI_Mode_Slave', SPI_Direction: 'SPI_Direction_1Line_Rx' },
+      [Number(pid.at(-1)) < 3 ? 'Receive Only Master' : 'Receive only Master']: { SPI_Direction: 'SPI_Direction_2Lines_RxOnly' },
+    });
+    e.setSetting(pid, 'Hardware NSS Signal', 'Hardware NSS Output');
+    assert.ok(initBody(e, pid).includes(`SPI_SSOutputCmd(${pid}, ENABLE);`));
+    e.setSetting(pid, 'Mode', 'Disable');
+  }
+});
+
+test('H417 SMBus requires a role instead of silently producing I2C', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pid of ['I2C1', 'I2C2', 'I2C3', 'I2C4']) {
+    e.setSetting(pid, 'Mode', 'SMBus');
+    assert.match(initBody(e, pid), /#error .*SMBus Device or SMBus Host/);
+    checkModes(e, pid, 'Mode', {
+      'SMBus Device': { I2C_Mode: 'I2C_Mode_SMBusDevice' },
+      'SMBus Host': { I2C_Mode: 'I2C_Mode_SMBusHost' },
+      I2C: { I2C_Mode: 'I2C_Mode_I2C' },
+    });
+    e.setSetting(pid, 'Mode', 'Disable');
+  }
+});
+
 test('H417 SDMMC width follows the selected bus through changes and reload', () => {
   const e = fresh('CH32H417', 'QFN128');
   checkModes(e, 'SDMMC', 'Mode', {

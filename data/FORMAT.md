@@ -1658,6 +1658,13 @@ choice applies its fields as one undo step. Loading a project never enables an
 output implicitly: conflicting stored values produce a Problems entry and C
 `#error`. Select the intended mode again or correct the conflicting field.
 
+`init_structs.*.setting_fields` maps setting → choice → SPL member assignments.
+Reserved entries: `enable` calls an SPL function with the handle and ENABLE,
+`clock` configures synchronous USART clock output and `error` blocks compilation.
+Half-duplex SPI starts in receive
+direction. The legacy `SMBus` choice preserves pin routing but needs an explicit
+`SMBus Host` or `SMBus Device` selection before compilation.
+
 Everything the C generator cannot work out from the model: which register field a remap
 index is written to, which signals are analog, and how the clock choices encode. The
 generator never guesses a bit position — without this block it emits a `TODO` naming
