@@ -5666,20 +5666,19 @@ extras:
         # 2026-09-13T19:07Z - so `struct: FMC_NORSRAMTimingInitTypeDef` rows below carry
         # `embed: rw` or `embed: wr` matching which of the SDK's two timing sets they set.
         #
-        # `FMC_Bank` is FIXED to NORSRAM1 (NE1) rather than offered: "Chip select" above is
-        # a CHECKBOX row, so more than one of NE1-4 can be ticked at once for a multi-bank
-        # design, and one scalar `FMC_Bank` value cannot answer "which bank" for all of
-        # them - each additional bank needs its OWN `FMC_NORSRAMInit()` call with its own
-        # bank id and its own timing, the same `channel_params.instances` shape SERDES and
-        # SAI use, keyed to which checkbox is ticked rather than a channel number. Not
-        # built this cycle; TASKS.md line. NE1 is what this peripheral's own "how to wire
-        # an 8080 parallel display" note above already assumes.
+        # One NORSRAM init call. The LCD preset also selects the corresponding NE bank.
         - key: bank
           name: Bank
           struct: FMC_NORSRAMInitTypeDef
           sdk_field: FMC_Bank
-          const: FMC_Bank1_NORSRAM1
-          help: "ch32h417_fmc.h:63-64. Fixed to NE1/Bank1 - see the comment above for why the other three banks are not independently configurable yet."
+          type: enum
+          default: NE1
+          options:
+            - { name: NE1, value: 0, sdk: FMC_Bank1_NORSRAM1 }
+            - { name: NE2, value: 2, sdk: FMC_Bank1_NORSRAM2 }
+            - { name: NE3, value: 4, sdk: FMC_Bank1_NORSRAM3 }
+            - { name: NE4, value: 6, sdk: FMC_Bank1_NORSRAM4 }
+          help: "ch32h417_fmc.h:256-259. Select the one bank to initialize. Additional wired banks require separate application initialization."
         - key: data_address_mux
           name: Multiplex address/data bus
           struct: FMC_NORSRAMInitTypeDef
@@ -5712,9 +5711,8 @@ extras:
             - { name: 32-bit, value: 2, sdk: FMC_MemoryDataWidth_32b }
           help: >
             ch32h417_fmc.h:74-76, R32_FMC_BCRx MWID[5:4] (Table 40-17, CH32H417RM.md:56978,
-            already the reasoning behind the `Bus mode`/width rows above). NOT derived from
-            those rows - keep this the SAME width as whichever `Bus mode`/`Memory bus`
-            choice you picked; a mismatch compiles and drives the wrong-width bus.
+            already the reasoning behind the `Bus mode`/width rows above). Bus mode sets
+            this width. A conflicting saved value blocks compilation.
         - key: burst_access_mode
           name: Burst access mode
           struct: FMC_NORSRAMInitTypeDef
@@ -6353,7 +6351,7 @@ extras:
         GPIO outputs and are not FSMC signals.
         `FMC_NORSRAMInit()` now emits, through AGENT-2's `embed:` mechanism
         (`agents/BOARD.md` 2026-09-13T19:07Z) for the two pointer-nested
-        `FMC_NORSRAMTimingInitTypeDef` blocks. It covers Bank1/NE1 only (see the `bank`
+        `FMC_NORSRAMTimingInitTypeDef` blocks. It covers one selected bank (see the `bank`
         param's own comment - the "Chip select" row above is a checkbox, so more than one
         bank can be wired at once and this generator does not yet emit one call per bank),
         and it covers the NOR/PSRAM/SRAM controller only: `ETH`, `FMC_NAND` and

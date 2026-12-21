@@ -7190,20 +7190,19 @@ peripherals:
       # 2026-09-13T19:07Z - so `struct: FMC_NORSRAMTimingInitTypeDef` rows below carry
       # `embed: rw` or `embed: wr` matching which of the SDK's two timing sets they set.
       #
-      # `FMC_Bank` is FIXED to NORSRAM1 (NE1) rather than offered: "Chip select" above is
-      # a CHECKBOX row, so more than one of NE1-4 can be ticked at once for a multi-bank
-      # design, and one scalar `FMC_Bank` value cannot answer "which bank" for all of
-      # them - each additional bank needs its OWN `FMC_NORSRAMInit()` call with its own
-      # bank id and its own timing, the same `channel_params.instances` shape SERDES and
-      # SAI use, keyed to which checkbox is ticked rather than a channel number. Not
-      # built this cycle; TASKS.md line. NE1 is what this peripheral's own "how to wire
-      # an 8080 parallel display" note above already assumes.
+      # One NORSRAM init call. The LCD preset also selects the corresponding NE bank.
       - key: bank
         name: Bank
         struct: FMC_NORSRAMInitTypeDef
         sdk_field: FMC_Bank
-        const: FMC_Bank1_NORSRAM1
-        help: "ch32h417_fmc.h:63-64. Fixed to NE1/Bank1 - see the comment above for why the other three banks are not independently configurable yet."
+        type: enum
+        default: NE1
+        options:
+          - { name: NE1, value: 0, sdk: FMC_Bank1_NORSRAM1 }
+          - { name: NE2, value: 2, sdk: FMC_Bank1_NORSRAM2 }
+          - { name: NE3, value: 4, sdk: FMC_Bank1_NORSRAM3 }
+          - { name: NE4, value: 6, sdk: FMC_Bank1_NORSRAM4 }
+        help: "ch32h417_fmc.h:256-259. Select the one bank to initialize. Additional wired banks require separate application initialization."
       - key: data_address_mux
         name: Multiplex address/data bus
         struct: FMC_NORSRAMInitTypeDef
@@ -7236,9 +7235,8 @@ peripherals:
           - { name: 32-bit, value: 2, sdk: FMC_MemoryDataWidth_32b }
         help: >
           ch32h417_fmc.h:74-76, R32_FMC_BCRx MWID[5:4] (Table 40-17, CH32H417RM.md:56978,
-          already the reasoning behind the `Bus mode`/width rows above). NOT derived from
-          those rows - keep this the SAME width as whichever `Bus mode`/`Memory bus`
-          choice you picked; a mismatch compiles and drives the wrong-width bus.
+          already the reasoning behind the `Bus mode`/width rows above). Bus mode sets
+          this width. A conflicting saved value blocks compilation.
       - key: burst_access_mode
         name: Burst access mode
         struct: FMC_NORSRAMInitTypeDef
@@ -7877,7 +7875,7 @@ peripherals:
       GPIO outputs and are not FSMC signals.
       `FMC_NORSRAMInit()` now emits, through AGENT-2's `embed:` mechanism
       (`agents/BOARD.md` 2026-09-13T19:07Z) for the two pointer-nested
-      `FMC_NORSRAMTimingInitTypeDef` blocks. It covers Bank1/NE1 only (see the `bank`
+      `FMC_NORSRAMTimingInitTypeDef` blocks. It covers one selected bank (see the `bank`
       param's own comment - the "Chip select" row above is a checkbox, so more than one
       bank can be wired at once and this generator does not yet emit one call per bank),
       and it covers the NOR/PSRAM/SRAM controller only: `ETH`, `FMC_NAND` and
@@ -16356,6 +16354,26 @@ codegen:
   backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
   mode_bindings:
+    # ch32h417_fmc.h:256-259,278-280; ch32h417_dfsdm.h:164-167; ch32h417_sai.h:144-145.
+    FMC:
+      Bus mode:
+        "8080 LCD, 8-bit (D0-D7, RS=A0, CS=NE1, RD=NOE, WR=NWE)": { memory_data_width: 8-bit, bank: NE1 }
+        "8080 LCD, 16-bit (D0-D15, RS=A0, CS=NE1, RD=NOE, WR=NWE)": { memory_data_width: 16-bit, bank: NE1 }
+        "8080 LCD, 8-bit on CS2 (NE2)": { memory_data_width: 8-bit, bank: NE2 }
+        "8080 LCD, 16-bit on CS2 (NE2)": { memory_data_width: 16-bit, bank: NE2 }
+        "Memory bus, 8-bit (D0-D7)": { memory_data_width: 8-bit }
+        "Memory bus, 16-bit (D0-D15)": { memory_data_width: 16-bit }
+        "Memory bus, 32-bit (D0-D31)": { memory_data_width: 32-bit }
+    DFSDM:
+      Channel 0: &filter_clock
+        External clock: { spiclksrc: External }
+        Internal clock: { spiclksrc: ["Internal, output", "Internal, falling", "Internal, rising"] }
+      Channel 1: *filter_clock
+    SAI:
+      Block A: &audio_sync
+        Synchronous: { synchro: Synchronous }
+        Asynchronous: { synchro: Asynchronous }
+      Block B: *audio_sync
     CAN1: &can_modes
       Mode:
         Normal: { mode: Normal }
@@ -16366,21 +16384,39 @@ codegen:
     CAN3: *can_modes
     TIM1: &advanced_outputs
       Channel1:
-        PWM Generation CH1: &main_only { outputstate: Enable, outputnstate: Disable }
-        PWM Generation CH1 CH1N: &both_outputs { outputstate: Enable, outputnstate: Enable }
-        PWM Generation CH1N only: &complement_only { outputstate: Disable, outputnstate: Enable }
-        Output Compare CH1: *main_only
+        PWM Generation CH1: &main_only { outputstate: Enable, outputnstate: Disable, ocmode: &pwm [PWM mode 1, PWM mode 2] }
+        PWM Generation CH1 CH1N: &both_outputs { outputstate: Enable, outputnstate: Enable, ocmode: *pwm }
+        PWM Generation CH1N only: &complement_only { outputstate: Disable, outputnstate: Enable, ocmode: *pwm }
+        Output Compare CH1: &oc_main { outputstate: Enable, outputnstate: Disable, ocmode: &oc [Frozen, Active on match, Inactive on match, Toggle] }
       Channel2:
         PWM Generation CH2: *main_only
         PWM Generation CH2 CH2N: *both_outputs
         PWM Generation CH2N only: *complement_only
-        Output Compare CH2: *main_only
+        Output Compare CH2: *oc_main
       Channel3:
         PWM Generation CH3: *main_only
         PWM Generation CH3 CH3N: *both_outputs
         PWM Generation CH3N only: *complement_only
-        Output Compare CH3: *main_only
+        Output Compare CH3: *oc_main
+      Channel4: &compare4
+        PWM Generation CH4: &pwm_mode { ocmode: *pwm }
+        Output Compare CH4: &oc_mode { ocmode: *oc }
     TIM8: *advanced_outputs
+    TIM5: &compare_modes
+      Channel1:
+        PWM Generation CH1: *pwm_mode
+        Output Compare CH1: *oc_mode
+      Channel2:
+        PWM Generation CH2: *pwm_mode
+        Output Compare CH2: *oc_mode
+      Channel3:
+        PWM Generation CH3: *pwm_mode
+        Output Compare CH3: *oc_mode
+      Channel4: *compare4
+    TIM9: *compare_modes
+    TIM10: *compare_modes
+    TIM11: *compare_modes
+    TIM12: *compare_modes
   # Per-vector PFIC calls from core_riscv.h. NVIC_Init is not used: it writes the priority
   # only after NVIC_PriorityGroupConfig() and only for preempt 0/1, and CH32H417 has no misc.h.
   nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
@@ -45868,11 +45904,10 @@ function compute() {
   for (const [pid, settings] of Object.entries(M.codegen?.mode_bindings || {})) {
     for (const setting of Object.keys(settings)) {
       const choice = S.periph[pid].settings[setting];
-      for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
-        const actual = channel ? channelParamValue(pid, channel, key) : paramValue(pid, key);
-        if (actual !== value) resources.issues.push({
+      for (const { key, values, actual } of modeBindings(pid, setting, choice)) {
+        if (!values.includes(actual)) resources.issues.push({
           kind: 'mode', severity: 'conflict', owners: [pid],
-          text: `${pid} ${setting}: ${choice} requires ${key} = ${value}, not ${actual}. Re-select the mode or correct the parameter.`,
+          text: `${pid} ${setting}: ${choice} requires ${key} = ${values.join(' or ')}, not ${actual}. Re-select the mode or correct the parameter.`,
         });
       }
     }
@@ -46223,8 +46258,12 @@ function findSetting(pid, setting) {
 
 function modeBindings(pid, setting, choice) {
   const fields = M.codegen?.mode_bindings?.[pid]?.[setting]?.[choice];
-  const channel = /^Channel(\d+)$/.exec(setting)?.[1];
-  return Object.entries(fields || {}).map(([key, value]) => ({ channel, key, value }));
+  if (!fields) return [];
+  const channel = channelParamBlocks(pid).flatMap(cp => paramInstances(pid, cp)).find(r => r.setting === setting)?.n;
+  return Object.entries(fields).map(([key, value]) => ({
+    channel, key, values: Array.isArray(value) ? value : [value],
+    actual: channel === undefined ? paramValue(pid, key) : channelParamValue(pid, channel, key),
+  }));
 }
 
 // A dropdown setting: "Mode" -> "Asynchronous".
@@ -46238,9 +46277,10 @@ function setSetting(pid, setting, choice) {
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
   batch(`${pid} ${setting}`, () => {
     S.periph[pid].settings[setting] = choice;
-    for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
-      if (channel) setChannelParam(pid, channel, key, value);
-      else setParam(pid, key, value);
+    for (const { channel, key, values, actual } of modeBindings(pid, setting, choice)) {
+      if (values.includes(actual)) continue;
+      if (channel !== undefined) setChannelParam(pid, channel, key, values[0]);
+      else setParam(pid, key, values[0]);
     }
     syncAdcMode(pid, setting);
   });

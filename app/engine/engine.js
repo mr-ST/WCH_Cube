@@ -24,7 +24,8 @@ import {
 } from './model.js';
 import { record, batch } from './history.js';
 import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
-import { adcPair, paramDefaults, paramValue, channelParamValue, setParam, setChannelParam } from './params.js';
+import { adcPair, paramDefaults, paramValue, channelParamValue, setParam, setChannelParam,
+  channelParamBlocks, paramInstances } from './params.js';
 import { hseFeedsSysclk, pllList, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
@@ -77,11 +78,10 @@ export function compute() {
   for (const [pid, settings] of Object.entries(M.codegen?.mode_bindings || {})) {
     for (const setting of Object.keys(settings)) {
       const choice = S.periph[pid].settings[setting];
-      for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
-        const actual = channel ? channelParamValue(pid, channel, key) : paramValue(pid, key);
-        if (actual !== value) resources.issues.push({
+      for (const { key, values, actual } of modeBindings(pid, setting, choice)) {
+        if (!values.includes(actual)) resources.issues.push({
           kind: 'mode', severity: 'conflict', owners: [pid],
-          text: `${pid} ${setting}: ${choice} requires ${key} = ${value}, not ${actual}. Re-select the mode or correct the parameter.`,
+          text: `${pid} ${setting}: ${choice} requires ${key} = ${values.join(' or ')}, not ${actual}. Re-select the mode or correct the parameter.`,
         });
       }
     }
@@ -432,8 +432,12 @@ function findSetting(pid, setting) {
 
 function modeBindings(pid, setting, choice) {
   const fields = M.codegen?.mode_bindings?.[pid]?.[setting]?.[choice];
-  const channel = /^Channel(\d+)$/.exec(setting)?.[1];
-  return Object.entries(fields || {}).map(([key, value]) => ({ channel, key, value }));
+  if (!fields) return [];
+  const channel = channelParamBlocks(pid).flatMap(cp => paramInstances(pid, cp)).find(r => r.setting === setting)?.n;
+  return Object.entries(fields).map(([key, value]) => ({
+    channel, key, values: Array.isArray(value) ? value : [value],
+    actual: channel === undefined ? paramValue(pid, key) : channelParamValue(pid, channel, key),
+  }));
 }
 
 // A dropdown setting: "Mode" -> "Asynchronous".
@@ -447,9 +451,10 @@ export function setSetting(pid, setting, choice) {
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
   batch(`${pid} ${setting}`, () => {
     S.periph[pid].settings[setting] = choice;
-    for (const { channel, key, value } of modeBindings(pid, setting, choice)) {
-      if (channel) setChannelParam(pid, channel, key, value);
-      else setParam(pid, key, value);
+    for (const { channel, key, values, actual } of modeBindings(pid, setting, choice)) {
+      if (values.includes(actual)) continue;
+      if (channel !== undefined) setChannelParam(pid, channel, key, values[0]);
+      else setParam(pid, key, values[0]);
     }
     syncAdcMode(pid, setting);
   });

@@ -107,6 +107,31 @@ test('H417 RTC gates both interfaces, synchronizes writes and preserves a retain
   assert.doesNotMatch(body, /BackupReset|BKP_DeInit|RTC_SetCounter/);
 });
 
+test('H417 FMC presets select the NORSRAM bank and bus width together', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('FMC', 'Bus mode', '8080 LCD, 16-bit on CS2 (NE2)');
+  const body = initBody(e, 'FMC');
+  assert.match(body, /\.FMC_Bank = FMC_Bank1_NORSRAM2;/);
+  assert.match(body, /\.FMC_MemoryDataWidth = FMC_MemoryDataWidth_16b;/);
+  e.setSetting('FMC', 'Bus mode', 'Memory bus, 32-bit (D0-D31)');
+  assert.match(initBody(e, 'FMC'), /\.FMC_MemoryDataWidth = FMC_MemoryDataWidth_32b;/);
+});
+
+test('H417 instance modes preserve compatible overrides and do not leak to adjacent channels', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('DFSDM', 'Channel 0', 'Internal clock');
+  assert.match(initBody(e, 'DFSDM'), /DFSDM_InternalClkOut/);
+  e.setChannelParam('DFSDM', 0, 'spiclksrc', 'Internal, falling');
+  e.setSetting('DFSDM', 'Channel 1', 'External clock');
+  e.projectApply(e.projectSerialize());
+  assert.match(initBody(e, 'DFSDM'), /DFSDM_InternalHalfFall[\s\S]*DFSDM_ExternalClkIn/);
+  checkModes(e, 'SAI', 'Block B', { Synchronous: { SAI_Synchro: 'SAI_Synchronous' } });
+  checkModes(e, 'TIM5', 'Channel1', {
+    'Output Compare CH1': { TIM_OCMode: 'TIM_OCMode_Timing' },
+    'PWM Generation CH1': { TIM_OCMode: 'TIM_OCMode_PWM1' },
+  });
+});
+
 test('H417 SDMMC width follows the selected bus through changes and reload', () => {
   const e = fresh('CH32H417', 'QFN128');
   checkModes(e, 'SDMMC', 'Mode', {
