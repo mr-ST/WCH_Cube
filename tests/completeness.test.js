@@ -178,11 +178,6 @@ const ABSENT = {
   // `RCC_RTCCLKSource_*` (which SELECTS the RTC's source, a different thing from
   // gating it) and no gate macro for any of the three, and ch32l103.h's 58-entry
   // `IRQn_Type` contains no CRC entry.
-  'CH32L103.RTC.clock': 'RM 2.5: "Set the PWREN bit and BKPEN bit of the register '
-    + 'RCC_PB1PCENR to turn on the operating clock of the [RTC]". There is no '
-    + 'RCC_PB1Periph_RTC macro - ch32l103_rcc.h names the bit for the BACKUP DOMAIN - so '
-    + 'the gate is carried by `BKP: 27` in codegen.periph_clock, and RTC rightly has no '
-    + 'entry of its own',
   'CH32L103.CMP1.clock': 'the OPA/CMP block has no clock gate: ch32l103_rcc.h defines no '
     + 'RCC_*Periph_OPA and no RCC_*Periph_CMP (checked, not assumed). Same shape as '
     + 'CH32V006 OPA1.clock and the bare OPA1.clock entry above',

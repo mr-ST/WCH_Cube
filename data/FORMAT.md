@@ -1661,6 +1661,12 @@ bus. `backup_rtc_lsi: RTC` selects LSI on an unconfigured domain only. Retained
 LSI resumes without rewriting the alarm or prescaler; other sources are left
 to the application. No backup reset is generated.
 
+`backup_rtc` selects LSE when the controller's `setting` matches `crystal`,
+otherwise LSI. `outputs` maps optional `output_setting` choices to BKP macros.
+Check `WCHCube_RTC_Ready` before using the RTC: a different retained source or
+an oscillator startup timeout leaves it zero. Retry initialization after
+checking the clock. Only a fresh domain receives the prescaler and alarm.
+
 `manual_steps` maps peripheral IDs to firmware instructions for enabled blocks.
 `single_bank` identifies a chip-select checkbox setting, its NORSRAM choices
 and the scalar bank parameter. Additional selected banks need manual init.

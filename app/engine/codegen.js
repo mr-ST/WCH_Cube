@@ -642,6 +642,8 @@ export function cHeader() {
     // keep in step.
     ...(generatorOption('split_peripherals') ? [] : initPeripherals().map(
       pid => `void ${periphInitName(pid)}(void);   /* ${pid} */`)),
+    ...(!generatorOption('split_peripherals') && initPeripherals().includes(cfg().backup_rtc?.peripheral)
+      ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocHeader() : []),
     ...user('Prototypes'),
@@ -1837,20 +1839,37 @@ function periphBlock(pid) {
   L.push(`    /* ---- ${pid} ${'-'.repeat(Math.max(0, 58 - pid.length))} */`);
   if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
-  const backup = cfg().backup_rtc_lsi === pid;
-  if (backup) L.push(
-    '    const uint32_t source = RCC->BDCTLR & RCC_RTCSEL;',
-    '    /* USER ACTION: a retained LSE/HSE domain belongs to the application. Never erase it. */',
-    '    if (source != RCC_RTCSEL_NOCLOCK && source != RCC_RTCSEL_LSI) return;',
-    '    const uint32_t writable = PWR->CTLR & PWR_CTLR_DBP;',
-    '    PWR_BackupAccessCmd(ENABLE);',
-    '    RCC_LSICmd(ENABLE);',
-    '    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {}',
-    '    if (source == RCC_RTCSEL_NOCLOCK) RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI);',
-    '    RCC_RTCCLKCmd(ENABLE);',
-    '    RTC_WaitForSynchro();',
-    '    RTC_WaitForLastTask();',
-    '    if (source == RCC_RTCSEL_NOCLOCK) {');
+  const rtc = cfg().backup_rtc;
+  const selectable = rtc?.peripheral === pid;
+  const backup = selectable || cfg().backup_rtc_lsi === pid;
+  if (backup) {
+    const lse = selectable && S.periph[rtc.controller].settings[rtc.setting] === rtc.crystal;
+    const unused = selectable ? '0u' : 'RCC_RTCSEL_NOCLOCK';
+    const selected = selectable ? `RCC_RTCCLKSource_${lse ? 'LSE' : 'LSI'}` : 'RCC_RTCSEL_LSI';
+    if (selectable) L.push('    WCHCube_RTC_Ready = 0;');
+    L.push(
+      '    const uint32_t source = RCC->BDCTLR & RCC_RTCSEL;',
+      '    /* USER ACTION: a retained domain on another source belongs to the application. */',
+      `    if (source != ${unused} && source != ${selected}) return;`,
+      '    const uint32_t writable = PWR->CTLR & PWR_CTLR_DBP;',
+      '    PWR_BackupAccessCmd(ENABLE);',
+      lse ? '    if (!(RCC->BDCTLR & RCC_LSEON)) RCC_LSEConfig(RCC_LSE_ON);' : '    RCC_LSICmd(ENABLE);');
+    if (selectable) L.push(
+      '    /* Bounded polling, not a calibrated delay. Check WCHCube_RTC_Ready before use. */',
+      '    uint32_t polls = SystemCoreClock / 4u;',
+      `    while (RCC_GetFlagStatus(RCC_FLAG_${lse ? 'LSE' : 'LSI'}RDY) == RESET && polls) --polls;`,
+      '    if (!polls) {',
+      '        if (!writable) PWR_BackupAccessCmd(DISABLE);',
+      '        return;',
+      '    }');
+    else L.push('    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {}');
+    L.push(
+      `    if (source == ${unused}) RCC_RTCCLKConfig(RCC_RTCCLKSource_${lse ? 'LSE' : 'LSI'});`,
+      '    RCC_RTCCLKCmd(ENABLE);',
+      '    RTC_WaitForSynchro();',
+      '    RTC_WaitForLastTask();',
+      `    if (source == ${unused}) {`);
+  }
 
   // `sdk_call_order: before_structs` calls run here — before any struct in this
   // peripheral is filled and applied, per the data's own declaration that a struct
@@ -1923,7 +1942,15 @@ function periphBlock(pid) {
       L.push('        RTC_WaitForLastTask();');
     }
   }
-  if (backup) L.push('    }', '    if (!writable) PWR_BackupAccessCmd(DISABLE);');
+  if (backup) {
+    L.push('    }');
+    if (selectable) {
+      const output = rtc.outputs[S.periph[pid].settings[rtc.output_setting]];
+      if (output) L.push(`    BKP_RTCOutputConfig(${output});`);
+      L.push('    WCHCube_RTC_Ready = 1;');
+    }
+    L.push('    if (!writable) PWR_BackupAccessCmd(DISABLE);');
+  }
   for (const p of plan.problems) L.push(`    /* TODO: ${p}. */`);
   for (const n of plan.notes) L.push(`    /* ${n} */`);
   if (L.length === 1) L.push(`    /* nothing to configure */`);
@@ -1950,6 +1977,7 @@ function periphFunction(pid) {
   L.push(body[0].trimStart());          // the "---- PID ----" banner, now at file scope
   const pioc = pid === 'PIOC' ? piocCode() : null;
   if (pioc) L.push(...pioc.top);
+  if (cfg().backup_rtc?.peripheral === pid) L.push('uint8_t WCHCube_RTC_Ready;');
   L.push(`void ${periphInitName(pid)}(void)`);
   L.push('{');
   for (const line of body.slice(1)) L.push(line);
@@ -2650,6 +2678,7 @@ function periphHeader(pid) {
     `#include "${cfg().header || 'debug.h'}"`,
     '',
     `void ${periphInitName(pid)}(void);`,
+    ...(cfg().backup_rtc?.peripheral === pid ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
     '',
     ...(pid === 'PIOC' ? piocHeader() : []),
     ...user(`Prototypes_${cIdent(pid)}`),
