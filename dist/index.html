@@ -41,7 +41,7 @@
   body{font-variant-numeric:tabular-nums}
   .params input[type=number],.params .val,code,pre{font-family:var(--mono)}
   button{cursor:pointer}
-  .app{display:grid;grid-template-rows:36px 38px minmax(0,1fr);grid-template-columns:minmax(0,1fr);height:100%}
+  .app{display:grid;grid-template-rows:36px 38px minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100%}
 
   /* ---- menu bar ----
      Everything in this bar is nowrap and flex:0 0 auto on purpose. It used to be
@@ -96,8 +96,23 @@
   .issues-btn.bad{background:var(--bad)}
   .issues-btn.warn{background:#b4690e}
   .issues-btn:hover{filter:brightness(1.1)}
-  .issues-pop{position:fixed;top:58px;right:12px;width:min(560px,calc(100vw - 24px));max-height:60vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:45;color:var(--text)}
-  .issues-pop[hidden]{display:none}
+  #dock{grid-row:4;background:var(--panel);border-top:1px solid var(--line);min-width:0}
+  #dock.maximized{position:fixed;inset:74px 0 0;z-index:20}
+  .dockbar,.preview-bar{display:flex;align-items:center;gap:5px;height:30px;padding:2px 8px;background:var(--bar);border-bottom:1px solid var(--line)}
+  .dockbar button,.preview-bar button{background:none;color:var(--text);font-size:12px;border:0;padding:3px 8px}
+  .dockbar button:hover,.preview-bar button:hover,.dockbar [aria-pressed=true]{color:var(--link);background:var(--blue-pale)}
+  #dock-expand{margin-left:auto}
+  #dock-body{height:clamp(140px,27vh,390px);overflow:auto}
+  #dock.maximized #dock-body{height:calc(100% - 30px)}
+  #dock [hidden]{display:none}
+  #output-log{font:12px/1.6 var(--mono);padding:5px 10px;white-space:pre-wrap}
+  #code-home,#preview-home{height:100%;min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr)}
+  #preview{min-height:0}
+  .preview-bar :is(input,select),.iss-head :is(input,select){padding:2px 6px;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  .pmcode .added{color:var(--ok-ink)}
+  .pmcode .deleted{color:var(--bad);background:var(--bad-bg)}
+  .pmcode .match{background:var(--blue-pale)}
+  .pmcode b{color:var(--link)}
   .iss-head{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--tab-off);border-bottom:1px solid var(--line);font-size:12px}
   .iss-close{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;padding:0 4px}
   .iss-close:hover{color:var(--ink-strong)}
@@ -51876,7 +51891,6 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     <div class="spacer"></div>
     <button type="button" class="issues-btn" id="issues-btn" hidden aria-expanded="false" aria-controls="issues-pop"></button>
     <button class="gen" id="generate">Generate</button>
-    <div class="issues-pop" id="issues-pop" role="region" aria-label="Configuration issues" hidden></div>
   </div>
 
   <!-- ================= PINOUT VIEW ================= -->
@@ -51976,24 +51990,50 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     <div class="tools" id="tools"></div>
   </div>
 
-  <!-- ================= PROJECT MANAGER VIEW =================
-       Left: what is generated and where. Right: the actual text of it, before the user
-       takes it. Two of round 3's P0 bugs were single wrong identifiers in generated C;
-       the right-hand panel is what puts those in front of a human. Both halves are
-       painted by renderProjectManager(). -->
+  <!-- ================= PROJECT SETTINGS ================= -->
   <div class="view" id="view-pm">
     <div class="pm">
       <div class="pmcfg" id="pm-config"></div>
-      <div class="pmprev">
-        <div class="section-h">Preview — this is exactly what Generate writes</div>
+      <div id="preview-home"></div>
+    </div>
+  </div>
+  <section id="dock" aria-label="Project diagnostics">
+    <div class="dockbar">
+      <button data-panel="problems">Problems</button>
+      <button data-panel="output">Output</button>
+      <button data-panel="code">Code</button>
+      <button id="dock-expand" aria-pressed="false">Maximize</button>
+      <button id="dock-close">Close</button>
+    </div>
+    <div id="dock-body" hidden>
+      <div id="issues-pop" data-content="problems" hidden>
+        <div class="iss-head">
+          <select id="issue-severity" aria-label="Issue severity"><option value="">All</option><option value="bad">Conflicts</option><option value="warn">Warnings</option></select>
+          <input type="search" id="issue-query" placeholder="Filter by device or message" aria-label="Filter issues">
+        </div>
+        <div class="iss-list"></div>
+      </div>
+      <div id="output-log" data-content="output" role="log" hidden></div>
+      <div id="code-home" data-content="code" hidden></div>
+    </div>
+  </section>
+</div>
+<div class="pmprev" id="preview">
+        <div class="preview-bar">
+          <select id="compare" aria-label="Compare generated files">
+            <option value="preview">Preview</option>
+            <option value="generation">Diff: Last generation</option>
+            <option value="change">Diff: Last change</option>
+          </select>
+          <input type="search" id="code-find" placeholder="Find in file" aria-label="Find in file">
+          <button id="code-next">Next</button>
+          <button id="code-device">Selected device</button>
+        </div>
         <div class="pmprevbody">
           <div class="pmfiles" id="pm-files" role="listbox" aria-label="Generated files"></div>
           <div class="pmtext">
             <div class="pmtexthead" id="pm-texthead"></div>
             <div class="pmcode" id="pm-code" tabindex="0" role="document" aria-label="Generated file contents"></div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </div>
@@ -52003,10 +52043,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
 <div id="print-pinout"></div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<!-- What a pin is, on hover. The SVG `<title>` above still carries the same words for
-     the keyboard and for a screen reader; this is the readable version of it, because a
-     native tooltip is one line, styled by the OS, and appears a second late. It is
-     `hidden` until a pin is hovered, so nothing measures or paints it on load. -->
+<!-- Interactive pins use aria-label and this card. Only exported pins get SVG titles. -->
 <div class="pinhover" id="pinhover" role="tooltip" hidden></div>
 <input type="file" id="fileinput" accept=".yaml,.yml">
 <input type="file" id="projinput" accept=".wchproj,.yaml,.yml" style="display:none">
@@ -52067,8 +52104,14 @@ document.querySelectorAll('script[id^="yaml-mcu-"]').forEach(s => {
 document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => { PIOC_FILES[s.dataset.file] = s.textContent; });
 
 // Load an MCU and bring the shell (breadcrumb, part info, package list) with it.
-function openMcu(source) { loadMcu(source); syncMcuUi(); renderAll(true); }
+function openMcu(source) {
+  loadMcu(source);
+  syncMcuUi();
+  setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false });
+  renderAll(true);
+}
 function syncMcuUi() {
+  resetSnapshots();
   U.rot = 0;
   U.flip = false;
   syncOrientation();
@@ -52905,7 +52948,14 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
   });
 })();
 
-// Global issues summary button and popover.
+function filterIssues() {
+  const severity = document.getElementById('issue-severity').value;
+  const query = document.getElementById('issue-query').value.trim().toLowerCase();
+  for (const row of document.querySelectorAll('#issues-pop .iss-row')) {
+    row.hidden = (severity && !row.classList.contains(severity)) || !row.textContent.toLowerCase().includes(query);
+  }
+}
+document.querySelector('#issues-pop .iss-head').addEventListener('input', filterIssues);
 function renderIssuesBar() {
   const btn = document.getElementById('issues-btn');
   const pop = document.getElementById('issues-pop');
@@ -52918,8 +52968,7 @@ function renderIssuesBar() {
   const nWarn = resWarns.length;
   if (!nConf && !nWarn) {
     btn.hidden = true;
-    btn.setAttribute('aria-expanded', 'false');
-    pop.hidden = true;
+    pop.querySelector('.iss-list').textContent = 'No configuration problems.';
     return;
   }
   const parts = [];
@@ -52927,7 +52976,7 @@ function renderIssuesBar() {
   if (nWarn) parts.push(`${nWarn} warning${nWarn > 1 ? 's' : ''}`);
   btn.hidden = false;
   btn.className = `issues-btn ${nConf ? 'bad' : 'warn'}`;
-  btn.textContent = `\u26a0 ${parts.join(' \u00b7 ')}`;
+  btn.textContent = `Problems: ${parts.join(' \u00b7 ')}`;
   btn.title = 'Show all configuration conflicts and warnings';
 
   const rows = [];
@@ -52940,28 +52989,26 @@ function renderIssuesBar() {
     const bad = iss.severity === 'conflict';
     const owners = [...new Set(iss.owners || [])];
     const jump = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
-    const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}">${esc(iss.fix.label || 'Fix')}</button>` : '';
+    const local = owners.length === 1 && ['param', 'channelParam'].includes(iss.fix?.op);
+    const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}" data-review="${!local}">${local ? esc(iss.fix.label || 'Fix') : 'Review…'}</button>` : '';
     rows.push(`<div class="iss-row ${bad ? 'bad' : 'warn'}"><span class="iss-ico" aria-hidden="true">${bad ? '\u26d4' : '\u26a0'}</span><span class="iss-txt">${esc(iss.text)}</span><span class="iss-act">${fix}${jump}</span></div>`);
   });
-  pop.innerHTML = `<div class="iss-head"><b>Configuration issues (${nConf + nWarn})</b><button type="button" class="iss-close" aria-label="Close issues">\u2715</button></div><div class="iss-list">${rows.join('')}</div>`;
+  pop.querySelector('.iss-list').innerHTML = rows.join('');
+  filterIssues();
 }
 (() => {
   const btn = document.getElementById('issues-btn');
   const pop = document.getElementById('issues-pop');
   if (!btn || !pop) return;
-  const closePop = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-  btn.onclick = ev => {
-    ev.stopPropagation();
-    const open = pop.hidden;
-    pop.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-  };
+  btn.onclick = () => showDock('problems');
   pop.onclick = ev => {
-    if (ev.target.closest('.iss-close')) { closePop(); return; }
     const fixBtn = ev.target.closest('button[data-iss-fix]');
     if (fixBtn) {
       const iss = (E.resourceIssues || [])[Number(fixBtn.dataset.issFix)];
-      if (iss && iss.fix) { applyFix(iss.fix); renderAll(); }
+      if (iss && iss.fix) {
+        if (fixBtn.dataset.review === 'true' && !confirm(`${(iss.owners || []).join(', ')}\n${iss.text}\n\n${iss.fix.label}\nApply this change?`)) return;
+        applyFix(iss.fix); renderAll();
+      }
       return;
     }
     const jumpBtn = ev.target.closest('button[data-iss-jump]');
@@ -52971,17 +53018,13 @@ function renderIssuesBar() {
         const pinTab = document.querySelector('.tab[data-view="pinout"]');
         if (pinTab && !pinTab.classList.contains('active')) pinTab.click();
         S.sel = pid;
-        closePop();
+        maximizeDock(false);
+        if (document.getElementById('view-pinout').classList.contains('expanded')) document.getElementById('expand-pin').click();
         renderAll();
+        document.querySelector('#mode input[data-c], #mode select[data-s]')?.focus();
       }
     }
   };
-  document.addEventListener('click', ev => {
-    if (!pop.hidden && !pop.contains(ev.target) && ev.target !== btn) closePop();
-  });
-  document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && !pop.hidden) closePop();
-  });
 })();
 
 (() => {
@@ -56925,13 +56968,14 @@ function complaintsByFile(files) {
 
 function renderProjectManager() {
   const view = document.getElementById('view-pm');
-  if (!view || !view.classList.contains('active')) return;   // hidden: nothing to measure, nothing to paint
-  const files = pmFileList();
+  if (!view.classList.contains('active') && dock.dataset.open !== 'code') return;
+  const files = snapshots.current || [];
   const flags = complaintsByFile(files);
   if (!files.some(f => f.path === PM.pick)) PM.pick = files.length ? files[0].path : null;
-  renderPmConfig(files);
+  if (view.classList.contains('active')) renderPmConfig(files);
   renderPmFiles(files, flags);
   renderPmCode(files.find(f => f.path === PM.pick) || null, flags);
+  if (!snapshots.current) document.getElementById('pm-code').textContent = pioTarget().missing;
 }
 
 function renderPmConfig(files) {
@@ -57007,7 +57051,7 @@ function renderPmConfig(files) {
   const box = document.getElementById('pm-config');
   box.innerHTML = h;
   const name = box.querySelector('#pm-name');
-  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); updateCrumb(); renderProjectManager(); };
+  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled', dirty: true }); updateCrumb(); trackConfiguration(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
     cb.checked ? PM.skip.delete(cb.dataset.pmfile) : PM.skip.add(cb.dataset.pmfile);
     renderProjectManager();
@@ -57259,6 +57303,11 @@ function renderPmCode(file, flags) {
   head.querySelector('#pm-copy').onclick = () => pmCopy(file);
   const printBtn = head.querySelector('#pm-print');
   if (printBtn) printBtn.onclick = () => printPinout(file);
+  if (compareFiles.value !== 'preview') {
+    code.innerHTML = fileDiff(file);
+    code.scrollTop = 0;
+    return;
+  }
   const note = errs ? `<div class="pmnote bad">${errs} <code>#error</code> line${errs === 1 ? '' : 's'} — <b>this file will not compile as it stands.</b>`
     + ` The generator says so rather than emitting code for a configuration it cannot express. The line${errs === 1 ? ' is' : 's are'} marked below.</div>`
     : todos ? `<div class="pmnote warn">${todos} TODO section${todos === 1 ? '' : 's'} — the generator could not work something out and said so instead of emitting plausible-looking bits.`
@@ -57269,8 +57318,9 @@ function renderPmCode(file, flags) {
   // banner counted a line the table was not marking.)
   code.innerHTML = note + '<table><tbody>' + lines.map((l, i) => {
     const k = marks[i + 1];
+    const text = file.language === 'c' ? esc(l).replace(/\b(void|const|static|int|return|if|while|uint32_t)\b/g, '<b>$1</b>') : esc(l);
     return `<tr${k ? ` class="${attr(k)}"` : ''}${k ? ` id="pm-l${i + 1}"` : ''}>`
-      + `<td class="ln">${i + 1}</td><td>${esc(l) || '&nbsp;'}</td></tr>`;
+      + `<td class="ln">${i + 1}</td><td>${text || '&nbsp;'}</td></tr>`;
   }).join('') + '</tbody></table>';
   // Land on the first complaint if it is below the fold - an #error 400 lines down a
   // file nobody scrolled is how a wrong identifier ships. Only if it is below the fold:
@@ -57355,6 +57405,7 @@ function zipOf(entries) {
  */
 window.generateProjectFiles = () => pmProjectFiles();
 async function pmGenerate() {
+  const project = snapshots.project;
   const name = pmFolderName();
   const files = pmFileList().filter(f => !PM.skip.has(f.path));
   if (!files.length) { toast('Nothing selected to generate'); return; }
@@ -57368,6 +57419,7 @@ async function pmGenerate() {
       const res = await window.desktopWriteProject(name, flat);
       if (!res) return;                                  // the user cancelled the picker
       pmShowWritten(res.root, res.written);
+      rememberGeneration(flat, project);
       toast(`Wrote ${res.written.length} file(s)${warn}`);
     } catch (e) { toast(String(e && e.message ? e.message : e)); }
     return;
@@ -57386,6 +57438,7 @@ async function pmGenerate() {
       const root = await PM.outDir.getDirectoryHandle(name, { create: true });
       const written = await pmWriteToDir(root, flat);
       pmShowWritten(`${PM.outDir.name}/${name}`, written, { nameOnly: true });
+      rememberGeneration(flat, project);
       toast(`Wrote ${written.length} file(s) to ${PM.outDir.name}/${name}${warn}`);
     } catch (e) { toast(`Could not write the project: ${e && e.message ? e.message : e}`); }
     return;
@@ -57395,6 +57448,7 @@ async function pmGenerate() {
   a.href = URL.createObjectURL(zipOf(flat.map(f => ({ path: `${name}/${f.path}`, text: f.text }))));
   a.download = `${name}.zip`;
   a.click();
+  rememberGeneration(flat, project);
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast(`Downloaded ${name}.zip — ${files.length} file(s)${warn}`);
 }
@@ -57796,6 +57850,113 @@ document.getElementById('projinput').onchange = e => {
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveProject(); } if ((e.ctrlKey || e.metaKey) && e.key === 'n') { e.preventDefault(); openNewProject(); } });
 window.addEventListener('beforeunload', e => { if (PROJECT.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
+const dock = document.getElementById('dock');
+const compareFiles = document.getElementById('compare');
+const outputLog = document.getElementById('output-log');
+const snapshots = { current: null, change: null, generation: null, key: null, project: 0 };
+
+function logOutput(message) {
+  const line = document.createElement('div');
+  line.textContent = `${new Date().toLocaleTimeString()}  ${message}`;
+  outputLog.prepend(line);
+  if (outputLog.childElementCount > 200) outputLog.lastElementChild.remove();
+}
+
+function resetSnapshots() {
+  snapshots.project++;
+  snapshots.current = snapshots.change = snapshots.generation = snapshots.key = null;
+  compareFiles.value = 'preview';
+  outputLog.replaceChildren();
+}
+
+function trackConfiguration() {
+  const state = projectObject();
+  delete state.saved;
+  const key = JSON.stringify(state);
+  if (key === snapshots.key) return;
+  snapshots.change = snapshots.current;
+  const missing = !generatorOption('pin_map_only') && pioTarget().missing;
+  snapshots.current = missing ? null : pmFileList();
+  snapshots.key = key;
+  logOutput(missing ? `Preview unavailable: ${missing}` :
+    snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
+}
+
+function rememberGeneration(files, project) {
+  if (project !== snapshots.project) return;
+  snapshots.generation = files;
+  logOutput(`Generated ${files.length} files`);
+  renderProjectManager();
+}
+
+function maximizeDock(full) {
+  dock.classList.toggle('maximized', full);
+  const button = document.getElementById('dock-expand');
+  button.textContent = full ? 'Restore' : 'Maximize';
+  button.setAttribute('aria-pressed', String(full));
+}
+
+function showDock(panel) {
+  dock.dataset.open = panel;
+  document.getElementById('dock-body').hidden = !panel;
+  if (!panel) maximizeDock(false);
+  for (const el of dock.querySelectorAll('[data-content]')) el.hidden = el.dataset.content !== panel;
+  for (const b of dock.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', String(b.dataset.panel === panel));
+  document.getElementById('issues-btn').setAttribute('aria-expanded', String(panel === 'problems'));
+  const home = document.getElementById(panel === 'code' ? 'code-home' : 'preview-home');
+  home.appendChild(document.getElementById('preview'));
+  renderProjectManager();
+}
+
+document.getElementById('preview-home').appendChild(document.getElementById('preview'));
+for (const b of dock.querySelectorAll('[data-panel]')) {
+  b.onclick = () => showDock(dock.dataset.open === b.dataset.panel ? '' : b.dataset.panel);
+}
+document.getElementById('dock-close').onclick = () => showDock('');
+document.getElementById('dock-expand').onclick = () => {
+  if (!dock.dataset.open) showDock('problems');
+  maximizeDock(!dock.classList.contains('maximized'));
+};
+compareFiles.onchange = renderProjectManager;
+
+// Show one replacement range, trimming common lines without a quadratic diff on large reports.
+function fileDiff(file) {
+  const base = snapshots[compareFiles.value]?.find(f => f.path === file.path);
+  if (!base) return '<div class="empty">No snapshot for this file in this project.</div>';
+  if (base.text === file.text) return '<div class="empty">No changes in this file.</div>';
+  const before = base.text.split('\n'), after = file.text.split('\n');
+  let start = 0, end = 0;
+  const limit = Math.min(before.length, after.length);
+  while (start < limit && before[start] === after[start]) start++;
+  while (end < limit - start && before[before.length - end - 1] === after[after.length - end - 1]) end++;
+  const rows = (lines, kind, sign) => lines.slice(start, lines.length - end).map((line, i) =>
+    `<tr class="${kind}"><td class="ln">${start + i + 1}</td><td>${sign} ${esc(line)}</td></tr>`).join('');
+  return `<table><tbody>${rows(before, 'deleted', '-')}${rows(after, 'added', '+')}</tbody></table>`;
+}
+
+function findCode() {
+  const query = document.getElementById('code-find').value.trim().toLowerCase();
+  const matches = [...document.querySelectorAll('#pm-code tr')].filter(row =>
+    query && row.lastElementChild.textContent.toLowerCase().includes(query));
+  const old = document.querySelector('#pm-code .match');
+  old?.classList.remove('match');
+  if (!matches.length) { toast('No matching code in this view'); return; }
+  const next = matches[(matches.indexOf(old) + 1) % matches.length];
+  next.classList.add('match');
+  next.scrollIntoView?.({ block: 'center' });
+}
+document.getElementById('code-next').onclick = findCode;
+document.getElementById('code-find').onkeydown = e => { if (e.key === 'Enter') findCode(); };
+document.getElementById('code-device').onclick = () => {
+  if (!S.sel) { toast('Select a peripheral first'); return; }
+  const source = snapshots.current?.find(f => f.name.endsWith('.c') && f.text.includes(S.sel));
+  if (!source) { toast(`No generated C for ${S.sel}`); return; }
+  PM.pick = source.path;
+  compareFiles.value = 'preview';
+  renderProjectManager();
+  document.getElementById('code-find').value = S.sel;
+  findCode();
+};
 // ---------- 7c. keyboard shortcuts -------------------------------------------
 // Read off the handlers themselves, not from memory: every row below is a key this
 // file actually binds. Press ? to see it.
@@ -57863,6 +58024,7 @@ function renderAll(fit) {
   if (!firstRender && !fit) { PROJECT.dirty = true; }
   firstRender = false; updateCrumb();
   compute();
+  trackConfiguration();
   syncShellSelectors();
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
@@ -57887,6 +58049,8 @@ window.addEventListener('keydown', e => {
 });
 
 document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
+  maximizeDock(false);
+  if (b.dataset.view === 'pm' && dock.dataset.open === 'code') showDock('');
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
   document.querySelectorAll('.tab[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
@@ -57918,8 +58082,7 @@ document.getElementById('fileinput').onchange = e => {
       registerMcuFile(t); openMcu(t);
       if (![...ms.options].some(o => o.value === M.mcu.name)) { const o = document.createElement('option'); o.value = o.textContent = M.mcu.name; ms.appendChild(o); }
       ms.value = M.mcu.name;
-      setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false });
-      updateCrumb(); toast(`Loaded ${f.name}`);
+      toast(`Loaded ${f.name}`);
     } catch (err) { alert('Could not load: ' + err.message); }
   });
   e.target.value = '';
@@ -57933,7 +58096,7 @@ document.getElementById('m-keys').onclick = openKeysHelp;
 document.getElementById('m-help').onclick = () => alert('WCHCube\n\n• Click a pin → choose a GPIO mode or an alternate function.\n• Right-click a pin → user label, reset, copy name.\n• Arrow keys move between pins, Enter opens the picker, L sets a label, Del resets.\n• "Only modified" hides every pin without a signal or a label.\n• Left tree → configure peripheral modes and AFIO remap; the orange badge counts conflicts.\n• Orange pin = two signals want the same pin. Click a signal in the banner to jump to its peripheral.\n• ⊘ = peripheral has no usable pin mapping on this package.\n• Open MCU file… loads any YAML in the same format as data/mcus/*.yaml.');
 const ms = document.getElementById('mcusel');
 for (const k of Object.keys(MCU_FILES)) { const o = document.createElement('option'); o.value = k; o.textContent = k; ms.appendChild(o); }
-ms.onchange = () => { openMcu(MCU_FILES[ms.value]); setProject({ name: `${ms.value}_${S.pkg}`, variant: null, dirty: false }); updateCrumb(); };
+ms.onchange = () => openMcu(MCU_FILES[ms.value]);
 /**
  * Which part opens on a cold start. It used to be whichever name sorted first, which
  * made it CH32V005 — a part DERIVED from CH32V006 through `inherits:`, with TKEY and
@@ -57954,7 +58117,6 @@ function defaultMcuName() {
     || names[0];
 }
 openMcu(MCU_FILES[defaultMcuName()]);
-setProject({ name: `${M.mcu.name}_${S.pkg}`, dirty: false }); updateCrumb();
 </script>
 </body>
 </html>

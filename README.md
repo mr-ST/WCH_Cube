@@ -61,6 +61,13 @@ button mirrors the package for PCB inspection. **BOTTOM VIEW** marks the mirrore
 Opening a project restores Top at 0°. The interactive pin card shows the physical pad number;
 standalone SVG exports use native tooltips instead.
 
+The bottom panel provides **Problems**, **Output** and **Code**. Filter problems by severity
+or text and select the owning device. The code viewer is shared with Project Settings.
+Compare the selected file with **Last change** or **Last generation**. A diff shows the
+range from the first to the last changed line. Snapshots are in memory, not in the saved
+project. Browser ZIP generation records the snapshot when the download starts, not when
+the browser finishes saving it.
+
 **Configuration** — the chip drawn to scale for the package, the peripheral tree, and
 the GPIO table. Hovering a peripheral says what its name stands for (`SDIO` → *SD input/output
 interface*) and selecting it describes what that kind of block does; hovering a pin says what

@@ -92,7 +92,14 @@ document.getElementById('m-redo').onclick = () => runHistory(true);
   });
 })();
 
-// Global issues summary button and popover.
+function filterIssues() {
+  const severity = document.getElementById('issue-severity').value;
+  const query = document.getElementById('issue-query').value.trim().toLowerCase();
+  for (const row of document.querySelectorAll('#issues-pop .iss-row')) {
+    row.hidden = (severity && !row.classList.contains(severity)) || !row.textContent.toLowerCase().includes(query);
+  }
+}
+document.querySelector('#issues-pop .iss-head').addEventListener('input', filterIssues);
 function renderIssuesBar() {
   const btn = document.getElementById('issues-btn');
   const pop = document.getElementById('issues-pop');
@@ -105,8 +112,7 @@ function renderIssuesBar() {
   const nWarn = resWarns.length;
   if (!nConf && !nWarn) {
     btn.hidden = true;
-    btn.setAttribute('aria-expanded', 'false');
-    pop.hidden = true;
+    pop.querySelector('.iss-list').textContent = 'No configuration problems.';
     return;
   }
   const parts = [];
@@ -114,7 +120,7 @@ function renderIssuesBar() {
   if (nWarn) parts.push(`${nWarn} warning${nWarn > 1 ? 's' : ''}`);
   btn.hidden = false;
   btn.className = `issues-btn ${nConf ? 'bad' : 'warn'}`;
-  btn.textContent = `\u26a0 ${parts.join(' \u00b7 ')}`;
+  btn.textContent = `Problems: ${parts.join(' \u00b7 ')}`;
   btn.title = 'Show all configuration conflicts and warnings';
 
   const rows = [];
@@ -127,28 +133,26 @@ function renderIssuesBar() {
     const bad = iss.severity === 'conflict';
     const owners = [...new Set(iss.owners || [])];
     const jump = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
-    const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}">${esc(iss.fix.label || 'Fix')}</button>` : '';
+    const local = owners.length === 1 && ['param', 'channelParam'].includes(iss.fix?.op);
+    const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}" data-review="${!local}">${local ? esc(iss.fix.label || 'Fix') : 'Review…'}</button>` : '';
     rows.push(`<div class="iss-row ${bad ? 'bad' : 'warn'}"><span class="iss-ico" aria-hidden="true">${bad ? '\u26d4' : '\u26a0'}</span><span class="iss-txt">${esc(iss.text)}</span><span class="iss-act">${fix}${jump}</span></div>`);
   });
-  pop.innerHTML = `<div class="iss-head"><b>Configuration issues (${nConf + nWarn})</b><button type="button" class="iss-close" aria-label="Close issues">\u2715</button></div><div class="iss-list">${rows.join('')}</div>`;
+  pop.querySelector('.iss-list').innerHTML = rows.join('');
+  filterIssues();
 }
 (() => {
   const btn = document.getElementById('issues-btn');
   const pop = document.getElementById('issues-pop');
   if (!btn || !pop) return;
-  const closePop = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-  btn.onclick = ev => {
-    ev.stopPropagation();
-    const open = pop.hidden;
-    pop.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-  };
+  btn.onclick = () => showDock('problems');
   pop.onclick = ev => {
-    if (ev.target.closest('.iss-close')) { closePop(); return; }
     const fixBtn = ev.target.closest('button[data-iss-fix]');
     if (fixBtn) {
       const iss = (E.resourceIssues || [])[Number(fixBtn.dataset.issFix)];
-      if (iss && iss.fix) { applyFix(iss.fix); renderAll(); }
+      if (iss && iss.fix) {
+        if (fixBtn.dataset.review === 'true' && !confirm(`${(iss.owners || []).join(', ')}\n${iss.text}\n\n${iss.fix.label}\nApply this change?`)) return;
+        applyFix(iss.fix); renderAll();
+      }
       return;
     }
     const jumpBtn = ev.target.closest('button[data-iss-jump]');
@@ -158,17 +162,13 @@ function renderIssuesBar() {
         const pinTab = document.querySelector('.tab[data-view="pinout"]');
         if (pinTab && !pinTab.classList.contains('active')) pinTab.click();
         S.sel = pid;
-        closePop();
+        maximizeDock(false);
+        if (document.getElementById('view-pinout').classList.contains('expanded')) document.getElementById('expand-pin').click();
         renderAll();
+        document.querySelector('#mode input[data-c], #mode select[data-s]')?.focus();
       }
     }
   };
-  document.addEventListener('click', ev => {
-    if (!pop.hidden && !pop.contains(ev.target) && ev.target !== btn) closePop();
-  });
-  document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && !pop.hidden) closePop();
-  });
 })();
 
 (() => {

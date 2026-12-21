@@ -54,13 +54,14 @@ function complaintsByFile(files) {
 
 function renderProjectManager() {
   const view = document.getElementById('view-pm');
-  if (!view || !view.classList.contains('active')) return;   // hidden: nothing to measure, nothing to paint
-  const files = pmFileList();
+  if (!view.classList.contains('active') && dock.dataset.open !== 'code') return;
+  const files = snapshots.current || [];
   const flags = complaintsByFile(files);
   if (!files.some(f => f.path === PM.pick)) PM.pick = files.length ? files[0].path : null;
-  renderPmConfig(files);
+  if (view.classList.contains('active')) renderPmConfig(files);
   renderPmFiles(files, flags);
   renderPmCode(files.find(f => f.path === PM.pick) || null, flags);
+  if (!snapshots.current) document.getElementById('pm-code').textContent = pioTarget().missing;
 }
 
 function renderPmConfig(files) {
@@ -136,7 +137,7 @@ function renderPmConfig(files) {
   const box = document.getElementById('pm-config');
   box.innerHTML = h;
   const name = box.querySelector('#pm-name');
-  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); updateCrumb(); renderProjectManager(); };
+  name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled', dirty: true }); updateCrumb(); trackConfiguration(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
     cb.checked ? PM.skip.delete(cb.dataset.pmfile) : PM.skip.add(cb.dataset.pmfile);
     renderProjectManager();
@@ -388,6 +389,11 @@ function renderPmCode(file, flags) {
   head.querySelector('#pm-copy').onclick = () => pmCopy(file);
   const printBtn = head.querySelector('#pm-print');
   if (printBtn) printBtn.onclick = () => printPinout(file);
+  if (compareFiles.value !== 'preview') {
+    code.innerHTML = fileDiff(file);
+    code.scrollTop = 0;
+    return;
+  }
   const note = errs ? `<div class="pmnote bad">${errs} <code>#error</code> line${errs === 1 ? '' : 's'} — <b>this file will not compile as it stands.</b>`
     + ` The generator says so rather than emitting code for a configuration it cannot express. The line${errs === 1 ? ' is' : 's are'} marked below.</div>`
     : todos ? `<div class="pmnote warn">${todos} TODO section${todos === 1 ? '' : 's'} — the generator could not work something out and said so instead of emitting plausible-looking bits.`
@@ -398,8 +404,9 @@ function renderPmCode(file, flags) {
   // banner counted a line the table was not marking.)
   code.innerHTML = note + '<table><tbody>' + lines.map((l, i) => {
     const k = marks[i + 1];
+    const text = file.language === 'c' ? esc(l).replace(/\b(void|const|static|int|return|if|while|uint32_t)\b/g, '<b>$1</b>') : esc(l);
     return `<tr${k ? ` class="${attr(k)}"` : ''}${k ? ` id="pm-l${i + 1}"` : ''}>`
-      + `<td class="ln">${i + 1}</td><td>${esc(l) || '&nbsp;'}</td></tr>`;
+      + `<td class="ln">${i + 1}</td><td>${text || '&nbsp;'}</td></tr>`;
   }).join('') + '</tbody></table>';
   // Land on the first complaint if it is below the fold - an #error 400 lines down a
   // file nobody scrolled is how a wrong identifier ships. Only if it is below the fold:
@@ -484,6 +491,7 @@ function zipOf(entries) {
  */
 window.generateProjectFiles = () => pmProjectFiles();
 async function pmGenerate() {
+  const project = snapshots.project;
   const name = pmFolderName();
   const files = pmFileList().filter(f => !PM.skip.has(f.path));
   if (!files.length) { toast('Nothing selected to generate'); return; }
@@ -497,6 +505,7 @@ async function pmGenerate() {
       const res = await window.desktopWriteProject(name, flat);
       if (!res) return;                                  // the user cancelled the picker
       pmShowWritten(res.root, res.written);
+      rememberGeneration(flat, project);
       toast(`Wrote ${res.written.length} file(s)${warn}`);
     } catch (e) { toast(String(e && e.message ? e.message : e)); }
     return;
@@ -515,6 +524,7 @@ async function pmGenerate() {
       const root = await PM.outDir.getDirectoryHandle(name, { create: true });
       const written = await pmWriteToDir(root, flat);
       pmShowWritten(`${PM.outDir.name}/${name}`, written, { nameOnly: true });
+      rememberGeneration(flat, project);
       toast(`Wrote ${written.length} file(s) to ${PM.outDir.name}/${name}${warn}`);
     } catch (e) { toast(`Could not write the project: ${e && e.message ? e.message : e}`); }
     return;
@@ -524,6 +534,7 @@ async function pmGenerate() {
   a.href = URL.createObjectURL(zipOf(flat.map(f => ({ path: `${name}/${f.path}`, text: f.text }))));
   a.download = `${name}.zip`;
   a.click();
+  rememberGeneration(flat, project);
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast(`Downloaded ${name}.zip — ${files.length} file(s)${warn}`);
 }

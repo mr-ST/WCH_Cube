@@ -1,0 +1,107 @@
+const dock = document.getElementById('dock');
+const compareFiles = document.getElementById('compare');
+const outputLog = document.getElementById('output-log');
+const snapshots = { current: null, change: null, generation: null, key: null, project: 0 };
+
+function logOutput(message) {
+  const line = document.createElement('div');
+  line.textContent = `${new Date().toLocaleTimeString()}  ${message}`;
+  outputLog.prepend(line);
+  if (outputLog.childElementCount > 200) outputLog.lastElementChild.remove();
+}
+
+function resetSnapshots() {
+  snapshots.project++;
+  snapshots.current = snapshots.change = snapshots.generation = snapshots.key = null;
+  compareFiles.value = 'preview';
+  outputLog.replaceChildren();
+}
+
+function trackConfiguration() {
+  const state = projectObject();
+  delete state.saved;
+  const key = JSON.stringify(state);
+  if (key === snapshots.key) return;
+  snapshots.change = snapshots.current;
+  const missing = !generatorOption('pin_map_only') && pioTarget().missing;
+  snapshots.current = missing ? null : pmFileList();
+  snapshots.key = key;
+  logOutput(missing ? `Preview unavailable: ${missing}` :
+    snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
+}
+
+function rememberGeneration(files, project) {
+  if (project !== snapshots.project) return;
+  snapshots.generation = files;
+  logOutput(`Generated ${files.length} files`);
+  renderProjectManager();
+}
+
+function maximizeDock(full) {
+  dock.classList.toggle('maximized', full);
+  const button = document.getElementById('dock-expand');
+  button.textContent = full ? 'Restore' : 'Maximize';
+  button.setAttribute('aria-pressed', String(full));
+}
+
+function showDock(panel) {
+  dock.dataset.open = panel;
+  document.getElementById('dock-body').hidden = !panel;
+  if (!panel) maximizeDock(false);
+  for (const el of dock.querySelectorAll('[data-content]')) el.hidden = el.dataset.content !== panel;
+  for (const b of dock.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', String(b.dataset.panel === panel));
+  document.getElementById('issues-btn').setAttribute('aria-expanded', String(panel === 'problems'));
+  const home = document.getElementById(panel === 'code' ? 'code-home' : 'preview-home');
+  home.appendChild(document.getElementById('preview'));
+  renderProjectManager();
+}
+
+document.getElementById('preview-home').appendChild(document.getElementById('preview'));
+for (const b of dock.querySelectorAll('[data-panel]')) {
+  b.onclick = () => showDock(dock.dataset.open === b.dataset.panel ? '' : b.dataset.panel);
+}
+document.getElementById('dock-close').onclick = () => showDock('');
+document.getElementById('dock-expand').onclick = () => {
+  if (!dock.dataset.open) showDock('problems');
+  maximizeDock(!dock.classList.contains('maximized'));
+};
+compareFiles.onchange = renderProjectManager;
+
+// Show one replacement range, trimming common lines without a quadratic diff on large reports.
+function fileDiff(file) {
+  const base = snapshots[compareFiles.value]?.find(f => f.path === file.path);
+  if (!base) return '<div class="empty">No snapshot for this file in this project.</div>';
+  if (base.text === file.text) return '<div class="empty">No changes in this file.</div>';
+  const before = base.text.split('\n'), after = file.text.split('\n');
+  let start = 0, end = 0;
+  const limit = Math.min(before.length, after.length);
+  while (start < limit && before[start] === after[start]) start++;
+  while (end < limit - start && before[before.length - end - 1] === after[after.length - end - 1]) end++;
+  const rows = (lines, kind, sign) => lines.slice(start, lines.length - end).map((line, i) =>
+    `<tr class="${kind}"><td class="ln">${start + i + 1}</td><td>${sign} ${esc(line)}</td></tr>`).join('');
+  return `<table><tbody>${rows(before, 'deleted', '-')}${rows(after, 'added', '+')}</tbody></table>`;
+}
+
+function findCode() {
+  const query = document.getElementById('code-find').value.trim().toLowerCase();
+  const matches = [...document.querySelectorAll('#pm-code tr')].filter(row =>
+    query && row.lastElementChild.textContent.toLowerCase().includes(query));
+  const old = document.querySelector('#pm-code .match');
+  old?.classList.remove('match');
+  if (!matches.length) { toast('No matching code in this view'); return; }
+  const next = matches[(matches.indexOf(old) + 1) % matches.length];
+  next.classList.add('match');
+  next.scrollIntoView?.({ block: 'center' });
+}
+document.getElementById('code-next').onclick = findCode;
+document.getElementById('code-find').onkeydown = e => { if (e.key === 'Enter') findCode(); };
+document.getElementById('code-device').onclick = () => {
+  if (!S.sel) { toast('Select a peripheral first'); return; }
+  const source = snapshots.current?.find(f => f.name.endsWith('.c') && f.text.includes(S.sel));
+  if (!source) { toast(`No generated C for ${S.sel}`); return; }
+  PM.pick = source.path;
+  compareFiles.value = 'preview';
+  renderProjectManager();
+  document.getElementById('code-find').value = S.sel;
+  findCode();
+};

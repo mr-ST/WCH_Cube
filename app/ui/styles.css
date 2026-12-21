@@ -29,7 +29,7 @@
   body{font-variant-numeric:tabular-nums}
   .params input[type=number],.params .val,code,pre{font-family:var(--mono)}
   button{cursor:pointer}
-  .app{display:grid;grid-template-rows:36px 38px minmax(0,1fr);grid-template-columns:minmax(0,1fr);height:100%}
+  .app{display:grid;grid-template-rows:36px 38px minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);height:100%}
 
   /* ---- menu bar ----
      Everything in this bar is nowrap and flex:0 0 auto on purpose. It used to be
@@ -84,8 +84,23 @@
   .issues-btn.bad{background:var(--bad)}
   .issues-btn.warn{background:#b4690e}
   .issues-btn:hover{filter:brightness(1.1)}
-  .issues-pop{position:fixed;top:58px;right:12px;width:min(560px,calc(100vw - 24px));max-height:60vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 8px 24px rgba(0,0,0,.22);z-index:45;color:var(--text)}
-  .issues-pop[hidden]{display:none}
+  #dock{grid-row:4;background:var(--panel);border-top:1px solid var(--line);min-width:0}
+  #dock.maximized{position:fixed;inset:74px 0 0;z-index:20}
+  .dockbar,.preview-bar{display:flex;align-items:center;gap:5px;height:30px;padding:2px 8px;background:var(--bar);border-bottom:1px solid var(--line)}
+  .dockbar button,.preview-bar button{background:none;color:var(--text);font-size:12px;border:0;padding:3px 8px}
+  .dockbar button:hover,.preview-bar button:hover,.dockbar [aria-pressed=true]{color:var(--link);background:var(--blue-pale)}
+  #dock-expand{margin-left:auto}
+  #dock-body{height:clamp(140px,27vh,390px);overflow:auto}
+  #dock.maximized #dock-body{height:calc(100% - 30px)}
+  #dock [hidden]{display:none}
+  #output-log{font:12px/1.6 var(--mono);padding:5px 10px;white-space:pre-wrap}
+  #code-home,#preview-home{height:100%;min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr)}
+  #preview{min-height:0}
+  .preview-bar :is(input,select),.iss-head :is(input,select){padding:2px 6px;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  .pmcode .added{color:var(--ok-ink)}
+  .pmcode .deleted{color:var(--bad);background:var(--bad-bg)}
+  .pmcode .match{background:var(--blue-pale)}
+  .pmcode b{color:var(--link)}
   .iss-head{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--tab-off);border-bottom:1px solid var(--line);font-size:12px}
   .iss-close{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;padding:0 4px}
   .iss-close:hover{color:var(--ink-strong)}
