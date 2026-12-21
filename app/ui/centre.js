@@ -60,11 +60,19 @@ const engineNvicVectors = () => (hasNvic() ? nvicVectors() : []);
 const engineDmaRequests = () => (hasDma() ? dmaRequests() : []);
 const tabsFor = pid => (!pid ? [] : CTABS.filter(t => { try { return t.has(pid); } catch (e) { return false; } }));
 let ctab = 'gpio';
+const inspectorTabs = new Map();
+let inspectorDevice;
 function renderCtabs(pid) {
   const bar = document.getElementById('ctabs');
   const tabs = tabsFor(pid);
-  // The selected tab has to survive selecting another peripheral, but only if that
-  // peripheral has it; otherwise fall to the first one it does have.
+  if (inspectorDevice !== pid) {
+    inspectorDevice = pid;
+    ctab = inspectorTabs.get(pid) || 'param';
+    document.getElementById('param-search').value = '';
+    document.getElementById('param-modified').checked = false;
+    document.getElementById('mode').scrollTop = 0;
+    document.getElementById('cbody').scrollTop = 0;
+  }
   if (!tabs.some(t => t.id === ctab)) ctab = tabs.length ? tabs[0].id : null;
   // Four tabs of CubeMX's full names need ~536 px and the centre column is ~440 px at
   // 1280, so they wrapped to two lines. The word "Settings" is the same on all four and
@@ -82,8 +90,44 @@ function renderCtabs(pid) {
 }
 document.getElementById('ctabs').addEventListener('click', e => {
   const b = e.target.closest('.ctab'); if (!b) return;
-  ctab = b.dataset.ctab; renderCentre();
+  ctab = b.dataset.ctab;
+  inspectorTabs.set(S.sel, ctab);
+  renderCentre();
 });
+
+function filterParameters() {
+  const query = document.getElementById('param-search').value.trim().toLowerCase();
+  const modified = document.getElementById('param-modified').checked;
+  for (const table of document.querySelectorAll('#cbody table.params tbody')) {
+    let group, closed = false;
+    for (const row of table.rows) {
+      if (row.classList.contains('grp')) {
+        group = row;
+        closed = !query && !modified && paramsClosed.has(row.dataset.grp);
+        row.hidden = true;
+        row.classList.toggle('closed', closed);
+        row.tabIndex = 0;
+        row.setAttribute('aria-expanded', String(!closed));
+      } else {
+        const match = (!modified || row.classList.contains('mod')) && row.cells[0].textContent.toLowerCase().includes(query);
+        if (group && match) group.hidden = false;
+        row.hidden = !match || closed;
+      }
+    }
+  }
+}
+document.getElementById('param-filter').addEventListener('input', filterParameters);
+function describeParameter(e) {
+  const row = e.target.closest('tr');
+  if (!row || row.classList.contains('grp') || ctab !== 'param') return;
+  const field = row.querySelector('input[type=number]');
+  const range = field?.min && field.max ? `${field.min} … ${field.max}` : '';
+  const note = row.querySelector('.pnote')?.textContent;
+  const label = [...row.cells[0].childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+  document.querySelector('#description div').textContent = [label, range, note].filter(Boolean).join(' · ');
+}
+document.getElementById('cbody').addEventListener('focusin', describeParameter);
+document.getElementById('cbody').addEventListener('click', describeParameter);
 
 // conflict banner: every claimant is a link that jumps to its peripheral
 function conflictBanner() {
@@ -267,6 +311,8 @@ function renderCentre() {
     : 'Select a peripheral')
     + conflictBanner() + resourceBanner() + constraintBanner();
   renderCtabs(pid);
+  document.getElementById('param-filter').hidden = true;
+  document.getElementById('description').hidden = true;
   if (!pid) {
     mode.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick a peripheral on the left, or click a pin on the chip.</div>';
     body.innerHTML = gpioTable([...new Set([...Object.keys(E.pins), ...Object.keys(S.gpio).filter(p => userLabel(p) && pinExists(p))])]);
@@ -373,5 +419,11 @@ function renderCentre() {
         : ctab === 'dma' ? dmaTable(pid)
           : dmaCtl ? '' : nothing;
   if (dmaCtl) body.innerHTML += dmaChannelTable(dmaCtl);
+  if (ctab === 'param' && body.querySelector('table.params')) {
+    document.getElementById('param-filter').hidden = false;
+    document.getElementById('description').hidden = false;
+    document.querySelector('#description div').textContent = mode.querySelector('.pi-what')?.textContent || 'Select a parameter for details.';
+    filterParameters();
+  }
 }
 

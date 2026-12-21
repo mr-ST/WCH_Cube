@@ -32,6 +32,24 @@ import { skip } from '../../tests/lib/harness.js';
 const WHY = 'no Chrome or Edge on this machine (set WCHCUBE_BROWSER to one)';
 const PARTS = () => mcuNames().filter(n => !/DUMMY/i.test(n));
 
+test('H417 ADC channel labels clear the mode selector, adjacent groups and warnings', async () => {
+  if (!browserAvailable()) return skip(WHY);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES.CH32H417); setSetting('ADC1','Mode','Independent'); selectPeripheral('ADC1');`);
+    for (const [width, height, zoom] of [[1280, 720, 1.25], [2560, 1080, 1]]) {
+      await page.viewport(width, height, zoom);
+      const result = await page.eval(`
+        const mode = document.getElementById('mode');
+        const boxes = Array.from(mode.querySelectorAll('select,.checks label,.issue'), n => n.getBoundingClientRect());
+        return [mode.querySelectorAll('.checks input').length,
+          boxes.every((a, i) => a.height > 0 && boxes.slice(i + 1).every(b =>
+            a.bottom <= b.top || a.right <= b.left || b.right <= a.left))];
+      `);
+      assert.deepEqual(result, [36, true], 'ADC1 at ' + width);
+    }
+  });
+});
+
 /**
  * Walk EVERY peripheral of the loaded part and report, for each, any element that
  * scrolls in one axis with content that does not fit it, plus any child of `#mode` that

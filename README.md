@@ -52,6 +52,10 @@ configure it or an underlined value to edit in place. Enter commits a number and
 cancels. A timer frequency target adjusts the prescaler and period together. The Active,
 Modified and Issues filters distinguish enabled devices from non-default settings and warnings.
 
+The inspector remembers the selected tab per device. On the Parameter tab, filter by name
+or show only modified fields. Search includes collapsed groups. Focus a field for its
+description and numeric range. Regular and injected ADC channels have separate full-width groups.
+
 **Configuration** — the chip drawn to scale for the package, the peripheral tree, and
 the GPIO table. Hovering a peripheral says what its name stands for (`SDIO` → *SD input/output
 interface*) and selecting it describes what that kind of block does; hovering a pin says what
