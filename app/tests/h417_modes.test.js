@@ -1,5 +1,23 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 shares each EXTI line across ports and separates the two vector groups', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  const groups = () => {
+    e.compute();
+    return e.nvicVectors().filter(v => v.lines && v.available).map(v => v.name).sort();
+  };
+  e.assignSignal('PA7', { gpio: 'GPIO_EXTI' });
+  assert.deepEqual(groups(), ['EXTI7_0']);
+  e.assignSignal('PB7', { gpio: 'GPIO_EXTI' });
+  e.assignSignal('PA8', { gpio: 'GPIO_EXTI' });
+  assert.deepEqual(groups(), ['EXTI15_8', 'EXTI7_0']);
+  assert.ok(e.E.resourceIssues.some(i => i.kind === 'exti' && i.line === 'EXTI7'));
+  e.resetPin('PA7');
+  e.resetPin('PB7');
+  assert.deepEqual(groups(), ['EXTI15_8']);
+  assert.ok(!e.E.resourceIssues.some(i => i.kind === 'exti'));
+});
+
 test('H417 project round trip keeps EXTI inputs, trigger and both interrupt groups', () => {
   const e = fresh('CH32H417', 'QFN128');
   for (const pin of ['PB0', 'PA8']) e.assignSignal(pin, { gpio: 'GPIO_EXTI' });
