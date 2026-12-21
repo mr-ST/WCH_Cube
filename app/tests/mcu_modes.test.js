@@ -131,6 +131,27 @@ test('X035 never enters STOP at startup and only sets a requested PVD threshold'
   assert.doesNotMatch(init(e, 'PWR'), /PWR_PVDLevelConfig/);
 });
 
+test('V00x sets PVD before enabling detection and reports applicable firmware steps', () => {
+  for (const part of parts.filter(p => p.startsWith('CH32V'))) {
+    const e = fresh(part);
+    e.setSetting('PWR', 'Power voltage detector (PVD)', 'Enable');
+    const body = init(e, 'PWR');
+    assert.match(body, /PWR_PVDLevelConfig\([^)]+\);\s*PWR_PVDCmd\(ENABLE\);/);
+    assert.ok(!e.E.resourceIssues.some(i => /Auto wake-up/.test(i.text)));
+    const level = e.paramDefs('PWR').find(d => d.key === 'pvd_level').options.at(-1);
+    e.setParam('PWR', 'pvd_level', level.name);
+    assert.ok(init(e, 'PWR').includes(part === 'CH32V003' ? 'PWR_PVDLevel_MODE7' : 'PWR_PVDLevel_3'));
+    e.setSetting('PWR', 'Power voltage detector (PVD)', 'Disable');
+    e.setSetting('PWR', 'Auto wake-up (AWU)', 'Enable');
+    assert.doesNotMatch(init(e, 'PWR'), /PWR_PVD/);
+    assert.ok(e.E.resourceIssues.some(i => /Auto wake-up prescaler.*Auto wake-up window/.test(i.text)));
+    const setting = e.M.peripherals.FLASH.settings[0];
+    e.setSetting('FLASH', setting.name, setting.choices[1].name);
+    e.compute();
+    assert.ok(e.E.resourceIssues.some(i => i.kind === 'manual' && /FLASH:.*Wait states/.test(i.text)));
+  }
+});
+
 test('an unresolved setting reports a data error without executing its SDK call', () => {
   const e = fresh('CH32X035');
   e.M.peripherals.PWR.params = e.M.peripherals.PWR.params.map(d =>
