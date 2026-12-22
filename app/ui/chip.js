@@ -34,7 +34,10 @@ function fitSvgTexts(root) {
 }
 // UI-only state. Never serialised into a .wchproj - the engine owns S, this is chrome.
 const U = { onlyMod: false, focus: null, prevConflicts: new Set(), autoFit: true, lastBox: null, clockPending: false,
-            cview: 'pinout', rot: 0, flip: false, hits: [], pick: -1 };
+            cview: 'pinout', rot: 0, flip: false, hits: [], pick: -1, pinLocks: new Set(), pinProject: null };
+
+// A guard against direct pinout edits, not a routing constraint on the engine.
+function pinLocked(pin) { return U.pinLocks.has(canon(pin)); }
 
 // userLabel() and pinModified() now live in app/engine/engine.js (AGENT-3's
 // 01:00Z handoff). pinModified() there canonicalises the pin, so the second name
@@ -125,6 +128,12 @@ const PIN_KIND = {
 };
 
 function renderChip() {
+  if (U.pinProject !== snapshots.project) {
+    U.pinProject = snapshots.project;
+    U.pinLocks.clear();
+    U.focus = null;
+    closePicker(); closeCtx();
+  }
   geom = layout();
   // The hover card is positioned against the page, so a repaint under the cursor would
   // leave it pointing at a pin that has moved or gone. Cheaper and more honest to drop
@@ -180,6 +189,8 @@ function renderChip() {
     }
   }
   const vert = p => p.side === 1 || p.side === 3;
+  const canvas = document.getElementById('canvas');
+  canvas.removeAttribute('aria-activedescendant');
   for (const p of geom.pins) {
     const grp = names[p.num]; if (!grp) continue;
     const name = grp[0], shown = grp.join('/');
@@ -189,7 +200,10 @@ function renderChip() {
     if (info) cls += ' ' + info.state;
     if (info && info.state === 'conflict' && fresh.has(name)) cls += ' newconflict';
     if (S.selPin === name || info?.claims?.some(c => c.who === S.sel)) cls += ' selected';
-    if (U.focus === name) cls += ' focused';
+    if (U.focus === name && !canvas.hasAttribute('aria-activedescendant')) {
+      cls += ' focused';
+      canvas.setAttribute('aria-activedescendant', `pad-${p.num}`);
+    }
     if (hidden) cls += ' dim';
     const w = p.w, h = p.h;                      // set in layout(), so rotation carries it
     // Keep the accessible name here. Only the standalone export needs a native tooltip.
@@ -198,8 +212,9 @@ function renderChip() {
       ...grp.map(n => (M.pins[n] || {}).notes).filter(Boolean),
       info ? `Currently: ${info.label}${info.state === 'conflict' ? ' (CONFLICT)' : ''}` : (t === 'io' ? 'Unassigned' : ''),
       ul ? `Label: "${ul}"` : '',
+      pinLocked(name) ? 'Pinout edits locked' : '',
     ].filter(Boolean).join('\n');
-    g.push(`<g class="${cls}" data-pin="${esc(name)}" data-num="${p.num}" role="${t === 'io' ? 'button' : 'img'}" aria-label="${attr(tip)}">`);
+    g.push(`<g class="${cls}" id="pad-${p.num}" data-pin="${attr(name)}" data-num="${p.num}" role="${t === 'io' ? 'button' : 'img'}" aria-label="${attr(tip)}">`);
     g.push(`<rect x="${p.x}" y="${p.y}" width="${w}" height="${h}" rx="2"/>`);
     const cx = p.x + w / 2, cy = p.y + h / 2;
     // Never below MIN_FS here: a name shrunk to 6 px is not readable, so the fitting
@@ -214,11 +229,14 @@ function renderChip() {
     const numPos = p.side === 0 ? [p.x - 8, cy + 3, 'end'] : p.side === 2 ? [p.x + w + 8, cy + 3, 'start'] : null;
     if (numPos) g.push(`<text class="pinnum" x="${numPos[0]}" y="${numPos[1]}" text-anchor="${numPos[2]}">${p.num}</text>`);
     else g.push(`<text class="pinnum" transform="translate(${cx + 2.5},${p.side === 3 ? p.y - 6 : p.y + h + 6}) rotate(-90)" text-anchor="${p.side === 3 ? 'start' : 'end'}">${p.num}</text>`);
-    g.push('</g>');
+    // Extend the hit area over the pin number without changing the fitted bounds.
+    const nx = p.x - (p.side === 0 ? 22 : 0), ny = p.y - (p.side === 3 ? 22 : 0);
+    g.push(`<path fill="transparent" d="M${nx} ${ny}h${w + (vert(p) ? 0 : 22)}v${h + (vert(p) ? 22 : 0)}H${nx}Z"/></g>`);
     // One label line per pin: "SIGNAL \u00b7 user_label". One line is the only shape that
     // cannot collide with the neighbouring pin's label at any pitch.
     if ((info || ul) && !hidden) {
       const lc = 'siglabel' + (info && info.state === 'conflict' ? ' conflict' : '');
+      g.push(`<g data-pad="${p.num}" cursor="pointer">`);
       // `data-test="pin-user-label"` is a TEST CONTRACT, not a styling hook - QA plants
       // a mutation against it (agents/BOARD.md 2026-09-13, "features > a user label set
       // on a pin shows on the chip and in the export" was the one gate on the
@@ -234,6 +252,7 @@ function renderChip() {
       if (p.side === 2) g.push(`<text class="${lc}" x="${p.x + w + off}" y="${cy + 4}" text-anchor="start">${txt}</text>`);
       if (p.side === 3) g.push(`<text class="${lc}" transform="translate(${cx + 4},${p.y - off}) rotate(-90)" text-anchor="start">${txt}</text>`);
       if (p.side === 1) g.push(`<text class="${lc}" transform="translate(${cx + 4},${p.y + h + off}) rotate(-90)" text-anchor="end">${txt}</text>`);
+      g.push('</g>');
     }
   }
   g.push('</g>');
@@ -352,26 +371,46 @@ function zoomAt(f, cx, cy) {
   S.panX = cx - (cx - S.panX) * nz / S.zoom; S.panY = cy - (cy - S.panY) * nz / S.zoom; S.zoom = nz; applyTransform();
 }
 
+function revealPin(name, search = false) {
+  const c = document.getElementById('canvas'), p = pinAt(canon(name));
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!p || !w || !h) return;
+  // Search makes a dense package legible. Arrow keys pan only when necessary.
+  const z = search ? Math.max(S.zoom, 1.5) : S.zoom;
+  const x = (p.x + p.w / 2) * z, y = (p.y + p.h / 2) * z;
+  if (!search && x + S.panX >= p.w * z / 2 && x + S.panX <= w - p.w * z / 2 &&
+      y + S.panY >= p.h * z / 2 && y + S.panY <= h - p.h * z / 2) return;
+  U.autoFit = false;
+  S.zoom = z;
+  S.panX = w / 2 - x;
+  S.panY = h / 2 - y;
+  applyTransform();
+}
+
 // pan / zoom / click
 (() => {
   const c = document.getElementById('canvas'); let drag = null;
+  const padAt = el => {
+    const label = el.closest?.('[data-pad]');
+    return label ? document.getElementById(`pad-${label.dataset.pad}`) : el.closest?.('.pin');
+  };
   c.addEventListener('mousedown', e => { if (e.button !== 0) return; drag = { x: e.clientX, y: e.clientY, px: S.panX, py: S.panY, moved: false }; });
   window.addEventListener('mousemove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; U.autoFit = false; c.classList.add('grabbing'); } S.panX = drag.px + dx; S.panY = drag.py + dy; applyTransform(); });
   window.addEventListener('mouseup', e => {
     if (!drag) return; const moved = drag.moved; drag = null; c.classList.remove('grabbing');
     if (moved) return;
-    const pinEl = e.target.closest && e.target.closest('.pin');
+    const pinEl = padAt(e.target);
     if (pinEl && c.contains(pinEl)) { U.focus = pinEl.dataset.pin; openPicker(pinEl.dataset.pin, e.clientX, e.clientY); } else closePicker();
   });
-  c.addEventListener('contextmenu', e => { const pinEl = e.target.closest('.pin'); if (!pinEl) return; e.preventDefault(); U.focus = pinEl.dataset.pin; openPinMenu(pinEl.dataset.pin, e.clientX, e.clientY); });
+  c.addEventListener('contextmenu', e => { const pinEl = padAt(e.target); if (!pinEl) return; e.preventDefault(); U.focus = pinEl.dataset.pin; openPinMenu(pinEl.dataset.pin, e.clientX, e.clientY); });
   c.addEventListener('wheel', e => { e.preventDefault(); const r = c.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  c.addEventListener('mouseover', e => { const p = e.target.closest('.pin'); if (p) { p.classList.add('hover'); showPinHover(p, e); } });
-  c.addEventListener('dblclick', e => { if (!e.target.closest('.pin')) fitChip(); });
-  c.addEventListener('mouseout', e => { const p = e.target.closest('.pin'); if (p) { p.classList.remove('hover'); hidePinHover(); } });
+  c.addEventListener('mouseover', e => { const p = padAt(e.target); if (p) { p.classList.add('hover'); showPinHover(p, e); } });
+  c.addEventListener('dblclick', e => { if (!padAt(e.target)) fitChip(); });
+  c.addEventListener('mouseout', e => { const p = padAt(e.target); if (p) { p.classList.remove('hover'); hidePinHover(); } });
   document.getElementById('z-in').onclick = () => zoomAt(1.25, c.clientWidth / 2, c.clientHeight / 2);
   document.getElementById('z-out').onclick = () => zoomAt(1 / 1.25, c.clientWidth / 2, c.clientHeight / 2);
   document.getElementById('z-fit').onclick = fitChip;
-  new ResizeObserver(() => { if (M) fitChip(); }).observe(c);
+  new ResizeObserver(() => { if (M && U.autoFit) fitChip(); }).observe(c);
 })();
 
 // ---------- pin hover card ----------------------------------------------------
@@ -412,6 +451,7 @@ function pinHoverHTML(pin, number = pinNum(pin)) {
       ? `<div class="as${info.state === 'conflict' ? ' bad' : ''}">Currently: ${esc(info.label)}${info.state === 'conflict' ? ' — CONFLICT' : ''}</div>`
       : `<div class="as">Unassigned</div>`;
     if (ul) h += `<div class="n">Label: ${esc(ul)}</div>`;
+    if (pinLocked(pin)) h += '<div class="n">Pinout edits locked</div>';
   }
   return h;
 }
@@ -442,23 +482,43 @@ function showPinHover(padElement, ev) {
 function hidePinHover() { const el = document.getElementById('pinhover'); if (el) { el.hidden = true; el.innerHTML = ''; } }
 
 // pin picker
+function highlightRoutes(opt) {
+  const choices = new Set();
+  if (opt?.periph) {
+    const pins = isAfMuxed(opt.periph)
+      ? signalPinOptions(opt.periph, opt.signal).map(o => o.pin)
+      : M.peripherals[opt.periph].remaps.map(r => r.pins[opt.signal]);
+    for (const n of pins) if (n && canon(n) !== S.selPin) choices.add(canon(n));
+  }
+  for (const p of svg.querySelectorAll('.pin')) p.classList.toggle('alternative', choices.has(p.dataset.pin));
+}
+
 function openPicker(pin, cx, cy) {
   closePicker();
   const t = pinType(pin);
   if (t !== 'io') { toast(`${pin}: ${t} pin (${(M.pins[pin] || {}).notes || 'fixed function'})`); return; }
-  S.selPin = pin;
+  U.focus = S.selPin = pin;
   const d = document.createElement('div'); d.className = 'picker'; d.id = 'picker';
+  d.setAttribute('role', 'dialog');
+  d.setAttribute('aria-labelledby', 'picker-title');
   const num = pinNum(pin), grp = groupOf(pin);
-  const cur = E.pins[canon(pin)];
-  let h = `<h4>${esc(grp.join(' / '))} <small>pin ${num}</small></h4>`;
-  if (grp.length > 1) h += `<div class="note" style="color:var(--bad)">${grp.join(' and ')} are shorted inside this package — one physical pin, never both outputs.</div>`;
-  for (const n of grp) if (M.pins[n] && M.pins[n].notes) h += `<div class="note">${n}: ${M.pins[n].notes}</div>`;
-  if (cur) h += `<div class="note" style="color:${cur.state === 'conflict' ? 'var(--bad)' : 'var(--ok)'}">Currently: ${cur.label}${cur.state === 'conflict' ? ' — CONFLICT' : ''}</div>`;
-  const opt = (label, data, sub = '', isCur = false, na = false) => `<div class="opt${isCur ? ' cur' : ''}${na ? ' na' : ''}" data-opt='${JSON.stringify(data).replace(/'/g, '&#39;')}' data-label="${attr(label)}"><span class="lbl">${label}</span><small>${sub}</small></div>`;
+  const cur = E.pins[canon(pin)], locked = pinLocked(pin);
+  const sigs = grp.flatMap(n => (M._pinSignals[n] || []).map(x => ({ ...x, via: n }))).sort((a, b) => (a.periph + a.signal).localeCompare(b.periph + b.signal));
+  const owners = new Set((cur?.claims || []).map(c => c.who));
+  const devices = new Set([...owners, 'GPIO', ...sigs.map(s => s.periph)]);
+  let h = `<h4 id="picker-title">${esc(grp.join(' / '))} <small>pin ${num}</small></h4>`;
+  if (grp.length > 1) h += `<div class="note" style="color:var(--bad)">${esc(grp.join(' and '))} are shorted inside this package — one physical pin, never both outputs.</div>`;
+  for (const n of grp) if (M.pins[n]?.notes) h += `<div class="note">${esc(n)}: ${esc(M.pins[n].notes)}</div>`;
+  if (cur) h += `<div class="note" style="color:${cur.state === 'conflict' ? 'var(--bad)' : 'var(--ok)'}">Currently: ${esc(cur.label)}${cur.state === 'conflict' ? ' — CONFLICT' : ''}</div>`;
+  h += `<div class="pin-actions"><select aria-label="Peripheral to inspect">${[...devices].map(pid =>
+    `<option value="${attr(pid)}">${esc(pid)}${owners.has(pid) ? ' (assigned)' : ''}</option>`).join('')}</select>
+    <button data-inspect>Inspect</button><button data-lock>${locked ? 'Unlock' : 'Lock'} pinout edits</button></div>`;
+  if (locked) h += '<div class="note">Locked for this session. Peripheral settings and remaps can still change this pin.</div>';
+  const opt = (label, data, sub = '', isCur = false, na = false) =>
+    `<div role="button" tabindex="${na || locked ? -1 : 0}" aria-disabled="${na || locked}" aria-pressed="${isCur}" class="opt${isCur ? ' cur' : ''}${na || locked ? ' na' : ''}" data-opt="${attr(JSON.stringify(data))}" data-label="${attr(label)}"><span class="lbl">${esc(label)}</span><small>${sub}</small></div>`;
   h += opt('Reset state', { reset: true }, '', !cur);
   h += `<div class="grp">GPIO</div>`;
   for (const g of GPIO_SIGS) h += opt(g, { gpio: g }, '', S.manual[pin] === g);
-  const sigs = grp.flatMap(n => (M._pinSignals[n] || []).map(x => ({ ...x, via: n }))).sort((a, b) => (a.periph + a.signal).localeCompare(b.periph + b.signal));
   if (sigs.length) h += `<div class="grp">Alternate functions</div>`;
   for (const s of sigs) {
     const P = M.peripherals[s.periph];
@@ -475,24 +535,67 @@ function openPicker(pin, cx, cy) {
     // the engine decides whether picking this would collide (AGENT-2's previewAssign)
     const why = previewAssign(pin, s);          // engine decides; '' means no collision
     const warn = why ? '⚠ ' + why : '';
-    const bits = [warn ? `<span style="color:var(--bad)">${warn}</span>` : '', rn, grp.length > 1 ? `<i>via ${esc(s.via)}</i>` : ''].filter(Boolean);
+    const bits = [warn ? `<span style="color:var(--bad)">${esc(warn)}</span>` : '', esc(rn), grp.length > 1 ? `<i>via ${esc(s.via)}</i>` : ''].filter(Boolean);
     h += opt(sigName(s.periph, s.signal), s, bits.join(' \u00b7 '), isCur, !isAvailable(s.periph));
   }
   d.innerHTML = h;
+  const preview = e => {
+    const row = e.target.closest('.opt');
+    highlightRoutes(row && JSON.parse(row.dataset.opt));
+  };
+  d.addEventListener('mouseover', preview);
+  d.addEventListener('focusin', preview);
+  d.addEventListener('mouseleave', () => highlightRoutes(null));
+  d.addEventListener('keydown', e => {
+    if (e.key === 'Escape') return;
+    e.stopPropagation();
+    if (e.target.matches('select')) return;
+    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const rows = [...d.querySelectorAll('.opt:not(.na)')];
+      const i = rows.indexOf(e.target);
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 :
+        e.key === 'ArrowDown' ? (i + 1) % rows.length : (i <= 0 ? rows.length : i) - 1;
+      rows[next]?.focus();
+    } else if (e.target.matches('.opt') && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); e.target.click();
+    }
+  });
   d.addEventListener('click', e => {
+    if (e.target.matches('[data-inspect]')) {
+      const pid = d.querySelector('select').value;
+      closePicker(); showInspector(pid);
+      const title = document.getElementById('ptitle');
+      title.tabIndex = -1; title.focus();
+      return;
+    }
+    if (e.target.matches('[data-lock]')) {
+      if (locked) U.pinLocks.delete(canon(pin)); else U.pinLocks.add(canon(pin));
+      openPicker(pin, cx, cy);
+      document.querySelector('#picker [data-lock]').focus();
+      return;
+    }
     const o = e.target.closest('.opt'); if (!o || o.classList.contains('na')) return;
     const data = JSON.parse(o.dataset.opt);
     if (data.reset) resetPin(pin); else { for (const n of grp) delete S.manual[n]; assignSignal(pin, data); }
     closePicker(); renderAll();
   });
-  document.body.appendChild(d);
-  const W = d.offsetWidth, H = d.offsetHeight;
-  d.style.left = Math.min(cx + 8, window.innerWidth - W - 8) + 'px';
-  d.style.top = Math.min(cy + 8, window.innerHeight - H - 8) + 'px';
+  placeFloat(d, cx, cy);
   renderChip();
+  d.querySelector('select').focus({ preventScroll: true });
 }
 function resetPinManualOnly(pin) { delete S.manual[pin]; }
-function closePicker() { const p = document.getElementById('picker'); if (p) p.remove(); if (S) S.selPin = null; }
+function closePicker() {
+  const p = document.getElementById('picker');
+  if (p) {
+    if (p.contains(document.activeElement)) document.getElementById('canvas').focus({ preventScroll: true });
+    p.remove(); highlightRoutes(null);
+  }
+  if (S) S.selPin = null;
+}
+window.addEventListener('mousedown', e => {
+  if (document.getElementById('picker') && !e.target.closest?.('#picker')) closePicker();
+}, true);
 window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCtx(); closePicker(); renderChip(); } });
 
 // ---------- 4b. pin context menu, user labels, keyboard navigation --------------
@@ -517,7 +620,7 @@ function openPinMenu(pin, cx, cy) {
     (ul ? `<div class="mi" data-a="clear">Clear user label</div>` : '') +
     `<div class="sep"></div>` +
     `<div class="mi${io ? '' : ' dis'}" data-a="assign">Assign signal…<small class="kb">Enter</small></div>` +
-    `<div class="mi${info ? '' : ' dis'}" data-a="reset">Reset pin<small>${info ? esc(info.label) : 'nothing assigned'}</small></div>` +
+    `<div class="mi${info && !pinLocked(pin) ? '' : ' dis'}" data-a="reset">Reset pin<small>${pinLocked(pin) ? 'locked' : info ? esc(info.label) : 'nothing assigned'}</small></div>` +
     `<div class="sep"></div>` +
     `<div class="mi" data-a="copy">Copy pin name<small>${esc(grp.join('/'))}</small></div>`;
   d.addEventListener('click', ev => {
@@ -573,7 +676,7 @@ function moveFocus(dx, dy) {
   const usable = geom.pins.filter(p => pkgPins()[p.num]);
   if (!usable.length) return;
   const cur = U.focus ? pinAt(U.focus) : null;
-  if (!cur) { U.focus = pkgPins()[usable[0].num][0]; renderChip(); return; }
+  if (!cur) { U.focus = pkgPins()[usable[0].num][0]; renderChip(); revealPin(U.focus); return; }
   let best = null, score = Infinity;
   for (const p of usable) {
     if (p === cur) continue;
@@ -586,6 +689,7 @@ function moveFocus(dx, dy) {
   if (!best) return;
   U.focus = pkgPins()[best.num][0];
   renderChip();
+  revealPin(U.focus);
   const grp = groupOf(U.focus), i = E.pins[canon(U.focus)];
   toast(`${grp.join('/')} (pin ${pinNum(U.focus)})${i ? ' — ' + i.label : ''}`);
 }
@@ -595,11 +699,14 @@ window.addEventListener('keydown', e => {
   if (!document.getElementById('view-pinout').classList.contains('active')) return;
   if (document.querySelector('.modal.show,dialog[open],#keyshelp')) return;
   const el = e.target, tag = (el.tagName || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable) return;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || el.isContentEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (ARROWS[e.key]) { e.preventDefault(); closeCtx(); closePicker(); moveFocus(...ARROWS[e.key]); return; }
   if (!U.focus) return;
   if (e.key === 'Enter') { e.preventDefault(); const r = focusRect(); if (r) openPicker(U.focus, r.right, r.bottom); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && pinLocked(U.focus)) {
+    e.preventDefault(); toast(`${U.focus}: unlock pinout edits in the signal picker first`); return;
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); resetPin(U.focus); renderAll(); toast(`${U.focus} reset`); return; }
   if (e.key === 'l' || e.key === 'L') { e.preventDefault(); const r = focusRect(); if (r) openLabelEditor(U.focus, r.right, r.bottom); }
 });
