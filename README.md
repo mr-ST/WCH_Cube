@@ -85,6 +85,12 @@ configuring wake sources. On CH32L103, check `WCHCube_RTC_Ready` before using RT
 the first setup uses the selected LSE crystal or otherwise LSI. For a nominal
 1 Hz tick set the prescaler to 32767 (LSE) or 39999 (40 kHz LSI).
 
+On CH32H417, enable a DFSDM input channel and select it independently for FLT0
+or FLT1. Each filter supports regular single, regular continuous or single-channel
+injected conversion. The generator enables the selected channels and filters.
+Start conversion when ready with `DFSDM_RcSoftStartConversion(DFSDM_FLT0)`
+or `DFSDM_JcSoftStartConversion(DFSDM_FLT0)` (substitute FLT1 as needed).
+
 On CH32H417, **Receive filter** selects one standard or extended ID mask per CAN
 controller (FIFO0, data and remote frames). A set mask bit requires a match.
 Use **Software** on revision A or unknown silicon: after `CAN_Receive`, process

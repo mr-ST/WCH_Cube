@@ -3413,16 +3413,7 @@ extras:
   # the SERDES/OPA shape, keyed 0/1 to match this part's own "Channel 0"/"Channel 1"
   # settings (already in the generated block) rather than SERDES/OPA's 1-based numbering.
   #
-  # THREE MORE STRUCTS EXIST AND ARE NOT MODELLED HERE, DELIBERATELY:
-  # `DFSDM_FilterInitTypeDef`/`DFSDM_RcInitTypeDef`/`DFSDM_JcInitTypeDef`, each applied by
-  # its own function taking a DFSDM_FLTx handle (`DFSDM_FilterInit`/`RcInit`/`JcInit`,
-  # ch32h417_dfsdm.h:317-319) - THREE separate structs landing on the SAME instance
-  # (DFSDM_FLT0 or DFSDM_FLT1), which is SAI's exact unresolved gap (board,
-  # peripheral_extras.yaml SAI comment): `channel_params:` holds exactly ONE `struct:` per
-  # peripheral, so a second per-instance struct has nowhere to go. Not a new REQUEST -
-  # consolidating with SAI's, since it is the identical schema question and a second open
-  # one would just be the same gap asked twice. `params:` stays at just the Channel struct
-  # until that mechanism exists; TASKS.md line names all three.
+  # Filters have their own handles, independent of the input channel (RM 42.3).
   #
   # A REAL FIELD-NAMING BUG FOUND IN THE VENDOR'S OWN EXAMPLE, NOT COPIED HERE: the shipped
   # `DFSDM_SerialSPI` example (Evt/EXAM/DFSDM/DFSDM_SerialSPI/Common/hardware.c:118-119)
@@ -3440,6 +3431,33 @@ extras:
   # match the REGISTER, not the example's swapped field names.
   DFSDM:
     yaml: |
+      params:
+        - key: flt0_mode
+          name: FLT0 conversion
+          type: enum
+          default: Disable
+          options: &df_modes [{ name: Disable, value: 0 }, { name: Regular, value: 1 }, { name: Continuous, value: 2 }, { name: Injected, value: 3 }]
+          help: &df_help "Enable the input channel separately. Start conversion in application code after setup. Continuous uses regular conversion without fast mode and requires IOSR > 0."
+        - { key: flt0_channel, name: FLT0 input channel, type: int, min: 0, max: 1, default: 0, depends_on: &df0 { param: flt0_mode, ne: Disable } }
+        - key: flt0_order
+          name: FLT0 Sinc order
+          type: enum
+          default: Sinc3
+          depends_on: *df0
+          options: &df_orders
+            - { name: FastSinc, value: 0, sdk: DFSDM_FLT_FastSinc }
+            - { name: Sinc1, value: 1, sdk: DFSDM_FLT_Sinc1 }
+            - { name: Sinc2, value: 2, sdk: DFSDM_FLT_Sinc2 }
+            - { name: Sinc3, value: 3, sdk: DFSDM_FLT_Sinc3 }
+            - { name: Sinc4, value: 4, sdk: DFSDM_FLT_Sinc4 }
+            - { name: Sinc5, value: 5, sdk: DFSDM_FLT_Sinc5 }
+        - { key: flt0_fosr, name: FLT0 oversampling, type: int, min: 1, max: 1024, default: 64, depends_on: *df0, help: &df_fosr "Maximum 215 for Sinc4, 73 for Sinc5, otherwise 1024. A ratio of 1 bypasses the filter." }
+        - { key: flt0_iosr, name: FLT0 integrator exponent, type: int, min: 0, max: 8, default: 1, depends_on: *df0, help: &df_iosr "Integrator ratio = 2^IOSR. Zero bypasses the integrator." }
+        - { key: flt1_mode, name: FLT1 conversion, type: enum, default: Disable, options: *df_modes, help: *df_help }
+        - { key: flt1_channel, name: FLT1 input channel, type: int, min: 0, max: 1, default: 1, depends_on: &df1 { param: flt1_mode, ne: Disable } }
+        - { key: flt1_order, name: FLT1 Sinc order, type: enum, default: Sinc3, options: *df_orders, depends_on: *df1 }
+        - { key: flt1_fosr, name: FLT1 oversampling, type: int, min: 1, max: 1024, default: 64, depends_on: *df1, help: *df_fosr }
+        - { key: flt1_iosr, name: FLT1 integrator exponent, type: int, min: 0, max: 8, default: 1, depends_on: *df1, help: *df_iosr }
       channel_params:
         struct: DFSDM_ChannelInitTypeDef
         applies_per: channel

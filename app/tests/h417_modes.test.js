@@ -1,5 +1,36 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 DFSDM filters share an input without coupling filter and channel indices', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('DFSDM', 'Channel 0', 'External clock');
+  assert.doesNotMatch(initBody(e, 'DFSDM'), /DFSDM_FilterInit/);
+  e.setParam('DFSDM', 'flt1_mode', 'Injected');
+  e.compute();
+  assert.match(e.cSource(), /#error .*DFSDM_FLT1.*channel 1/);
+  e.setParam('DFSDM', 'flt1_channel', 0);
+  e.setParam('DFSDM', 'flt0_mode', 'Continuous');
+  const c = initBody(e, 'DFSDM');
+  assert.deepEqual(e.dfsdmFilters().map(f => f.channel), [0, 0]);
+  assert.match(c, /DFSDM_RcContinuousMode = ENABLE;[\s\S]*DFSDM_RcInit\(DFSDM_FLT0,/);
+  assert.match(c, /DFSDM_JcChannelGroup = DFSDM_JC_Channel0;[\s\S]*DFSDM_JcInit\(DFSDM_FLT1,/);
+  assert.equal(c.match(/DFSDM_ChannelCmd\(/g).length, 1);
+  assert.match(c, /DFSDM_ChannelCmd[\s\S]*DFSDM_FilterCmd\(DFSDM_FLT1, ENABLE\);[\s\S]*DFSDM_Cmd\(ENABLE\);/);
+  assert.doesNotMatch(c, /SoftStartConversion/);
+  e.setParam('DFSDM', 'flt0_iosr', 0);
+  e.compute();
+  assert.match(e.cSource(), /#error .*IOSR/);
+  e.setParam('DFSDM', 'flt0_mode', 'Regular');
+  for (const [order, max] of [['Sinc4', 215], ['Sinc5', 73]]) {
+    e.setParam('DFSDM', 'flt0_order', order);
+    e.setParam('DFSDM', 'flt0_fosr', max + 1);
+    e.compute();
+    assert.match(e.cSource(), /#error .*oversampling/);
+    e.setParam('DFSDM', 'flt0_fosr', max);
+    assert.ok(initBody(e, 'DFSDM').includes(`DFSDM_FltOverSample = ${max};`));
+    assert.ok(!e.E.issues.DFSDM);
+  }
+});
+
 test('H417 CAN separates software predicates and hardware FIFO0 banks', () => {
   const e = fresh('CH32H417', 'QFN128');
   for (const [pid, bank] of [['CAN1', 0], ['CAN2', 14], ['CAN3', 29]]) {

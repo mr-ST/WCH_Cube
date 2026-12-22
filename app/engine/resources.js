@@ -1369,6 +1369,40 @@ function manualInterruptSteps(vectors) {
     }));
 }
 
+export function dfsdmFilters() {
+  const spec = M.codegen?.dfsdm_filters;
+  if (!spec || !isEnabled('DFSDM')) return [];
+  const filters = [];
+  for (const [n, handle] of spec.handles.entries()) {
+    const get = key => paramValue('DFSDM', `flt${n}_${key}`);
+    const mode = get('mode');
+    if (mode === 'Disable') continue;
+    const channel = get('channel');
+    const order = get('order');
+    const fosr = get('fosr');
+    const iosr = get('iosr');
+    const errors = [];
+    if (S.periph.DFSDM.settings[`Channel ${channel}`] === 'Disable') errors.push(`enable input channel ${channel}`);
+    const max = spec.max_fosr[order];
+    if (fosr > max) errors.push(`${order} oversampling must not exceed ${max}`);
+    if (mode === 'Continuous' && iosr === 0) errors.push('continuous conversion requires IOSR > 0');
+    filters.push({ n, handle, channel, order, fosr, iosr, mode, errors });
+  }
+  return filters;
+}
+
+function dfsdmSteps() {
+  return dfsdmFilters().flatMap(f => {
+    const owners = ['DFSDM'];
+    if (f.errors.length) return f.errors.map(error => ({
+      kind: 'mode', severity: 'conflict', owners, text: `${f.handle}: ${error}.`,
+    }));
+    const start = f.mode === 'Injected' ? 'DFSDM_JcSoftStartConversion' : 'DFSDM_RcSoftStartConversion';
+    return [{ kind: 'manual', severity: 'warning', owners,
+      text: `DFSDM: Call ${start}(${f.handle}) when the input and data consumer are ready.` }];
+  });
+}
+
 function canFilterSteps() {
   const steps = [];
   for (const pid of Object.keys(M.codegen?.can_filter_banks || {})) {
@@ -1411,6 +1445,7 @@ export function resourceState() {
     ...dmaIrqWarnings(),
     ...manualInterruptSteps(nvic?.vectors || []),
     ...canFilterSteps(),
+    ...dfsdmSteps(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),
