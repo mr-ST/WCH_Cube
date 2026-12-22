@@ -1,0 +1,1250 @@
+wchproj: 2
+name: compile-gate CH32H417 QFN128 RGMII
+saved: fixture
+mcu: CH32H417
+variant: CH32H417QEU6
+package: QFN128
+peripherals:
+  SYS:
+    settings:
+      Debug: 1-wire SDI (SWIO)
+    remap: 0
+  USART1:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USART2:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USART3:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  SPI1:
+    settings:
+      Mode: Disable
+      Hardware NSS Signal: Disable (software NSS)
+    remap: 0
+    params:
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
+      cpol: Low
+      cpha: 1 Edge
+      datasize: 8 bits
+      firstbit: MSB First
+  SPI2:
+    settings:
+      Mode: Disable
+      Hardware NSS Signal: Disable (software NSS)
+    remap: 0
+    params:
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
+      cpol: Low
+      cpha: 1 Edge
+      datasize: 8 bits
+      firstbit: MSB First
+  I2C1:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      speed: 100000
+      duty: '2:1'
+      addrmode: 7-bit
+      addr: 0
+  I2C2:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      speed: 100000
+      duty: '2:1'
+      addrmode: 7-bit
+      addr: 0
+  I3C:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      sda_hold: 0.5 cycle
+      wait_time: State 0
+  TIM1:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      Clock Source: Internal Clock
+      Break Input: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      counter: Up
+      ckd: '1'
+      arpe: false
+      rcr: 0
+      deadtime: 0
+      bdtr_break: Disabled
+      bdtr_break_pol: Active low
+      bdtr_aoe: Disabled
+      bdtr_lock: 'Off'
+      bdtr_ossi: Disabled
+      bdtr_ossr: Disabled
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM5 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      moe: 'No'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
+  TIM2:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      Clock Source: Internal Clock
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TIM3:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      Clock Source: Internal Clock
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TIM4:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      Clock Source: Internal Clock
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      start: 'No'
+  ADC1:
+    settings:
+      Mode: Disable
+      Channels: []
+      Injected channels: []
+    remap: 0
+    params:
+      sample: 13.5 cycles
+      mode_dual: Regular simultaneous
+      cont: false
+      trig: Software trigger (SWSTART)
+      align: Right
+      buffer: Disabled
+      pga: x1
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
+      jtrig: Software trigger (JSWSTART)
+      jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
+      awd: Disabled
+      awd_ch: IN0
+      awd_high: 4095
+      awd_low: 0
+      awdie: 'No'
+      low_power: 'No'
+      to_dfsdm: 'No'
+      sw_pre: 'No'
+      hd_cal: 'No'
+  ADC2:
+    settings:
+      Mode: Disable
+      Channels: []
+      Injected channels: []
+    remap: 0
+    params:
+      sample: 13.5 cycles
+      mode_dual: Regular simultaneous
+      cont: false
+      trig: Software trigger (SWSTART)
+      align: Right
+      buffer: Disabled
+      pga: x1
+      disc: 'No'
+      discnum: 1
+      eocie: 'No'
+      jtrig: Software trigger (JSWSTART)
+      jauto: false
+      joffset: 0
+      jdisc: 'No'
+      jeocie: 'No'
+      awd: Disabled
+      awd_ch: IN0
+      awd_high: 4095
+      awd_low: 0
+      awdie: 'No'
+      low_power: 'No'
+      to_dfsdm: 'No'
+      sw_pre: 'No'
+      hd_cal: 'No'
+  CAN1:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      prescaler: 1
+      mode: Normal
+      sjw: 1 time quantum
+      bs1: 4 time quanta
+      bs2: 3 time quanta
+      ttcm: Disable
+      abom: Disable
+      awum: Disable
+      nart: Disable
+      rflm: Disable
+      txfp: Disable
+      rx_filter: Disable
+      rx_format: Standard
+      rx_std: 0
+      rx_std_mask: 2047
+      rx_ext: 0
+      rx_ext_mask: 536870911
+  CAN2:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      prescaler: 1
+      mode: Normal
+      sjw: 1 time quantum
+      bs1: 4 time quanta
+      bs2: 3 time quanta
+      ttcm: Disable
+      abom: Disable
+      awum: Disable
+      nart: Disable
+      rflm: Disable
+      txfp: Disable
+      rx_filter: Disable
+      rx_format: Standard
+      rx_std: 0
+      rx_std_mask: 2047
+      rx_ext: 0
+      rx_ext_mask: 536870911
+  CAN3:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      prescaler: 1
+      mode: Normal
+      sjw: 1 time quantum
+      bs1: 4 time quanta
+      bs2: 3 time quanta
+      ttcm: Disable
+      abom: Disable
+      awum: Disable
+      nart: Disable
+      rflm: Disable
+      txfp: Disable
+      rx_filter: Disable
+      rx_format: Standard
+      rx_std: 0
+      rx_std_mask: 2047
+      rx_ext: 0
+      rx_ext_mask: 536870911
+  CMP:
+    settings:
+      Positive input: Disable
+      Negative input: Disable
+      Output: Disable
+    remap: 0
+    params:
+      vref: Disabled
+      hypsel: 0 mV
+  CRC:
+    settings:
+      Mode: Disable
+    remap: 0
+  DAC:
+    settings:
+      Channel 1: Disable
+      Channel 2: Disable
+    remap: 0
+  DBGMCU:
+    settings:
+      Debug in low power: Disable
+    remap: 0
+  DFSDM:
+    settings:
+      Channel 0: Disable
+      Channel 1: Disable
+      Clock output: Disable
+    remap: 0
+    params:
+      flt0_mode: Disable
+      flt0_channel: 0
+      flt0_order: Sinc3
+      flt0_fosr: 64
+      flt0_iosr: 1
+      flt1_mode: Disable
+      flt1_channel: 1
+      flt1_order: Sinc3
+      flt1_fosr: 64
+      flt1_iosr: 1
+  DMA1:
+    settings:
+      Mode: Disable
+    remap: 0
+  DMA2:
+    settings:
+      Mode: Disable
+    remap: 0
+  DVP:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      hclk_pol: Rising
+      hsync_pol: Active low
+      vsync_pol: Active low
+      caprate: Every frame
+      capmode: Snapshot
+      jpeg: false
+      rows: 0
+      cols: 0
+      crop: false
+      win_hoff: 0
+      win_vst: 0
+      win_capcnt: 0
+      win_vline: 0
+  ECDC:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      excute_mode: RAM block encrypt
+      algorithm: SM4
+      block_cipher_mode: CTR
+      key_len: 128-bit
+      excute_endian: Little
+      key_31_0: 0
+      key_63_32: 0
+      key_95_64: 0
+      key_127_96: 0
+      key_159_128: 0
+      key_191_160: 0
+      key_223_192: 0
+      key_255_224: 0
+  ETH:
+    settings:
+      Interface: RGMII (external 1Gbps PHY)
+      SMI (serial management interface): MDC + MDIO
+      Status outputs: []
+    remap: 0
+    params:
+      phy_addr: 1
+      watchdog: Enable
+      jabber: Enable
+      interframegap: 96 bit
+      checksumoffload: Disable
+      padcrcstrip: Disable
+      loopback: Disable
+      receiveall: Enable
+      srcaddrfilter: Disable
+      passctrlframes: Block all
+      broadcastrx: Enable
+      dstaddrfilter: Normal
+      promiscuous: Enable
+      multicastfilter: Perfect
+      unicastfilter: Perfect
+      hashtablehigh: 0
+      hashtablelow: 0
+      pausetime: 0
+      unicastpausedetect: Disable
+      rxflowcontrol: Disable
+      txflowcontrol: Disable
+      vlantagcomparison: 16-bit
+      vlantagid: 0
+      droptcpipchecksumerr: Enable
+      txstoreforward: Enable
+      forwarderrorframes: Enable
+      forwardundersized: Enable
+  EXTI:
+    settings:
+      EXTI trigger edge: Rising edge
+    remap: 0
+  FLASH:
+    settings:
+      Independent watchdog hardware enable (IWDGSW): Software-controlled (factory default)
+      USBFS keyless download (USBFSDLEN): Enabled (factory default)
+      USART keyless download (USARTDLEN): Enabled (factory default)
+    remap: 0
+    params:
+      access_clock: /1 (HCLK)
+      enhance_mode: false
+  FMC:
+    settings:
+      Bus mode: Disable
+      Address lines: Disable
+      Chip select: []
+      NOR/PSRAM and NAND control (FSMC): Disable
+      Optional FSMC signals: []
+      Clock: Disable
+      SDRAM control: Disable
+      Extended Mode: Disable
+    remap: 0
+    params:
+      bank: NE1
+      data_address_mux: false
+      memory_type: SRAM
+      memory_data_width: 8-bit
+      burst_access_mode: false
+      asynchronous_wait: false
+      wait_signal_polarity: Low
+      wait_signal_active: Before wait state
+      write_operation: true
+      wait_signal: false
+      write_burst: false
+      cpsize: None
+      bmp: Mode 0
+      rw_addrset: 15
+      wr_addrset: 15
+      rw_addrhold: 15
+      wr_addrhold: 15
+      rw_datasetup: 255
+      wr_datasetup: 255
+      rw_busturnaround: 15
+      wr_busturnaround: 15
+      rw_clkdivision: 1
+      wr_clkdivision: 1
+      rw_datalatency: 0
+      wr_datalatency: 0
+      rw_accessmode: A
+      wr_accessmode: A
+      nand_waitfeature: false
+      nand_width: 8-bit
+      nand_ecc: false
+      nand_eccpagesize: 256 bytes
+      nand_tclr: 255
+      nand_tar: 255
+      nand_common_setup: 255
+      nand_common_wait: 255
+      nand_common_hold: 255
+      nand_common_hiz: 255
+      nand_attr_setup: 255
+      nand_attr_wait: 255
+      nand_attr_hold: 255
+      nand_attr_hiz: 255
+      sdram_columnbits: '8'
+      sdram_rowbits: '11'
+      sdram_width: 8-bit
+      sdram_internalbanks: '2'
+      sdram_caslatency: '2'
+      sdram_writeprotection: false
+      sdram_clockperiod: Disable
+      sdram_readburst: false
+      sdram_readpipedelay: None
+      sdram_nrfscnt: 0
+      sdram_phasesel: 0
+      sdram_enhancereadmode: true
+      sdram_loadtoactive: 15
+      sdram_exitselfrefresh: 15
+      sdram_selfrefreshtime: 15
+      sdram_rowcycledelay: 15
+      sdram_writerecoverytime: 15
+      sdram_rpdelay: 15
+      sdram_rcddelay: 15
+  GPHA:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      mode: R2M (fill memory from a colour/data source)
+      cmode: ARGB8888
+  HSADC:
+    settings:
+      Mode: Disable
+      Channels: []
+    remap: 0
+    params:
+      datasize: 16-bit
+      firstcycle: '8'
+      clkdiv: 0
+      it_eoc: 'No'
+      it_dma_end: 'No'
+      it_burst_end: 'No'
+  HSEM:
+    settings:
+      Mode: Disable
+    remap: 0
+  I2C3:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      speed: 100000
+      duty: '2:1'
+      addrmode: 7-bit
+      addr: 0
+  I2C4:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      speed: 100000
+      duty: '2:1'
+      addrmode: 7-bit
+      addr: 0
+  I2S2:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      standard: Philips
+      dataformat: 16-bit
+      audiofreq: 48 kHz
+      cpol: Low
+  I2S3:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      standard: Philips
+      dataformat: 16-bit
+      audiofreq: 48 kHz
+      cpol: Low
+  IPC:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      channel: Channel 0
+      txcid: CID0
+      rxcid: CID0
+      txie: false
+      rxie: false
+      auto: false
+  IWDG:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      write_access: Enable before writing
+      prescaler: '64'
+      reload: 4095
+  LPTIM1:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Output compare: Disable
+      ETR: Disable
+    remap: 0
+    params:
+      enable: true
+      clksrc: Internal
+      clkpol: Rising
+      clksample: 0T
+      trigsample: 0T
+      clkpresc: ÷1
+      trigsrc: ETR
+      extrigpol: Rising
+      timeout: Disable
+      outpol: High
+      updatemode: Mode0
+      countsrc: Internal
+      encoder: Disable
+      inclksrc: PCLK1
+      forceouthigh: Disable
+      onepulse: Disable
+      singlemode: Disable
+      continuousmode: Enable
+      pwmout: Enable
+      counterdirind: Disable
+      pulse: 0
+      period: 0
+  LPTIM2:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Output compare: Disable
+      ETR: Disable
+    remap: 0
+    params:
+      enable: true
+      clksrc: Internal
+      clkpol: Rising
+      clksample: 0T
+      trigsample: 0T
+      clkpresc: ÷1
+      trigsrc: ETR
+      extrigpol: Rising
+      timeout: Disable
+      outpol: High
+      updatemode: Mode0
+      countsrc: Internal
+      encoder: Disable
+      inclksrc: PCLK1
+      forceouthigh: Disable
+      onepulse: Disable
+      singlemode: Disable
+      continuousmode: Enable
+      pwmout: Enable
+      counterdirind: Disable
+      pulse: 0
+      period: 0
+  LTDC:
+    settings:
+      Colour depth: Disable
+      Sync and clock: Disable
+      Layer 1: Disable
+      Layer 2: Disable
+    remap: 0
+    params:
+      hs_polarity: Active low
+      vs_polarity: Active low
+      de_polarity: Active low
+      pc_polarity: Not inverted
+      hsync: 0
+      vsync: 0
+      hbp: 0
+      vbp: 0
+      active_w: 0
+      active_h: 0
+      total_w: 0
+      total_h: 0
+      bg_red: 0
+      bg_green: 0
+      bg_blue: 0
+  OPA:
+    settings:
+      OPA1 positive input: Disable
+      OPA1 negative input: Disable
+      OPA1 output: Disable
+      OPA2 positive input: Disable
+      OPA2 negative input: Disable
+      OPA2 output: Disable
+      OPA3 positive input: Disable
+      OPA3 negative input: Disable
+      OPA3 output: Disable
+    remap: 0
+  PIOC:
+    settings:
+      Mode: Disable
+    remap: 0
+  PWR:
+    settings:
+      Programmable Voltage Detector (PVD): Disable
+      Low power mode: None
+    remap: 0
+    params:
+      pvd_level: Rising 3.2V / falling 3.09V
+      pvd_cmd: true
+  QSPI1:
+    settings:
+      Mode: Disable
+      Extended signals: []
+    remap: 0
+    params:
+      prescaler: 0
+      ckmode: Mode 0
+      csht: 1 cycle
+      fsize: 0
+      fselect: FLASH1
+      dflash: false
+      com_fmode: Indirect write
+      com_sioo: false
+      com_dmode: No data
+      com_dummy: 0
+      com_absize: 8-bit
+      com_abmode: No alternate byte
+      com_adsize: 8-bit
+      com_admode: No address
+      com_imode: No instruction
+      com_ins: 0
+  QSPI2:
+    settings:
+      Mode: Disable
+      Extended signals: []
+    remap: 0
+    params:
+      prescaler: 0
+      ckmode: Mode 0
+      csht: 1 cycle
+      fsize: 0
+      fselect: FLASH1
+      dflash: false
+      com_fmode: Indirect write
+      com_sioo: false
+      com_dmode: No data
+      com_dummy: 0
+      com_absize: 8-bit
+      com_abmode: No alternate byte
+      com_adsize: 8-bit
+      com_admode: No address
+      com_imode: No instruction
+      com_ins: 0
+  RCC:
+    settings:
+      High Speed Clock (HSE): Disable
+      Master Clock Output (MCO): Disable
+      Low Speed Clock (LSE): Disable
+    remap: 0
+  RNG:
+    settings:
+      Mode: Disable
+    remap: 0
+  RTC:
+    settings:
+      Wakeup: Disable
+    remap: 0
+    params:
+      prescaler: 40000
+      alarm: 0
+  SAI:
+    settings:
+      Block A: Disable
+      Block B: Disable
+    remap: 0
+  SDIO:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      clkdiv: 118
+      clkedge: Rising
+      clkbypass: Disabled
+      clkpwrsave: Disabled
+      flowctrl: Disabled
+  SDMMC:
+    settings:
+      Mode: Disable
+      Strobe and status: []
+    remap: 0
+    params:
+      mode: Host
+      phase_inv: No inverse
+      clock_speed: Low
+      clock_edge: Rising
+      clock_div: 31
+      timeout: 12
+      slave_force_crc_err: false
+      dma_en: true
+      clock_oe: false
+  SERDES:
+    settings:
+      Mode: Disable
+    remap: 0
+  SPI3:
+    settings:
+      Mode: Disable
+      Hardware NSS Signal: Disable (software NSS)
+    remap: 0
+    params:
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
+      cpol: Low
+      cpha: 1 Edge
+      datasize: 8 bits
+      firstbit: MSB First
+  SPI4:
+    settings:
+      Mode: Disable
+      Hardware NSS Signal: Disable (software NSS)
+    remap: 0
+    params:
+      prescaler: /16 (HS /5)
+      high_speed: Disabled
+      cpol: Low
+      cpha: 1 Edge
+      datasize: 8 bits
+      firstbit: MSB First
+  SWPMI:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      bitrate: 0
+      txbuf: None
+      rxbuf: None
+  TIM10:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 4294967295
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TIM11:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 4294967295
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TIM12:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 4294967295
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TIM5:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM2 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TIM6:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      arpe: false
+      trgo: Reset
+      start: 'No'
+      opm: Repetitive
+      it_update: 'No'
+  TIM7:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      arpe: false
+      trgo: Reset
+      start: 'No'
+      opm: Repetitive
+      it_update: 'No'
+  TIM8:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      Break Input: Disable
+      ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 65535
+      counter: Up
+      ckd: '1'
+      arpe: false
+      rcr: 0
+      deadtime: 0
+      bdtr_break: Disabled
+      bdtr_break_pol: Active low
+      bdtr_aoe: Disabled
+      bdtr_lock: 'Off'
+      bdtr_ossi: Disabled
+      bdtr_ossr: Disabled
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      moe: 'No'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+      it_break: 'No'
+      it_com: 'No'
+  TIM9:
+    settings:
+      Channel1: Disable
+      Channel2: Disable
+      Channel3: Disable
+      Channel4: Disable
+      ETR: Disable
+      Encoder Mode: Disable
+      Time base: Disable
+    remap: 0
+    params:
+      prescaler: 0
+      period: 4294967295
+      counter: Up
+      ckd: '1'
+      arpe: false
+      trgo: Reset
+      ccds: CCx event
+      ts: ITR0 (TIM1 TRGO)
+      smode: Disable
+      msm: Disable
+      encoder: 'Mode 3: TI1 and TI2 edges (x4)'
+      start: 'No'
+      opm: Repetitive
+      oc1_preload: Disabled
+      oc2_preload: Disabled
+      oc3_preload: Disabled
+      oc4_preload: Disabled
+      it_update: 'No'
+      it_cc1: 'No'
+      it_cc2: 'No'
+      it_cc3: 'No'
+      it_cc4: 'No'
+      it_trigger: 'No'
+  TKEY:
+    settings:
+      Mode: Disable
+    remap: 0
+  UHSIF:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      mode_select: Slave, FPGA
+      uhsif_port_rm: Mapping 0
+      uhsif_clk_rmm: Mapping 0
+      clk_div: /1
+  USART4:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USART5:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USART6:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USART7:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USART8:
+    settings:
+      Mode: Disable
+      Hardware Flow Control: Disable
+    remap: 0
+    params:
+      baud: 115200
+      word: 8 bits
+      parity: None
+      stop: '1'
+  USBFS:
+    settings:
+      Mode: Disable
+      OTG pins: []
+    remap: 0
+    params:
+      lowspeed: false
+      pullup: true
+  USBHS:
+    settings:
+      Mode: Disable
+    remap: 0
+  USBPD:
+    settings:
+      Mode: Disable
+    remap: 0
+  USBSS:
+    settings:
+      Mode: Disable
+    remap: 0
+  WWDG:
+    settings:
+      Mode: Disable
+    remap: 0
+    params:
+      prescaler: '1'
+      window: 127
+      counter: 127
+gpio_manual: {}
+gpio_settings: {}
+clock:
+  hse: 25
+  pllIn: 0
+  pllMul: 4
+  sys: HSI
+  pre:
+    USBFS: 10
+    UHSIF: 1
+    LTDC: 1
+    CORE1: 1
+    HB: 1
+    PPRE2: 1
+    ADCPRE: 2
+    ADC_PLL: 5
+  pllPre: 1
+  preSrc:
+    USBFS: USBHS_PLL_CLK
+    RNG: SYSCLK
+    I2S2: SYSCLK
+    I2S3: SYSCLK
+    HSADC: SYSCLK
+    UHSIF: SYSCLK
+    LTDC: PLLCLK
+    ETH1G: ETH_PLL clock / 4
+    ADC: ADCPRE
+  plls:
+    USBHS_PLL:
+      in: 0
+    ETH_PLL:
+      in: 0
+    USBSS_PLL:
+      in: 0
+    SERDES_PLL:
+      in: 0
+      mul: 25
+generator:
+  split_peripherals: true

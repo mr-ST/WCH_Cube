@@ -439,8 +439,14 @@ def driver_c_cases(tmp: pathlib.Path, verbose: bool = False) -> tuple[int, int]:
     missed = 0
     doc = V.load_yaml(part.read_text(encoding="utf-8"))
 
-    # 1a. POSITIVE - resolves with driver_c: present (the real, shipped shape).
-    rep = run(copy.deepcopy(doc), tmp.parent / "CH32H417.yaml")
+    # 1a. POSITIVE - the former example-driver shape, now a test-only declaration.
+    with_driver = copy.deepcopy(doc)
+    with_driver["codegen"]["sdk"]["driver_c"] = [
+        "EXAM/ETH/MAC_RAW/Common/ETH_Driver/eth_driver_100M.c",
+        "EXAM/ETH/MAC_RAW/Common/ETH_Driver/eth_driver_RGMII.c",
+    ]
+    with_driver["codegen"]["init_structs"]["ETH_InitTypeDef"]["fn"] = "ETH_RegInit"
+    rep = run(with_driver, tmp.parent / "CH32H417.yaml")
     ok = not any("ETH_RegInit" in p for p in rep.errors)
     print(f"{'  caught  ' if ok else '  MISSED  '}ETH_RegInit resolves with `driver_c:` present")
     if not ok:
@@ -448,7 +454,7 @@ def driver_c_cases(tmp: pathlib.Path, verbose: bool = False) -> tuple[int, int]:
 
     # 1b. Removing driver_c: must make it fail again - proves (1a) is not accidental
     # (e.g. some OTHER path also declaring the name).
-    without = copy.deepcopy(doc)
+    without = copy.deepcopy(with_driver)
     without["codegen"]["sdk"].pop("driver_c", None)
     rep2 = run(without, tmp.parent / "CH32H417.yaml")
     hit = any("ETH_RegInit" in p and "is not a declared function" in p for p in rep2.errors)

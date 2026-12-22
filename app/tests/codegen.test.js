@@ -2008,6 +2008,49 @@ test('CH32H417 ETH offers the built-in PHY, and NOT the MII/RMII it does not hav
     'MDC/MDIO is offered on its own, because the internal PHY runs without it');
 });
 
+test('CH32H417 internal Ethernet initializes the MAC without an example driver or traffic', () => {
+  const e = fresh('CH32H417', 'QFN68');
+  e.setSetting('ETH', 'Interface', 'Internal PHY (built-in 10/100M)');
+  e.setParam('ETH', 'phy_addr', 17);
+  e.setParam('ETH', 'pausetime', 65535);
+  e.setClock({ preSrc: { ETH1G: 'PLLCLK' } });
+  e.compute();
+  const c = e.cSource();
+  assert.equal(e.ethernetMode(), 'internal');
+  assert.equal(e.ethernetClockIssue(e.clockCalc()), null, 'the internal PHY does not use ETH1G');
+  assert.match(c, /RCC->CTLR \|= RCC_ETH_PLLON;/);
+  assert.match(c, /RCC_HBPeriphClockCmd\(RCC_HBPeriph_ETH, ENABLE\);[\s\S]*RCC->CFGR0 &= ~RCC_RGMIION;[\s\S]*ETH->MACPHYCR = [^\n]+[\s\S]*ETH_SoftwareReset\(\);/);
+  assert.match(c, /if \(polls == 0u\) return;[\s\S]*ETH->MACCR = [^\n]+[\s\S]*WCHCube_ETH_Ready = 1;/);
+  assert.match(c, /ETH->MACFCR = \(\(uint32_t\)\(65535\) << 16\)/);
+  assert.match(e.cFiles()['wchcube_init.h'], /WCHCUBE_ETH_PHY_ADDRESS 17u/);
+  assert.doesNotMatch(c, /ETH_RegInit|ETH_(?:Start|ReadPHYRegister|WritePHYRegister)\(|ETH_DMAOMR_(?:SR|ST)\b/);
+  assert.ok(e.E.resourceIssues.some(x => x.kind === 'manual' && /WCHCube_ETH_Ready/.test(x.text)));
+  assert.deepEqual(e.cComplaints(), []);
+});
+
+test('CH32H417 RGMII configures input/output pads and rejects invalid PHY clocks', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('ETH', 'Interface', 'RGMII (external 1Gbps PHY)');
+  e.setSetting('ETH', 'SMI (serial management interface)', 'MDC + MDIO');
+  e.compute();
+  const c = e.cSource();
+  assert.match(c, /RCC->CFGR0 \|= RCC_RGMIION;[\s\S]*USER CODE BEGIN ETH_BeforeReset[\s\S]*ETH_SoftwareReset\(\);/);
+  assert.doesNotMatch(c, /ETH->MACPHYCR|ETH_RegInit/);
+  assert.equal(e.gpioPlan().find(x => x.signal === 'ETH_RXC').macro, 'GPIO_Mode_IN_FLOATING');
+  assert.equal(e.gpioPlan().find(x => x.signal === 'ETH_GTXC').speedMacro, 'GPIO_Speed_Very_High');
+  assert.deepEqual(e.cComplaints(), []);
+  e.setClock({ preSrc: { ETH1G: 'PLLCLK' } });
+  e.compute();
+  assert.match(e.E.issues.ETH.join('\n'), /125 MHz/);
+  assert.match(e.cSource(), /#error "WCHCube ETH: RGMII requires a valid 125 MHz ETH1G clock/);
+  e.setClock({ hse: 24 });
+  e.compute();
+  assert.match(e.E.issues.ETH.join('\n'), /25 MHz HSE/);
+  e.setSetting('ETH', 'Interface', 'Disable');
+  e.compute();
+  assert.match(e.E.issues.ETH.join('\n'), /Select an Ethernet interface/);
+});
+
 test('TIM Input Capture emits TIM_ICInitTypeDef with TIM_Channel and coexists with PWM on another channel', () => {
   const e = fresh('CH32H417');
   e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');

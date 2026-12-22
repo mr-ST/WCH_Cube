@@ -449,7 +449,7 @@ peripherals:
       key_255_224: 0
   ETH:
     settings:
-      Interface: Disable
+      Interface: Internal PHY (built-in 10/100M)
       SMI (serial management interface): Disable
       Status outputs: []
     remap: 0

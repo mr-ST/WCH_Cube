@@ -45,7 +45,7 @@ import {
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
-import { clockCalc, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
+import { clockCalc, ethernetClockIssue, ethernetMode, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
 import { PROJECT } from './project.js';
 import {
   constraintFor, constraintSentence, skippedClaim, gpioEffectiveMode,
@@ -651,6 +651,7 @@ export function cHeader() {
       pid => `void ${periphInitName(pid)}(void);   /* ${pid} */`)),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes(cfg().backup_rtc?.peripheral)
       ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
+    ...(!generatorOption('split_peripherals') && initPeripherals().includes('ETH') ? ethernetHeader() : []),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocHeader() : []),
     ...initPeripherals().flatMap(canFilterHeader),
@@ -1026,6 +1027,7 @@ function rccStartupLines(spec, words, r) {
   for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
     const ref = periphKernelClockRef(pid, c);
     visit(typeof ref === 'string' ? ref : ref?.source);
+    if (pid === 'ETH' && cfg().eth && ethernetMode()) visit('ETH_PLL_CLK');
   }
   for (const id of ['SYSCLK', hclkTap(c), firstPre(c)]) {
     if (r.over.includes(id)) errors.add(`${id} is outside its clock limits`);
@@ -1937,11 +1939,70 @@ const clockEnable = clk => [...(clk.own === undefined ? [] : [`#ifndef ${clk.mac
   `#define ${clk.macro} ((uint32_t)0x${clk.own.toString(16).toUpperCase().padStart(8, '0')})`, '#endif']),
   `    ${clk.fn}(${clk.macro}, ENABLE);`];
 
+// RM 31.8.1 and 31.8.4: apply the MAC policy, without enabling TX/RX or DMA.
+const ethernetFields = {
+  MACCR: ['Watchdog', 'Jabber', 'InterFrameGap', 'ChecksumOffload', 'AutomaticPadCRCStrip', 'LoopbackMode'],
+  MACFFR: ['ReceiveAll', 'SourceAddrFilter', 'PassControlFrames', 'BroadcastFramesReception',
+    'DestinationAddrFilter', 'PromiscuousMode', 'MulticastFramesFilter', 'UnicastFramesFilter'],
+  MACHTHR: ['HashTableHigh'],
+  MACHTLR: ['HashTableLow'],
+  MACFCR: ['PauseTime', 'UnicastPauseFrameDetect', 'ReceiveFlowControl', 'TransmitFlowControl'],
+  MACVLANTR: ['VLANTagComparison', 'VLANTagIdentifier'],
+  DMAOMR: ['DropTCPIPChecksumErrorFrame', 'TransmitStoreForward', 'ForwardErrorFrames', 'ForwardUndersizedGoodFrames'],
+};
+
+function ethernetHeader() {
+  return cfg().eth ? [
+    `#define WCHCUBE_ETH_PHY_ADDRESS ${paramValue('ETH', 'phy_addr')}u`,
+    'extern uint8_t WCHCube_ETH_Ready; /* MAC initialized, not link up */',
+  ] : [];
+}
+
+function ethernetBlock(plan, clk) {
+  const error = ethernetClockIssue(clockCalc());
+  if (error) return [`#error "WCHCube ETH: ${error}"`];
+  const block = plan.structs.find(b => b.struct === 'ETH_InitTypeDef');
+  const fields = new Map(block?.fields.map(f => [f.member, f.text]));
+  const names = Object.values(ethernetFields).flat().map(name => `ETH_${name}`);
+  if (!block || block.missing.length || !block.extraArgsOk || block.extraArgs.length !== 1 ||
+      fields.size !== names.length || names.some(n => !fields.has(n))) {
+    return ['#error "WCHCube ETH: incomplete MAC register settings"',
+      ...(block?.missing || []).map(m => `    /* TODO: ${m}. */`)];
+  }
+  const rgmii = ethernetMode() === 'rgmii';
+  return [
+    '    WCHCube_ETH_Ready = 0;',
+    ...clockEnable(clk),
+    rgmii ? '    RCC->CFGR0 |= RCC_RGMIION;' : '    RCC->CFGR0 &= ~RCC_RGMIION;',
+    ...(rgmii ? [
+      '    /* The external PHY must supply RXC before MAC reset can complete. */',
+      ...user('ETH_BeforeReset', '    '),
+    ] : [
+      '    /* RM 31.8.1: power up and release the internal PHY; apply its MDIO address. */',
+      '    ETH->MACPHYCR = (ETH->MACPHYCR & ~0x4000009Fu) | 0x80000080u | WCHCUBE_ETH_PHY_ADDRESS;',
+    ]),
+    '    ETH_SoftwareReset();',
+    '    uint32_t polls = SystemCoreClock / 4u;',
+    '    while (ETH_GetSoftwareResetStatus() != RESET) {',
+    '        if (polls == 0u) return; /* Not ready: check PHY clocks and reset. */',
+    '        --polls;',
+    '    }',
+    '    ETH->MACMIIAR = ETH_MACMIIAR_CR_Div42 | (WCHCUBE_ETH_PHY_ADDRESS << 11);',
+    ...Object.entries(ethernetFields).map(([reg, members]) => {
+      const values = members.map(name => name === 'PauseTime'
+        ? `((uint32_t)(${fields.get('ETH_PauseTime')}) << 16)` : fields.get(`ETH_${name}`));
+      return `    ETH->${reg} = ${values.join(' | ')};`;
+    }),
+    '    WCHCube_ETH_Ready = 1;',
+  ];
+}
+
 function periphBlock(pid) {
   const plan = initPlan(pid);
   const L = [];
   const clk = clockBitOf(pid);
   L.push(`    /* ---- ${pid} ${'-'.repeat(Math.max(0, 58 - pid.length))} */`);
+  if (pid === 'ETH' && cfg().eth) return [...L, ...ethernetBlock(plan, clk)];
   if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
   const rtc = cfg().backup_rtc;
@@ -2085,6 +2146,7 @@ function periphFunction(pid) {
   const pioc = pid === 'PIOC' ? piocCode() : null;
   if (pioc) L.push(...pioc.top);
   if (cfg().backup_rtc?.peripheral === pid) L.push('uint8_t WCHCube_RTC_Ready;');
+  if (pid === 'ETH' && cfg().eth) L.push('uint8_t WCHCube_ETH_Ready;');
   L.push(`void ${periphInitName(pid)}(void)`);
   L.push('{');
   for (const line of body.slice(1)) L.push(line);
@@ -2795,6 +2857,7 @@ function periphHeader(pid) {
     '',
     `void ${periphInitName(pid)}(void);`,
     ...(cfg().backup_rtc?.peripheral === pid ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
+    ...(pid === 'ETH' ? ethernetHeader() : []),
     '',
     ...(pid === 'PIOC' ? piocHeader() : []),
     ...user(`Prototypes_${cIdent(pid)}`),

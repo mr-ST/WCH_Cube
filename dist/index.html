@@ -6719,13 +6719,9 @@ peripherals:
       appears anywhere in this part's datasheet - its Ethernet section lists only RGMII -
       and a choice the silicon does not have is the defect class this project exists to
       remove. (Before this change the file offered MII and RMII, both invented.)
-      The four pads are MDIRN/MDIRP (receive pair) and MDITN/MDITP (transmit pair), DS
-      Table 2-1-1 at CH32H417DS0.md:3919-3930. They are dedicated pins rather than GPIO
-      alternates, which is why they live in data/sources/H417/dedicated_pins.yaml where
-      the generator can see them. Only 26 of ETH_InitTypeDef's 47 fields are modelled -
-      the ones ETH_RegInit() (the only function that ever applies this struct) actually
-      reads; see this peripheral's own extras comment for the full field split and the
-      `dead_fields:` list that makes the other 21 a refused TODO, not a silent gap.
+      The four MDI pads are dedicated, not GPIO alternates (DS Table 2-1-1).
+      Generation configures clocks, pads and MAC registers, but does not start DMA
+      or traffic. For RGMII, the board must supply the PHY clock before MAC reset.
     params:
       - key: phy_addr
         name: PHY address
@@ -6735,7 +6731,7 @@ peripherals:
         default: 1
         min: 0
         max: 31
-        help: "ETH_RegInit()'s second argument - which MDIO address the board's PHY answers to. Default matches the EVT's own PHY_ADDRESS (eth_driver.h)."
+        help: "MDIO address exported as WCHCUBE_ETH_PHY_ADDRESS. Sets the built-in PHY address; for RGMII, match the external PHY straps. No MDIO transaction is generated."
       - key: watchdog
         name: Watchdog timer
         struct: ETH_InitTypeDef
@@ -6913,7 +6909,7 @@ peripherals:
         default: 0
         min: 0
         max: 65535
-        help: "R32_ETH_MACFCR[31:16] (ETH_RegInit shifts this left 16 itself - the field here is the raw 16-bit value), ch32h417_eth.h. EVT ETH_Configuration(): 0x0."
+        help: "Raw 16-bit value for R32_ETH_MACFCR[31:16]. EVT ETH_Configuration(): 0x0."
       - key: unicastpausedetect
         name: Unicast pause frame detect
         struct: ETH_InitTypeDef
@@ -16439,6 +16435,13 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # RM 31.4.3; EVT MAC_RAW/Common/ETH_Driver/eth_driver_RGMII.c.
+  eth:
+    internal: "Internal PHY (built-in 10/100M)"
+    rgmii: "RGMII (external 1Gbps PHY)"
+    rx: [ETH_RXC, ETH_RXDV, ETH_RXD0, ETH_RXD1, ETH_RXD2, ETH_RXD3]
+    tx: [ETH_GTXC, ETH_TXEN, ETH_TXD0, ETH_TXD1, ETH_TXD2, ETH_TXD3, ETH_MDC, ETH_MDIO]
+    speed: Very high
   # RM 28.7.20: reset CAN2SB = 14, CAN3SB = 28 (first bank = 29).
   can_filter_banks: { CAN1: 0, CAN2: 14, CAN3: 29 }
   dfsdm_filters:
@@ -16450,6 +16453,7 @@ codegen:
   single_bank:
     FMC: { setting: Chip select, param: bank, choices: [NE1, NE2, NE3, NE4] }
   manual_steps:
+    ETH: "Check WCHCube_ETH_Ready before use. Configure the MAC address, PHY link speed and duplex, DMA descriptors and buffers, and start TX/RX in firmware. RGMII also needs board-specific PHY power/reset and clock delays."
     PIOC: "Only the peripheral clock is enabled. Load and start the PIOC program in firmware."
     RNG: "Only the peripheral clock is enabled. Start the generator in firmware before reading data."
     HSEM: "No semaphore initialization is generated. Manage ownership in firmware."
@@ -16653,13 +16657,6 @@ codegen:
   sdk:
     evt: H417
     series: ch32h417
-    # ETH_RegInit is declared in NO header anywhere (see tools/verify_sdk_names.py's
-    # own driver_c_files() docstring and this part's ETH peripheral_extras.yaml
-    # comment for the full citation trail) - only defined in the example driver's own
-    # .c. Both files' ETH_RegInit bodies are byte-identical (diffed, not assumed).
-    driver_c:
-      - EXAM/ETH/MAC_RAW/Common/ETH_Driver/eth_driver_100M.c
-      - EXAM/ETH/MAC_RAW/Common/ETH_Driver/eth_driver_RGMII.c
 
   # The SDK does not spell the clock-refresh call the same way on every family, and
   # this part is the one that differs: System/ch32h417/{v3f,v5f}/system_ch32h417.h
@@ -16955,16 +16952,9 @@ codegen:
     # so dead_fields is NOT used here - those 8 are simply absent from params:, which
     # zero-inits them the same way the EVT's own `GPHA_InitStruct = {0}` does.
     GPHA_InitTypeDef: { fn: GPHA_Init, no_handle: true }   # ch32h417_gpha.h:196
-    # ETH_RegInit(ETH_InitTypeDef*, uint16_t PHYAddress) takes NO handle argument
-    # (ETH-> is used directly inside it, like OPA_CMP_Init) - no_handle: true. The
-    # second argument is `phy_addr`'s own `call_arg: true` row (peripheral_extras.yaml
-    # ETH comment). dead_fields: the 21 of ETH_InitTypeDef's 47 members ETH_RegInit's
-    # own body never reads - filled only by ETH_StructInit()'s defaults, which nothing
-    # reads back (ch32h417_eth.c:44-95); a params: row naming one of these is refused
-    # as a TODO, not silently accepted.
+    # The generator applies the same 26 MAC settings directly (RM 31.8).
+    # Do not expose the unused members of ETH_InitTypeDef as settings.
     ETH_InitTypeDef:
-      fn: ETH_RegInit   # driver_c: eth_driver_100M.c:482 / eth_driver_RGMII.c - no header
-      no_handle: true
       dead_fields: [ETH_AutoNegotiation, ETH_CarrierSense, ETH_Speed, ETH_ReceiveOwn,
                     ETH_Mode, ETH_RetryTransmission, ETH_BackOffLimit, ETH_DeferralCheck,
                     ETH_ZeroQuantaPause, ETH_PauseLowThreshold, ETH_ReceiveStoreForward,
@@ -40730,6 +40720,8 @@ const gpioSpeedIsChoice = () => gpioSpeeds().length > 1;
 // "High" opens as "30 MHz" rather than carrying a name the part cannot express.
 function gpioSpeedFor(stored, claims) {
   if (!stored && claims?.some(c => c.signal === 'RCC_MCO')) stored = M.codegen?.rcc?.mco?.speed;
+  if (!stored && claims?.some(c => c.who === 'ETH' && M.codegen?.eth?.tx.includes(c.signal)))
+    stored = M.codegen.eth.speed;
   const list = gpioSpeeds();
   if (!list.length) return stored || null;
   if (list.length === 1) return list[0].name;
@@ -42222,7 +42214,7 @@ const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hclk : fir
  * feeding" is a DISPLAY fact (dashed and dimmed) — it never means the user may
  * not pick it.
  */
-function feedingSet(c, k, mcoSource) {
+function feedingSet(c, k, mcoSource, ethernet) {
   const on = new Set(['SYSCLK']);
   const fp = firstPre(c);
   const plls = pllList(c);
@@ -42235,6 +42227,7 @@ function feedingSet(c, k, mcoSource) {
   if (byOutput[k.sys]) want.add(byOutput[k.sys].id); else on.add(k.sys);
   if (byOutput[mcoSource]) want.add(byOutput[mcoSource].id);
   else if (mcoSource) on.add(mcoSource);
+  if (ethernet) want.add('ETH_PLL');
   for (const [name, v] of Object.entries(c.prescalers || {})) {
     const s = tapSource(v, name, k);
     if (s && byOutput[s]) want.add(byOutput[s].id);
@@ -42396,7 +42389,7 @@ function clockCalc(m = M, s = S) {
   // is off, and its reference being wrong for it is not a fault of this configuration.
   const mco = m.codegen?.rcc?.mco;
   if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
-  const on = feedingSet(c, k, out.mcoSource);
+  const on = feedingSet(c, k, out.mcoSource, ethernetMode(m, s));
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);
@@ -42774,7 +42767,25 @@ function periphClockMhz(pid, m = M, s = S, r) {
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
 }
 
-function periphKernelClockRef(pid, c) {
+function ethernetMode(m = M, s = S) {
+  const eth = m.codegen?.eth;
+  if (!eth) return null;
+  const selected = s.periph.ETH?.settings.Interface;
+  return selected === eth.rgmii ? 'rgmii' : selected === eth.internal ? 'internal' : null;
+}
+
+function ethernetClockIssue(r, m = M, s = S) {
+  const mode = ethernetMode(m, s);
+  if (!mode) return 'Select an Ethernet interface before enabling SMI or status outputs.';
+  if (r.over.includes('ETH_PLL')) return 'Ethernet requires a 25 MHz HSE for ETH PLL.';
+  if (mode === 'rgmii' && (r.over.includes('ETH1G') || Math.abs((r.ETH1G ?? 0) - 125) > 1e-6))
+    return 'RGMII requires a valid 125 MHz ETH1G clock.';
+  return null;
+}
+
+function periphKernelClockRef(pid, c, m = M, s = S) {
+  if (pid === 'ETH' && m.codegen?.eth && ethernetMode(m, s) !== 'rgmii')
+    return ethernetMode(m, s) === 'internal' ? { source: 'ETH_PLL_CLK', div: 5 } : null;
   const explicit = c.peripherals?.[pid];
   if (explicit) return explicit;
   const fam = pid.replace(/\d+$/, '');
@@ -42896,7 +42907,7 @@ function periphClocks(pid, m = M, s = S, clockResult) {
   if (explicit) {
     kernEntry = resolveRef(explicit);
   } else {
-    const ktap = periphKernelClockRef(pid, c);
+    const ktap = periphKernelClockRef(pid, c, m, s);
     if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
   }
 
@@ -45907,6 +45918,8 @@ function gpioEffectiveMode(pin, claims, stored) {
   if (g.mode) return { mode: g.mode, inferred: false };
   const an = list.map(c => analogClaim(c, c.via || pin)).find(x => x.analog);
   if (an) return { mode: 'Analog', inferred: an.inferred };
+  if (list.length === 1 && list[0].who === 'ETH' && M.codegen?.eth?.rx.includes(list[0].signal))
+    return { mode: 'Input', inferred: false };
   if (list.some(c => c.who !== 'GPIO')) return { mode: 'Alternate Function Push Pull', inferred: false };
   const manual = (list.find(c => c.who === 'GPIO') || {}).signal;
   if (manual === 'GPIO_Output') return { mode: gpioModeForSignal(manual) || 'Output Push Pull', inferred: false };
@@ -46826,6 +46839,13 @@ function addGenerationIssues(pid, candidates, issues) {
     }
   }
   const warn = text => issues.push({ kind: 'manual', severity: 'warning', owners: [pid], text: `${pid}: ${text}` });
+  if (pid === 'ETH' && cfg.eth) {
+    const clocks = clockCalc();
+    const error = ethernetClockIssue(clocks);
+    if (error) issues.push({ kind: 'clock', severity: 'conflict', owners: [pid], text: `${pid}: ${error}` });
+    if (settings['SMI (serial management interface)'] === 'MDC + MDIO' && clocks.HCLK > 105)
+      warn('The /42 MDC clock exceeds 2.5 MHz. Check the PHY limit before using MDIO.');
+  }
   const manual = defs.filter(d => d.sdk_manual || d.sdk_none);
   if (manual.length) warn(`Configure in firmware: ${manual.map(d => d.name).join(', ')}. See Parameter Settings for details.`);
   const note = cfg.manual_steps?.[pid];
@@ -48337,6 +48357,7 @@ function cHeader() {
       pid => `void ${periphInitName(pid)}(void);   /* ${pid} */`)),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes(cfg().backup_rtc?.peripheral)
       ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
+    ...(!generatorOption('split_peripherals') && initPeripherals().includes('ETH') ? ethernetHeader() : []),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocHeader() : []),
     ...initPeripherals().flatMap(canFilterHeader),
@@ -48712,6 +48733,7 @@ function rccStartupLines(spec, words, r) {
   for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
     const ref = periphKernelClockRef(pid, c);
     visit(typeof ref === 'string' ? ref : ref?.source);
+    if (pid === 'ETH' && cfg().eth && ethernetMode()) visit('ETH_PLL_CLK');
   }
   for (const id of ['SYSCLK', hclkTap(c), firstPre(c)]) {
     if (r.over.includes(id)) errors.add(`${id} is outside its clock limits`);
@@ -49623,11 +49645,70 @@ const clockEnable = clk => [...(clk.own === undefined ? [] : [`#ifndef ${clk.mac
   `#define ${clk.macro} ((uint32_t)0x${clk.own.toString(16).toUpperCase().padStart(8, '0')})`, '#endif']),
   `    ${clk.fn}(${clk.macro}, ENABLE);`];
 
+// RM 31.8.1 and 31.8.4: apply the MAC policy, without enabling TX/RX or DMA.
+const ethernetFields = {
+  MACCR: ['Watchdog', 'Jabber', 'InterFrameGap', 'ChecksumOffload', 'AutomaticPadCRCStrip', 'LoopbackMode'],
+  MACFFR: ['ReceiveAll', 'SourceAddrFilter', 'PassControlFrames', 'BroadcastFramesReception',
+    'DestinationAddrFilter', 'PromiscuousMode', 'MulticastFramesFilter', 'UnicastFramesFilter'],
+  MACHTHR: ['HashTableHigh'],
+  MACHTLR: ['HashTableLow'],
+  MACFCR: ['PauseTime', 'UnicastPauseFrameDetect', 'ReceiveFlowControl', 'TransmitFlowControl'],
+  MACVLANTR: ['VLANTagComparison', 'VLANTagIdentifier'],
+  DMAOMR: ['DropTCPIPChecksumErrorFrame', 'TransmitStoreForward', 'ForwardErrorFrames', 'ForwardUndersizedGoodFrames'],
+};
+
+function ethernetHeader() {
+  return cfg().eth ? [
+    `#define WCHCUBE_ETH_PHY_ADDRESS ${paramValue('ETH', 'phy_addr')}u`,
+    'extern uint8_t WCHCube_ETH_Ready; /* MAC initialized, not link up */',
+  ] : [];
+}
+
+function ethernetBlock(plan, clk) {
+  const error = ethernetClockIssue(clockCalc());
+  if (error) return [`#error "WCHCube ETH: ${error}"`];
+  const block = plan.structs.find(b => b.struct === 'ETH_InitTypeDef');
+  const fields = new Map(block?.fields.map(f => [f.member, f.text]));
+  const names = Object.values(ethernetFields).flat().map(name => `ETH_${name}`);
+  if (!block || block.missing.length || !block.extraArgsOk || block.extraArgs.length !== 1 ||
+      fields.size !== names.length || names.some(n => !fields.has(n))) {
+    return ['#error "WCHCube ETH: incomplete MAC register settings"',
+      ...(block?.missing || []).map(m => `    /* TODO: ${m}. */`)];
+  }
+  const rgmii = ethernetMode() === 'rgmii';
+  return [
+    '    WCHCube_ETH_Ready = 0;',
+    ...clockEnable(clk),
+    rgmii ? '    RCC->CFGR0 |= RCC_RGMIION;' : '    RCC->CFGR0 &= ~RCC_RGMIION;',
+    ...(rgmii ? [
+      '    /* The external PHY must supply RXC before MAC reset can complete. */',
+      ...user('ETH_BeforeReset', '    '),
+    ] : [
+      '    /* RM 31.8.1: power up and release the internal PHY; apply its MDIO address. */',
+      '    ETH->MACPHYCR = (ETH->MACPHYCR & ~0x4000009Fu) | 0x80000080u | WCHCUBE_ETH_PHY_ADDRESS;',
+    ]),
+    '    ETH_SoftwareReset();',
+    '    uint32_t polls = SystemCoreClock / 4u;',
+    '    while (ETH_GetSoftwareResetStatus() != RESET) {',
+    '        if (polls == 0u) return; /* Not ready: check PHY clocks and reset. */',
+    '        --polls;',
+    '    }',
+    '    ETH->MACMIIAR = ETH_MACMIIAR_CR_Div42 | (WCHCUBE_ETH_PHY_ADDRESS << 11);',
+    ...Object.entries(ethernetFields).map(([reg, members]) => {
+      const values = members.map(name => name === 'PauseTime'
+        ? `((uint32_t)(${fields.get('ETH_PauseTime')}) << 16)` : fields.get(`ETH_${name}`));
+      return `    ETH->${reg} = ${values.join(' | ')};`;
+    }),
+    '    WCHCube_ETH_Ready = 1;',
+  ];
+}
+
 function periphBlock(pid) {
   const plan = initPlan(pid);
   const L = [];
   const clk = clockBitOf(pid);
   L.push(`    /* ---- ${pid} ${'-'.repeat(Math.max(0, 58 - pid.length))} */`);
+  if (pid === 'ETH' && cfg().eth) return [...L, ...ethernetBlock(plan, clk)];
   if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
   const rtc = cfg().backup_rtc;
@@ -49771,6 +49852,7 @@ function periphFunction(pid) {
   const pioc = pid === 'PIOC' ? piocCode() : null;
   if (pioc) L.push(...pioc.top);
   if (cfg().backup_rtc?.peripheral === pid) L.push('uint8_t WCHCube_RTC_Ready;');
+  if (pid === 'ETH' && cfg().eth) L.push('uint8_t WCHCube_ETH_Ready;');
   L.push(`void ${periphInitName(pid)}(void)`);
   L.push('{');
   for (const line of body.slice(1)) L.push(line);
@@ -50481,6 +50563,7 @@ function periphHeader(pid) {
     '',
     `void ${periphInitName(pid)}(void);`,
     ...(cfg().backup_rtc?.peripheral === pid ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
+    ...(pid === 'ETH' ? ethernetHeader() : []),
     '',
     ...(pid === 'PIOC' ? piocHeader() : []),
     ...user(`Prototypes_${cIdent(pid)}`),
