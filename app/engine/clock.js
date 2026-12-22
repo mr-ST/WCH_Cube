@@ -820,6 +820,21 @@ export function rtcClockIssue(m = M, s = S) {
   return null;
 }
 
+export function ltdcOutputIssue(r, m = M, s = S) {
+  const tap = m.clock?.prescalers?.LTDC;
+  if (!tap?.output_max_mhz || s.periph.LTDC?.settings['Sync and clock'] !== 'Enabled') return null;
+  const mhz = (r || clockCalc(m, s)).LTDC;
+  if (mhz > tap.output_max_mhz) return {
+    severity: 'conflict',
+    text: `LTDC pixel clock exceeds the ${tap.output_max_mhz} MHz maximum for the output pin. Increase LTDCDIV.`,
+  };
+  if (mhz > tap.output_check_above_mhz) return {
+    severity: 'warning',
+    text: `LTDC pixel clock above ${tap.output_check_above_mhz} MHz: check the clock pin supply and load (DS Table 3-45).`,
+  };
+  return null;
+}
+
 /**
  * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
  * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its

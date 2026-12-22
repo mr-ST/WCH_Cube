@@ -1370,6 +1370,10 @@ clock:
 A prescaler with no `source` hangs off SYSCLK. Otherwise `source` names another
 prescaler, an oscillator, `SYSCLK`, `PLLCLK` or a `plls:` output. `min_mhz` / `max_mhz`
 drive the red out-of-spec warnings. `sysclk.max_mhz` is optional.
+CH32H417 LTDC uses `output_max_mhz` and `output_check_above_mhz` for the
+datasheet's pin-output limits. They apply when sync and clock pins are enabled,
+not to an unused pixel-clock tap. Above the check threshold, verify the
+board's voltage, loading, and panel limit.
 
 `peripherals` (optional) maps a peripheral whose functional clock is not named after
 itself or its family (`ADC1` → `ADC` and `USBFS` → `USBFS` match automatically) to an

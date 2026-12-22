@@ -589,6 +589,8 @@ peripherals:
     params:
       mode: R2M (fill memory from a colour/data source)
       cmode: ARGB8888
+      hb_deadtime: Disabled
+      hb_deadtime_cycles: 1
   HSADC:
     settings:
       Mode: Enabled
