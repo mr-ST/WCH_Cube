@@ -102,6 +102,13 @@ function pllDefaultState(p) {
 const normSrcEntry = e => (typeof e === 'string' ? { name: e, source: e, div: 1 }
   : { name: e.name, source: e.source, div: e.div || 1 });
 
+const sysclkEntries = c => c.sysclk.sources.map(normSrcEntry);
+
+export function sysclkEntry(c, name) {
+  const entry = c.sysclk.sources.find(e => (typeof e === 'string' ? e : e.name) === name);
+  return entry === undefined ? null : normSrcEntry(entry);
+}
+
 /** The sources a tap offers when its `source:` is a LIST, as display/stored names,
  * else null. Every existing caller that used this as "the list of source names" is
  * unaffected: a plain-string entry's name IS the source name. */
@@ -191,7 +198,7 @@ export function defaultClock(c) {
     hse: c.sources.HSE ? c.sources.HSE.mhz : 8,
     pllIn: 0,
     pllMul: sysPll && (sysPll.def.multipliers || []).length ? sysPll.def.multipliers[0] : 1,
-    sys: c.sysclk.sources[0],
+    sys: normSrcEntry(c.sysclk.sources[0]).name,
     pre,
   };
   if (sysPll && (sysPll.def.prediv || []).length) k.pllPre = sysPll.def.prediv[0];
@@ -214,7 +221,7 @@ export const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hcl
  * feeding" is a DISPLAY fact (dashed and dimmed) — it never means the user may
  * not pick it.
  */
-function feedingSet(c, k, mcoSource, ethernet) {
+function feedingSet(c, k, sysSource, mcoSource, ethernet) {
   const on = new Set(['SYSCLK']);
   const fp = firstPre(c);
   const plls = pllList(c);
@@ -224,7 +231,8 @@ function feedingSet(c, k, mcoSource, ethernet) {
   // 1. the PLLs something asks for. A PLL a tap hangs off keeps running even when
   //    SYSCLK comes from somewhere else (USB on the dummy part, USBFS on H417).
   const want = new Set();
-  if (byOutput[k.sys]) want.add(byOutput[k.sys].id); else on.add(k.sys);
+  if (byOutput[sysSource]) want.add(byOutput[sysSource].id);
+  else if (sysSource) on.add(sysSource);
   if (byOutput[mcoSource]) want.add(byOutput[mcoSource].id);
   else if (mcoSource) on.add(mcoSource);
   if (ethernet) want.add('ETH_PLL');
@@ -272,7 +280,7 @@ function feedingSet(c, k, mcoSource, ethernet) {
  */
 export function clockSelectable(m = M) {
   const c = m.clock;
-  if (!c) return { sys: [], pllIn: [], pllPre: [], pllMul: [], pre: {}, preSrc: {}, plls: {} };
+  if (!c) return { sys: [], sysEntries: [], pllIn: [], pllPre: [], pllMul: [], pre: {}, preSrc: {}, plls: {} };
   const inputsOf = def => (def.inputs || []).map((i, index) =>
     ({ index, name: i.name, source: i.source, div: i.div || 1 }));
   const list = pllList(c), sysPll = list.find(p => p.sys);
@@ -287,9 +295,10 @@ export function clockSelectable(m = M) {
       fixed: p.def.output_mhz !== undefined,
     };
   }
-  const pre = Object.entries(c.prescalers || {});
+  const pre = Object.entries(c.prescalers || {}), sysEntries = sysclkEntries(c);
   return {
-    sys: [...c.sysclk.sources],
+    sys: sysEntries.map(e => e.name),
+    sysEntries,
     pllIn: sysPll ? inputsOf(sysPll.def) : [],
     pllPre: sysPll ? [...(sysPll.def.prediv || [])] : [],
     pllMul: sysPll ? [...(sysPll.def.multipliers || [])] : [],
@@ -315,10 +324,11 @@ export function clockSelectable(m = M) {
 export function hseFeedsSysclk(m = M, s = S) {
   const c = m.clock, k = s.clock;
   if (!c || !k) return false;
-  if (k.sys === 'HSE') return true;
+  const source = sysclkEntry(c, k.sys)?.source;
+  if (source === 'HSE') return true;
   const list = pllList(c), byOutput = {};
   for (const p of list) byOutput[p.output] = p;
-  let p = byOutput[k.sys];
+  let p = byOutput[source];
   for (let guard = 0; p && guard <= list.length; guard++) {
     const inp = (p.def.inputs || [])[pllState(p, k).in || 0];
     if (!inp) return false;
@@ -389,7 +399,8 @@ export function clockCalc(m = M, s = S) {
   // is off, and its reference being wrong for it is not a fault of this configuration.
   const mco = m.codegen?.rcc?.mco;
   if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
-  const on = feedingSet(c, k, out.mcoSource, ethernetMode(m, s));
+  const sys = sysclkEntry(c, k.sys);
+  const on = feedingSet(c, k, sys?.source, out.mcoSource, ethernetMode(m, s));
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);
@@ -409,7 +420,7 @@ export function clockCalc(m = M, s = S) {
     } else if (d.in_max_mhz !== undefined && rp.in > d.in_max_mhz) out.over.push(q.id);
   }
 
-  out.SYSCLK = src[k.sys] !== undefined ? src[k.sys] : (out[k.sys] !== undefined ? out[k.sys] : 0);
+  out.SYSCLK = sys ? (src[sys.source] ?? out[sys.source] ?? 0) / sys.div : 0;
   if (c.sysclk.max_mhz && out.SYSCLK > c.sysclk.max_mhz) out.over.push('SYSCLK');
 
   // ---- the taps, also in dependency order ------------------------------------
@@ -572,9 +583,10 @@ export function solveClock(targets, m = M, s = S) {
   const sysPll = pllList(c).find(q => q.sys);
   const srcMhz = n => (cur.sources[n] ? cur.sources[n].mhz : cur[n]);
   const sysC = [];
-  for (const sys of c.sysclk.sources) {
-    if (!(sysPll && sys === sysPll.output && sysPll.def.output_mhz === undefined)) {
-      if (srcMhz(sys) > 0) sysC.push({ mhz: srcMhz(sys), set: { sys }, pllIn: 0, pllOut: 0 });
+  for (const { name: sys, source, div: sysDiv } of cur.selectable.sysEntries) {
+    if (!(sysPll && source === sysPll.output && sysPll.def.output_mhz === undefined)) {
+      const mhz = srcMhz(source) / sysDiv;
+      if (mhz > 0) sysC.push({ mhz, set: { sys }, pllIn: 0, pllOut: 0 });
       continue;
     }
     const d = sysPll.def, div = Number(pllState(sysPll, k).div || 1);
@@ -589,7 +601,7 @@ export function solveClock(targets, m = M, s = S) {
           if ((d.max_mhz && out > d.max_mhz) || (d.min_mhz && out < d.min_mhz)) continue;
           const set = { sys, pllIn: i, pllMul: mul };
           if (pre !== null) set.pllPre = pre;
-          sysC.push({ mhz: out, set, pllIn: inMhz, pllOut: out });
+          sysC.push({ mhz: out / sysDiv, set, pllIn: inMhz, pllOut: out });
         }
       }
     });
@@ -724,7 +736,7 @@ export function clockFix(name, m = M, s = S, two = false) {
       up.add(n);
       const q = plls.find(x => x.id === n || x.output === n);
       if (q) { up.add(q.id); const inp = (q.def.inputs || [])[pllState(q, k).in || 0]; n = inp && inp.source; }
-      else if (n === 'SYSCLK') n = k.sys;
+      else if (n === 'SYSCLK') n = sysclkEntry(c, k.sys)?.source;
       else if (n === fp) n = 'SYSCLK';
       else if (p[n]) { const src = tapSource(p[n], n, k); n = !src || src === fp ? fp : src; }
       else n = null;

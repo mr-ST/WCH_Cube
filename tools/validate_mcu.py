@@ -883,10 +883,19 @@ def check_clock(doc: dict, r: Report) -> None:
                         f"source `{src}` is not an oscillator, PLLCLK or another PLL's output")
     _check_pll_cycles(plls, pll_outputs, r)
 
-    for src in (clock.get("sysclk") or {}).get("sources") or []:
-        if src not in nodes:
-            r.error("clock.sysclk.sources",
-                    f"`{src}` is neither an oscillator, PLLCLK, nor a `clock.plls` output")
+    sys_names = set()
+    for i, entry in enumerate((clock.get("sysclk") or {}).get("sources") or []):
+        where = f"clock.sysclk.sources[{i}]"
+        leg = entry if isinstance(entry, dict) else {"name": entry, "source": entry}
+        name, src, div = leg.get("name"), leg.get("source"), leg.get("div", 1)
+        if not isinstance(name, str) or not name.strip() or name in sys_names:
+            r.error(where, "must have a non-empty, unique name")
+        else:
+            sys_names.add(name)
+        if not isinstance(src, str) or src not in nodes:
+            r.error(where, f"`{src}` is neither an oscillator, PLLCLK, nor a `clock.plls` output")
+        if type(div) is not int or div < 1:
+            r.error(where, "div: must be a positive integer")
 
     prescalers = clock.get("prescalers") or {}
     hk = clock.get("hclk")

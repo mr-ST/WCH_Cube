@@ -61,7 +61,7 @@ for (const mcu of MCUS) {
         const sel = document.getElementById('ck-sys');
         if (!sel) return { missing: true };
         return {
-          data: M.clock.sysclk.sources.slice(),
+          data: M.clock.sysclk.sources.map(s => typeof s === 'string' ? s : s.name),
           offered: Array.from(sel.options).map(o => o.value),
           disabled: Array.from(sel.options).filter(o => o.disabled).map(o => o.value),
           selectDisabled: !!sel.disabled,
@@ -380,6 +380,28 @@ test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), 
     assert.match(r.afterHd, /SPI Mode 2.*16-bit/);
     assert.ok(r.bitLabels.includes('b15') && r.bitLabels.includes('b0'), `expected 16-bit labels, got ${JSON.stringify(r.bitLabels)}`);
     assert.empty(page.problems(), 'SPI parameter interactions wrote to the console');
+  });
+});
+
+test('CH32H417: choosing SERDES_PLL/2 connects the SerDes PLL to SYSCLK', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      const sel = document.getElementById('ck-sys');
+      sel.value = 'SERDES_PLL/2';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      const result = clockCalc();
+      const graph = clockGraph(M.clock, S.clock, result);
+      return {
+        sys: S.clock.sys,
+        mhz: result.SYSCLK,
+        edges: graph.edges.filter(e => e.to === 'SYSCLK' && e.active).map(e => e.from),
+      };`);
+    assert.equal(r.sys, 'SERDES_PLL/2');
+    assert.equal(r.mhz, 312.5);
+    assert.deep(r.edges, ['pll:SERDES_PLL']);
+    assert.empty(page.problems(), 'choosing the divided source wrote to the console');
   });
 });
 

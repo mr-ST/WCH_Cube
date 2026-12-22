@@ -94,7 +94,8 @@ test('every bundled MCU has a clock tree that computes without NaN', () => {
   for (const name of Object.keys(e.MCU_FILES)) {
     e.loadMcu(e.MCU_FILES[name]);
     if (!e.M.clock) continue;
-    for (const sys of e.M.clock.sysclk.sources) {
+    for (const entry of e.M.clock.sysclk.sources) {
+      const sys = typeof entry === 'string' ? entry : entry.name;
       e.S.clock.sys = sys;
       const r = e.clockCalc();
       assert.ok(Number.isFinite(r.SYSCLK), `${name} ${sys} SYSCLK is ${r.SYSCLK}`);
@@ -178,7 +179,8 @@ test('every SYSCLK source in the data is accepted, on every bundled MCU', () => 
   for (const name of Object.keys(e.MCU_FILES)) {
     e.loadMcu(e.MCU_FILES[name]);
     if (!e.M.clock) continue;
-    for (const sys of e.M.clock.sysclk.sources) {
+    for (const entry of e.M.clock.sysclk.sources) {
+      const sys = typeof entry === 'string' ? entry : entry.name;
       e.setClock({ sys });                                  // must never throw
       assert.equal(e.S.clock.sys, sys, `${name}: setClock({sys:'${sys}'}) did not stick`);
     }
@@ -412,7 +414,8 @@ test('every bundled part computes a clock tree, whatever shape it is', () => {
       if (typeof v === 'number') assert.ok(Number.isFinite(v), `${name}: ${k} is ${v}`);
     }
     // and every source the data offers is selectable, on every part
-    for (const src of e.M.clock.sysclk.sources) {
+    for (const entry of e.M.clock.sysclk.sources) {
+      const src = typeof entry === 'string' ? entry : entry.name;
       assert.ok(r.selectable.sys.includes(src), `${name}: ${src} is listed but not selectable`);
     }
   }
@@ -548,6 +551,34 @@ test('CH32H417 SDK preset 480/240/120 is not an error, and HCLK above 160 is', (
   r = e.clockCalc();
   assert.equal(r.HCLK, 400);
   assert.ok(r.over.includes('HB'), 'HCLK 400 MHz is above the 160 MHz limit');
+});
+
+test('CH32H417 SYSCLK uses the divided SERDES leg, not the raw PLL output', () => {
+  const e = h417();
+  const sys = 'SERDES_PLL/2';
+  e.setClock({ sys, plls: { SERDES_PLL: { mul: 32 } }, pre: { CORE1: 1, HB: 4 } });
+  assert.deepEqual(e.sysclkEntry(e.M.clock, sys), { name: sys, source: 'SERDES_PLL_CLK', div: 2 });
+  const r = e.clockCalc();
+  assert.deepEqual([r.SERDES_PLL_CLK, r.SYSCLK, r.CORE1, r.HCLK], [800, 400, 400, 100]);
+  assert.equal(e.hseFeedsSysclk(), true);
+  assert.ok(r.feeding.HSE && r.feeding['pll:SERDES_PLL']);
+  const word = e.rccWords().find(w => w.register === 'RCC->PLLCFGR');
+  assert.equal((word.value >>> 28) & 7, 6);
+  assert.match(e.cSource(), /RCC_HSEConfig\(RCC_HSE_ON\);[\s\S]*RCC_HSERDY[\s\S]*System PLL source = 110[\s\S]*RCC->CTLR \|= RCC_SERDES_PLLON;[\s\S]*while \(\(RCC->CTLR & RCC_SERDES_PLLRDY\) == 0U\)[\s\S]*RCC->PLLCFGR \|= RCC_SYSPLL_GATE;[\s\S]*RCC_SWS\) != 0x00000008U/);
+  assert.deepEqual(e.cComplaints(), []);
+  const saved = e.projectSerialize();
+  e.setClock({ sys: 'HSI' });
+  assert.deepEqual(e.projectApply(saved).warnings, []);
+  assert.equal(e.S.clock.sys, sys);
+  assert.equal(e.clockCalc().SYSCLK, 400);
+  e.setClock({ plls: { SERDES_PLL: { mul: 25 } }, pre: { HB: 2 } });
+  assert.equal(e.clockCalc().HCLK, 156.25);
+  const solution = e.solveClock({ CORE1: 312.5, HB: 156.25 });
+  assert.equal(solution.patch.sys, sys);
+  assert.deepEqual(solution.got, { CORE1: 312.5, HB: 156.25 });
+  e.setClock({ plls: { SERDES_PLL: { mul: 40 } } });
+  assert.ok(e.clockCalc().over.includes('CORE1'));
+  assert.match(e.cSource(), /#error "WCHCube RCC: CORE1 is outside its clock limits"/);
 });
 
 test('CH32H417 SYS PLL input divider is checked against the 5..32 MHz input range', () => {

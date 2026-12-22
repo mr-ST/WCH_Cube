@@ -15481,7 +15481,7 @@ codegen:
       values: { Disable: 0, SYSCLK: 4, HSI: 5, HSE: 6, PLLCLK/2: 7, UTMI clock: 8, USBSS_PLL/2: 9, ETH_PLL/8: 10, SERDES_PLL/16: 11 }
       sources: { SYSCLK: SYSCLK, HSI: HSI, HSE: HSE, PLLCLK/2: PLLCLK, UTMI clock: USBHS_PLL_CLK, USBSS_PLL/2: USBSS_PLL_CLK, ETH_PLL/8: ETH_PLL_CLK, SERDES_PLL/16: SERDES_PLL_CLK }
       gates: { UTMI clock: { lsb: 23, bits: 1 } }
-    sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, USBSS_PLL_CLK: 2 } }
+    sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, "SERDES_PLL/2": 2, USBSS_PLL_CLK: 2 } }
     startup:
       status_mask: RCC_SWS
       status_lsb: 2
@@ -15521,7 +15521,7 @@ codegen:
           ADC_PLL: { lsb: 11, bits: 5, offset: -5 }
     extra:
       - register: "RCC->PLLCFGR"
-        sysclk: { lsb: 28, bits: 3, values: { HSI: 0, HSE: 0, PLLCLK: 0, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, USBSS_PLL_CLK: 7 } }
+        sysclk: { lsb: 28, bits: 3, values: { HSI: 0, HSE: 0, PLLCLK: 0, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, "SERDES_PLL/2": 6, USBSS_PLL_CLK: 7 } }
         plls:
           PLL:
             src: { lsb: 5, bits: 3, values: { HSI: 0, HSE: 1, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, USBSS_PLL_CLK: 6, SERDES_PLL_CLK: 7 } }
@@ -15893,10 +15893,17 @@ clock:
 
   # SW[1:0] picks HSI, HSE or "PLL". SYSPLL_SEL[2:0] (RCC_PLLCFGR, RM 3.4.3) then says
   # which PLL "PLL" means: 0xx = the SYS PLL (PLLCLK), 100 USBHS_PLL, 101 ETH_PLL,
-  # 110 SERDES_PLL/2, 111 USBSS_PLL. SERDES_PLL/2 is NOT offered: `sysclk.sources` is a
-  # list of node names and cannot carry a divider. No `max_mhz:` here: SYSCLK itself has
+  # 110 SERDES_PLL/2, 111 USBSS_PLL. No `max_mhz:` here: SYSCLK itself has
   # no DS limit of its own, the limits are on HPRE's (V5F) and FPRE's (HCLK) outputs.
-  sysclk: { sources: [HSI, HSE, PLLCLK, USBHS_PLL_CLK, ETH_PLL_CLK, USBSS_PLL_CLK] }
+  sysclk:
+    sources:
+      - HSI
+      - HSE
+      - PLLCLK
+      - USBHS_PLL_CLK
+      - ETH_PLL_CLK
+      - { name: "SERDES_PLL/2", source: SERDES_PLL_CLK, div: 2 }
+      - USBSS_PLL_CLK
 
   # ---- the secondary PLLs (RM 3.3.4) ----------------------------------------------
   # One of the five is modelled. The other four (ETH, USBSS, SERDES, and the three other
@@ -16316,7 +16323,7 @@ clock:
   notes: >
     MODELLED: the four oscillators; the SYS PLL (PLLSRC's six sources, PLL_SRC_DIV /1..64,
     the 32 PLLMUL factors, input 5..32 MHz and output 100..600 MHz per the DS); the SYSCLK
-    mux (HSI, HSE, PLLCLK and, through SYSPLL_SEL, USBHS_PLL, ETH_PLL and USBSS_PLL);
+    mux (HSI, HSE, PLLCLK and, through SYSPLL_SEL, USBHS_PLL, ETH_PLL, SERDES_PLL/2 and USBSS_PLL);
     HPRE to the V5F core (max 400 MHz) and FPRE to HCLK (max 160 MHz), the order the SDK's
     RCC_GetClocksFreq() uses; the ADC clock on both ADCSRC paths (max 80 MHz); bus
     membership from the three clock-enable registers (RM 3.4.7-3.4.9); all five PLLs
