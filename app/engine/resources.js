@@ -1327,10 +1327,26 @@ function busTimingWarnings(clock) {
   return busTimingCacheIssues;
 }
 
+export function generatedIrqHandlers(vectors) {
+  const handlers = new Map();
+  for (const [name, flags] of dmaIrqHandlers(vectors)) {
+    handlers.set(name, { spec: M.codegen.dma_irq, flags });
+  }
+  const spec = M.codegen?.exti;
+  if (!spec?.status || !spec.clear) return handlers;
+  for (const { bit } of extiRoutes()) {
+    const v = vectors.find(v => v.lines && bit >= v.lines[0] && bit <= v.lines[1]);
+    if (!v?.enabled || v.fixed || !v.handler || !v.irqn) continue;
+    if (!handlers.has(v.handler)) handlers.set(v.handler, { spec, flags: new Map() });
+    handlers.get(v.handler).flags.set(`EXTI_Line${bit}`, null);
+  }
+  return handlers;
+}
+
 function manualInterruptSteps(vectors) {
   const enabled = vectors.filter(v => v.enabled && !v.fixed && v.irqn);
   if (!enabled.length) return [];
-  const generated = dmaIrqHandlers(enabled);
+  const generated = generatedIrqHandlers(enabled);
   return enabled.filter(v => !generated.has(v.handler) &&
     !(v.irqn === 'PIOC_IRQn' && M.peripherals.PIOC && isEnabled('PIOC') && piocProvidesHandler()))
     .map(v => ({

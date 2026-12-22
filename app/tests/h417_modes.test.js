@@ -1,5 +1,30 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 shares one handler per enabled EXTI group and acknowledges only assigned lines', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pin of ['PB0', 'PA7', 'PA8']) e.assignSignal(pin, { gpio: 'GPIO_EXTI' });
+  e.setNvicVector('EXTI7_0', { enabled: true });
+  e.compute();
+  const c = e.cSource();
+  assert.equal(c.split('void EXTI7_0_IRQHandler(void)\n{').length, 2);
+  assert.ok(!c.includes('void EXTI15_8_IRQHandler('));
+  for (const line of [0, 7]) {
+    const check = c.indexOf(`EXTI_GetITStatus(EXTI_Line${line})`);
+    const clear = c.indexOf(`EXTI_ClearITPendingBit(EXTI_Line${line});`);
+    assert.ok(check >= 0 && clear > check && c.indexOf(`USER CODE BEGIN EXTI_Line${line}`) > clear);
+  }
+  assert.equal(c.split('EXTI_GetITStatus(').length, 3);
+  e.setNvicVector('EXTI15_8', { enabled: true });
+  e.assignSignal('PA0', { gpio: 'GPIO_EXTI' });
+  e.compute();
+  const handlers = e.generatedIrqHandlers(e.nvicVectors());
+  assert.deepEqual([...handlers.get('EXTI7_0_IRQHandler').flags.keys()], ['EXTI_Line7']);
+  assert.ok(e.cSource().includes('EXTI_GetITStatus(EXTI_Line8)'));
+  const doc = e.projectFiles().find(f => f.path === 'README.md').text;
+  assert.ok(doc.includes('-DWCHCUBE_EXTERNAL_EXTI15_8_IRQHandler'));
+  assert.ok(!doc.includes('Provide EXTI7_0_IRQHandler'));
+});
+
 test('H417 routes unique EXTI inputs after enabling AFIO and applies the selected edge', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.assignSignal('PA8', { gpio: 'GPIO_EXTI' });
