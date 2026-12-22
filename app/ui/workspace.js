@@ -25,7 +25,7 @@ function renderWorkspaceStatus() {
   if (dma) item(`DMA ${dmaRequests().length}`, () => showInspector(dma.enabledControllers[0] || dma.controllers[0]));
   if (irq) item(`IRQ ${irq.vectors.filter(v => v.enabled).length}`, () => showInspector('NVIC'));
   item(`${M.mcu.name} ${S.pkg}`, () => document.getElementById('crumb-mcu').click());
-  const count = E.conflictList.length + E.resourceIssues.length;
+  const count = E.conflictList.length + workspaceIssues().length;
   dock.querySelector('[data-panel="problems"]').textContent = count ? `Problems (${count})` : 'Problems';
 }
 

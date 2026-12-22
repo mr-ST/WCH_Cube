@@ -16,6 +16,41 @@ function resetSnapshots() {
   snapshots.saved = null;
   compareFiles.value = 'preview';
   outputLog.replaceChildren();
+  snapshots.issues = [];
+  snapshots.failure = '';
+}
+
+function workspaceIssues() {
+  return [...E.resourceIssues, ...snapshots.issues];
+}
+
+function updateReadiness() {
+  const extra = [];
+  if (snapshots.failure) extra.push({ severity: 'conflict', text: snapshots.failure, owners: [], view: 'pm' });
+  const files = (snapshots.current || []).filter(f => /\.[ch]$/.test(f.path));
+  for (const c of cComplaints(Object.fromEntries(files.map(f => [f.path, f.text])))) {
+    const clock = c.text.startsWith('WCHCube RCC:');
+    if (E.resourceIssues.some(i => c.text.includes(i.text))) continue;
+    extra.push({ severity: c.kind === 'error' ? 'conflict' : 'warning',
+      text: `${c.text} (${c.file}:${c.line})`, owners: clock ? ['RCC'] : [],
+      view: clock ? 'clock' : 'pm', file: c.file });
+  }
+  if (M.clock) {
+    const r = clockCalc();
+    for (const name of new Set(r.over)) {
+      if (extra.some(i => i.view === 'clock' && i.text.includes(name))) continue;
+      extra.push({ severity: 'warning', text: `${name}: out of specification. Check the clock sources and dividers.`,
+        owners: ['RCC'], view: 'clock' });
+    }
+  }
+  for (const text of PROJECT.warnings || []) extra.push({ severity: 'warning', text: `Import: ${text}`, owners: [] });
+  snapshots.issues = extra;
+  const errors = E.conflictList.length + workspaceIssues().filter(i => i.severity === 'conflict').length;
+  const blocked = !!snapshots.failure || (!generatorOption('pin_map_only') && errors > 0);
+  const button = document.getElementById('generate');
+  button.disabled = blocked;
+  button.title = snapshots.failure || (blocked ? 'Resolve conflicts in Problems before generating' : 'Generate selected files');
+  button.dataset.blocked = String(blocked);
 }
 
 function configurationKey() {
@@ -43,7 +78,10 @@ function trackConfiguration() {
   if (key === snapshots.key) return false;
   snapshots.change = snapshots.current;
   const missing = !generatorOption('pin_map_only') && pioTarget().missing;
+  snapshots.failure = missing || '';
   snapshots.current = missing ? null : pmFileList();
+  updateReadiness();
+  if (snapshots.key === null) for (const warning of PROJECT.warnings || []) logOutput(`Import: ${warning}`);
   snapshots.key = key;
   logOutput(missing ? `Preview unavailable: ${missing}` :
     snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
