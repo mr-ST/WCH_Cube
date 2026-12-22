@@ -124,7 +124,7 @@ function paramActive(pid, row, byName) {
 // (`data-dp`/`data-dn` -> setDmaParam). `dma.channel_params` is deliberately the same
 // schema as `params:`, and this is what lets that pay off as one set of editors.
 function paramEditor(pid, row, live, A = { o: 'pp', k: 'pn' }) {
-  const key = `data-${A.o}="${attr(pid)}" data-${A.k}="${attr(paramKey(row))}"${A.extra || ''}`;
+  const key = `data-${A.o}="${attr(pid)}" data-${A.k}="${attr(paramKey(row))}"${A.extra || ''} aria-label="${attr(pid + ' ' + paramLabel(row))}"`;
   const unit = row.unit ? `<span class="unit">${esc(row.unit)}</span>` : '';
   if (paramReadonly(row)) {
     const has = row.value !== undefined && row.value !== null && row.value !== '';

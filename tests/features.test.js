@@ -11,6 +11,27 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('keyboard focus survives mode edits and stays inside the project selector', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`selectPeripheral('USART1')`);
+    const mode = a.document.querySelector('#mode select[data-s]');
+    mode.focus();
+    mode.value = 'Asynchronous';
+    mode.dispatchEvent(new a.window.Event('change'));
+    assert.equal(a.document.activeElement.dataset.s, 'Mode');
+    assert.match(a.document.querySelector('[data-pn="baud"]').getAttribute('aria-label'), /baud/i);
+    a.ev('openNewProject()');
+    const last = a.document.getElementById('np-create');
+    last.focus();
+    last.dispatchEvent(new a.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    assert.ok(a.document.activeElement !== last && a.document.activeElement.closest('#newproj'));
+    a.ev('npClose()');
+    assert.equal(a.document.activeElement.dataset.s, 'Mode');
+  } finally { a.close(); }
+});
+
 test('project settings describe the actual console and require consent for a partial export', async () => {
   const a = boot();
   try {

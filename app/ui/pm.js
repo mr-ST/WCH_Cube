@@ -149,8 +149,10 @@ function renderPmConfig(files) {
   const name = box.querySelector('#pm-name');
   name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); trackConfiguration(); updateCrumb(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
+    const focused = document.activeElement === cb;
     cb.checked ? PM.skip.delete(cb.dataset.pmfile) : PM.skip.add(cb.dataset.pmfile);
     renderProjectManager();
+    if (focused) [...box.querySelectorAll('[data-pmfile]')].find(el => el.dataset.pmfile === cb.dataset.pmfile)?.focus();
   });
   // A generator option changes what the generator PRODUCES, so it is engine state: it
   // goes through setGeneratorOption (validated, one undo step, saved in the .wchproj),
