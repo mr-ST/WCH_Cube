@@ -79,6 +79,20 @@ test('H417 CAN separates software predicates and hardware FIFO0 banks', () => {
   }
 });
 
+test('H417 SerDes controller divides the raw PLL by 40 independently of MCO', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('RCC', 'Master Clock Output (MCO)', 'SERDES_PLL/16');
+  for (const [mul, mhz] of [[50, 31.25], [56, 35]]) {
+    e.setClock({ hse: 25, plls: { SERDES_PLL: { mul } } });
+    const r = e.clockCalc();
+    const [kernel, bus] = e.periphClocks('SERDES');
+    assert.equal(kernel.freq, mhz);
+    assert.equal(bus.freq, r.HCLK);
+    assert.equal(r.SERDES_PLL_CLK, 25 * mul);
+    assert.equal(r.MCO, 25 * mul / 16);
+  }
+});
+
 test('H417 MCO drives PB0 AF0, starts the selected source and preserves ADC selection', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setClock({ preSrc: { ADC: 'ADC_PLL' } });

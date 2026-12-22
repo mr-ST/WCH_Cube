@@ -17625,7 +17625,8 @@ clock:
     TKEY: ADC
     USBHS: { source: USBHS_PLL_CLK, div: 8 }
     USBSS: USBSS_PLL_CLK
-    SERDES: SERDES_PLL_CLK
+    # CH32H417RM.md:21295-21297 (20.2.3): controller clock, not the raw PLL.
+    SERDES: { source: SERDES_PLL_CLK, div: 40 }
 
   notes: >
     Core limits: HPRE divides SYSCLK for V5F (400 MHz maximum). FPRE then divides
@@ -17650,6 +17651,7 @@ clock:
     Other PLLs: ETH_PLL (500 MHz) requires a 25 MHz HSE. USBSS_PLL (125 MHz)
     requires a valid REFSEL code and a valid HSE frequency. SERDES_PLL has 16
     multiplier settings; its reference range has not been independently verified.
+    The SerDes controller uses the PLL output divided by 40 (RM 20.2.3).
 
     Buses: HB, HB1 and HB2 run at HCLK (RM 3.4.7-3.4.9). GPHA uses HCLK for its
     bus master timer. LTDC has a separate pixel clock.
