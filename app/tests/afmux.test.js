@@ -145,11 +145,19 @@ test('clicking a pin in the picker moves only that signal', () => {
 test('the conflict engine sees an AF collision and both owners are named', () => {
   load();
   eng.setSetting('USART1', 'Mode', 'Transmit only');   // TX defaults to PA0
-  eng.setSetting('SPI1', 'Mode', 'Full-Duplex Master'); // SCK defaults to PA0 too
+  eng.setSetting('SPI1', 'Mode', 'Full-Duplex Master'); // SCK avoids occupied PA0 -> PA5
+  const auto = eng.compute();
+  assert.equal(auto.conflictList.length, 0);
+  assert.equal(auto.pins['PA0'].state, 'set');
+  assert.equal(auto.pins['PA5'].state, 'set');
+
+  // Explicitly placing SPI1_SCK on PA0 creates a conflict that names both owners.
+  eng.setSignalPin('SPI1', 'SCK', 'PA0');
   const e = eng.compute();
   assert.equal(e.pins['PA0'].state, 'conflict');
   assert.ok(e.issues['USART1'].some(t => /PA0/.test(t)), 'USART1 is told');
   assert.ok(e.issues['SPI1'].some(t => /PA0/.test(t)), 'SPI1 is told');
+  assert.equal(eng.freePinForSignal('SPI1', 'SCK'), 'PA5');
 
   // ...and moving ONE signal clears it, without touching the other peripheral.
   eng.setSignalPin('SPI1', 'SCK', 'PA5');

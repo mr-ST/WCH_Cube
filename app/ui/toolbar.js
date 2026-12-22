@@ -160,7 +160,18 @@ function renderIssuesBar() {
   for (const c of pinConfs) {
     const owners = [...new Set(c.owners || [])];
     const btns = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
-    rows.push(`<div class="iss-row bad"><span class="iss-ico" aria-hidden="true">\u26d4</span><span class="iss-txt"><b>${esc(c.pin)}</b>: pin conflict (${esc(c.claims ? c.claims.map(x => x.label || x.signal).join(' / ') : owners.join(' / '))})</span><span class="iss-act">${btns}</span></div>`);
+    let reassign = '';
+    if (typeof freePinForSignal === 'function' && c.claims) {
+      for (const cl of c.claims) {
+        if (cl.who === 'GPIO' || !cl.rawSig) continue;
+        const alt = freePinForSignal(cl.who, cl.rawSig);
+        if (alt) {
+          reassign = `<button type="button" class="iss-fix" data-iss-reassign-pid="${attr(cl.who)}" data-iss-reassign-sig="${attr(cl.rawSig)}" data-iss-reassign-pin="${attr(alt)}">Move ${esc(cl.signal)} \u2192 ${esc(alt)}</button>`;
+          break;
+        }
+      }
+    }
+    rows.push(`<div class="iss-row bad"><span class="iss-ico" aria-hidden="true">\u26d4</span><span class="iss-txt"><b>${esc(c.pin)}</b>: pin conflict (${esc(c.claims ? c.claims.map(x => x.label || x.signal).join(' / ') : owners.join(' / '))})</span><span class="iss-act">${reassign}${btns}</span></div>`);
   }
   resIssues.forEach((iss, idx) => {
     const bad = iss.severity === 'conflict';
@@ -187,6 +198,12 @@ function renderIssuesBar() {
       document.querySelector(`.tab[data-view="${issue.view}"]`).click();
       if (issue.node) clockReveal(issue.node);
       else document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
+      return;
+    }
+    const reassignBtn = ev.target.closest('button[data-iss-reassign-pid]');
+    if (reassignBtn) {
+      setSignalPin(reassignBtn.dataset.issReassignPid, reassignBtn.dataset.issReassignSig, reassignBtn.dataset.issReassignPin);
+      renderAll();
       return;
     }
     const fixBtn = ev.target.closest('button[data-iss-fix]');

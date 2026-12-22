@@ -419,8 +419,11 @@ function renderCentre() {
         h += `<div class="afrow"><span class="afsig">${esc(sigName(pid, sig))}</span>`
           + `<select data-afsig="${attr(sig)}" aria-label="${attr(pid + ' ' + sig)} pin">` + opts.map(o => {
             const gone = !pinExists(o.pin);
+            const cur = E.pins[canon(o.pin)];
+            const others = cur ? (cur.claims || []).filter(c => !(c.who === pid && c.rawSig === sig)).map(c => c.signal) : [];
+            const note = gone ? ' — not bonded' : others.length ? ` — in use by ${[...new Set(others)].join(', ')}` : '';
             return `<option value="${attr(o.pin)}"${routed[sig] === o.pin ? ' selected' : ''}>`
-              + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${gone ? ' — not bonded' : ''}</option>`;
+              + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${esc(note)}</option>`;
           }).join('') + '</select></div>';
       }
     }
