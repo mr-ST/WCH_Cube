@@ -339,6 +339,7 @@ function renderFindList(hits, q) {
 function gotoPin(name) {
   U.focus = name;
   renderChip();
+  revealPin(name, true);
   applyPinSearch();
   const i = E.pins[canon(name)];
   toast(`${groupOf(name).join('/')} (pin ${pinNum(name)})${i ? ' \u2014 ' + i.label : ''}`);
