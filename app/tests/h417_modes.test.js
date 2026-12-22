@@ -1,5 +1,29 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 CAN separates software predicates and hardware FIFO0 banks', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const [pid, bank] of [['CAN1', 0], ['CAN2', 14], ['CAN3', 29]]) {
+    e.setSetting(pid, 'Mode', 'Normal');
+    assert.doesNotMatch(initBody(e, pid), /FCTLR/);
+    e.setParam(pid, 'rx_filter', 'Software');
+    e.setParam(pid, 'rx_std', 291);
+    assert.match(initBody(e, pid), /FR2 = 0x00000000U/);
+    assert.ok(e.cHeader().includes(`WCHCube_${pid}_Accept`));
+    assert.match(e.cHeader(), /StdId \^ 0x00000123U\) & 0x000007FFU/);
+    e.setParam(pid, 'rx_filter', 'Hardware');
+    const body = initBody(e, pid);
+    assert.ok(body.includes(`sFilterRegister[${bank}].FR1 = 0x24600000U`));
+    assert.match(body, /FR2 = 0xFFE00004U/);
+    assert.ok(e.E.resourceIssues.some(i => i.text.includes('Revision A')));
+    assert.ok(!e.cHeader().includes(`WCHCube_${pid}_Accept`));
+    if (pid === 'CAN3') assert.match(body, /FSCFGR_CAN3 \|= 0x00000002U/);
+    e.setParam(pid, 'rx_format', 'Extended');
+    e.setParam(pid, 'rx_ext', 536870911);
+    e.setParam(pid, 'rx_ext_mask', 0);
+    assert.match(initBody(e, pid), /FR1 = 0xFFFFFFFCU;[\s\S]*FR2 = 0x00000004U/);
+  }
+});
+
 test('H417 MCO drives PB0 AF0, starts the selected source and preserves ADC selection', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setClock({ preSrc: { ADC: 'ADC_PLL' } });

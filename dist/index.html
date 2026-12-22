@@ -5493,6 +5493,22 @@ peripherals:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
   CAN2:
     category: Connectivity
     settings:
@@ -5640,6 +5656,22 @@ peripherals:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
   CAN3:
     category: Connectivity
     settings:
@@ -5787,6 +5819,22 @@ peripherals:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
   CMP:
     category: Analog
     # `CMP_InitTypeDef` (ch32h417_opa.h:145-151) is applied WHOLE by
@@ -16369,6 +16417,8 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # RM 28.7.20: reset CAN2SB = 14, CAN3SB = 28 (first bank = 29).
+  can_filter_banks: { CAN1: 0, CAN2: 14, CAN3: 29 }
   # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
   backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
@@ -45422,6 +45472,22 @@ function manualInterruptSteps(vectors) {
     }));
 }
 
+function canFilterSteps() {
+  const steps = [];
+  for (const pid of Object.keys(M.codegen?.can_filter_banks || {})) {
+    if (!isEnabled(pid)) continue;
+    const mode = paramValue(pid, 'rx_filter');
+    if (mode === 'Disable') continue;
+    steps.push({
+      kind: 'manual', severity: 'warning', owners: [pid],
+      text: mode === 'Hardware'
+        ? `${pid}: Verify silicon revision. Revision A does not support hardware filters. Use Software instead.`
+        : `${pid}: Call WCHCube_${pid}_Accept(&msg) after CAN_Receive and discard rejected frames. FIFO0 receives all IDs.`,
+    });
+  }
+  return steps;
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 function resourceState() {
   const exti = extiState();
@@ -45447,6 +45513,7 @@ function resourceState() {
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
     ...manualInterruptSteps(nvic?.vectors || []),
+    ...canFilterSteps(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),
@@ -48212,6 +48279,7 @@ function cHeader() {
       ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocHeader() : []),
+    ...initPeripherals().flatMap(canFilterHeader),
     ...user('Prototypes'),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
@@ -48902,6 +48970,51 @@ function applySettingFields(pid, block, bindings, calls) {
   }
 }
 
+function canFilter(pid) {
+  const bank = cfg().can_filter_banks?.[pid];
+  if (bank === undefined) return null;
+  const mode = paramValue(pid, 'rx_filter');
+  if (mode === 'Disable') return null;
+  const extended = paramValue(pid, 'rx_format') === 'Extended';
+  const key = extended ? 'rx_ext' : 'rx_std';
+  return { bank, mode, extended, id: paramValue(pid, key), mask: paramValue(pid, `${key}_mask`) };
+}
+
+function canFilterHeader(pid) {
+  const f = canFilter(pid);
+  if (f?.mode !== 'Software') return [];
+  return [
+    `static inline uint8_t WCHCube_${pid}_Accept(const CanRxMsg *msg)`,
+    '{',
+    `    return msg->IDE == CAN_Id_${f.extended ? 'Extended' : 'Standard'} &&`,
+    `           ((msg->${f.extended ? 'ExtId' : 'StdId'} ^ ${hex(f.id)}) & ${hex(f.mask)}) == 0U;`,
+    '}', '',
+  ];
+}
+
+function canFilterLines(pid, f) {
+  // EVT subtracts 27 instead of 28 and writes the first scale register for CAN3.
+  const suffix = f.bank >= 28 ? '_CAN3' : '';
+  const bit = hex(1 << (f.bank % 28));
+  const shift = f.extended ? 3 : 21;
+  const hw = f.mode === 'Hardware';
+  const bank = `CAN1->sFilterRegister[${f.bank}]`;
+  return [
+    ...(pid === 'CAN1' ? [] : clockEnable(clockBitOf('CAN1'))),
+    hw ? '    /* Hardware filters are unavailable on revision A. */'
+      : `    /* Pass all to FIFO0. Call WCHCube_${pid}_Accept after CAN_Receive. */`,
+    '    CAN1->FCTLR |= 1U;',
+    `    CAN1->FWR${suffix} &= ~${bit};`,
+    `    CAN1->FSCFGR${suffix} |= ${bit};`,
+    `    CAN1->FMCFGR${suffix} &= ~${bit};`,
+    `    CAN1->FAFIFOR${suffix} &= ~${bit};`,
+    `    ${bank}.FR1 = ${hex(hw ? (f.id << shift) | (f.extended ? 4 : 0) : 0)};`,
+    `    ${bank}.FR2 = ${hex(hw ? (f.mask << shift) | 4 : 0)};`,
+    `    CAN1->FWR${suffix} |= ${bit};`,
+    '    CAN1->FCTLR &= ~1U;',
+  ];
+}
+
 function initPlan(pid) {
   const problems = [];
   const defs = paramDefs(pid).filter(d => {
@@ -48921,6 +49034,7 @@ function initPlan(pid) {
   const hs = periphHandle(pid);
   const handle = hs.handle;
   for (const d of defs) {
+    if (cg.can_filter_banks?.[pid] !== undefined && d.key.startsWith('rx_')) continue;
     // `sdk_manual:` FIRST, and checked separately from `sdk_none:` even though both
     // produce a note rather than a struct field — the two say opposite things about
     // whether the SDK exposes the setting at all, and `sdk_none` read over a
@@ -49534,6 +49648,8 @@ function periphBlock(pid) {
     L.push('    if (!writable) PWR_BackupAccessCmd(DISABLE);');
   }
   for (const p of plan.problems) L.push(`    /* TODO: ${p}. */`);
+  const filter = canFilter(pid);
+  if (filter) L.push(...canFilterLines(pid, filter));
   for (const n of plan.notes) L.push(`    /* ${n} */`);
   if (L.length === 1) L.push(`    /* nothing to configure */`);
   L.push('');

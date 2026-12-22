@@ -85,6 +85,14 @@ configuring wake sources. On CH32L103, check `WCHCube_RTC_Ready` before using RT
 the first setup uses the selected LSE crystal or otherwise LSI. For a nominal
 1 Hz tick set the prescaler to 32767 (LSE) or 39999 (40 kHz LSI).
 
+On CH32H417, **Receive filter** selects one standard or extended ID mask per CAN
+controller (FIFO0, data and remote frames). A set mask bit requires a match.
+Use **Software** on revision A or unknown silicon: after `CAN_Receive`, process
+the frame only if `WCHCube_CAN1_Accept(&msg)` returns true (use the matching
+controller name). This does not reduce FIFO load. **Hardware** requires a
+compatible revision. Both modes assume the reset bank split (banks 0, 14, 29).
+Disable leaves the filter registers untouched.
+
 On CH32H417, select **Master Clock Output (MCO)** in RCC to drive PB0 (AF0).
 The generator starts the selected source and preserves the ADC clock selection.
 Check the board oscillator before using HSE or a PLL fed by HSE.
