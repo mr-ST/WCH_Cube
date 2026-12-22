@@ -512,6 +512,12 @@ export const FIXTURES = [
       eng.setClock({ sys: 'SERDES_PLL/2', plls: { SERDES_PLL: { mul: 32 } }, pre: { CORE1: 1, HB: 4 } });
       eng.setSetting('RCC', 'High Speed Clock (HSE)', 'Crystal / ceramic resonator');
       eng.setSetting('RTC', 'Clock source', 'HSE/512');
+      eng.setSetting('GPHA', 'Mode', 'Enabled');
+      eng.setParam('GPHA', 'hb_deadtime', 'Enabled');
+      eng.setParam('GPHA', 'hb_deadtime_cycles', 8);
+      eng.setSetting('LTDC', 'Sync and clock', 'Enabled');
+      eng.setSignalPin('LTDC', 'CLK', 'PE14');
+      eng.setClock({ preSrc: { LTDC: 'SERDES_PLL clock / 2' }, pre: { LTDC: 16 } });
     },
   },
   {

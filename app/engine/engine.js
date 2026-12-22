@@ -26,7 +26,7 @@ import { record, batch } from './history.js';
 import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
 import { adcPair, paramDefaults, paramDefs, paramApplies, paramValue, channelParamValue, setParam, setChannelParam,
   channelParamBlocks, paramInstances } from './params.js';
-import { clockCalc, ethernetClockIssue, hseFeedsSysclk, pllList, rtcClockIssue, sysclkEntry, tapSources } from './clock.js';
+import { clockCalc, ethernetClockIssue, hseFeedsSysclk, ltdcOutputIssue, pllList, rtcClockIssue, sysclkEntry, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
 export let E = null;
@@ -445,7 +445,8 @@ function generationChecks() {
     const defs = paramDefs(pid).filter(d => !d.readonly && (d.sdk_manual || d.sdk_none ||
       cfg.init_structs?.[d.struct]?.setting_fields));
     if (defs.length || cfg.manual_steps?.[pid] || cfg.single_bank?.[pid] ||
-        (cfg.backup_rtc?.sources && cfg.backup_rtc.peripheral === pid)) checks.set(pid, defs);
+        (cfg.backup_rtc?.sources && cfg.backup_rtc.peripheral === pid) ||
+        (pid === 'LTDC' && M.clock?.prescalers?.LTDC?.output_max_mhz)) checks.set(pid, defs);
   }
   generationIndex.set(M, checks);
   return checks;
@@ -473,6 +474,10 @@ function addGenerationIssues(pid, candidates, issues) {
   if (cfg.backup_rtc?.peripheral === pid) {
     const error = rtcClockIssue();
     if (error) issues.push({ kind: 'clock', severity: 'conflict', owners: [pid], text: `${pid}: ${error}` });
+  }
+  if (pid === 'LTDC') {
+    const issue = ltdcOutputIssue();
+    if (issue) issues.push({ kind: 'clock', owners: [pid], ...issue });
   }
   const manual = defs.filter(d => d.sdk_manual || d.sdk_none);
   if (manual.length) warn(`Configure in firmware: ${manual.map(d => d.name).join(', ')}. See Parameter Settings for details.`);

@@ -3405,6 +3405,28 @@ extras:
             - { name: ARGB1555, value: 3, sdk: GPHA_ARGB1555 }
             - { name: ARGB4444, value: 4, sdk: GPHA_ARGB4444 }
           help: "ch32h417_gpha.h:27-28,152-157. Also sets the range every per-operation colour/offset value must respect (documented per-field in the header, not enforced by this schema). The one shipped example (:98) uses ARGB8888, the default here."
+        - key: hb_deadtime
+          name: HB master dead time
+          type: enum
+          group: Advanced
+          default: Disabled
+          depends_on: { setting: Mode, equals: Enabled }
+          sdk_call: GPHA_DeadTimeConfig
+          sdk_args: [$PARAM.hb_deadtime_cycles, $VALUE]
+          options:
+            - { name: Disabled, value: 0, sdk_skip: true }
+            - { name: Enabled, value: 1, sdk: ENABLE }
+          help: "Throttle consecutive HB master transactions. This does not start a GPHA transfer."
+        - key: hb_deadtime_cycles
+          name: Minimum HB cycles between accesses
+          type: int
+          group: Advanced
+          default: 1
+          min: 0
+          max: 255
+          unit: cycles
+          depends_on: { param: hb_deadtime, equals: Enabled }
+          help: "RM 44.2.15 and 44.3.20: GPHA_AMTCR.DT counts HCLK cycles, not V5F core or LTDC pixel clock cycles."
 
   # DFSDM - two REAL register-block instances, DFSDM_Channel0/DFSDM_Channel1
   # (ch32h417.h:1781-1782), each its own base address, not one peripheral with a channel

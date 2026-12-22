@@ -4,11 +4,11 @@
 //  join these once the pin table is trusted.
 // =============================================================================
 import { M, S, PACKAGES, pinType, gpioSpeedFor, isEnabled, signalAf, sigName } from './model.js';
-import { validateParam } from './params.js';
+import { paramValue, validateParam } from './params.js';
 import { record } from './history.js';
 import { E, compute } from './engine.js';
 import { generatedIrqHandlers, nvicVectors } from './resources.js';
-import { clockCalc, firstPre, hclkTap, hsadcTiming, periphClocks, rtcClock, tapSetting } from './clock.js';
+import { clockCalc, firstPre, hclkTap, hsadcTiming, ltdcOutputIssue, periphClocks, rtcClock, tapSetting } from './clock.js';
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
 import { cFiles, gpioPlan, cfg, user, unwritableRemaps, initPeripherals } from './codegen.js';
@@ -547,8 +547,15 @@ export function clockSummaryMarkdown() {
     lines.push(`| HSADC converter | HSADC input /${hsadc.div} | ${num(hsadc.clockMhz)} MHz |`);
     lines.push(`| HSADC steady-state conversion | 5 converter clocks | ${num(hsadc.conversionNs)} ns (${num(hsadc.msps)} MSPS) |`);
   }
+  if (M.peripherals.GPHA && isEnabled('GPHA') && paramValue('GPHA', 'hb_deadtime') === 'Enabled') {
+    const cycles = paramValue('GPHA', 'hb_deadtime_cycles');
+    lines.push(`| GPHA HB master dead time | ${cycles} HCLK cycles | ${num(1000 * cycles / r.HCLK)} ns |`);
+  }
   lines.push('');
-  lines.push(r.over.length ? `**Out of specification: ${r.over.join(', ')}**` : 'All clocks within specification.');
+  const ltdc = ltdcOutputIssue(r);
+  const over = ltdc?.severity === 'conflict' ? [...r.over, 'LTDC output'] : r.over;
+  lines.push(over.length ? `**Out of specification: ${over.join(', ')}**` : 'All clocks within specification.');
+  if (ltdc) lines.push('', ltdc.text);
   if (hsadc?.warning) lines.push('', hsadc.warning);
   lines.push('');
   return lines.join('\n');
