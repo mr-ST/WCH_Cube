@@ -136,6 +136,10 @@ bottom panel, and **F4** switches between the inspector and Pinout on narrow dis
 The layout and Custom divider positions stay on this computer, separate from the project.
 Click clock, GPIO, DMA and IRQ values in the status bar to inspect the corresponding settings.
 
+**Project → MCU overview** shows live resources and register changes since
+the previous configuration. Only masked register writes are compared. This
+is a preview, not a hardware readback or an expansion of SDK calls.
+
 **File → Compare with project** compares configuration fields without loading
 the other file. **Recent projects & recovery** can keep five recent copies
 and one draft in local browser storage. Storage is opt-in and unencrypted;

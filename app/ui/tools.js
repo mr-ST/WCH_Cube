@@ -1,4 +1,109 @@
-// ---------- 7b2. Tools: what this MCU file says, and what it does not -----------
+// ---------- 7b2. Tools: live resources and the MCU file -----------------------
+let registerPreview = null;
+
+// Capture even when Tools is hidden. Navigation and repaint are not edits, and
+// loading another project (even on the same part) starts a fresh comparison.
+function trackRegisterPreview() {
+  if (registerPreview?.project === snapshots.project && registerPreview.key === snapshots.key) return;
+  const words = rccWords();
+  const remap = remapWord();
+  if (remap?.parts.length) words.push(remap);
+  const previous = registerPreview?.project === snapshots.project ? registerPreview.words : null;
+  registerPreview = { project: snapshots.project, key: snapshots.key, words, previous };
+}
+
+function registerPreviewHtml() {
+  const { words, previous } = registerPreview;
+  const fmt = n => `<code>${hex(n).slice(0, -1)}</code>`;
+  const bits = n => Array.from({ length: 32 }, (_, i) => i).filter(i => n & (1 << i)).join(', ');
+  const rows = words.map(w => {
+    const before = previous?.find(p => p.register === w.register);
+    let diff = '';
+    if (before) {
+      // Outside the intersection of write masks the old or new bit is unknown.
+      const changed = (before.value ^ w.value) & before.mask & w.mask;
+      const added = w.mask & ~before.mask, removed = before.mask & ~w.mask;
+      diff = changed ? `<mark>Changed bits: ${bits(changed)}</mark> · XOR ${fmt(changed)}` : 'No changed bits';
+      if (added) diff += ` · Now written: ${bits(added)}`;
+      if (removed) diff += ` · No longer written: ${bits(removed)}`;
+    } else if (previous) diff = 'New write';
+    const fields = w.parts.map(p => esc(p.periph
+      ? `${p.periph}: ${p.name}${p.used ? '' : ' (unused)'}`
+      : `${p.what}: ${p.note || p.raw}`));
+    return `<tr data-register="${attr(w.register)}"><td><code>${esc(w.register)}</code></td>`
+      + `<td>Value ${fmt(w.value)} · Mask ${fmt(w.mask)}${diff ? `<br>${diff}` : ''}`
+      + (fields.length ? `<details><summary>Fields and notes</summary>${fields.join('<br>')}</details>` : '')
+      + '</td></tr>';
+  });
+  for (const w of previous || []) {
+    if (!words.some(p => p.register === w.register)) rows.push(`<tr><td>${esc(w.register)}</td><td>No longer written</td></tr>`);
+  }
+  return '<section class="register-preview toolsgaps"><h4>RCC / AFIO register preview</h4>'
+    + (rows.length ? `<table class="toolstab">${rows.join('')}</table>` : '')
+    + (words.length ? '<p class="ro">Encoded words only, not hardware readback or SDK calls. Bits outside the mask are preserved. '
+      + (previous ? 'Changes compare with the previous configuration (bit 0 is the least significant).' : 'No previous configuration.')
+      + '</p>' : '<p class="ro">No register words encoded for this configuration.</p>') + '</section>';
+}
+
+function resourceDashboard() {
+  const item = (kind, target, label, detail) =>
+    `<tr><td><button type="button" data-resource="${kind}" data-target="${attr(target)}">${esc(label)}</button></td>`
+    + `<td>${esc(detail)}</td></tr>`;
+  const card = (title, rows) => `<section><h4>${title} <span class="ro">${rows.length}</span></h4>`
+    + (rows.length ? `<div class="resource-list"><table class="toolstab">${rows.join('')}</table></div>`
+      : '<span class="ro">None configured</span>') + '</section>';
+  const pins = Object.keys(E.pins).sort(pinSort);
+  const gpio = pins.map(pin => {
+    const p = E.pins[pin];
+    return item('pin', pin, groupOf(pin).join('/'), (p.state === 'conflict' ? 'Conflict: ' : '') + p.label);
+  });
+  const dma = engineDmaRequests().map(r => {
+    const controller = dmaControllerFor(r.channel)?.controller;
+    const target = M.peripherals[controller] ? controller : r.owner;
+    return item('dma', target, tmDmaCh(r.channel), r.request);
+  });
+  const irq = nvicVectors().filter(v => v.enabled).map(v =>
+    item('irq', v.name, v.name, [v.fixed ? 'Always on' : '', v.handler, !v.available ? 'Unavailable' : ''].filter(Boolean).join(' · ')));
+  const timers = timerOverview().timers.map(t =>
+    item('timer', t.pid, t.pid, [tmHz(t.f.hz), ...t.channels.map(c => c.choice), ...t.icChannels.map(c => c.choice)].join(' · ')));
+  const clocks = [];
+  if (M.clock) {
+    for (const n of clockGraph(M.clock, S.clock, clockCalc()).nodes) {
+      if (n.off || !Number.isFinite(n.val)) continue;
+      const name = n.id.replace(/^(pre|pll|drv):/, '');
+      const source = n.id === 'SYSCLK' ? ` from ${S.clock.sys}` : '';
+      clocks.push(item('clock', n.id, name, `${Number(n.val.toPrecision(7))} ${n.unit}${source}${n.over ? ' · Out of spec' : ''}`));
+    }
+  }
+  const refs = gpioConstraints().filter(c => c.source && constraintActive(c)).map(c =>
+    `<tr><td>${esc(c.reason || c.id)}</td><td>${esc(c.source)}</td></tr>`);
+  return '<div class="toolshead"><h3>Resource dashboard</h3><p>Configured resources, not runtime activity. Select a resource to inspect it.</p></div>'
+    + '<div class="toolsgrid resource-dashboard">'
+    + card('GPIO pads', gpio) + card('DMA requests', dma) + card('Enabled IRQs', irq)
+    + card('Timers', timers) + card('Clock tree', clocks)
+    + (refs.length ? card('GPIO references · this package', refs) : '')
+    + registerPreviewHtml() + '</div>';
+}
+
+function openResource(event) {
+  const button = event.target.closest('[data-resource]');
+  if (!button) return;
+  const { resource, target } = button.dataset;
+  const view = resource === 'timer' ? 'timers' : resource === 'clock' ? 'clock' : 'pinout';
+  if (resource === 'timer') U.tmSel = target;
+  document.querySelector(`.tab[data-view="${view}"]`).click();
+  if (resource === 'clock') clockReveal(target);
+  if (resource === 'pin') gotoPin(target);
+  if (resource === 'dma') selectPeripheral(target);
+  if (resource === 'irq') {
+    selectPeripheral('NVIC');
+    const row = [...document.querySelectorAll('.nvictab tbody tr')].find(tr => tr.cells[1].firstChild.textContent === target);
+    row?.scrollIntoView?.({ block: 'center' });
+    row?.querySelector('[data-nv]')?.focus();
+  }
+}
+
+// ---------- MCU file coverage ------------------------------------------------
 //
 // D4, decided rather than deferred: the tab was a `disabled` placeholder through two
 // rounds, which is a dead control, and the two ways out were remove it or implement it.
@@ -11,6 +116,7 @@
 // complete, and until now "is this part fully described?" was a question you answered by
 // grepping YAML. With a second family landing this round it is worth one panel.
 function renderTools() {
+  if (M?.mcu) trackRegisterPreview();
   const el = document.getElementById('tools');
   if (!el || !el.closest('.view').classList.contains('active')) return;
   if (!M || !M.mcu) { el.innerHTML = '<div class="empty">No MCU file is loaded.</div>'; return; }
@@ -93,7 +199,8 @@ function renderTools() {
   const row = (k, v) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`;
   const list = a => a.length ? esc(a.join(', ')) : '<span class="ro">none</span>';
 
-  el.innerHTML = `<div class="toolshead"><h3>${esc(M.mcu.name)}</h3>`
+  el.onclick = openResource;
+  el.innerHTML = resourceDashboard() + `<div class="toolshead"><h3>${esc(M.mcu.name)}</h3>`
     + `<p>Everything below is read from <code>${esc(M.mcu.name)}</code>'s MCU file. Nothing on this tab`
     + ` changes a configuration — it answers "what does this part have, and what has nobody written down yet".</p></div>`
     + `<div class="toolsgrid">`

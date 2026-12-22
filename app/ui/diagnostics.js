@@ -94,6 +94,7 @@ function trackConfiguration() {
   updateReadiness();
   if (snapshots.key === null) for (const warning of PROJECT.warnings || []) logOutput(`Import: ${warning}`);
   snapshots.key = key;
+  trackRegisterPreview();
   logOutput(missing ? `Preview unavailable: ${missing}` :
     snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
   trackProjectRecovery();
