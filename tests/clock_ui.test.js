@@ -52,6 +52,28 @@ async function onClockTab(page, mcu) {
 // AGENT-2 on the board — it is not fixed by shrinking this list.
 const MCUS = ['CH32V006', 'CH32V005', 'CH32X035', 'CH32L103', 'CH32H417'];
 
+test('MCO follows RCC, shows divided output and does not substitute the USBHS PLL rate for UTMI', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    assert.ok(await page.eval(`
+      const sel = document.querySelector('#ctreewrap #ck-mco');
+      if (sel.options.length !== 9 || sel.value !== 'Disable') return false;
+      sel.value = 'USBSS_PLL/2';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      const r = clockCalc(), g = clockGraph(M.clock, S.clock, r);
+      return S.periph.RCC.settings['Master Clock Output (MCO)'] === 'USBSS_PLL/2'
+        && document.querySelector('[data-id=MCO] .val').textContent.includes('62.5')
+        && g.edges.some(e => e.from === 'pll:USBSS_PLL' && e.to === 'MCO' && e.active);
+    `));
+    assert.ok(await page.eval(`
+      setSetting('RCC', 'Master Clock Output (MCO)', 'UTMI clock');
+      renderAll();
+      return document.querySelector('#ck-mco').value === 'UTMI clock' && !document.querySelector('[data-id=MCO] .val');
+    `));
+  });
+});
+
 test('clock references expand independently and survive a redraw', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

@@ -15509,6 +15509,8 @@ codegen:
       bits: 4
       values: { Disable: 0, SYSCLK: 4, HSI: 5, HSE: 6, PLLCLK/2: 7, UTMI clock: 8, USBSS_PLL/2: 9, ETH_PLL/8: 10, SERDES_PLL/16: 11 }
       sources: { SYSCLK: SYSCLK, HSI: HSI, HSE: HSE, PLLCLK/2: PLLCLK, UTMI clock: USBHS_PLL_CLK, USBSS_PLL/2: USBSS_PLL_CLK, ETH_PLL/8: ETH_PLL_CLK, SERDES_PLL/16: SERDES_PLL_CLK }
+      # CH32H417RM.md:2084-2096. UTMI has a gate but no documented output ratio here.
+      divisors: { SYSCLK: 1, HSI: 1, HSE: 1, PLLCLK/2: 2, USBSS_PLL/2: 2, ETH_PLL/8: 8, SERDES_PLL/16: 16 }
       gates: { UTMI clock: { lsb: 23, bits: 1 } }
     sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, "SERDES_PLL/2": 2, USBSS_PLL_CLK: 2 } }
     startup:

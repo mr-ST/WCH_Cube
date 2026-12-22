@@ -398,7 +398,8 @@ export function clockCalc(m = M, s = S) {
   // Which nodes carry a clock decides whether an INPUT limit counts: a PLL nobody uses
   // is off, and its reference being wrong for it is not a fault of this configuration.
   const mco = m.codegen?.rcc?.mco;
-  if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
+  const mcoChoice = mco?.sources && s.periph?.[mco.peripheral]?.settings[mco.setting];
+  if (mco?.sources) out.mcoSource = mco.sources[mcoChoice];
   const sys = sysclkEntry(c, k.sys);
   const on = feedingSet(c, k, sys?.source, out.mcoSource, ethernetMode(m, s));
   for (const q of plls) {
@@ -421,6 +422,8 @@ export function clockCalc(m = M, s = S) {
   }
 
   out.SYSCLK = sys ? (src[sys.source] ?? out[sys.source] ?? 0) / sys.div : 0;
+  const mcoDiv = mco?.divisors?.[mcoChoice];
+  if (mcoDiv) out.MCO = (src[out.mcoSource] ?? out[out.mcoSource]) / mcoDiv;
   if (c.sysclk.max_mhz && out.SYSCLK > c.sysclk.max_mhz) out.over.push('SYSCLK');
 
   // ---- the taps, also in dependency order ------------------------------------
@@ -491,6 +494,7 @@ export function clockCalc(m = M, s = S) {
   // target) so every red box keeps its meaning; `under` is the subset that is
   // too SLOW, for a UI that wants to word the two cases differently.
   out.feeding = { SYSCLK: true };
+  if (mco?.sources) out.feeding.MCO = !!out.mcoSource;
   for (const id of Object.keys(c.sources)) out.feeding[id] = on.has(id);
   for (const q of plls) out.feeding[pllNode(q)] = on.has(pllNode(q));
   for (const name of Object.keys(p)) out.feeding['pre:' + name] = on.has('pre:' + name);
