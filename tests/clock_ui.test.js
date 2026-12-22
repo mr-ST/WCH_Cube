@@ -383,6 +383,23 @@ test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), 
   });
 });
 
+test('CH32H417: HSADC tile distinguishes mux input from the divided converter clock', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      setClock({ preSrc: { HSADC: 'USBHS_PLL_CLK' } });
+      setParam('HSADC', 'clkdiv', 4);
+      const tile = clockGraph(M.clock, S.clock, clockCalc()).nodes.find(n => n.id === 'pre:HSADC');
+      const rows = computedRows('HSADC');
+      return { title: tile.title, source: tile.val, converter: tile.inp, rows };`);
+    assert.match(r.title, /input clock/);
+    assert.equal(r.source, 480);
+    assert.equal(r.converter, 'converter: 96 MHz (/5)');
+    assert.equal(r.rows.find(row => row.name === 'Steady-state conversion rate')?.value, 19.2);
+  });
+});
+
 test('CH32H417: LSI shows its typical frequency and the datasheet range', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

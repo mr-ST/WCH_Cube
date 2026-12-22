@@ -248,6 +248,16 @@ function computedRows(pid) {
         }
       }
     }
+    if (pid === 'HSADC') {
+      const t = hsadcTiming();
+      if (t) {
+        add('Converter clock', Number(t.clockMhz.toFixed(4)), 'MHz',
+          t.warning || `${Number(t.inputMhz.toFixed(4))} MHz / ${t.div}`, !!t.warning);
+        add('Steady-state conversion time', Number(t.conversionNs.toFixed(3)), 'ns',
+          '1 sampling + 4 conversion clocks; excludes startup and first conversion setup');
+        add('Steady-state conversion rate', Number(t.msps.toFixed(4)), 'MSPS', '');
+      }
+    }
     if (typeof adcTiming === 'function') {
       const t = adcTiming(pid);
       if (t) {

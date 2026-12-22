@@ -8,7 +8,7 @@ import { validateParam } from './params.js';
 import { record } from './history.js';
 import { E, compute } from './engine.js';
 import { generatedIrqHandlers, nvicVectors } from './resources.js';
-import { clockCalc, firstPre, hclkTap, periphClocks, rtcClock, tapSetting } from './clock.js';
+import { clockCalc, firstPre, hclkTap, hsadcTiming, periphClocks, rtcClock, tapSetting } from './clock.js';
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
 import { cFiles, gpioPlan, cfg, user, unwritableRemaps, initPeripherals } from './codegen.js';
@@ -542,8 +542,14 @@ export function clockSummaryMarkdown() {
     lines.push(`| ${n === hk && hk !== fp ? `${n} (HCLK)` : n} | ${setting} | ${num(r[n])} MHz |`);
   }
   for (const d of c.derived || []) lines.push(`| ${d.name} | HCLK /${d.div} | ${num(r[d.name])} MHz |`);
+  const hsadc = M.peripherals.HSADC && isEnabled('HSADC') ? hsadcTiming(M, S, r) : null;
+  if (hsadc) {
+    lines.push(`| HSADC converter | HSADC input /${hsadc.div} | ${num(hsadc.clockMhz)} MHz |`);
+    lines.push(`| HSADC steady-state conversion | 5 converter clocks | ${num(hsadc.conversionNs)} ns (${num(hsadc.msps)} MSPS) |`);
+  }
   lines.push('');
   lines.push(r.over.length ? `**Out of specification: ${r.over.join(', ')}**` : 'All clocks within specification.');
+  if (hsadc?.warning) lines.push('', hsadc.warning);
   lines.push('');
   return lines.join('\n');
 }

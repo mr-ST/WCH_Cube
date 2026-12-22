@@ -820,6 +820,23 @@ export function rtcClockIssue(m = M, s = S) {
   return null;
 }
 
+export function hsadcTiming(m = M, s = S, result) {
+  const tap = m.clock?.prescalers?.HSADC;
+  const code = s.periph.HSADC?.params.clkdiv;
+  if (!tap || !Number.isInteger(code) || code < 0 || code > 63) return null;
+  const inputMhz = (result || clockCalc(m, s)).HSADC;
+  if (!(inputMhz > 0)) return null;
+  const div = code + 1;
+  const clockMhz = inputMhz / div;
+  // RM 12.2.2: one sampling clock plus four conversion clocks, after first setup.
+  return {
+    inputMhz, div, clockMhz, conversionNs: 5000 / clockMhz, msps: clockMhz / 5,
+    warning: clockMhz > 100
+      ? 'HSADC converter clock exceeds the 100 MHz typical operating point (DS Table 3-52). Increase CLKDIV unless the higher rate is qualified on the board.'
+      : null,
+  };
+}
+
 /**
  * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
  * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its

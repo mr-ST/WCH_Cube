@@ -348,6 +348,35 @@ test('H417 SMBus requires a role instead of silently producing I2C', () => {
   }
 });
 
+test('H417 HSADC uses CLKDIV + 1 and separates steady-state timing from first conversion setup', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'SERDES_PLL/2', plls: { SERDES_PLL: { mul: 32 } }, pre: { CORE1: 1, HB: 4 } });
+  e.setSetting('HSADC', 'Mode', 'Enabled');
+  e.setParam('HSADC', 'firstcycle', '11');
+  e.setParam('HSADC', 'clkdiv', 3);
+  const issues = () => e.compute().resourceIssues.filter(i => i.owners.includes('HSADC') && /typical operating/.test(i.text));
+  assert.deepEqual(e.hsadcTiming(), { inputMhz: 400, div: 4, clockMhz: 100, conversionNs: 50, msps: 20, warning: null });
+  assert.deepEqual(issues(), []);
+  assert.match(e.clockSummaryMarkdown(), /\| HSADC steady-state conversion \| 5 converter clocks \| 50 ns \(20 MSPS\) \|/);
+  assert.match(initBody(e, 'HSADC'), /HSADC_ClockDivision = 3;/);
+
+  e.setClock({ preSrc: { HSADC: 'ETH_PLL_CLK' } });
+  assert.equal(e.hsadcTiming().clockMhz, 125);
+  assert.ok(issues().some(i => i.severity === 'warning'));
+  assert.doesNotMatch(e.cSource(), /#error.*HSADC converter clock/);
+  e.setClock({ preSrc: { HSADC: 'USBHS_PLL_CLK' } });
+  e.setParam('HSADC', 'clkdiv', 4);
+  assert.equal(e.hsadcTiming().clockMhz, 96);
+  assert.deepEqual(issues(), []);
+  assert.match(e.cSource(), /RCC->CTLR \|= RCC_USBHS_PLLON;[\s\S]*RCC_USBHS_PLLRDY[\s\S]*HSADC_ClockDivision = 4;/);
+  e.setParam('HSADC', 'clkdiv', 63);
+  assert.equal(e.hsadcTiming().clockMhz, 7.5);
+  e.setParam('HSADC', 'clkdiv', 0);
+  assert.equal(e.hsadcTiming().clockMhz, 480);
+  e.setSetting('HSADC', 'Mode', 'Disable');
+  assert.deepEqual(issues(), []);
+});
+
 test('H417 RTC gates both interfaces, synchronizes writes and preserves a retained domain', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setSetting('RTC', 'Wakeup', 'Output on RTC pin');

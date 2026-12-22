@@ -260,11 +260,13 @@ function clockGraph(c, k, r) {
     const inTree = chain.has(name);
     const leg = (entries || []).find(e => e.name === chosenName);
     const inMhz = r[chosenSrc] / ((leg && leg.div) || 1);
+    const hsadc = name === 'HSADC' ? hsadcTiming(M, S, r) : null;
     node('pre:' + name, inTree ? COL.tap + depthOf(name) : null, {
       title: v.label || `${name} prescaler`, body: srcSel(name) + preSel(name),
       val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name), lim: lim ? lim + ' MHz' : '', over: r.over.includes(name),
       tgt: name === hk ? name : undefined,
-      grid: !inTree, inp: !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
+      grid: !inTree, inp: hsadc ? `converter: ${f(hsadc.clockMhz)} MHz (/${hsadc.div})`
+        : !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
       src: inTree ? undefined : prebase[name].base,
     });
   }
