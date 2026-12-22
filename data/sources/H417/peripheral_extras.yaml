@@ -3048,6 +3048,8 @@ _params:
   # the other, so both are ordinary `struct:`/`sdk_field:` rows the generator already knows
   # how to apply, each to its own `codegen.init_structs` entry, same handle.
   qspi: &qspi_params |
+    # CH32H417DS0.md Table 3-27: QSPI clock frequency.
+    max_sck_mhz: 75
     params:
       - key: prescaler
         name: Clock prescaler

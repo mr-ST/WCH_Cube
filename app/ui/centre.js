@@ -49,7 +49,8 @@ const CTABS = [
   // since the pixel format landed in round 5, so it is no longer the example - the
   // reasoning is what this comment is for, and it is unchanged.)
   { id: 'param', name: 'Parameter Settings',
-    has: pid => pid !== 'GPIO' && (paramRows(pid).length > 0 || instanceGroups(pid).length > 0) },
+    has: pid => pid !== 'GPIO' && (paramRows(pid).length > 0 || instanceGroups(pid).length > 0
+      || (hasDma() && dmaRequestNamesOf(pid).length > 0)) },
   { id: 'nvic', name: 'NVIC Settings', has: pid => hasNvic() && nvicVectorsOf(pid).length > 0 },
   { id: 'dma', name: 'DMA Settings', has: pid => hasDma() && dmaRequestNamesOf(pid).length > 0 },
   { id: 'gpio', name: 'GPIO Settings', has: pid => pid === 'GPIO' || periphPins(pid).length > 0 },
@@ -129,6 +130,8 @@ document.getElementById('mode').addEventListener('focusout', () => {
   svg.querySelectorAll('.alternative').forEach(p => p.classList.remove('alternative'));
 });
 function describeParameter(e) {
+  // Resizing Description on pointer focus can move the button before mouseup. Use click instead.
+  if (e.type === 'focusin' && pointerDown && e.target.closest('button')) return;
   const row = e.target.closest('tr');
   if (!row || row.classList.contains('grp') || ctab !== 'param') return;
   const field = row.querySelector('input[type=number]');
@@ -235,7 +238,7 @@ function dmaRequestNamesOf(pid) {
     if (r.owner !== pid) continue;
     const hit = out.find(o => o.request === r.request);
     if (hit) continue;                    // dmaAllRequests() already lists one row per (channel, request); collapse to one entry per request
-    out.push({ request: r.request, channels: dmaLegalChannels(r.request).map(Number) });
+    out.push({ request: r.request, channels: dmaLegalChannels(r.request) });
   }
   return out;
 }
@@ -257,7 +260,7 @@ function periphIntro(pid) {
   const P = (M.peripherals || {})[pid] || null;
   const notes = P && P.notes ? String(P.notes).trim().replace(/\s+/g, ' ') : '';
   const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
-  const sc = typeof spiClock === 'function' ? spiClock(pid) : null;
+  const sc = typeof spiClock === 'function' ? spiClock(pid) || qspiClock(pid) : null;
   if (!n.title && !n.what && !notes && !clks.length && !sc) return '';
   const tb = typeof timerBits === 'function' ? timerBits(pid) : null;
   const bits = [P && P.category, n.instance ? `unit ${n.instance}` : '', tb ? `${tb.counter}-bit counter` : ''].filter(Boolean);
@@ -273,7 +276,7 @@ function periphIntro(pid) {
   });
   if (sc) {
     const warn = sc.warnings.length > 0;
-    const tip = sc.warnings.join(' \u00b7 ') || (sc.isSlave ? 'Driven by external master' : 'Open Baud rate prescaler');
+    const tip = sc.warnings.join(' \u00b7 ') || (sc.isSlave ? 'Driven by external master' : 'Open clock prescaler');
     pills.push(sc.isSlave
       ? `<button type="button" class="pi-clkbtn" data-focus-param="prescaler" title="${attr(tip)}">`
         + `<span class="pi-clkrole">SCK</span> <b>external</b>`
@@ -311,7 +314,15 @@ document.getElementById('mode').addEventListener('click', e => {
     ctab = 'param';
     renderCentre();
     const sel = document.querySelector(`#cbody [data-pn="${fp.dataset.focusParam}"]`);
-    if (sel) sel.focus();
+    if (sel?.closest('tr')?.hidden) {
+      document.getElementById('param-search').value = '';
+      document.getElementById('param-modified').checked = false;
+      let group = sel.closest('tr').previousElementSibling;
+      while (group && !group.classList.contains('grp')) group = group.previousElementSibling;
+      if (group) paramsClosed.delete(group.dataset.grp);
+      filterParameters();
+    }
+    sel?.focus();
     return;
   }
   const b = e.target.closest('[data-clock-node]'); if (!b) return;

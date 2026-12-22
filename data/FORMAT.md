@@ -234,7 +234,7 @@ and silently failed to find two thirds of this part's pins until round 4.
 peripherals:
   USART1:
     category: Connectivity      # groups it in the tree
-    max_sck_mhz: 75             # optional SPI SCK ceiling from the datasheet (MHz)
+    max_sck_mhz: 75             # optional SPI/QSPI SCK ceiling from the datasheet (MHz)
     notes: ...                  # optional, shown to the user
     settings:
       - name: Mode

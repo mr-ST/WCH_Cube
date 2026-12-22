@@ -676,6 +676,40 @@ test('CH32H417 project saved with the old tap names keeps HPRE in HPRE and FPRE 
   assert.equal(e.S.clock.pre.ADCPRE, 4);
 });
 
+test('QSPI clock uses the linear prescaler and fixes only enabled overclocked devices', () => {
+  const e = h417();
+  assert.equal(e.qspiClock('SPI1'), null);
+  e.setClock({ hse: 25, sys: 'PLLCLK', pllIn: pllInIdx(e, 'HSE'), pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } });
+  const warnings = () => e.compute().resourceIssues.filter(i => i.kind === 'clock' && i.owners.some(p => p.startsWith('QSPI')));
+  assert.deepEqual(warnings(), []);
+  e.setSetting('QSPI2', 'Mode', 'Quad-SPI');
+  assert.equal(e.qspiClock('QSPI2').sckMhz, 100);
+  const [issue] = warnings();
+  assert.match(issue.text, /QSPI2.*exceeds 75 MHz/);
+  e.applyFix(issue.fix);
+  assert.equal(e.qspiClock('QSPI2').sckMhz, 50);
+  assert.deepEqual(warnings(), []);
+  e.setParam('QSPI2', 'prescaler', 255);
+  assert.equal(e.qspiClock('QSPI2').sckMhz, 100 / 256);
+});
+
+test('QSPI preview counts each phase at its own width and keeps dual-flash command timing', () => {
+  const e = h417();
+  assert.deepEqual(e.qspiClock('QSPI1').phases, []);
+  for (const [key, value] of Object.entries({
+    prescaler: 2, csht: '3 cycles', fsize: 23, com_imode: '1-wire', com_ins: 235,
+    com_admode: '4-wire', com_adsize: '24-bit', com_abmode: '2-wire', com_absize: '16-bit',
+    com_dummy: 6, com_dmode: '4-wire', dflash: true,
+  })) e.setParam('QSPI1', key, value);
+  const q = e.qspiClock('QSPI1');
+  assert.equal(q.periodLabel, '120 ns');
+  assert.equal(q.csLabel, '360 ns');
+  assert.equal(q.flashBytes, 16777216);
+  assert.deepEqual(q.phases.map(p => p.cycles), [8, 6, 8, 6, 2]);
+  assert.match(q.phases[0].name, /0xEB/);
+  assert.match(q.phases[4].name, /2 bytes/);
+});
+
 test('spiClock() computes normal and HSCR dividers, datasheet limits, slave state, legacy Mode 0..7 migration, and HSCR codegen', () => {
   const e = h417();
   assert.equal(e.spiClock('USART1'), null);

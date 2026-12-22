@@ -218,6 +218,13 @@ knowing:
 | **Project Manager** | Previews every generated file, and writes the project |
 | **Tools** | A report on what the loaded MCU file does and does not say |
 
+**QSPI.** Click the SCK badge to edit the prescaler. SCK is HCLK divided by the
+prescaler plus one. **Calculated** shows the period, minimum chip-select high time
+and flash capacity. The diagram shows the first command, with one byte per flash
+as an example when data is enabled. Actual data length is set by the application.
+The CH32H417 SCK limit is 75 MHz (datasheet Table 3-27); Problems offers a safe
+divider when an enabled QSPI exceeds it. See RM §37.3 for command timing.
+
 ### Clock Configuration
 
 The tree is generated from the MCU file's `clock:` block, not from a per-part layout. A part
@@ -255,7 +262,11 @@ loop. A link also turns red when the generated code starts only one end of it ("
 init" differs between master and a non-Trigger slave). "MOE off" turns red when the generated
 code starts a timer whose output channels MOE holds idle. Pinout lists the same warnings.
 
-**DMA.** A grey arrow is a DMA request that the timer raises. Edit it on the timer's DMA
+**DMA.** In **Parameter Settings → Calculated**, click **Add DMA** for the request you need
+(for example, USART RX or TX). This assigns the displayed channel with the request's defaults.
+The button suggests the first free compatible channel and warns if all compatible channels
+are occupied. Use **DMA Settings** to change the settings or remove the request.
+A grey arrow is a DMA request that the timer raises. Edit it on the timer's DMA
 Settings tab. A click on the channel opens its controller. The arrow turns red when two
 requests share one channel. A request whose peripheral is off gets a warning with a
 **Remove DMA** button: its channel is still set up, but nothing triggers it. Adding a request

@@ -8730,6 +8730,8 @@ peripherals:
       SIOX1: [{ pin: PE8, af: 10 }]
       SIOX2: [{ pin: PF3, af: 9 }, { pin: PE9, af: 10 }]
       SIOX3: [{ pin: PF5, af: 9 }, { pin: PE10, af: 10 }]
+    # CH32H417DS0.md Table 3-27: QSPI clock frequency.
+    max_sck_mhz: 75
     params:
       - key: prescaler
         name: Clock prescaler
@@ -8934,6 +8936,8 @@ peripherals:
       SIOX1: [{ pin: PB12, af: 11 }, { pin: PC3, af: 10 }]
       SIOX2: [{ pin: PA0, af: 4 }, { pin: PB13, af: 11 }]
       SIOX3: [{ pin: PA1, af: 4 }, { pin: PB14, af: 11 }]
+    # CH32H417DS0.md Table 3-27: QSPI clock frequency.
+    max_sck_mhz: 75
     params:
       - key: prescaler
         name: Clock prescaler
