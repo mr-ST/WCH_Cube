@@ -400,6 +400,9 @@
   .spidiag-meta{color:var(--muted);font-variant-numeric:tabular-nums}
   .spidiag-meta.over{color:var(--bad);font-weight:600}
   .spidiag-svg{display:block;width:100%;height:auto}
+  .qspi-wave{overflow-x:auto}
+  .qspi-phases{margin:4px 8px 8px;padding-left:24px;font-size:12px;line-height:1.6}
+  .qspi-phases li::marker{color:var(--link);font-weight:600}
   .spidiag-svg text{font-family:var(--font);fill:var(--text)}
   .spidiag-svg .sd-lbl{font-size:11px;font-weight:600;fill:var(--ink-strong)}
   .spidiag-svg .sd-sub{font-size:9.5px;fill:var(--muted)}
@@ -10003,6 +10006,8 @@ peripherals:
       SIOX1: [{ pin: PE8, af: 10 }]
       SIOX2: [{ pin: PF3, af: 9 }, { pin: PE9, af: 10 }]
       SIOX3: [{ pin: PF5, af: 9 }, { pin: PE10, af: 10 }]
+    # CH32H417DS0.md Table 3-27: QSPI clock frequency.
+    max_sck_mhz: 75
     params:
       - key: prescaler
         name: Clock prescaler
@@ -10207,6 +10212,8 @@ peripherals:
       SIOX1: [{ pin: PB12, af: 11 }, { pin: PC3, af: 10 }]
       SIOX2: [{ pin: PA0, af: 4 }, { pin: PB13, af: 11 }]
       SIOX3: [{ pin: PA1, af: 4 }, { pin: PB14, af: 11 }]
+    # CH32H417DS0.md Table 3-27: QSPI clock frequency.
+    max_sck_mhz: 75
     params:
       - key: prescaler
         name: Clock prescaler
@@ -43325,6 +43332,46 @@ function adcTiming(pid, m = M, s = S, r) {
   };
 }
 
+// QSPI SDR, RM sections 37.3.1-2: each command phase has its own wire count.
+function qspiClock(pid, clockResult) {
+  const P = M.peripherals[pid];
+  const psc = paramDefs(pid).find(d => d.sdk_field === 'QSPI_Prescaler');
+  if (!psc) return null;
+  if (paramValue(pid, 'com_ins') === undefined || paramValue(pid, 'ckmode') === undefined) return null;
+  const clockMhz = periphClockMhz(pid, M, S, clockResult);
+  if (!clockMhz) return null;
+  const reg = key => paramRegisterValue(pid, key);
+  const div = reg('prescaler') + 1;
+  const sckMhz = clockMhz / div, periodNs = 1000 / sckMhz;
+  const sckLabel = fmtSpiFreq(sckMhz), maxSckMhz = P.max_sck_mhz;
+  const over = !!maxSckMhz && sckMhz > maxSckMhz + 1e-9;
+  const safe = over ? Math.ceil(clockMhz / maxSckMhz) - 1 : null;
+  const warnings = over ? [`${sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`] : [];
+  const csCycles = reg('csht') + 1;
+  const dual = paramValue(pid, 'dflash');
+  const phases = [];
+  function phase(name, key, bits) {
+    const wires = [0, 1, 2, 4][reg(key)];
+    if (wires) phases.push({ name, wires, bits, cycles: bits / wires });
+  }
+  const opcode = `0x${reg('com_ins').toString(16).toUpperCase().padStart(2, '0')}`;
+  phase(`Instruction ${opcode}${paramValue(pid, 'com_sioo') ? ' (once)' : ''}`, 'com_imode', 8);
+  phase('Address', 'com_admode', 8 * (reg('com_adsize') + 1));
+  phase('Alternate bytes', 'com_abmode', 8 * (reg('com_absize') + 1));
+  const dummy = reg('com_dummy');
+  if (dummy) phases.push({ name: 'Dummy', cycles: dummy });
+  // DLR belongs to the application. Show one byte per flash, not a guessed transfer length.
+  phase(`Data (${dual ? '2 bytes' : '1 byte'} example)`, 'com_dmode', 8);
+  return {
+    enabled: isEnabled(pid), clockMhz, div, sckMhz, sckLabel, maxSckMhz, over, warnings,
+    safePrescaler: safe !== null && safe <= psc.max ? safe : null,
+    periodLabel: fmtSpiTime(periodNs), csCycles, csLabel: fmtSpiTime(csCycles * periodNs),
+    mode: paramValue(pid, 'ckmode'), idleHigh: reg('ckmode') === 1,
+    operation: paramValue(pid, 'com_fmode'), dual, phases,
+    flashBytes: 2 ** (reg('fsize') + 1),
+  };
+}
+
 function fmtSpiFreq(mhz) {
   if (!Number.isFinite(mhz) || mhz <= 0) return '\u2014';
   return mhz >= 1
@@ -45520,14 +45567,14 @@ function timerSafetyWarnings() {
  * Bus timing checks across USART/UART, I2C, and SPI:
  *  - USART baud rate unreachable (BRR < 1 or > 65535) or error > 3%;
  *  - I2C PCLK below the RM minimum (2 MHz for Standard mode, 4 MHz for Fast mode);
- *  - SPI SCK above datasheet maximum (with one-click prescaler fix) or HSCR Mode 2 below 120 MHz.
+ *  - SPI/QSPI SCK above datasheet maximum (with one-click prescaler fix) or HSCR Mode 2 below 120 MHz.
  */
 let busTimingCacheModel = null;
 let busTimingCacheKey = '';
 let busTimingCacheIssues = [];
 function busTimingWarnings(clock) {
   const candidates = Object.entries(M.peripherals)
-    .map(([pid, P]) => ({ pid, P, type: /^(U?S?ART|I2C|SPI)\d+$/.exec(pid)?.[1] }))
+    .map(([pid, P]) => ({ pid, P, type: /^(U?S?ART|I2C|QSPI|SPI)\d+$/.exec(pid)?.[1] }))
     .filter(x => x.type);
   const key = JSON.stringify([
     M.mcu && M.mcu.name,
@@ -45570,19 +45617,19 @@ function busTimingWarnings(clock) {
           });
         }
       }
-    } else if (type === 'SPI') {
+    } else if (type === 'SPI' || type === 'QSPI') {
       const defs = P.params || [];
       if ((typeof P.max_sck_mhz !== 'number' && !defs.some(d => d && d.key === 'high_speed'))
         || !isEnabled(pid)) continue;
-      const sp = spiClock(pid, M, S, clock(), true);
+      const sp = type === 'QSPI' ? qspiClock(pid, clock()) : spiClock(pid, M, S, clock(), true);
       if (sp && sp.warnings && sp.warnings.length) {
-        const safe = sp.over ? sp.options.find(o => !o.over) : null;
+        const safe = sp.over ? sp.safePrescaler ?? sp.options?.find(o => !o.over)?.name : null;
         for (const w of sp.warnings) {
           const isOver = sp.over && /datasheet maximum/.test(w);
           out.push({
             kind: 'clock', severity: 'warning', owners: [pid],
             text: `${pid}: ${w}`,
-            ...(isOver && safe ? { fix: { label: `Set ${pid} prescaler to ${safe.name}`, op: 'param', args: [pid, 'prescaler', safe.name] } } : {}),
+            ...(isOver && safe != null ? { fix: { label: `Set ${pid} prescaler to ${safe}`, op: 'param', args: [pid, 'prescaler', safe] } } : {}),
           });
         }
       }
@@ -55422,7 +55469,8 @@ const CTABS = [
   // since the pixel format landed in round 5, so it is no longer the example - the
   // reasoning is what this comment is for, and it is unchanged.)
   { id: 'param', name: 'Parameter Settings',
-    has: pid => pid !== 'GPIO' && (paramRows(pid).length > 0 || instanceGroups(pid).length > 0) },
+    has: pid => pid !== 'GPIO' && (paramRows(pid).length > 0 || instanceGroups(pid).length > 0
+      || (hasDma() && dmaRequestNamesOf(pid).length > 0)) },
   { id: 'nvic', name: 'NVIC Settings', has: pid => hasNvic() && nvicVectorsOf(pid).length > 0 },
   { id: 'dma', name: 'DMA Settings', has: pid => hasDma() && dmaRequestNamesOf(pid).length > 0 },
   { id: 'gpio', name: 'GPIO Settings', has: pid => pid === 'GPIO' || periphPins(pid).length > 0 },
@@ -55502,6 +55550,8 @@ document.getElementById('mode').addEventListener('focusout', () => {
   svg.querySelectorAll('.alternative').forEach(p => p.classList.remove('alternative'));
 });
 function describeParameter(e) {
+  // Resizing Description on pointer focus can move the button before mouseup. Use click instead.
+  if (e.type === 'focusin' && pointerDown && e.target.closest('button')) return;
   const row = e.target.closest('tr');
   if (!row || row.classList.contains('grp') || ctab !== 'param') return;
   const field = row.querySelector('input[type=number]');
@@ -55608,7 +55658,7 @@ function dmaRequestNamesOf(pid) {
     if (r.owner !== pid) continue;
     const hit = out.find(o => o.request === r.request);
     if (hit) continue;                    // dmaAllRequests() already lists one row per (channel, request); collapse to one entry per request
-    out.push({ request: r.request, channels: dmaLegalChannels(r.request).map(Number) });
+    out.push({ request: r.request, channels: dmaLegalChannels(r.request) });
   }
   return out;
 }
@@ -55630,7 +55680,7 @@ function periphIntro(pid) {
   const P = (M.peripherals || {})[pid] || null;
   const notes = P && P.notes ? String(P.notes).trim().replace(/\s+/g, ' ') : '';
   const clks = typeof periphClocks === 'function' ? periphClocks(pid) : [];
-  const sc = typeof spiClock === 'function' ? spiClock(pid) : null;
+  const sc = typeof spiClock === 'function' ? spiClock(pid) || qspiClock(pid) : null;
   if (!n.title && !n.what && !notes && !clks.length && !sc) return '';
   const tb = typeof timerBits === 'function' ? timerBits(pid) : null;
   const bits = [P && P.category, n.instance ? `unit ${n.instance}` : '', tb ? `${tb.counter}-bit counter` : ''].filter(Boolean);
@@ -55646,7 +55696,7 @@ function periphIntro(pid) {
   });
   if (sc) {
     const warn = sc.warnings.length > 0;
-    const tip = sc.warnings.join(' \u00b7 ') || (sc.isSlave ? 'Driven by external master' : 'Open Baud rate prescaler');
+    const tip = sc.warnings.join(' \u00b7 ') || (sc.isSlave ? 'Driven by external master' : 'Open clock prescaler');
     pills.push(sc.isSlave
       ? `<button type="button" class="pi-clkbtn" data-focus-param="prescaler" title="${attr(tip)}">`
         + `<span class="pi-clkrole">SCK</span> <b>external</b>`
@@ -55684,7 +55734,15 @@ document.getElementById('mode').addEventListener('click', e => {
     ctab = 'param';
     renderCentre();
     const sel = document.querySelector(`#cbody [data-pn="${fp.dataset.focusParam}"]`);
-    if (sel) sel.focus();
+    if (sel?.closest('tr')?.hidden) {
+      document.getElementById('param-search').value = '';
+      document.getElementById('param-modified').checked = false;
+      let group = sel.closest('tr').previousElementSibling;
+      while (group && !group.classList.contains('grp')) group = group.previousElementSibling;
+      if (group) paramsClosed.delete(group.dataset.grp);
+      filterParameters();
+    }
+    sel?.focus();
     return;
   }
   const b = e.target.closest('[data-clock-node]'); if (!b) return;
@@ -56329,7 +56387,9 @@ function paramEditor(pid, row, live, A = { o: 'pp', k: 'pn' }) {
   }
   const step = row.step !== undefined ? ` step="${attr(row.step)}"` : (row.type === 'int' ? ' step="1"' : ' step="any"');
   const mm = (row.min !== undefined ? ` min="${row.min}"` : '') + (row.max !== undefined ? ` max="${row.max}"` : '');
-  return `<div class="ed"><input type="number" ${key} value="${attr(row.value !== undefined ? row.value : '')}"${step}${mm}${dis}>${unit}</div>`;
+  const q = row.sdk_field === 'QSPI_Prescaler' && qspiClock(pid);
+  const rate = q ? `<span class="spidiag-meta${q.over ? ' over' : ''}">/${q.div} · ${esc(q.sckLabel)}</span>` : '';
+  return `<div class="ed"><input type="number" ${key} value="${attr(row.value !== undefined ? row.value : '')}"${step}${mm}${dis}>${unit}${rate}</div>`;
 }
 
 /**
@@ -56370,9 +56430,24 @@ function paramTableFrom(rows, { owner, head, attrs = { o: 'pp', k: 'pn' }, live 
     + `<table class="params"><thead><tr><th>${esc(head || owner)}</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>`;
 }
 
+function calculatedDmaRows(pid, all) {
+  if (!hasDma()) return [];
+  return dmaRequestNamesOf(pid).map(({ request, channels }) => {
+    const name = `DMA ${request}`;
+    const assigned = all.find(r => r.request === request);
+    if (assigned) return { name, value: `channel ${assigned.channel}` };
+    // Preview the same channel the click will use, even on fixed routes.
+    const ch = channels.find(c => !all.some(r => r.channel === c)) || channels[0];
+    if (!ch || !hasDmaAdd()) return { name, value: 'unavailable' };
+    const holder = all.find(r => r.channel === ch);
+    const note = holder ? `DMA channel ${ch} is held by ${holder.request}, so adding ${request} makes a conflict` : '';
+    return { name, value: 'none', note, dmaAdd: request, dmaCh: ch, dmaClash: !!holder };
+  });
+}
+
 // Numbers the engine derives from the parameters plus the clock tree. Shown
 // read-only under the table they come from: the UI displays them, never computes them.
-function computedRows(pid) {
+function computedRows(pid, qspi = qspiClock(pid)) {
   const out = [];
   const add = (name, value, unit, note, warn = false) => out.push({ name, value, unit, note, warn });
   try {
@@ -56413,7 +56488,7 @@ function computedRows(pid) {
       }
     }
     if (typeof spiClock === 'function') {
-      const sc = spiClock(pid);
+      const sc = qspi || spiClock(pid);
       if (sc) {
         if (sc.isSlave) {
           add('SCK frequency', 'External', '',
@@ -56427,8 +56502,16 @@ function computedRows(pid) {
             ? sc.warnings.join(' \u00b7 ')
             : `${Number(sc.clockMhz.toFixed(4))} MHz / ${sc.div}${sc.hsActive ? ' (HSCR)' : ''}${sc.maxSckMhz ? ` \u00b7 max ${sc.maxSckMhz} MHz` : ''}`;
           add('SCK frequency', sVal, sUnit, note, sc.warnings.length > 0);
-          add('SCK period', pVal, pUnit,
-            `${sc.bits}-bit frame \u2265 ${sc.frameLabel} \u00b7 SPI Mode ${sc.spiMode} (CPOL=${sc.cpol}, CPHA=${sc.cpha})`);
+          if (qspi) {
+            add('SCK period', pVal, pUnit, `${sc.mode} · SCK idle ${sc.idleHigh ? 'high' : 'low'}`);
+            add('Minimum nCS high time', sc.csLabel, '', `${sc.csCycles} SCK cycle${sc.csCycles > 1 ? 's' : ''} between commands`);
+            const i = Math.floor(Math.log2(sc.flashBytes) / 10);
+            add('Flash capacity', sc.flashBytes / 1024 ** i, ['B', 'KiB', 'MiB', 'GiB'][i],
+              sc.dual ? 'Total across both flash devices' : paramValue(pid, 'fselect'));
+          } else {
+            add('SCK period', pVal, pUnit,
+              `${sc.bits}-bit frame \u2265 ${sc.frameLabel} \u00b7 SPI Mode ${sc.spiMode} (CPOL=${sc.cpol}, CPHA=${sc.cpha})`);
+          }
         }
       }
     }
@@ -56442,6 +56525,8 @@ function computedRows(pid) {
         add('Steady-state conversion rate', Number(t.msps.toFixed(4)), 'MSPS', '');
       }
     }
+    const all = engineDmaRequests();
+    const dmaRows = calculatedDmaRows(pid, all);
     if (typeof adcTiming === 'function') {
       const t = adcTiming(pid);
       if (t) {
@@ -56456,17 +56541,13 @@ function computedRows(pid) {
           [mixed ? 'fastest channel' : '', rateBad.length ? rateBad.join(' · ') : (t.maxKsps ? `datasheet max ${t.maxKsps} kSPS` : '')]
             .filter(Boolean).join(' · '), rateBad.length > 0);
         if (t.channels > 0) {
-          const all = engineDmaRequests(), dma = all.find(r => r.owner === pid);
-          const req = !dma && typeof dmaAddableRequests === 'function' && dmaAddableRequests().find(r => r.owner === pid);
-          // Pick the channel now, so the button and the note say where the request lands before the click.
-          const legal = req ? dmaLegalChannels(req.request) : [];
-          const ch = legal.find(c => !all.some(x => x.channel === c)) || legal[0];
-          const holder = req && all.find(x => x.channel === ch);
-          const dmaNote = (dma ? `${dma.request} on DMA channel ${dma.channel}` : 'no DMA: read each result before the next lands')
-            + (holder ? ` · DMA channel ${ch} is held by ${holder.request}, so adding ${req.request} makes a conflict` : '');
-          if (t.channels > 1) add('Sequence time', t.sequenceUs, 'µs', `${t.channels} channels · ${t.sequenceKhz} kHz per channel · ${dmaNote}`);
-          else add('DMA', dma ? `channel ${dma.channel}` : 'none', '', dmaNote);
-          if (req) Object.assign(out[out.length - 1], { dmaAdd: req.request, dmaCh: ch, dmaClash: !!holder });
+          const [row] = dmaRows;
+          const dma = all.find(r => r.owner === pid);
+          const status = dma ? `${dma.request} on DMA channel ${dma.channel}` : 'no DMA: read each result before the next lands';
+          const note = [status, row?.note].filter(Boolean).join(' · ');
+          if (t.channels > 1) out.push({ ...row, name: 'Sequence time', value: t.sequenceUs, unit: 'µs',
+            note: `${t.channels} channels · ${t.sequenceKhz} kHz per channel · ${note}` });
+          else out.push({ ...row, name: 'DMA', value: row?.value || 'none', note });
         }
         const tr = typeof adcTrigger === 'function' ? adcTrigger(pid) : null;
         if (tr) {
@@ -56474,10 +56555,46 @@ function computedRows(pid) {
           add('Trigger rate', v, u, tr.hz ? `${tr.label} · ${tmTime(1 / tr.hz)} apart` : tr.why, !tr.hz);
         }
         for (const w of t.warnings.filter(w => w.startsWith('calibration'))) add('Calibration', '—', '', w, true);
+        return out;
       }
     }
+    out.push(...dmaRows);
   } catch (e) { console.error('computed parameters', pid, e); }
   return out;
+}
+
+function qspiTimingDiagram(pid, q) {
+  const head = `<div class="spidiag-hd"><span><b>QSPI ${esc(q.mode)}</b> · ${esc(q.operation)}`
+    + `${q.dual ? ' · Dual flash' : ''}${q.enabled ? '' : ' · preview'}</span>`
+    + `<span class="spidiag-meta${q.over ? ' over' : ''}">SCK ${esc(q.sckLabel)} · ${esc(q.periodLabel)}</span></div>`;
+  const idle = q.idleHigh ? 36 : 50;
+  const labels = '<text class="sd-lbl" x="6" y="19">nCS</text><text class="sd-lbl" x="6" y="47">SCK</text>';
+  if (!q.phases.length) return `<div class="spidiag">${head}`
+    + `<svg class="spidiag-svg" viewBox="0 0 396 60" role="img" aria-label="nCS high, SCK idle ${q.idleHigh ? 'high' : 'low'}">`
+    + `${labels}<path d="M46 7 H386 M46 ${idle} H386" stroke="var(--ink-strong)" stroke-width="1.5"/></svg>`
+    + '<div class="paramhead">No command phases enabled. Select an instruction, address, alternate byte or data mode to preview timing.</div></div>';
+
+  const cycles = q.phases.reduce((sum, p) => sum + p.cycles, 0);
+  const step = Math.max(8, 320 / (cycles + 1)), start = 60, end = start + (cycles + 1) * step;
+  const width = end + 16;
+  // RM figures 37-4/5: nCS brackets the first and last rising edges by one period.
+  let sck = `M46 ${idle} H${start + step / 2} V50`;
+  for (let i = 1; i <= cycles; i++) sck += ` H${start + i * step} V36 H${start + (i + 0.5) * step} V${i === cycles ? idle : 50}`;
+  let x = start + step / 2;
+  const bands = q.phases.map((p, i) => {
+    const w = p.cycles * step;
+    const band = `<rect x="${x}" y="30" width="${w}" height="46" fill="${i % 2 ? 'var(--res-bg)' : 'var(--blue-pale)'}" stroke="var(--line)"/>`
+      + `<text class="sd-bit" x="${x + w / 2}" y="70" text-anchor="middle">${i + 1}</text>`;
+    x += w;
+    return band;
+  }).join('');
+  const legend = q.phases.map(p => `<li>${esc(p.name)}${p.wires ? ` · ${p.bits} bits / ${p.wires} wire${p.wires > 1 ? 's' : ''} per flash` : ''}`
+    + ` · ${p.cycles} cycle${p.cycles > 1 ? 's' : ''}</li>`).join('');
+  return `<div class="spidiag">${head}<div class="qspi-wave">`
+    + `<svg class="spidiag-svg" viewBox="0 0 ${width} 82" style="min-width:${width}px" role="img" aria-label="${attr(`${pid} ${q.mode}, ${cycles} SCK cycles, idle ${q.idleHigh ? 'high' : 'low'}`)}">`
+    + bands + labels
+    + `<path d="M46 7 H${start} V21 H${end} V7 H${width - 4} ${sck} H${width - 4}" fill="none" stroke="var(--ink-strong)" stroke-width="1.5"/></svg></div>`
+    + `<ol class="qspi-phases">${legend}</ol></div>`;
 }
 
 function spiTimingDiagram(pid) {
@@ -56615,7 +56732,8 @@ function spiTimingDiagram(pid) {
 
 function paramTable(pid) {
   const rows = paramRows(pid);
-  const calc = computedRows(pid);
+  const qspi = qspiClock(pid);
+  const calc = computedRows(pid, qspi);
   const insts = instanceGroups(pid);
   if (!rows.length && !calc.length && !insts.length) {
     return `<div class="empty">${esc(pid)} has no parameters yet.<br>` +
@@ -56726,7 +56844,7 @@ function paramTable(pid) {
     `<div class="paramhead">Read-only: the engine has no setter for these definitions yet, and the UI never writes engine state directly.</div>`;
   return note
     + `<table class="params"><thead><tr><th>${esc(pid)} parameter</th><th>Value</th></tr></thead><tbody>${h}</tbody></table>`
-    + spiTimingDiagram(pid);
+    + (qspi ? qspiTimingDiagram(pid, qspi) : spiTimingDiagram(pid));
 }
 
 // A target typed into a timer's calculated row: the engine picks PSC/ARR or the pulse,

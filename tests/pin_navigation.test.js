@@ -1,7 +1,43 @@
-import { suite, test, assert } from './lib/harness.js';
+import { suite, test, assert, skip } from './lib/harness.js';
 import { boot } from './lib/app.js';
+import { browserAvailable, withPage } from './lib/browser.js';
 
 suite('pin navigation');
+
+test('Calculated adds USART RX and TX on free channels with their own DMA defaults', async () => {
+  if (!browserAvailable()) skip('Chrome or Edge required');
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES.CH32H417); setSetting('USART1', 'Mode', 'Asynchronous'); selectPeripheral('USART1');`);
+    const rx = '#cbody tr.calc button[data-dadd="USART1_RX"]';
+    const tx = '#cbody tr.calc button[data-dadd="USART1_TX"]';
+    await page.mouseClick(rx);
+    assert.notOk(await page.eval(`return !!document.querySelector('${rx}')`), 'RX must be added on the first click');
+    assert.equal(await page.eval(`return document.querySelector('${tx}').textContent`), 'Add DMA USART1_TX → channel 2');
+    await page.mouseClick(tx);
+    assert.deep(await page.eval('return dmaRequests().map(r => [r.request, r.channel, r.params.dir, r.params.psize])'), [
+      ['USART1_RX', '1', 'Peripheral to memory', 'Byte'],
+      ['USART1_TX', '2', 'Memory to peripheral', 'Byte'],
+    ]);
+    await page.click('#m-undo');
+    assert.ok(await page.eval(`return !!document.querySelector('${tx}') && !document.querySelector('${rx}')`));
+    assert.empty(page.problems());
+  }, { width: 1280, height: 720 });
+});
+
+test('DMA rows work without other parameters and warn about occupied fixed channels', () => {
+  const a = boot();
+  try {
+    a.ev("openMcu(MCU_FILES.CH32H417); selectPeripheral('DAC')");
+    a.document.querySelector('#cbody tr.calc [data-dadd="DAC2"]').click();
+    assert.equal(a.ev('dmaRequests()[0].request'), 'DAC2');
+    a.ev("openMcu(MCU_FILES.CH32L103); addDmaRequest('ADC1'); selectPeripheral('USART4')");
+    const tx = a.document.querySelector('#cbody tr.calc [data-dadd="USART4_TX"]');
+    assert.equal(tx.dataset.dch, '1');
+    assert.ok(tx.classList.contains('clash'));
+    assert.includes(tx.closest('td').textContent, 'held by ADC1');
+    assert.empty(a.problems());
+  } finally { a.close(); }
+});
 
 test('search centres a rotated, mirrored pad and preserves a closer manual zoom', () => {
   const a = boot({ viewport: { width: 420, height: 360 } });

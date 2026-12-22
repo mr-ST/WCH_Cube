@@ -30,7 +30,7 @@ import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
 import { rccWord } from './codegen.js';
 import { timerLinks, timerMoeWarnings, timerDeadtimeNs, adcTrigger } from './timeline.js';
-import { adcTiming, clockCalc, hsadcTiming, timerFrequency, usartBaud, spiClock, periphClockMhz } from './clock.js';
+import { adcTiming, clockCalc, hsadcTiming, timerFrequency, usartBaud, spiClock, qspiClock, periphClockMhz } from './clock.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 export function extiLineOf(pin) {
@@ -1269,14 +1269,14 @@ function timerSafetyWarnings() {
  * Bus timing checks across USART/UART, I2C, and SPI:
  *  - USART baud rate unreachable (BRR < 1 or > 65535) or error > 3%;
  *  - I2C PCLK below the RM minimum (2 MHz for Standard mode, 4 MHz for Fast mode);
- *  - SPI SCK above datasheet maximum (with one-click prescaler fix) or HSCR Mode 2 below 120 MHz.
+ *  - SPI/QSPI SCK above datasheet maximum (with one-click prescaler fix) or HSCR Mode 2 below 120 MHz.
  */
 let busTimingCacheModel = null;
 let busTimingCacheKey = '';
 let busTimingCacheIssues = [];
 function busTimingWarnings(clock) {
   const candidates = Object.entries(M.peripherals)
-    .map(([pid, P]) => ({ pid, P, type: /^(U?S?ART|I2C|SPI)\d+$/.exec(pid)?.[1] }))
+    .map(([pid, P]) => ({ pid, P, type: /^(U?S?ART|I2C|QSPI|SPI)\d+$/.exec(pid)?.[1] }))
     .filter(x => x.type);
   const key = JSON.stringify([
     M.mcu && M.mcu.name,
@@ -1319,19 +1319,19 @@ function busTimingWarnings(clock) {
           });
         }
       }
-    } else if (type === 'SPI') {
+    } else if (type === 'SPI' || type === 'QSPI') {
       const defs = P.params || [];
       if ((typeof P.max_sck_mhz !== 'number' && !defs.some(d => d && d.key === 'high_speed'))
         || !isEnabled(pid)) continue;
-      const sp = spiClock(pid, M, S, clock(), true);
+      const sp = type === 'QSPI' ? qspiClock(pid, clock()) : spiClock(pid, M, S, clock(), true);
       if (sp && sp.warnings && sp.warnings.length) {
-        const safe = sp.over ? sp.options.find(o => !o.over) : null;
+        const safe = sp.over ? sp.safePrescaler ?? sp.options?.find(o => !o.over)?.name : null;
         for (const w of sp.warnings) {
           const isOver = sp.over && /datasheet maximum/.test(w);
           out.push({
             kind: 'clock', severity: 'warning', owners: [pid],
             text: `${pid}: ${w}`,
-            ...(isOver && safe ? { fix: { label: `Set ${pid} prescaler to ${safe.name}`, op: 'param', args: [pid, 'prescaler', safe.name] } } : {}),
+            ...(isOver && safe != null ? { fix: { label: `Set ${pid} prescaler to ${safe}`, op: 'param', args: [pid, 'prescaler', safe] } } : {}),
           });
         }
       }

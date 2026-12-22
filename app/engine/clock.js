@@ -14,7 +14,7 @@
 // =============================================================================
 import { M, S, isEnabled } from './model.js';
 import {
-  paramValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
+  paramValue, paramRegisterValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
   channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
   selectedChannels, injectedChannels, paramApplies, channelValue,
 } from './params.js';
@@ -1272,6 +1272,46 @@ export function adcTiming(pid, m = M, s = S, r) {
     sequenceUs: r3(seqUs),
     sequenceKhz: Math.round((1000 / seqUs) * 100) / 100,
     warnings,
+  };
+}
+
+// QSPI SDR, RM sections 37.3.1-2: each command phase has its own wire count.
+export function qspiClock(pid, clockResult) {
+  const P = M.peripherals[pid];
+  const psc = paramDefs(pid).find(d => d.sdk_field === 'QSPI_Prescaler');
+  if (!psc) return null;
+  if (paramValue(pid, 'com_ins') === undefined || paramValue(pid, 'ckmode') === undefined) return null;
+  const clockMhz = periphClockMhz(pid, M, S, clockResult);
+  if (!clockMhz) return null;
+  const reg = key => paramRegisterValue(pid, key);
+  const div = reg('prescaler') + 1;
+  const sckMhz = clockMhz / div, periodNs = 1000 / sckMhz;
+  const sckLabel = fmtSpiFreq(sckMhz), maxSckMhz = P.max_sck_mhz;
+  const over = !!maxSckMhz && sckMhz > maxSckMhz + 1e-9;
+  const safe = over ? Math.ceil(clockMhz / maxSckMhz) - 1 : null;
+  const warnings = over ? [`${sckLabel} exceeds ${maxSckMhz} MHz datasheet maximum`] : [];
+  const csCycles = reg('csht') + 1;
+  const dual = paramValue(pid, 'dflash');
+  const phases = [];
+  function phase(name, key, bits) {
+    const wires = [0, 1, 2, 4][reg(key)];
+    if (wires) phases.push({ name, wires, bits, cycles: bits / wires });
+  }
+  const opcode = `0x${reg('com_ins').toString(16).toUpperCase().padStart(2, '0')}`;
+  phase(`Instruction ${opcode}${paramValue(pid, 'com_sioo') ? ' (once)' : ''}`, 'com_imode', 8);
+  phase('Address', 'com_admode', 8 * (reg('com_adsize') + 1));
+  phase('Alternate bytes', 'com_abmode', 8 * (reg('com_absize') + 1));
+  const dummy = reg('com_dummy');
+  if (dummy) phases.push({ name: 'Dummy', cycles: dummy });
+  // DLR belongs to the application. Show one byte per flash, not a guessed transfer length.
+  phase(`Data (${dual ? '2 bytes' : '1 byte'} example)`, 'com_dmode', 8);
+  return {
+    enabled: isEnabled(pid), clockMhz, div, sckMhz, sckLabel, maxSckMhz, over, warnings,
+    safePrescaler: safe !== null && safe <= psc.max ? safe : null,
+    periodLabel: fmtSpiTime(periodNs), csCycles, csLabel: fmtSpiTime(csCycles * periodNs),
+    mode: paramValue(pid, 'ckmode'), idleHigh: reg('ckmode') === 1,
+    operation: paramValue(pid, 'com_fmode'), dual, phases,
+    flashBytes: 2 ** (reg('fsize') + 1),
   };
 }
 

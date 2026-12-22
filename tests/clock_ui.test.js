@@ -393,6 +393,27 @@ test('the clock tab is silent: no console errors or warnings while configuring i
   });
 });
 
+test('QSPI SCK badge reveals the prescaler and the timing preview follows command edits', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await page.eval(`openMcu(MCU_FILES.CH32H417); setSetting('QSPI1', 'Mode', 'Quad-SPI'); selectPeripheral('QSPI1');`);
+    const badge = '#mode [data-focus-param="prescaler"]';
+    assert.includes(await page.eval(`return document.querySelector('${badge}').textContent`), '25 MHz');
+    await page.click('#cbody tr.grp');
+    await page.click(badge);
+    assert.equal(await page.eval('return document.activeElement.dataset.pn'), 'prescaler');
+    await page.setValue('#cbody [data-pn="prescaler"]', '3');
+    assert.includes(await page.eval(`return document.querySelector('${badge}').textContent`), '6.25 MHz');
+    await page.setValue('#cbody [data-pn="ckmode"]', 'Mode 3');
+    await page.setValue('#cbody [data-pn="com_imode"]', '1-wire');
+    await page.setValue('#cbody [data-pn="com_dmode"]', '4-wire');
+    assert.match(await page.eval(`return document.querySelector('.spidiag-svg').getAttribute('aria-label')`),
+      /Mode 3, 10 SCK cycles, idle high/);
+    assert.equal(await page.eval(`return document.querySelectorAll('.qspi-phases li').length`), 2);
+    assert.empty(page.problems());
+  });
+});
+
 test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), and reactive SVG timing diagram', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
