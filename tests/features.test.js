@@ -11,6 +11,23 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('RCC errors block generation and link Problems to Clocks until corrected', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    const get = id => a.document.getElementById(id);
+    a.ev(`setClock({ hse: 26, sys: 'USBSS_PLL_CLK' }); renderAll()`);
+    get('settings-tab').click();
+    assert.includes(get('issues-pop').textContent, 'invalid USBSS_PLL');
+    assert.ok(get('generate').disabled && get('pm-generate').disabled);
+    get('issues-pop').querySelector('[data-issue-view]').click();
+    assert.ok(get('view-clock').classList.contains('active'));
+    a.ev('setClock({ hse: 25 }); renderAll()');
+    assert.equal(get('generate').disabled, false);
+    assert.includes(get('issues-pop').textContent, 'No configuration problems');
+  } finally { a.close(); }
+});
+
 test('the saved configuration follows undo and redo and cancelled switches preserve edits', () => {
   const a = boot();
   try {

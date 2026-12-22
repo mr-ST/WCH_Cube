@@ -138,7 +138,7 @@ function renderIssuesBar() {
   const pop = document.getElementById('issues-pop');
   if (!btn || !pop || !E) return;
   const pinConfs = E.conflictList || [];
-  const resIssues = E.resourceIssues || [];
+  const resIssues = workspaceIssues();
   const resConfs = resIssues.filter(i => i.severity === 'conflict');
   const resWarns = resIssues.filter(i => i.severity !== 'conflict');
   const nConf = pinConfs.length + resConfs.length;
@@ -165,7 +165,8 @@ function renderIssuesBar() {
   resIssues.forEach((iss, idx) => {
     const bad = iss.severity === 'conflict';
     const owners = [...new Set(iss.owners || [])];
-    const jump = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
+    const jump = iss.view ? `<button type="button" class="iss-jump" data-issue-view="${idx}">${iss.view === 'clock' ? 'Clocks' : 'Project Settings'}</button>`
+      : owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
     const local = owners.length === 1 && ['param', 'channelParam'].includes(iss.fix?.op);
     const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}" data-review="${!local}">${local ? esc(iss.fix.label || 'Fix') : 'Review…'}</button>` : '';
     rows.push(`<div class="iss-row ${bad ? 'bad' : 'warn'}"><span class="iss-ico" aria-hidden="true">${bad ? '\u26d4' : '\u26a0'}</span><span class="iss-txt">${esc(iss.text)}</span><span class="iss-act">${fix}${jump}</span></div>`);
@@ -179,6 +180,14 @@ function renderIssuesBar() {
   if (!btn || !pop) return;
   btn.onclick = () => showDock('problems');
   pop.onclick = ev => {
+    const link = ev.target.closest('[data-issue-view]');
+    if (link) {
+      const issue = workspaceIssues()[Number(link.dataset.issueView)];
+      if (issue.file) { PM.pick = issue.file; compareFiles.value = 'preview'; }
+      document.querySelector(`.tab[data-view="${issue.view}"]`).click();
+      document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
+      return;
+    }
     const fixBtn = ev.target.closest('button[data-iss-fix]');
     if (fixBtn) {
       const iss = (E.resourceIssues || [])[Number(fixBtn.dataset.issFix)];

@@ -115,7 +115,7 @@ function renderTree() {
   const conf = {};                    // pid -> how many physical pins it fights over
   for (const c of E.conflictList || []) for (const who of new Set(c.owners)) conf[who] = (conf[who] || 0) + 1;
   const res = {};                     // pid -> shared resources it contends for (EXTI line, DMA channel)
-  for (const r of E.resourceIssues || []) for (const who of new Set(r.owners)) res[who] = (res[who] || 0) + 1;
+  for (const r of workspaceIssues()) for (const who of new Set(r.owners)) res[who] = (res[who] || 0) + 1;
   const issBtn = document.getElementById('tree-issues');
   if (issBtn) {
     const hasAny = Object.keys(conf).length > 0 || Object.keys(res).length > 0;

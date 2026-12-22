@@ -54497,7 +54497,7 @@ function renderIssuesBar() {
   const pop = document.getElementById('issues-pop');
   if (!btn || !pop || !E) return;
   const pinConfs = E.conflictList || [];
-  const resIssues = E.resourceIssues || [];
+  const resIssues = workspaceIssues();
   const resConfs = resIssues.filter(i => i.severity === 'conflict');
   const resWarns = resIssues.filter(i => i.severity !== 'conflict');
   const nConf = pinConfs.length + resConfs.length;
@@ -54524,7 +54524,8 @@ function renderIssuesBar() {
   resIssues.forEach((iss, idx) => {
     const bad = iss.severity === 'conflict';
     const owners = [...new Set(iss.owners || [])];
-    const jump = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
+    const jump = iss.view ? `<button type="button" class="iss-jump" data-issue-view="${idx}">${iss.view === 'clock' ? 'Clocks' : 'Project Settings'}</button>`
+      : owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
     const local = owners.length === 1 && ['param', 'channelParam'].includes(iss.fix?.op);
     const fix = iss.fix ? `<button type="button" class="iss-fix" data-iss-fix="${idx}" data-review="${!local}">${local ? esc(iss.fix.label || 'Fix') : 'Review…'}</button>` : '';
     rows.push(`<div class="iss-row ${bad ? 'bad' : 'warn'}"><span class="iss-ico" aria-hidden="true">${bad ? '\u26d4' : '\u26a0'}</span><span class="iss-txt">${esc(iss.text)}</span><span class="iss-act">${fix}${jump}</span></div>`);
@@ -54538,6 +54539,14 @@ function renderIssuesBar() {
   if (!btn || !pop) return;
   btn.onclick = () => showDock('problems');
   pop.onclick = ev => {
+    const link = ev.target.closest('[data-issue-view]');
+    if (link) {
+      const issue = workspaceIssues()[Number(link.dataset.issueView)];
+      if (issue.file) { PM.pick = issue.file; compareFiles.value = 'preview'; }
+      document.querySelector(`.tab[data-view="${issue.view}"]`).click();
+      document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
+      return;
+    }
     const fixBtn = ev.target.closest('button[data-iss-fix]');
     if (fixBtn) {
       const iss = (E.resourceIssues || [])[Number(fixBtn.dataset.issFix)];
@@ -54860,7 +54869,7 @@ function renderTree() {
   const conf = {};                    // pid -> how many physical pins it fights over
   for (const c of E.conflictList || []) for (const who of new Set(c.owners)) conf[who] = (conf[who] || 0) + 1;
   const res = {};                     // pid -> shared resources it contends for (EXTI line, DMA channel)
-  for (const r of E.resourceIssues || []) for (const who of new Set(r.owners)) res[who] = (res[who] || 0) + 1;
+  for (const r of workspaceIssues()) for (const who of new Set(r.owners)) res[who] = (res[who] || 0) + 1;
   const issBtn = document.getElementById('tree-issues');
   if (issBtn) {
     const hasAny = Object.keys(conf).length > 0 || Object.keys(res).length > 0;
@@ -58532,7 +58541,7 @@ function renderProjectManager() {
   if (view.classList.contains('active')) renderPmConfig(files);
   renderPmFiles(files, flags);
   renderPmCode(files.find(f => f.path === PM.pick) || null, flags);
-  if (!snapshots.current) document.getElementById('pm-code').textContent = pioTarget().missing;
+  if (!snapshots.current) document.getElementById('pm-code').textContent = snapshots.failure;
 }
 
 function renderPmConfig(files) {
@@ -58602,8 +58611,9 @@ function renderPmConfig(files) {
       + (PM.outDir ? ` <button id="pm-outdir-clear" class="pmbtn">Back to downloads</button>` : '') + `</p>` : '')
     + `</div>`;
 
-  h += `<div class="pmgen"><button id="pm-generate"${chosen.length ? '' : ' disabled'}>GENERATE PROJECT</button>`
-    + `<p>${chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
+  const blocked = document.getElementById('generate').dataset.blocked === 'true';
+  h += `<div class="pmgen"><button id="pm-generate"${chosen.length && !blocked ? '' : ' disabled'}>GENERATE PROJECT</button>`
+    + `<p>${blocked ? esc(document.getElementById('generate').title) : chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
 
   const box = document.getElementById('pm-config');
   box.innerHTML = h;
@@ -58672,7 +58682,7 @@ function pmCannotGenerateSentence() {
 function pmProjectSection(board, files) {
   const willDo = pmMainWillDo();
   const engineHasProject = typeof projectFiles === 'function';
-  const layout = engineHasProject ? pmProjectFiles().map(f => f.path) : PM_LAYOUT;
+  const layout = engineHasProject ? files.map(f => f.path) : PM_LAYOUT;
 
   let h = `<div class="pmsec"><h4>PlatformIO project</h4>`
     + `<p>A complete folder: open it in VS Code, press Upload, and the chip runs this configuration.`
@@ -58726,7 +58736,11 @@ const pmIsDesktop = () => typeof window.desktopWriteProject === 'function';
 function pmProjectFiles() {
   if (typeof projectFiles !== 'function') return [];
   let list;
-  try { list = projectFiles() || []; } catch (e) { console.error('projectFiles', e); return []; }
+  try { list = projectFiles(); } catch (e) {
+    snapshots.failure = e.message;
+    logOutput(`Preview unavailable: ${e.message}`);
+    return [];
+  }
   return list.map(f => ({ path: String(f.path || f.name), text: String(f.text ?? '') }));
 }
 
@@ -58962,6 +58976,10 @@ function zipOf(entries) {
  */
 window.generateProjectFiles = () => pmProjectFiles();
 async function pmGenerate() {
+  if (document.getElementById('generate').dataset.blocked === 'true') {
+    showDock('problems');
+    return;
+  }
   const project = snapshots.project;
   const name = pmFolderName();
   const files = pmFileList().filter(f => !PM.skip.has(f.path));
@@ -59454,6 +59472,41 @@ function resetSnapshots() {
   snapshots.saved = null;
   compareFiles.value = 'preview';
   outputLog.replaceChildren();
+  snapshots.issues = [];
+  snapshots.failure = '';
+}
+
+function workspaceIssues() {
+  return [...E.resourceIssues, ...snapshots.issues];
+}
+
+function updateReadiness() {
+  const extra = [];
+  if (snapshots.failure) extra.push({ severity: 'conflict', text: snapshots.failure, owners: [], view: 'pm' });
+  const files = (snapshots.current || []).filter(f => /\.[ch]$/.test(f.path));
+  for (const c of cComplaints(Object.fromEntries(files.map(f => [f.path, f.text])))) {
+    const clock = c.text.startsWith('WCHCube RCC:');
+    if (E.resourceIssues.some(i => c.text.includes(i.text))) continue;
+    extra.push({ severity: c.kind === 'error' ? 'conflict' : 'warning',
+      text: `${c.text} (${c.file}:${c.line})`, owners: clock ? ['RCC'] : [],
+      view: clock ? 'clock' : 'pm', file: c.file });
+  }
+  if (M.clock) {
+    const r = clockCalc();
+    for (const name of new Set(r.over)) {
+      if (extra.some(i => i.view === 'clock' && i.text.includes(name))) continue;
+      extra.push({ severity: 'warning', text: `${name}: out of specification. Check the clock sources and dividers.`,
+        owners: ['RCC'], view: 'clock' });
+    }
+  }
+  for (const text of PROJECT.warnings || []) extra.push({ severity: 'warning', text: `Import: ${text}`, owners: [] });
+  snapshots.issues = extra;
+  const errors = E.conflictList.length + workspaceIssues().filter(i => i.severity === 'conflict').length;
+  const blocked = !!snapshots.failure || (!generatorOption('pin_map_only') && errors > 0);
+  const button = document.getElementById('generate');
+  button.disabled = blocked;
+  button.title = snapshots.failure || (blocked ? 'Resolve conflicts in Problems before generating' : 'Generate selected files');
+  button.dataset.blocked = String(blocked);
 }
 
 function configurationKey() {
@@ -59481,7 +59534,10 @@ function trackConfiguration() {
   if (key === snapshots.key) return false;
   snapshots.change = snapshots.current;
   const missing = !generatorOption('pin_map_only') && pioTarget().missing;
+  snapshots.failure = missing || '';
   snapshots.current = missing ? null : pmFileList();
+  updateReadiness();
+  if (snapshots.key === null) for (const warning of PROJECT.warnings || []) logOutput(`Import: ${warning}`);
   snapshots.key = key;
   logOutput(missing ? `Preview unavailable: ${missing}` :
     snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
@@ -59591,7 +59647,7 @@ function renderWorkspaceStatus() {
   if (dma) item(`DMA ${dmaRequests().length}`, () => showInspector(dma.enabledControllers[0] || dma.controllers[0]));
   if (irq) item(`IRQ ${irq.vectors.filter(v => v.enabled).length}`, () => showInspector('NVIC'));
   item(`${M.mcu.name} ${S.pkg}`, () => document.getElementById('crumb-mcu').click());
-  const count = E.conflictList.length + E.resourceIssues.length;
+  const count = E.conflictList.length + workspaceIssues().length;
   dock.querySelector('[data-panel="problems"]').textContent = count ? `Problems (${count})` : 'Problems';
 }
 

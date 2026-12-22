@@ -61,7 +61,7 @@ function renderProjectManager() {
   if (view.classList.contains('active')) renderPmConfig(files);
   renderPmFiles(files, flags);
   renderPmCode(files.find(f => f.path === PM.pick) || null, flags);
-  if (!snapshots.current) document.getElementById('pm-code').textContent = pioTarget().missing;
+  if (!snapshots.current) document.getElementById('pm-code').textContent = snapshots.failure;
 }
 
 function renderPmConfig(files) {
@@ -131,8 +131,9 @@ function renderPmConfig(files) {
       + (PM.outDir ? ` <button id="pm-outdir-clear" class="pmbtn">Back to downloads</button>` : '') + `</p>` : '')
     + `</div>`;
 
-  h += `<div class="pmgen"><button id="pm-generate"${chosen.length ? '' : ' disabled'}>GENERATE PROJECT</button>`
-    + `<p>${chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
+  const blocked = document.getElementById('generate').dataset.blocked === 'true';
+  h += `<div class="pmgen"><button id="pm-generate"${chosen.length && !blocked ? '' : ' disabled'}>GENERATE PROJECT</button>`
+    + `<p>${blocked ? esc(document.getElementById('generate').title) : chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
 
   const box = document.getElementById('pm-config');
   box.innerHTML = h;
@@ -201,7 +202,7 @@ function pmCannotGenerateSentence() {
 function pmProjectSection(board, files) {
   const willDo = pmMainWillDo();
   const engineHasProject = typeof projectFiles === 'function';
-  const layout = engineHasProject ? pmProjectFiles().map(f => f.path) : PM_LAYOUT;
+  const layout = engineHasProject ? files.map(f => f.path) : PM_LAYOUT;
 
   let h = `<div class="pmsec"><h4>PlatformIO project</h4>`
     + `<p>A complete folder: open it in VS Code, press Upload, and the chip runs this configuration.`
@@ -255,7 +256,11 @@ const pmIsDesktop = () => typeof window.desktopWriteProject === 'function';
 function pmProjectFiles() {
   if (typeof projectFiles !== 'function') return [];
   let list;
-  try { list = projectFiles() || []; } catch (e) { console.error('projectFiles', e); return []; }
+  try { list = projectFiles(); } catch (e) {
+    snapshots.failure = e.message;
+    logOutput(`Preview unavailable: ${e.message}`);
+    return [];
+  }
   return list.map(f => ({ path: String(f.path || f.name), text: String(f.text ?? '') }));
 }
 
@@ -491,6 +496,10 @@ function zipOf(entries) {
  */
 window.generateProjectFiles = () => pmProjectFiles();
 async function pmGenerate() {
+  if (document.getElementById('generate').dataset.blocked === 'true') {
+    showDock('problems');
+    return;
+  }
   const project = snapshots.project;
   const name = pmFolderName();
   const files = pmFileList().filter(f => !PM.skip.has(f.path));
