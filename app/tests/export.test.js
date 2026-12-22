@@ -781,6 +781,7 @@ test('platformio.ini takes every per-part value from the MCU file', () => {
     + 'cannot build on a clean machine');
   assert.match(ini, /framework = noneos-sdk/);
   assert.match(ini, /-D SDI_PRINT=1/);
+  assert.doesNotMatch(ini, /HSE_VALUE|clock\.ini/);
   assert.match(ini, /upload_protocol = wch-link/);
   assert.match(ini, /monitor_speed {3}= 115200/);
   assert.match(ini, /lib_ldf_mode = chain\+/, 'or the generated component is never found');
@@ -789,6 +790,24 @@ test('platformio.ini takes every per-part value from the MCU file', () => {
   const settings = ini.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith(';'));
   assert.deepEqual(settings.filter(l => /flash|f_cpu|march|mabi|upload_size/i.test(l)), [],
     'flash size, clock and ABI come from the platform board file, never from here');
+});
+
+test('CH32H417 PlatformIO regeneration updates HSE without touching user build flags', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'HSE', hse: 24 });
+  const clockPath = 'lib/wchcube_generated/clock.ini';
+  const files = e.projectFiles();
+  const ini = files.find(f => f.path === 'platformio.ini').text;
+  assert.match(ini, /^extra_configs = lib\/wchcube_generated\/clock\.ini$/m);
+  assert.match(ini, /^    -D HSE_VALUE=\$\{wchcube_clock\.hse_hz\}UL$/m);
+  assert.match(files.find(f => f.path === clockPath).text, /^hse_hz = 24000000$/m);
+
+  const previous = new Map(files.map(f => [f.path, f.text]));
+  previous.set('platformio.ini', ini.replace('-D SDI_PRINT=1', '-D SDI_PRINT=1\n    -D MY_APP=1'));
+  e.setClock({ hse: 24.576 });
+  const plan = e.planRegeneration(e.projectFiles(), previous);
+  assert.ok(!plan.some(f => f.path === 'platformio.ini'));
+  assert.match(plan.find(f => f.path === clockPath).text, /^hse_hz = 24576000$/m);
 });
 
 test('a part number with no PlatformIO board is refused by name, never substituted', () => {

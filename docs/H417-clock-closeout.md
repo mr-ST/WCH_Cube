@@ -38,13 +38,13 @@ mode remains out of scope.
   for SerDes. Leave the model and its limits unchanged pending better evidence
   or bench measurements. Do not copy the main PLL's 5–32 MHz input range
   onto SerDes.
-- **SDK caveat:** the clock value in WCHCube controls its calculations and
-  register choices. Generated PlatformIO projects do not propagate it to
-  the SDK's `HSE_VALUE` automatically. Before testing a non-25 MHz board,
-  set `HSE_VALUE` in Hz for both cores and all SDK compilation units and
-  rebuild cleanly. Otherwise SDK clock readbacks and driver timing can use
-  25 MHz even when the REFSEL bits are correct. Verify the SDK value before
-  treating a clock measurement as a model defect.
+- **SDK caveat:** new CH32H417 PlatformIO exports pass the configured HSE
+  in Hz to the SDK as `HSE_VALUE` via the regenerated `clock.ini`. For an
+  older export, follow the one-time setup in the generated project's
+  README. For separately built firmware, set `HSE_VALUE` for each core's
+  build and SDK compilation units. Otherwise SDK clock readbacks and driver
+  timing can use 25 MHz even when the REFSEL bits are correct. Verify the SDK
+  value before treating a clock measurement as a model defect.
 
 Sources: [RM 1.8](../data/sources/H417/Datasheets/CH32H417RM.md)
 §§3.3.2, 3.4.3, 3.4.14; [DS 1.9](../data/sources/H417/Datasheets/CH32H417DS0.md)

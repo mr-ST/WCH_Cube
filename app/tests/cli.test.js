@@ -276,6 +276,23 @@ test('--pio refuses a directory that is not a PlatformIO project, and writes not
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('--pio regenerates the CH32H417 SDK clock without rewriting platformio.ini', () => {
+  const dir = pioProject();
+  try {
+    const e = fresh('CH32H417', 'QFN128');
+    const iniPath = path.join(dir, 'platformio.ini');
+    const project = path.join(dir, 'board.wchproj');
+    const ini = e.projectFiles().find(f => f.path === 'platformio.ini').text + '; user edit\n';
+    fs.writeFileSync(iniPath, ini);
+    e.setClock({ sys: 'HSE', hse: 24 });
+    fs.writeFileSync(project, e.projectSerialize());
+    const r = run(['--project', project, '--pio', dir, '--quiet']);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(fs.readFileSync(iniPath, 'utf8'), ini);
+    assert.match(fs.readFileSync(gen(dir, 'clock.ini'), 'utf8'), /^hse_hz = 24000000$/m);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('--out and --pio together is a usage error, not a guess', () => {
   const dir = pioProject();
   try {

@@ -241,6 +241,30 @@ for (const fixture of BUILDS) {
   });
 }
 
+slowTest('CH32H417 export passes a 24 MHz HSE to the application and SDK', async () => {
+  if (!pio().ok) skip(pio().why);
+  const root = scratch('H417_HSE24');
+  try {
+    eng.loadMcu(eng.MCU_FILES.CH32H417);
+    eng.setPackage('QFN128');
+    eng.setProject({ variant: 'CH32H417QEU6' });
+    eng.setClock({ sys: 'HSE', hse: 24 });
+    for (const { path: rel, text } of eng.projectFiles()) {
+      const dest = path.join(root, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, rel === 'src/main.c'
+        ? `${text}\n_Static_assert(HSE_VALUE == 24000000UL, "wrong application HSE");\n` : text);
+    }
+    const build = await pioRun(['run', '-v'], root);
+    assert.equal(build.status, 0, build.out.split(/\r?\n/).slice(-30).join('\n'));
+    const rccCompile = build.out.split(/\r?\n/).find(line =>
+      /(?:^|\s)-c(?:\s|$)/.test(line) && /ch32h417_rcc\.c(?:["']|\s|$)/.test(line));
+    assert.match(rccCompile || '', /-DHSE_VALUE=24000000UL(?:\s|$)/, 'the SDK RCC driver must use the exported HSE');
+  } finally {
+    rmrf(root);
+  }
+});
+
 // The builds above go through the CLI and run only in --full. This keeps the CLI path in the
 // fast tier: it must write exactly the project the engine (and so the app's button) produces.
 test('the CLI --new-project writes exactly the files projectFiles() returns', async () => {

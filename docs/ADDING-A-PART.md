@@ -568,6 +568,9 @@ caused the most trouble:
 
 ### `codegen:` — the encodings the generator cannot derive
 
+Set `pio_hse_value: true` only when the PlatformIO SDK accepts a build-wide
+`HSE_VALUE` override in Hz. This exports the project's HSE through `clock.ini`.
+
 ```yaml
 codegen:
   header: ch32x035.h                # the SDK header generated C includes

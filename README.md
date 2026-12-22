@@ -310,6 +310,11 @@ Existing `src/main.c`, `platformio.ini` and `.gitignore` are never regenerated
 in place. Review them after a board or clock change. Use a fresh folder for
 a new application template. Keep custom sources outside the generated library.
 
+For CH32H417, PlatformIO reads `HSE_VALUE` from the generated
+`lib/wchcube_generated/clock.ini`, which is updated on regeneration.
+Older exports need a one-time `platformio.ini` update; see the instructions
+in the regenerated project's README.
+
 One button, on the **Project Settings** tab, producing one of two scopes.
 
 **The project** (default) is a PlatformIO folder you can open and flash:

@@ -15471,6 +15471,8 @@ codegen:
   # family here declares `SystemCoreClockUpdate`. The generated main.c reads this key,
   # so no part is named in app/engine/. Omitting it means the usual name.
   clock_update_fn: SystemAndCoreClockUpdate
+  # The PlatformIO SDK header permits a build-wide override of HSE_VALUE.
+  pio_hse_value: true
 
   # printf over the WCH-Link SDI channel costs no pin and is what every other part's
   # generated main.c uses. **This part's Debug folder does not have it**: the whole of
