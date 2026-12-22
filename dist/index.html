@@ -60389,9 +60389,138 @@ window.addEventListener('keydown', e => {
 
 // ---------- 8. glue -----------------------------------------------------------
 let lastConflicts = '';
+let pointerDown = false;
+let inChange = false;
+let pendingRender = null;
+let pendingRenderTimer = 0;
+let pendingFocus = null;
+let pendingFocusTimer = 0;
+let pendingFocusByKey = false;
+
+function focusContainer(el) {
+  return el && el.closest && el.closest('.centre,#pm-config,#clock,#cats,#view-timers,#view-pioc');
+}
+function captureFocusTarget(el, select) {
+  if (!el || el === document.body || !el.matches) return null;
+  const root = focusContainer(el);
+  if (!root) return null;
+  const ds = Object.keys(el.dataset || {});
+  const data = {};
+  for (const k of ds) data[k] = el.dataset[k];
+  return {
+    el,
+    rootId: root.id || '',
+    rootSel: root.id ? '#' + root.id : '.centre',
+    tag: el.localName,
+    id: el.id || '',
+    data,
+    dataKeys: ds,
+    ariaLabel: el.getAttribute('aria-label') || '',
+    select: !!select,
+  };
+}
+function restoreFocusTarget(info) {
+  if (!info) return;
+  let next = null;
+  if (info.id) {
+    next = document.getElementById(info.id);
+  } else {
+    const root = document.querySelector(info.rootSel);
+    if (root && info.dataKeys.length) {
+      next = [...root.querySelectorAll(info.tag)].find(el =>
+        info.dataKeys.every(k => el.dataset[k] === info.data[k]));
+    }
+    if (!next && root && info.ariaLabel) {
+      next = [...root.querySelectorAll(info.tag)].find(el =>
+        el.getAttribute('aria-label') === info.ariaLabel);
+    }
+  }
+  if (!next || !next.isConnected || next.disabled) return;
+  next.focus({ preventScroll: true });
+  if (info.select && next.localName === 'input' && next.type !== 'checkbox' && next.type !== 'radio' && typeof next.select === 'function') {
+    try { next.select(); } catch { /* some input types disallow select() */ }
+  }
+}
+function nextTabbable(from, back) {
+  const sel = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  const list = [...document.querySelectorAll(sel)].filter(el =>
+    el.tabIndex >= 0 && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden');
+  const i = list.indexOf(from);
+  if (i < 0) return null;
+  return list[i + (back ? -1 : 1)] || null;
+}
+function flushPendingRender() {
+  clearTimeout(pendingRenderTimer);
+  pendingRenderTimer = 0;
+  if (!pendingRender) return;
+  const { fit } = pendingRender;
+  pendingRender = null;
+  renderAll(fit);
+}
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  pendingFocusByKey = true;
+  const cur = document.activeElement;
+  if (focusContainer(cur)) {
+    const nxt = nextTabbable(cur, e.shiftKey);
+    if (nxt) {
+      pendingFocus = captureFocusTarget(nxt, true);
+      clearTimeout(pendingFocusTimer);
+      pendingFocusTimer = setTimeout(() => { pendingFocus = null; pendingFocusByKey = false; }, 0);
+    }
+  }
+}, true);
+window.addEventListener('pointerdown', () => {
+  pointerDown = true;
+  pendingFocusByKey = false;
+}, true);
+window.addEventListener('mousedown', () => {
+  pointerDown = true;
+  pendingFocusByKey = false;
+}, true);
+function releasePointer() {
+  if (!pointerDown) return;
+  pointerDown = false;
+  if (pendingRender && !pendingRenderTimer) {
+    pendingRenderTimer = setTimeout(flushPendingRender, 0);
+  }
+}
+window.addEventListener('pointerup', releasePointer, true);
+window.addEventListener('mouseup', releasePointer, true);
+window.addEventListener('pointercancel', releasePointer, true);
+window.addEventListener('blur', releasePointer);
+window.addEventListener('focusout', e => {
+  if (e.relatedTarget && e.relatedTarget !== document.body) {
+    pendingFocus = captureFocusTarget(e.relatedTarget, pendingFocusByKey);
+    clearTimeout(pendingFocusTimer);
+    pendingFocusTimer = setTimeout(() => { pendingFocus = null; pendingFocusByKey = false; }, 0);
+  }
+}, true);
+let inChangeTimer = 0;
+window.addEventListener('change', () => {
+  inChange = true;
+  clearTimeout(inChangeTimer);
+  inChangeTimer = setTimeout(() => { inChange = false; }, 0);
+}, true);
+window.addEventListener('change', () => {
+  inChange = false;
+  clearTimeout(inChangeTimer);
+}, false);
+
 function renderAll(fit) {
+  if (pointerDown && inChange) {
+    pendingRender = { fit: (pendingRender && pendingRender.fit) || !!fit };
+    return;
+  }
+  pendingRender = null;
+  clearTimeout(pendingRenderTimer);
+  pendingRenderTimer = 0;
+
   const focused = document.activeElement;
-  const editor = focused?.matches('.centre input,.centre select,#pm-config input') && focused.closest('.centre,#pm-config');
+  const focusInfo = (pendingFocusByKey && pendingFocus) || captureFocusTarget(focused, false) || pendingFocus;
+  pendingFocus = null;
+  pendingFocusByKey = false;
+
   compute();
   trackConfiguration();
   updateCrumb();
@@ -60399,10 +60528,8 @@ function renderAll(fit) {
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
   renderWorkspaceStatus();
-  if (editor && !focused.isConnected && Object.keys(focused.dataset).length) {
-    const next = [...editor.querySelectorAll(focused.localName)].find(el =>
-      Object.keys(focused.dataset).every(k => el.dataset[k] === focused.dataset[k]));
-    next?.focus({ preventScroll: true });
+  if (focusInfo && (focusInfo.select || !focusInfo.el || !focusInfo.el.isConnected)) {
+    restoreFocusTarget(focusInfo);
   }
   if (fit) fitChip();
   const key = E.conflicts.join('|');

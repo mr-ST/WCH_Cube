@@ -256,6 +256,40 @@ async function makePage(send, listeners, { width = 1280, height = 720, zoom = 1 
       return page;
     },
 
+    /** Real pointer click via CDP Input (triggers native mousedown -> blur -> change -> mouseup -> click). */
+    async mouseClick(selector, { settleMs = 250 } = {}) {
+      const pt = await page.eval(`
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+      if (!pt) throw new Error(`nothing matches ${selector}`);
+      await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+      await cmd('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+      await sleep(40);
+      await cmd('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+      await sleep(settleMs);
+      return page;
+    },
+
+    /** Real key press via CDP Input (e.g. Tab, Enter). */
+    async pressKey(key, { settleMs = 150 } = {}) {
+      const codes = { Tab: 9, Enter: 13, Escape: 27 };
+      const vk = codes[key] || 0;
+      await cmd('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+      await cmd('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+      await sleep(settleMs);
+      return page;
+    },
+
+    /** Insert text into the currently focused element via CDP Input. */
+    async typeText(text, { settleMs = 100 } = {}) {
+      await cmd('Input.insertText', { text: String(text) });
+      await sleep(settleMs);
+      return page;
+    },
+
     /** Set a <select> or <input> and fire the change the app listens for. */
     async setValue(selector, value, { settleMs = 250 } = {}) {
       const ok = await page.eval(`
