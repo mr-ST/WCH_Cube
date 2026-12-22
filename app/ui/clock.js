@@ -415,10 +415,12 @@ function clockHtml(c, r, nodes) {
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
-  const blocked = performanceIssue(r);
+  const blocked = rccStartupIssue(r);
+  const performance = c.performance && S.clock.performance;
   let h = clockOverview(c, r, nodes)
-    + (c.performance && S.clock.performance ? `<div role="status"><label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
-      + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>`
+    + (performance || blocked ? '<div role="status">'
+      + (performance ? `<label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
+        + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>` : '')
       + (blocked ? `<div class="issues">Firmware blocked: ${esc(blocked)}</div>` : '') + '</div>' : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`

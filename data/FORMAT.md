@@ -1345,8 +1345,10 @@ limits. `clock.performance.conditions` explains the required board conditions.
 Projects opt in with the boolean `clock.performance`; absent means Normal.
 `clock.performanceConfirmed: true` records board qualification for this project.
 Returning to Normal clears it. `codegen.rcc.startup.performance` provides the
-internal regulator register address macro, mask, shifted value and Flash read
-ceiling in MHz. Missing qualification or an excessive HCLK blocks firmware.
+internal regulator register address macro, mask and shifted value. Missing
+Performance qualification blocks firmware. Optional
+`codegen.rcc.startup.flash_read_max_mhz` sets the Flash read ceiling for startup
+in all operating modes, without changing electrical planning limits.
 
 An oscillator with `khz` can also declare `min_khz` and `max_khz`. Reports show
 the range and label `khz` as the typical frequency; calculations still use it

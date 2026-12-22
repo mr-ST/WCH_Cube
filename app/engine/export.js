@@ -8,7 +8,7 @@ import { paramValue, validateParam } from './params.js';
 import { record } from './history.js';
 import { E, compute } from './engine.js';
 import { generatedIrqHandlers, nvicVectors } from './resources.js';
-import { clockCalc, firstPre, hclkTap, hsadcTiming, ltdcOutputIssue, performanceIssue, periphClocks, rtcClock, tapSetting } from './clock.js';
+import { clockCalc, firstPre, hclkTap, hsadcTiming, ltdcOutputIssue, rccStartupIssue, periphClocks, rtcClock, tapSetting } from './clock.js';
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
 import { cFiles, gpioPlan, cfg, user, unwritableRemaps, initPeripherals } from './codegen.js';
@@ -511,11 +511,11 @@ export function clockSummaryMarkdown() {
   const c = M.clock, k = S.clock, r = clockCalc();
   const fp = firstPre(c), hk = hclkTap(c);
   const lines = [`# ${M.mcu.name} — clock configuration`, ''];
+  const blocked = rccStartupIssue(r);
   if (k.performance) {
-    const blocked = performanceIssue(r);
     lines.push(`**Performance mode**: ${c.performance.conditions}`,
       blocked ? `Firmware blocked: ${blocked}` : 'Board conditions confirmed.', '');
-  }
+  } else if (blocked) lines.push(`Firmware blocked: ${blocked}`, '');
   lines.push('| Node | Setting | Frequency |', '|---|---|---|');
   if (c.sources.HSI) lines.push(`| HSI | fixed | ${num(c.sources.HSI.mhz)} MHz |`);
   if (c.sources.HSE) lines.push(`| HSE | crystal | ${num(k.hse)} MHz |`);

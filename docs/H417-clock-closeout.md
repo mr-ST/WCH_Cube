@@ -28,7 +28,7 @@ cooling. The project stores this confirmation. Switch to Normal to clear it
 before reusing the project on a different board. External VDDK is not supported.
 After switching to HSI the generator sets SYS_CFGR0[6:4] to 101 and checks
 readback before starting PLLs (RM §2.4.3). Readback is not a voltage measurement.
-The generator blocks Performance HCLK above 150 MHz for Flash reads (RM §46.4.1).
+The generator blocks HCLK above 150 MHz in both modes for Flash reads (RM §46.4.1).
 Flash erase/write has separate limits: 60 MHz at /1, 120 MHz at /2.
 
 ## References other than 25 MHz

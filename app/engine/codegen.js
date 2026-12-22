@@ -45,7 +45,7 @@ import {
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
-import { clockCalc, clockForMode, ethernetClockIssue, ethernetMode, firstPre, hclkTap, performanceIssue, periphKernelClockRef, pllList, pllState, rtcClock, rtcClockIssue, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
+import { clockCalc, clockForMode, ethernetClockIssue, ethernetMode, firstPre, hclkTap, rccStartupIssue, periphKernelClockRef, pllList, pllState, rtcClock, rtcClockIssue, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
 import { PROJECT } from './project.js';
 import {
   constraintFor, constraintSentence, skippedClaim, gpioEffectiveMode,
@@ -1002,7 +1002,7 @@ function rccStartupLines(spec, words, r) {
   const visiting = new Set(), done = new Set(), order = [];
   let usesHse = false;
   const errors = new Set();
-  const blocked = performanceIssue(r);
+  const blocked = rccStartupIssue(r);
   if (blocked) errors.add(blocked);
   function visit(node) {
     if (done.has(node) || !node) return;

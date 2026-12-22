@@ -16804,8 +16804,9 @@ codegen:
       hse_bypass_choice: BYPASS clock source
       hse_bypass_max_mhz: 25   # RM 3.3.2 (external clock); DS lists 32 MHz
       flash_div1_max_mhz: 75   # RM 46.4.1 (read threshold)
-      # CH32H417RM.md:1312-1343,60911-60927; EVT DAC/DAC_DMA/V3F/User/system_ch32h417.c:620-625.
-      performance: { register: SYS_CFGR0_BASE, mask: 0x70, value: 0x50, flash_read_max_mhz: 150 }
+      flash_read_max_mhz: 150 # RM 46.4.1 (HCLK/2 read recommendation, both modes)
+      # CH32H417RM.md:1312-1343; EVT DAC/DAC_DMA/V3F/User/system_ch32h417.c:620-625.
+      performance: { register: SYS_CFGR0_BASE, mask: 0x70, value: 0x50 }
       plls:
         PLL: { enable: RCC_PLLON, ready: RCC_PLLRDY }
         USBHS_PLL: { enable: RCC_USBHS_PLLON, ready: RCC_USBHS_PLLRDY }
@@ -17640,7 +17641,7 @@ clock:
 
     Performance firmware requires the internal VDDK regulator, commercial-grade
     operation at up to 70 °C ambient and good cooling. HCLK above 150 MHz is for
-    planning only in this mode (Flash reads, RM 46.4.1). Check Flash erase/write
+    planning only in either mode (Flash reads, RM 46.4.1). Check Flash erase/write
     limits separately before using in-application programming.
 
     MCO: select one of eight sources here or in RCC. Generated code configures PB0
@@ -42299,12 +42300,13 @@ function clockForMode(c, k) {
   return { ...c, prescalers };
 }
 
-function performanceIssue(r, m = M, s = S) {
+// Firmware startup is narrower than the electrical clock tree's planning limits.
+function rccStartupIssue(r, m = M, s = S) {
+  const spec = m.codegen?.rcc?.startup;
+  if (spec?.flash_read_max_mhz !== undefined && r.HCLK > spec.flash_read_max_mhz)
+    return `Firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
   if (s.clock?.performance !== true) return null;
-  const spec = m.codegen?.rcc?.startup?.performance;
-  if (!spec) return 'No Performance regulator setup is available.';
-  if (r.HCLK > spec.flash_read_max_mhz)
-    return `Performance firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
+  if (!spec?.performance) return 'No Performance regulator setup is available.';
   if (s.clock.performanceConfirmed !== true)
     return 'Confirm the internal VDDK supply and thermal conditions on the Clock tab.';
   return null;
@@ -49037,7 +49039,7 @@ function rccStartupLines(spec, words, r) {
   const visiting = new Set(), done = new Set(), order = [];
   let usesHse = false;
   const errors = new Set();
-  const blocked = performanceIssue(r);
+  const blocked = rccStartupIssue(r);
   if (blocked) errors.add(blocked);
   function visit(node) {
     if (done.has(node) || !node) return;
@@ -51486,11 +51488,11 @@ function clockSummaryMarkdown() {
   const c = M.clock, k = S.clock, r = clockCalc();
   const fp = firstPre(c), hk = hclkTap(c);
   const lines = [`# ${M.mcu.name} — clock configuration`, ''];
+  const blocked = rccStartupIssue(r);
   if (k.performance) {
-    const blocked = performanceIssue(r);
     lines.push(`**Performance mode**: ${c.performance.conditions}`,
       blocked ? `Firmware blocked: ${blocked}` : 'Board conditions confirmed.', '');
-  }
+  } else if (blocked) lines.push(`Firmware blocked: ${blocked}`, '');
   lines.push('| Node | Setting | Frequency |', '|---|---|---|');
   if (c.sources.HSI) lines.push(`| HSI | fixed | ${num(c.sources.HSI.mhz)} MHz |`);
   if (c.sources.HSE) lines.push(`| HSE | crystal | ${num(k.hse)} MHz |`);
@@ -57640,10 +57642,12 @@ function clockHtml(c, r, nodes) {
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
-  const blocked = performanceIssue(r);
+  const blocked = rccStartupIssue(r);
+  const performance = c.performance && S.clock.performance;
   let h = clockOverview(c, r, nodes)
-    + (c.performance && S.clock.performance ? `<div role="status"><label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
-      + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>`
+    + (performance || blocked ? '<div role="status">'
+      + (performance ? `<label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
+        + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>` : '')
       + (blocked ? `<div class="issues">Firmware blocked: ${esc(blocked)}</div>` : '') + '</div>' : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`

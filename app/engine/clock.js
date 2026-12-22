@@ -218,12 +218,13 @@ export function clockForMode(c, k) {
   return { ...c, prescalers };
 }
 
-export function performanceIssue(r, m = M, s = S) {
+// Firmware startup is narrower than the electrical clock tree's planning limits.
+export function rccStartupIssue(r, m = M, s = S) {
+  const spec = m.codegen?.rcc?.startup;
+  if (spec?.flash_read_max_mhz !== undefined && r.HCLK > spec.flash_read_max_mhz)
+    return `Firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
   if (s.clock?.performance !== true) return null;
-  const spec = m.codegen?.rcc?.startup?.performance;
-  if (!spec) return 'No Performance regulator setup is available.';
-  if (r.HCLK > spec.flash_read_max_mhz)
-    return `Performance firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
+  if (!spec?.performance) return 'No Performance regulator setup is available.';
   if (s.clock.performanceConfirmed !== true)
     return 'Confirm the internal VDDK supply and thermal conditions on the Clock tab.';
   return null;

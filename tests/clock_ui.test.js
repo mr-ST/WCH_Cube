@@ -132,6 +132,29 @@ test('operating mode updates clock presets and reset restores normal limits', as
   });
 });
 
+test('Flash startup warning is shown in Normal and Performance without changing clock limits', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    for (const performance of [false, true]) {
+      assert.ok(await page.eval(`
+        setClock({ performance: ${performance}, sys: 'PLLCLK', pllIn: 0, pllPre: 1,
+          pllMul: 12.5, pre: { CORE1: 1, HB: 2 } });
+        renderAll();
+        return !clockCalc().over.includes('HB')
+          && document.querySelector('#clock [role=status] .issues').textContent.includes('150 MHz')
+          && !!document.querySelector('#ck-confirm') === ${performance};
+      `));
+      if (performance) await page.click('#ck-confirm');
+      assert.ok(await page.eval(`
+        setClock({ pllMul: 12 });
+        renderAll();
+        return clockCalc().HCLK === 150 && !document.querySelector('#clock [role=status] .issues');
+      `));
+    }
+  });
+});
+
 test('clock references expand independently and survive a redraw', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
