@@ -3,12 +3,12 @@
 //  First real output of the Generate button (Phase 3). C code generation will
 //  join these once the pin table is trusted.
 // =============================================================================
-import { M, S, PACKAGES, pinType, gpioSpeedFor, signalAf, sigName } from './model.js';
+import { M, S, PACKAGES, pinType, gpioSpeedFor, isEnabled, signalAf, sigName } from './model.js';
 import { validateParam } from './params.js';
 import { record } from './history.js';
 import { E, compute } from './engine.js';
 import { generatedIrqHandlers, nvicVectors } from './resources.js';
-import { clockCalc, firstPre, hclkTap, tapSetting } from './clock.js';
+import { clockCalc, firstPre, hclkTap, periphClocks, rtcClock, tapSetting } from './clock.js';
 // `user` is codegen's: main.c carries the same USER CODE blocks under the same
 // option, and two copies of that helper would be two things to keep in step.
 import { cFiles, gpioPlan, cfg, user, unwritableRemaps, initPeripherals } from './codegen.js';
@@ -513,7 +513,16 @@ export function clockSummaryMarkdown() {
   const lines = [`# ${M.mcu.name} — clock configuration`, '', '| Node | Setting | Frequency |', '|---|---|---|'];
   if (c.sources.HSI) lines.push(`| HSI | fixed | ${num(c.sources.HSI.mhz)} MHz |`);
   if (c.sources.HSE) lines.push(`| HSE | crystal | ${num(k.hse)} MHz |`);
-  if (c.sources.LSI) lines.push(`| LSI | fixed | ${num(c.sources.LSI.khz)} kHz |`);
+  const lsi = c.sources.LSI;
+  if (lsi) lines.push(lsi.min_khz === undefined ? `| LSI | fixed | ${num(lsi.khz)} kHz |`
+    : `| LSI | ${lsi.min_khz}\u2013${lsi.max_khz} kHz | ${num(lsi.khz)} kHz typical |`);
+  const rtc = M.codegen?.backup_rtc;
+  if (rtc?.sources && isEnabled(rtc.peripheral)) {
+    const ref = rtcClock();
+    const clk = periphClocks(rtc.peripheral, M, S, r)[0];
+    const khz = clk.unit === 'MHz' ? clk.freq * 1000 : clk.freq;
+    lines.push(`| RTCCLK | ${ref.source}${ref.div ? `/${ref.div}` : ''} | ${num(khz)} kHz${ref.source === 'LSI' ? ' typical' : ''} |`);
+  }
   if (c.pll) lines.push(`| PLL | ${c.pll.inputs[k.pllIn].name}${k.pllPre !== undefined && Number(k.pllPre) !== 1 ? ` / ${k.pllPre}` : ''} × ${k.pllMul} | ${num(r.PLLCLK)} MHz |`);
   lines.push(`| SYSCLK | source ${k.sys} | ${num(r.SYSCLK)} MHz |`);
   if (fp && hk === fp) lines.push(`| HCLK | ${fp} /${k.pre[fp]} | ${num(r.HCLK)} MHz |`);

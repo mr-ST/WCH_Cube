@@ -1340,6 +1340,10 @@ not add one for symmetry.
 
 ## `clock`
 
+An oscillator with `khz` can also declare `min_khz` and `max_khz`. Reports show
+the range and label `khz` as the typical frequency; calculations still use it
+as the nominal value.
+
 ```yaml
 clock:
   sources:
@@ -1676,12 +1680,12 @@ QFN20 and QFN12 packages by name while both bond PC16 and PC17.
 ## `codegen`
 
 `periph_clock.<bus>.combined` maps a peripheral to existing gate names on that
-bus. `backup_rtc_lsi: RTC` selects LSI on an unconfigured domain only. Retained
-LSI resumes without rewriting the alarm or prescaler; other sources are left
-to the application. No backup reset is generated.
-
-`backup_rtc` selects LSE when the controller's `setting` matches `crystal`,
-otherwise LSI. `outputs` maps optional `output_setting` choices to BKP macros.
+bus. `backup_rtc` selects LSE when the controller's `setting` matches `crystal`,
+otherwise LSI. A part can instead declare `source_setting` on the RTC and map
+its choices in `sources` to `{ source, div?, sdk, setting? }`. The optional
+controller `setting` requires the matching RCC oscillator to be enabled.
+An output-only configuration retains the LSI default. `outputs` maps optional
+`output_setting` choices to BKP macros. No backup reset is generated.
 Check `WCHCube_RTC_Ready` before using the RTC: a different retained source or
 an oscillator startup timeout leaves it zero. Retry initialization after
 checking the clock. Only a fresh domain receives the prescaler and alarm.

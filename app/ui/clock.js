@@ -145,8 +145,9 @@ function clockGraph(c, k, r) {
           + ` title="External crystal or clock input, in MHz${d.min_mhz !== undefined ? ` (datasheet ${d.min_mhz}\u2013${d.max_mhz})` : ''}">`
         : '',
       val: khz ? d.khz : (s === 'HSE' ? k.hse : d.mhz),
-      unit: khz ? 'kHz' : 'MHz',
-      lim: d.min_mhz !== undefined ? `${d.min_mhz}\u2013${d.max_mhz} MHz` : (d.fixed ? 'fixed' : ''),
+      unit: khz ? `kHz${d.min_khz !== undefined ? ' typical' : ''}` : 'MHz',
+      lim: d.min_khz !== undefined ? `${d.min_khz}\u2013${d.max_khz} kHz`
+        : d.min_mhz !== undefined ? `${d.min_mhz}\u2013${d.max_mhz} MHz` : (d.fixed ? 'fixed' : ''),
       over: rs.over !== undefined ? rs.over : r.over.includes(s),
     });
   }

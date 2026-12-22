@@ -799,6 +799,9 @@ SETTINGS: dict[str, list[dict]] = {
         ],
     }],
     "RTC": [{
+        "name": "Clock source",
+        "choices": [{"name": name} for name in ("Disable", "LSI", "LSE", "HSE/512")],
+    }, {
         "name": "Wakeup",
         "choices": [
             {"name": "Disable"},

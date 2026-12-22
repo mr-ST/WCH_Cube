@@ -353,10 +353,45 @@ test('H417 RTC gates both interfaces, synchronizes writes and preserves a retain
   e.setSetting('RTC', 'Wakeup', 'Output on RTC pin');
   const body = initBody(e, 'RTC');
   assert.match(body, /RCC_HB1PeriphClockCmd\(RCC_HB1Periph_PWR \| RCC_HB1Periph_BKP, ENABLE\);/);
-  assert.match(body, /source != RCC_RTCSEL_NOCLOCK && source != RCC_RTCSEL_LSI\) return;/);
+  assert.match(body, /source != RCC_RTCSEL_NOCLOCK && source != RCC_RTCCLKSource_LSI\) return;/);
   assert.match(body, /PWR_BackupAccessCmd\(ENABLE\);[\s\S]*LSIRDY[\s\S]*RCC_RTCCLKConfig[\s\S]*RCC_RTCCLKCmd[\s\S]*RTC_WaitForSynchro/);
   assert.match(body, /if \(source == RCC_RTCSEL_NOCLOCK\) \{\s*RTC_SetPrescaler\(40000\);\s*RTC_WaitForLastTask\(\);\s*RTC_SetAlarm\(0\);\s*RTC_WaitForLastTask\(\);\s*\}/);
   assert.doesNotMatch(body, /BackupReset|BKP_DeInit|RTC_SetCounter/);
+});
+
+test('H417 RTC clock selections use the documented sources and require external clocks in RCC', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('RTC', 'Clock source', 'HSE/512');
+  e.compute();
+  assert.match(e.rtcClockIssue(), /High Speed Clock/);
+  assert.ok(e.E.resourceIssues.some(i => i.severity === 'conflict' && i.owners.includes('RTC') && /High Speed Clock/.test(i.text)));
+  assert.match(initBody(e, 'RTC'), /#error "WCHCube RTC:/);
+  e.setSetting('RCC', 'High Speed Clock (HSE)', 'Crystal / ceramic resonator');
+  assert.equal(e.rtcClock().div, 512);
+  assert.equal(e.periphClocks('RTC')[0].freq, 25 / 512);
+  assert.match(initBody(e, 'RTC'), /RCC_FLAG_HSERDY[\s\S]*RCC_RTCCLKConfig\(RCC_RTCCLKSource_HSE_Div512\)/);
+  assert.doesNotMatch(initBody(e, 'RTC'), /RCC_[HL]S[EI]Config|RCC_LSICmd|BackupReset/);
+
+  e.setSetting('RTC', 'Clock source', 'LSE');
+  assert.match(e.rtcClockIssue(), /Low Speed Clock/);
+  e.setSetting('RCC', 'Low Speed Clock (LSE)', 'BYPASS clock source');
+  e.setParam('RTC', 'prescaler', 32767);
+  assert.equal(e.periphClocks('RTC')[0].freq, 32.768);
+  assert.match(initBody(e, 'RTC'), /RCC_LSEConfig\(RCC_LSE_Bypass\)[\s\S]*RCC_FLAG_LSERDY[\s\S]*RCC_RTCCLKConfig\(RCC_RTCCLKSource_LSE\)[\s\S]*RTC_SetPrescaler\(32767\)/);
+  assert.match(e.clockSummaryMarkdown(), /\| RTCCLK \| LSE \| 32\.768 kHz \|/);
+  const saved = e.projectSerialize();
+  e.setSetting('RTC', 'Clock source', 'Disable');
+  assert.deepEqual(e.projectApply(saved).warnings, []);
+  assert.equal(e.S.periph.RTC.settings['Clock source'], 'LSE');
+
+  e.setSetting('RTC', 'Clock source', 'LSI');
+  for (const pid of ['RTC', 'IWDG']) {
+    const clk = e.periphClocks(pid)[0];
+    assert.equal(clk.freq, 40);
+    assert.equal(clk.unit, 'kHz');
+    assert.match(clk.detail, /typical; 25.60 kHz/);
+  }
+  assert.match(e.clockSummaryMarkdown(), /\| LSI \| 25.60 kHz \| 40 kHz typical \|/);
 });
 
 test('H417 manual integration survives export without strict errors and excludes NAND from NORSRAM', () => {
