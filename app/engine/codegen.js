@@ -45,7 +45,7 @@ import {
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
-import { clockCalc, ethernetClockIssue, ethernetMode, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
+import { clockCalc, ethernetClockIssue, ethernetMode, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, rtcClock, rtcClockIssue, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
 import { PROJECT } from './project.js';
 import {
   constraintFor, constraintSentence, skippedClaim, gpioEffectiveMode,
@@ -2007,31 +2007,35 @@ function periphBlock(pid) {
   if (clk && clk.fn) L.push(...clockEnable(clk));
   else if (cfg().periph_clock) L.push(`    /* ${pid} has no clock enable bit in codegen.periph_clock — none is written. */`);
   const rtc = cfg().backup_rtc;
-  const selectable = rtc?.peripheral === pid;
-  const backup = selectable || cfg().backup_rtc_lsi === pid;
+  const backup = rtc?.peripheral === pid;
   if (backup) {
-    const lse = selectable && S.periph[rtc.controller].settings[rtc.setting] === rtc.crystal;
-    const unused = selectable ? '0u' : 'RCC_RTCSEL_NOCLOCK';
-    const selected = selectable ? `RCC_RTCCLKSource_${lse ? 'LSE' : 'LSI'}` : 'RCC_RTCSEL_LSI';
-    if (selectable) L.push('    WCHCube_RTC_Ready = 0;');
+    const ref = rtcClock();
+    const issue = rtcClockIssue();
+    if (issue) return [...L, `#error "WCHCube RTC: ${issue}"`];
+    const osc = ref?.source ?? (S.periph[rtc.controller].settings[rtc.setting] === rtc.crystal ? 'LSE' : 'LSI');
+    const selected = ref?.sdk ?? `RCC_RTCCLKSource_${osc}`;
+    const unused = ref ? 'RCC_RTCSEL_NOCLOCK' : '0u';
+    const lseMode = ref?.setting && S.periph[rtc.controller].settings[ref.setting] === 'BYPASS clock source'
+      ? 'RCC_LSE_Bypass' : 'RCC_LSE_ON';
     L.push(
+      '    WCHCube_RTC_Ready = 0;',
       '    const uint32_t source = RCC->BDCTLR & RCC_RTCSEL;',
       '    /* USER ACTION: a retained domain on another source belongs to the application. */',
       `    if (source != ${unused} && source != ${selected}) return;`,
       '    const uint32_t writable = PWR->CTLR & PWR_CTLR_DBP;',
-      '    PWR_BackupAccessCmd(ENABLE);',
-      lse ? '    if (!(RCC->BDCTLR & RCC_LSEON)) RCC_LSEConfig(RCC_LSE_ON);' : '    RCC_LSICmd(ENABLE);');
-    if (selectable) L.push(
+      '    PWR_BackupAccessCmd(ENABLE);');
+    if (osc === 'LSE') L.push(`    if (!(RCC->BDCTLR & RCC_LSEON)) RCC_LSEConfig(${lseMode});`);
+    else if (osc === 'LSI') L.push('    RCC_LSICmd(ENABLE);');
+    L.push(
       '    /* Bounded polling, not a calibrated delay. Check WCHCube_RTC_Ready before use. */',
       '    uint32_t polls = SystemCoreClock / 4u;',
-      `    while (RCC_GetFlagStatus(RCC_FLAG_${lse ? 'LSE' : 'LSI'}RDY) == RESET && polls) --polls;`,
+      `    while (RCC_GetFlagStatus(RCC_FLAG_${osc}RDY) == RESET && polls) --polls;`,
       '    if (!polls) {',
       '        if (!writable) PWR_BackupAccessCmd(DISABLE);',
       '        return;',
       '    }');
-    else L.push('    while (RCC_GetFlagStatus(RCC_FLAG_LSIRDY) == RESET) {}');
     L.push(
-      `    if (source == ${unused}) RCC_RTCCLKConfig(RCC_RTCCLKSource_${lse ? 'LSE' : 'LSI'});`,
+      `    if (source == ${unused}) RCC_RTCCLKConfig(${selected});`,
       '    RCC_RTCCLKCmd(ENABLE);',
       '    RTC_WaitForSynchro();',
       '    RTC_WaitForLastTask();',
@@ -2111,11 +2115,9 @@ function periphBlock(pid) {
   }
   if (backup) {
     L.push('    }');
-    if (selectable) {
-      const output = rtc.outputs[S.periph[pid].settings[rtc.output_setting]];
-      if (output) L.push(`    BKP_RTCOutputConfig(${output});`);
-      L.push('    WCHCube_RTC_Ready = 1;');
-    }
+    const output = rtc.outputs?.[S.periph[pid].settings[rtc.output_setting]];
+    if (output) L.push(`    BKP_RTCOutputConfig(${output});`);
+    L.push('    WCHCube_RTC_Ready = 1;');
     L.push('    if (!writable) PWR_BackupAccessCmd(DISABLE);');
   }
   for (const p of plan.problems) L.push(`    /* TODO: ${p}. */`);

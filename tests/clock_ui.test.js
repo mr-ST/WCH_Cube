@@ -383,6 +383,16 @@ test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), 
   });
 });
 
+test('CH32H417: LSI shows its typical frequency and the datasheet range', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const text = await page.eval(`return document.querySelector('#clock [data-id="LSI"]').textContent;`);
+    assert.match(text, /40\s*kHz typical/);
+    assert.ok(text.includes('25\u201360 kHz'));
+  });
+});
+
 test('CH32H417: choosing SERDES_PLL/2 connects the SerDes PLL to SYSCLK', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

@@ -9136,6 +9136,12 @@ peripherals:
   RTC:
     category: Timers
     settings:
+      - name: "Clock source"
+        choices:
+          - { name: Disable }
+          - { name: LSI }
+          - { name: LSE }
+          - { name: "HSE/512" }
       - name: Wakeup
         choices:
           - { name: Disable }
@@ -9154,16 +9160,16 @@ peripherals:
       `RCC_*Periph_RTC` macro anywhere in ch32h417_rcc.h: its complete
       `RCC_*Periph_*` block is lines 230-307, and the RTC appears there only as
       `RCC_RTCCLKSource_*` (:226-228) and `RCC_RTCCLKCmd` (:646), which SELECT and run
-      the RTC clock rather than gate the bus interface. Generation starts LSI on a
-      fresh domain and leaves an existing non-LSI source alone. It never resets the
-      backup domain. Prescaler and alarm are written only on first configuration.
+      the RTC clock rather than gate the bus interface. Select LSI, LSE or HSE/512
+      (RM 3.3.5.3 and RTCSEL in 3.4). Enable the corresponding oscillator in RCC
+      for LSE or HSE/512. An output-only configuration still uses LSI. Generation
+      never resets the backup domain or changes a retained source. Prescaler and
+      alarm are written only on first configuration.
     params:
       # ch32h417_rtc.h has ZERO typedefs - every row here is applied by CALLING a
       # function, the same shape CH32L103's RTC uses (data/mcus/CH32L103.yaml:1862-
       # 1885). Default is this PART'S OWN EVT example, not L103's: CH32H417's
-      # RTC_Calendar example runs RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI) then
-      # RTC_SetPrescaler(40000) (hardware.c:112,131) - LSI, not a 32.768 kHz LSE - so
-      # 32767 (L103's number) would be the wrong clock's math carried across parts.
+      # RTC_Calendar example uses LSI and RTC_SetPrescaler(40000) (hardware.c:112,131).
       - key: prescaler
         name: Prescaler
         sdk_call: RTC_SetPrescaler
@@ -9173,7 +9179,7 @@ peripherals:
         default: 40000
         min: 0
         max: 1048575
-        help: "ch32h417_rtc.h:41. 20-bit field (CH32H417RM.md:9980, RTC_PSCRH/RTC_PSCRL PRL[19:0]). Default matches this part's own EVT example (hardware.c:112,131), which clocks RTC from LSI, not LSE - do not carry over another part's LSE-based number."
+        help: "20-bit RTC_PSCR reload register (division by value + 1). The default 40000 is from the LSI example, not a calibration. Set 32767 for a 1 Hz tick with 32.768 kHz LSE. For HSE/512, calculate from the actual HSE frequency."
       - key: alarm
         name: Alarm value
         sdk_call: RTC_SetAlarm
@@ -15220,7 +15226,14 @@ codegen:
     handles: [DFSDM_FLT0, DFSDM_FLT1]
     max_fosr: { Sinc4: 215, Sinc5: 73 }
   # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
-  backup_rtc_lsi: RTC
+  backup_rtc:
+    peripheral: RTC
+    controller: RCC
+    source_setting: Clock source
+    sources:
+      LSI: { source: LSI, sdk: RCC_RTCCLKSource_LSI }
+      LSE: { source: LSE, sdk: RCC_RTCCLKSource_LSE, setting: "Low Speed Clock (LSE)" }
+      "HSE/512": { source: HSE, div: 512, sdk: RCC_RTCCLKSource_HSE_Div512, setting: "High Speed Clock (HSE)" }
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
   single_bank:
     FMC: { setting: Chip select, param: bank, choices: [NE1, NE2, NE3, NE4] }
@@ -15867,7 +15880,7 @@ clock:
     HSI: { mhz: 25, fixed: true }
     # DS: crystal 5..32 MHz. The RM limits an EXTERNAL clock (HSEBYP) to 25 MHz.
     HSE: { mhz: 25, min_mhz: 5, max_mhz: 32 }
-    LSI: { khz: 40, fixed: true }
+    LSI: { khz: 40, min_khz: 25, max_khz: 60, fixed: true }
     LSE: { khz: 32.768, fixed: true }
 
   # The SYS PLL - RM 3.4.3 (RCC_PLLCFGR). PLLSRC[2:0] picks one of six sources, then

@@ -807,6 +807,7 @@ peripherals:
     remap: 0
   RTC:
     settings:
+      Clock source: HSE/512
       Wakeup: Disable
     remap: 0
     params:

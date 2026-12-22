@@ -796,6 +796,7 @@ export function ethernetClockIssue(r, m = M, s = S) {
 }
 
 export function periphKernelClockRef(pid, c, m = M, s = S) {
+  if (m.codegen?.backup_rtc?.peripheral === pid && m.codegen.backup_rtc.sources) return rtcClock(m, s);
   if (pid === 'ETH' && m.codegen?.eth && ethernetMode(m, s) !== 'rgmii')
     return ethernetMode(m, s) === 'internal' ? { source: 'ETH_PLL_CLK', div: 5 } : null;
   const explicit = c.peripherals?.[pid];
@@ -803,6 +804,20 @@ export function periphKernelClockRef(pid, c, m = M, s = S) {
   const fam = pid.replace(/\d+$/, '');
   const p = c.prescalers || {};
   return p[pid] ? pid : fam && p[fam] ? fam : null;
+}
+
+export function rtcClock(m = M, s = S) {
+  const rtc = m.codegen?.backup_rtc;
+  if (!rtc?.sources) return null;
+  const name = s.periph[rtc.peripheral].settings[rtc.source_setting];
+  return rtc.sources[name] || rtc.sources.LSI;
+}
+
+export function rtcClockIssue(m = M, s = S) {
+  const ref = rtcClock(m, s);
+  if (ref?.setting && s.periph[m.codegen.backup_rtc.controller].settings[ref.setting] === 'Disable')
+    return `Enable ${ref.setting} in RCC before using it as the RTC clock source.`;
+  return null;
 }
 
 /**
@@ -867,7 +882,9 @@ export function periphClocks(pid, m = M, s = S, clockResult) {
       const base = khz ? d.khz : (target === 'HSE' ? k.hse : d.mhz);
       return {
         label: target,
-        detail: divTxt || (d.fixed ? 'fixed' : ''),
+        detail: d.min_khz !== undefined
+          ? `typical; ${d.min_khz / div}\u2013${d.max_khz / div} kHz`
+          : divTxt || (d.fixed ? 'fixed' : ''),
         freq: base / div,
         unit: khz ? 'kHz' : 'MHz',
         node: target,
@@ -915,7 +932,8 @@ export function periphClocks(pid, m = M, s = S, clockResult) {
   }
 
   let kernEntry = null;
-  const explicit = (c.peripherals || {})[pid];
+  const explicit = (c.peripherals || {})[pid] ||
+    (m.codegen?.backup_rtc?.peripheral === pid && rtcClock(m, s));
   if (explicit) {
     kernEntry = resolveRef(explicit);
   } else {

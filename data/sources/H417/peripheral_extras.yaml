@@ -5115,16 +5115,16 @@ extras:
         `RCC_*Periph_RTC` macro anywhere in ch32h417_rcc.h: its complete
         `RCC_*Periph_*` block is lines 230-307, and the RTC appears there only as
         `RCC_RTCCLKSource_*` (:226-228) and `RCC_RTCCLKCmd` (:646), which SELECT and run
-        the RTC clock rather than gate the bus interface. Generation starts LSI on a
-        fresh domain and leaves an existing non-LSI source alone. It never resets the
-        backup domain. Prescaler and alarm are written only on first configuration.
+        the RTC clock rather than gate the bus interface. Select LSI, LSE or HSE/512
+        (RM 3.3.5.3 and RTCSEL in 3.4). Enable the corresponding oscillator in RCC
+        for LSE or HSE/512. An output-only configuration still uses LSI. Generation
+        never resets the backup domain or changes a retained source. Prescaler and
+        alarm are written only on first configuration.
       params:
         # ch32h417_rtc.h has ZERO typedefs - every row here is applied by CALLING a
         # function, the same shape CH32L103's RTC uses (data/mcus/CH32L103.yaml:1862-
         # 1885). Default is this PART'S OWN EVT example, not L103's: CH32H417's
-        # RTC_Calendar example runs RCC_RTCCLKConfig(RCC_RTCCLKSource_LSI) then
-        # RTC_SetPrescaler(40000) (hardware.c:112,131) - LSI, not a 32.768 kHz LSE - so
-        # 32767 (L103's number) would be the wrong clock's math carried across parts.
+        # RTC_Calendar example uses LSI and RTC_SetPrescaler(40000) (hardware.c:112,131).
         - key: prescaler
           name: Prescaler
           sdk_call: RTC_SetPrescaler
@@ -5134,7 +5134,7 @@ extras:
           default: 40000
           min: 0
           max: 1048575
-          help: "ch32h417_rtc.h:41. 20-bit field (CH32H417RM.md:9980, RTC_PSCRH/RTC_PSCRL PRL[19:0]). Default matches this part's own EVT example (hardware.c:112,131), which clocks RTC from LSI, not LSE - do not carry over another part's LSE-based number."
+          help: "20-bit RTC_PSCR reload register (division by value + 1). The default 40000 is from the LSI example, not a calibration. Set 32767 for a 1 Hz tick with 32.768 kHz LSE. For HSE/512, calculate from the actual HSE frequency."
         - key: alarm
           name: Alarm value
           sdk_call: RTC_SetAlarm
