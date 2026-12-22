@@ -117,11 +117,17 @@ test('operating mode updates clock presets and reset restores normal limits', as
       mode.dispatchEvent(new Event('change', { bubbles: true }));
       return document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '500'
         && document.querySelector('#ck-solve [value="max:HB"]').dataset.max === '200'
-        && document.querySelector('#clock [role=status]').textContent.includes('70');
+        && document.querySelector('#clock [role=status]').textContent.includes('70')
+        && document.querySelector('#clock [role=status] .issues').textContent.includes('Firmware blocked');
+    `));
+    await page.click('#ck-confirm');
+    assert.ok(await page.eval(`
+      return S.clock.performanceConfirmed && !document.querySelector('#clock [role=status] .issues');
     `));
     await page.click('#ck-reset');
     assert.ok(await page.eval(`
-      return !S.clock.performance && document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '400';
+      return !S.clock.performance && !S.clock.performanceConfirmed
+        && document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '400';
     `));
   });
 });

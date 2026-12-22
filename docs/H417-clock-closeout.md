@@ -22,6 +22,15 @@ planning (DS Table 3-2, note 5). Its 500 MHz V5F and 200 MHz HCLK limits are
 independent: at 500 MHz only FPRE /4 fits, giving 125 MHz HCLK. Normal remains
 the default for new and legacy projects.
 
+Performance firmware requires explicit confirmation of internal VDDK regulation,
+commercial-grade operation, ambient temperature at most 70 °C and adequate
+cooling. The project stores this confirmation. Switch to Normal to clear it
+before reusing the project on a different board. External VDDK is not supported.
+After switching to HSI the generator sets SYS_CFGR0[6:4] to 101 and checks
+readback before starting PLLs (RM §2.4.3). Readback is not a voltage measurement.
+The generator blocks Performance HCLK above 150 MHz for Flash reads (RM §46.4.1).
+Flash erase/write has separate limits: 60 MHz at /1, 120 MHz at /2.
+
 ## References other than 25 MHz
 
 - **USBSS PLL:** RM 1.8 §3.4.14 defines eight codes in `PLLCFGR2[6:4]`, despite

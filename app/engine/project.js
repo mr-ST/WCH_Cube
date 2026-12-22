@@ -255,6 +255,9 @@ function applyClock(saved) {
     } else if (key === 'performance') {
       if (c.performance && typeof val === 'boolean') k.performance = val;
       else drop('performance mode', val, 'is not a supported mode');
+    } else if (key === 'performanceConfirmed') {
+      if (c.performance && saved.performance === true && typeof val === 'boolean') k.performanceConfirmed = val;
+      else drop('board confirmation', val, 'requires Performance mode and a boolean value');
     } else if (key === 'sys') {
       if (sysclkEntry(c, val)) k.sys = val;
       else drop('SYSCLK source', val, 'is not one of its sources');
@@ -510,6 +513,7 @@ function snapshotProject(src, label) {
     const k = S.clock, r = clockCalc();
     clock['SYSCLK source'] = k.sys;
     if (M.clock.performance) clock['Operating mode'] = k.performance ? 'Performance' : 'Normal';
+    if (k.performance) clock['Performance board conditions'] = k.performanceConfirmed ? 'Confirmed' : 'Not confirmed';
     if (M.clock.pll) {
       const inp = M.clock.pll.inputs[k.pllIn];
       clock['PLL input'] = inp ? inp.name : String(k.pllIn);

@@ -1343,6 +1343,10 @@ not add one for symmetry.
 Optional `clock.performance.max_mhz` maps prescaler names to alternate upper
 limits. `clock.performance.conditions` explains the required board conditions.
 Projects opt in with the boolean `clock.performance`; absent means Normal.
+`clock.performanceConfirmed: true` records board qualification for this project.
+Returning to Normal clears it. `codegen.rcc.startup.performance` provides the
+internal regulator register address macro, mask, shifted value and Flash read
+ceiling in MHz. Missing qualification or an excessive HCLK blocks firmware.
 
 An oscillator with `khz` can also declare `min_khz` and `max_khz`. Reports show
 the range and label `khz` as the typical frequency; calculations still use it

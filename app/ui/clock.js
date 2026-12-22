@@ -415,8 +415,11 @@ function clockHtml(c, r, nodes) {
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
+  const blocked = performanceIssue(r);
   let h = clockOverview(c, r, nodes)
-    + (c.performance && S.clock.performance ? `<div class="issues" role="status">${esc(c.performance.conditions)} Performance mode is for planning only; firmware generation is blocked.</div>` : '')
+    + (c.performance && S.clock.performance ? `<div role="status"><label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
+      + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>`
+      + (blocked ? `<div class="issues">Firmware blocked: ${esc(blocked)}</div>` : '') + '</div>' : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
@@ -763,6 +766,7 @@ document.getElementById('clock').addEventListener('change', e => {
     if (max) clockSolve(name.slice(4), Number(max));
     else clockReveal('pre:' + name)?.querySelector('button[data-target]')?.click();
   } else if (t.id === 'ck-mode') clockApply({ performance: t.value === 'performance' });
+  else if (t.id === 'ck-confirm') clockApply({ performanceConfirmed: t.checked });
   else if (t.id === 'ck-sys') clockApply({ sys: t.value });
   else if (t.id === 'ck-pllin') clockApply({ pllIn: +t.value });
   else if (t.id === 'ck-pllmul') clockApply({ pllMul: +t.value });

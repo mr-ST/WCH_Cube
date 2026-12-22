@@ -218,6 +218,17 @@ export function clockForMode(c, k) {
   return { ...c, prescalers };
 }
 
+export function performanceIssue(r, m = M, s = S) {
+  if (s.clock?.performance !== true) return null;
+  const spec = m.codegen?.rcc?.startup?.performance;
+  if (!spec) return 'No Performance regulator setup is available.';
+  if (r.HCLK > spec.flash_read_max_mhz)
+    return `Performance firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
+  if (s.clock.performanceConfirmed !== true)
+    return 'Confirm the internal VDDK supply and thermal conditions on the Clock tab.';
+  return null;
+}
+
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
 export const firstPre = c => Object.keys(c.prescalers || {}).find(n => !(c.prescalers[n].source));
 
