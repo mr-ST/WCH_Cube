@@ -41,9 +41,15 @@ function updateReadiness() {
   if (M.clock) {
     const r = clockCalc();
     for (const name of new Set(r.over)) {
-      if (extra.some(i => i.view === 'clock' && i.text.includes(name))) continue;
-      extra.push({ severity: 'warning', text: `${name}: out of specification. Check the clock sources and dividers.`,
-        owners: ['RCC'], view: 'clock' });
+      const reason = clockIssueReason(M.clock, r, name);
+      const issue = extra.find(i => i.view === 'clock' && i.text.includes(name));
+      if (issue) {
+        issue.node = name;
+        issue.text += `: ${reason}`;
+      } else {
+        extra.push({ severity: 'warning', text: `${name}: ${reason}`,
+          owners: ['RCC'], view: 'clock', node: name });
+      }
     }
   }
   for (const text of PROJECT.warnings || []) extra.push({ severity: 'warning', text: `Import: ${text}`, owners: [] });
