@@ -85,7 +85,12 @@ function clockGraph(c, k, r) {
   // "Is this box carrying a clock right now" is the engine's answer too, so the tree
   // cannot disagree with the frequencies beside it. An engine without `feeding` (older
   // bundle) lights everything rather than dimming something that is in fact running.
-  const lit = id => (r.feeding ? !!r.feeding[id] : true);
+  const rtc = M.codegen?.backup_rtc;
+  // A wakeup output can keep RTC enabled with the default LSI source.
+  const rtcRef = rtc?.sources && isEnabled(rtc.peripheral) ? rtcClock() : null;
+  const rtcIssue = rtcRef && rtcClockIssue();
+  const lit = id => !r.feeding || !!r.feeding[id]
+    || !!(rtcRef && !rtcIssue && (id === 'RTC' || id === rtcRef.source));
 
   const nodes = [], edges = [], byId = {};
   const node = (id, col, o) => { const n = Object.assign({ id, col, w: CLOCK_COLW[col] || 200 }, o); nodes.push(n); byId[id] = n; return n; };
@@ -318,6 +323,18 @@ function clockGraph(c, k, r) {
       over: !!conflict, reason: conflict ? `${pin} conflict: ${info.label}` : '',
     });
     if (r.mcoSource) edge(baseNodeOf(r.mcoSource), 'MCO', true);
+  }
+
+  if (rtc?.sources) {
+    const input = rtcRef && periphClocks(rtc.peripheral, M, S, r)[0];
+    const fallback = rtcRef && !rtc.sources[S.periph[rtc.peripheral].settings[rtc.source_setting]];
+    node('RTC', COL.pll, {
+      title: 'RTC input', body: peripheralMux('ck-rtc', rtc.peripheral, rtc.source_setting),
+      val: input && !rtcIssue ? input.freq * (input.unit === 'MHz' ? 1000 : 1) : undefined,
+      unit: 'kHz', lim: [fallback && `Default: ${rtcRef.source}`, input?.detail].filter(Boolean).join(' · '),
+      over: !!rtcIssue, reason: rtcIssue,
+    });
+    if (rtcRef) edge(rtcRef.source, 'RTC', !rtcIssue);
   }
 
   // Which nodes actually carry a clock right now. This used to be recomputed here from
