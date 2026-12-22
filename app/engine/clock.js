@@ -214,7 +214,7 @@ export const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hcl
  * feeding" is a DISPLAY fact (dashed and dimmed) — it never means the user may
  * not pick it.
  */
-function feedingSet(c, k) {
+function feedingSet(c, k, mcoSource) {
   const on = new Set(['SYSCLK']);
   const fp = firstPre(c);
   const plls = pllList(c);
@@ -225,6 +225,8 @@ function feedingSet(c, k) {
   //    SYSCLK comes from somewhere else (USB on the dummy part, USBFS on H417).
   const want = new Set();
   if (byOutput[k.sys]) want.add(byOutput[k.sys].id); else on.add(k.sys);
+  if (byOutput[mcoSource]) want.add(byOutput[mcoSource].id);
+  else if (mcoSource) on.add(mcoSource);
   for (const [name, v] of Object.entries(c.prescalers || {})) {
     const s = tapSource(v, name, k);
     if (s && byOutput[s]) want.add(byOutput[s].id);
@@ -384,7 +386,9 @@ export function clockCalc(m = M, s = S) {
   out.PLLCLK = sysPll ? sysPll.out : 0;
   // Which nodes carry a clock decides whether an INPUT limit counts: a PLL nobody uses
   // is off, and its reference being wrong for it is not a fault of this configuration.
-  const on = feedingSet(c, k);
+  const mco = m.codegen?.rcc?.mco;
+  if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
+  const on = feedingSet(c, k, out.mcoSource);
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);

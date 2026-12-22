@@ -127,7 +127,7 @@ export function gpioPlan() {
       const mode = eff.mode, inferred = eff.inferred;
       const pull = g.pull || 'No pull';
       const m2 = modeMacro(mode, pull);
-      const speed = gpioSpeedFor(g.speed);
+      const speed = gpioSpeedFor(g.speed, usable);
 
       // Constraints - the third consumer, and the last line of defence. The GPIO
       // table does not offer a forbidden value and `compute()` reports one that got
@@ -564,6 +564,13 @@ export function rccWord(r) {
   const w = rccWordBuilder(c.register || 'RCC->CFGR0');
   const put = w.put, parts = w.parts;
   put(c.sw, k.sys, 'SYSCLK source');
+  if (c.mco?.sources) {
+    // RCC_MCOConfig writes the whole high byte, including the ADC source bit.
+    const choice = S.periph[c.mco.peripheral].settings[c.mco.setting];
+    put(c.mco, choice, 'MCO source');
+    const gate = c.mco.gates?.[choice];
+    if (gate) put(gate, 1, 'MCO clock gate');
+  }
   if (c.pllsrc && M.clock.pll) put(c.pllsrc, M.clock.pll.inputs[k.pllIn].source, 'PLL input');
   else if (!c.pllsrc && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
     // A part with a PLL and no `pllsrc:` encoding used to land here SILENTLY: the word
@@ -1014,6 +1021,7 @@ function rccStartupLines(spec, words, r) {
     done.add(node);
   }
   visit(k.sys);
+  visit(r.mcoSource);
   for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
     const ref = periphKernelClockRef(pid, c);
     visit(typeof ref === 'string' ? ref : ref?.source);

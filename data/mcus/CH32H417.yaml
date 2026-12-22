@@ -15269,7 +15269,7 @@ codegen:
   # debug pads; only the GPIO configuration is skipped.
   skip_signals:
     SYS: true
-    RCC: true
+    RCC: [XI, XO, OSC32_IN, OSC32_OUT]
     USBFS: [DP, DM, VBUS, ID]
     USBHS: [DP, DM]
     USBSS: [TXA, TXB, RXA, RXB]
@@ -15398,6 +15398,17 @@ codegen:
   # RCC clock registers: RM 3.4.2/3/13/14; ch32h417.h:7411-7686,7912-8234.
   rcc:
     register: "RCC->CFGR0"
+    # CH32H417RM.md:1787-1803,2177-2219; EXAM/RCC/Get_CLK/Common/hardware.c:26-32.
+    # UTMI: EXAM/USBHS/DEVICE/CH372Device/Common/ch32h417_usbhs_device.c:173-181.
+    mco:
+      peripheral: RCC
+      setting: Master Clock Output (MCO)
+      speed: Very high
+      lsb: 24
+      bits: 4
+      values: { Disable: 0, SYSCLK: 4, HSI: 5, HSE: 6, PLLCLK/2: 7, UTMI clock: 8, USBSS_PLL/2: 9, ETH_PLL/8: 10, SERDES_PLL/16: 11 }
+      sources: { SYSCLK: SYSCLK, HSI: HSI, HSE: HSE, PLLCLK/2: PLLCLK, UTMI clock: USBHS_PLL_CLK, USBSS_PLL/2: USBSS_PLL_CLK, ETH_PLL/8: ETH_PLL_CLK, SERDES_PLL/16: SERDES_PLL_CLK }
+      gates: { UTMI clock: { lsb: 23, bits: 1 } }
     sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, USBSS_PLL_CLK: 2 } }
     startup:
       status_mask: RCC_SWS

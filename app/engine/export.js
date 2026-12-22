@@ -48,7 +48,7 @@ export function pinRows() {
       signal: info ? info.label : (type === 'io' ? '' : type.toUpperCase()),
       mode: info ? (g.mode || (info.claims.some(c => c.who !== 'GPIO') ? 'Alternate Function Push Pull' : 'Input')) : '',
       pull: info ? (g.pull || 'No pull') : '',
-      speed: info ? (gpioSpeedFor(g.speed) || '') : '',
+      speed: info ? (gpioSpeedFor(g.speed, info.claims) || '') : '',
       label: g.label || '',
       conflict: !!(info && info.state === 'conflict'),
       planningOnly: !!(info && info.claims.some(c => planningOnlyPids.has(c.who))),

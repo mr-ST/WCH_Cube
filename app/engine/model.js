@@ -256,7 +256,8 @@ export const gpioSpeedIsChoice = () => gpioSpeeds().length > 1;
 // The speed name to USE for a pin, given whatever S.gpio[pin].speed holds. A part with
 // one speed always answers with that one, so a .wchproj saved when the app still offered
 // "High" opens as "30 MHz" rather than carrying a name the part cannot express.
-export function gpioSpeedFor(stored) {
+export function gpioSpeedFor(stored, claims) {
+  if (!stored && claims?.some(c => c.signal === 'RCC_MCO')) stored = M.codegen?.rcc?.mco?.speed;
   const list = gpioSpeeds();
   if (!list.length) return stored || null;
   if (list.length === 1) return list[0].name;
