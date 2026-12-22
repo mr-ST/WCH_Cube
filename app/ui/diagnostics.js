@@ -11,6 +11,9 @@ function logOutput(message) {
 }
 
 function resetSnapshots() {
+  PM.skip.clear();
+  PM.pick = PM.written = PM.outDir = null;
+  for (const id of ['issue-query', 'issue-severity', 'code-find']) document.getElementById(id).value = '';
   snapshots.project++;
   snapshots.current = snapshots.change = snapshots.generation = snapshots.key = null;
   snapshots.saved = null;

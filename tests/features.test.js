@@ -11,6 +11,22 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('new projects use a visible part and do not inherit exclusions or output directories', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`PM.skip.add('src/main.c'); PM.outDir = {name:'old'}; openNewProject();
+      NP.q = 'CH32V006F4U6'; npApply(); npClose(); openNewProject(); npCreate()`);
+    assert.equal(a.ev('PROJECT.variant'), 'CH32V006F4U6');
+    assert.equal(a.ev('PM.skip.size'), 0);
+    assert.equal(a.ev('PM.outDir'), null);
+    assert.equal(a.ev('canUndo()'), false);
+    a.document.getElementById('settings-tab').click();
+    assert.includes(a.document.getElementById('pm-config').textContent, '16 KB flash · 4 KB SRAM');
+    assert.equal(a.document.getElementById('generate').disabled, true);
+  } finally { a.close(); }
+});
+
 test('RCC errors block generation and link Problems to Clocks until corrected', () => {
   const a = boot();
   try {

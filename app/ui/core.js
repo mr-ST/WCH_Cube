@@ -25,10 +25,14 @@ document.querySelectorAll('script[type="text/plain"][data-file]').forEach(s => {
 function openMcu(source) {
   if (!confirmReplaceProject()) return false;
   loadMcu(source);
-  syncMcuUi();
   setProject({ name: `${M.mcu.name}_${S.pkg}`, variant: null, dirty: false, warnings: [] });
+  syncMcuUi();
   renderAll(true);
   return true;
+}
+function projectMemory() {
+  const part = M.mcu.variants?.[PROJECT.variant];
+  return { flash: part?.flash_kb ?? M.mcu.flash_kb ?? '?', sram: part?.sram_kb ?? M.mcu.sram_kb ?? '?' };
 }
 function syncMcuUi() {
   resetSnapshots();
@@ -44,7 +48,8 @@ function syncMcuUi() {
   // design so nothing FAILS, but the box is tighter than it needs to be for
   // information nobody loses by reading "960K" instead of "960 KB"). Shorter on
   // every font, so it can only narrow the gap the finding measured, never widen it.
-  const mem = `${M.mcu.flash_kb || '?'}K flash · ${M.mcu.sram_kb || '?'}K SRAM`;
+  const { flash, sram } = projectMemory();
+  const mem = `${flash}K flash · ${sram}K SRAM`;
   meta.innerHTML = (core ? `<span class="meta-core">${esc(core)} · </span>` : '') + `<span>${esc(mem)}</span>`;
   meta.title = [core, mem].filter(Boolean).join(' · ');
   const ps = document.getElementById('pkgsel');
