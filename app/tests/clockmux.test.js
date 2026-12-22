@@ -440,6 +440,31 @@ test('CH32H417 rejects an unencodable active USBHS PLL reference', () => {
   assert.doesNotMatch(e.cSource(), /RCC->CTLR \|= RCC_USBHS_PLLON;/);
 });
 
+test('CH32H417 USBSS encodes the selected HSE reference and enforces HSE limits', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'USBSS_PLL_CLK' });
+  for (const [hse, code] of [[20, 0], [24, 1], [25, 2], [30, 3], [32, 4]]) {
+    e.setClock({ hse });
+    const r = e.clockCalc();
+    assert.equal(r.SYSCLK, 125);
+    assert.ok(!r.over.includes('USBSS_PLL'));
+    const word = e.rccWords().find(w => w.register === 'RCC->PLLCFGR2');
+    assert.equal((word.value >>> 4) & 7, code, `${hse} MHz HSE`);
+    const c = e.cSource();
+    if (hse === 24) {
+      assert.match(c, /RCC->CTLR &= ~\([^;]*RCC_USBSS_PLLON[^;]*\);[\s\S]*RCC->PLLCFGR2 = [^\n]+[\s\S]*RCC->CTLR \|= RCC_USBSS_PLLON;[\s\S]*RCC_USBSS_PLLRDY[\s\S]*RCC_SYSPLL_GATE/);
+    }
+    assert.doesNotMatch(c, /#error "WCHCube RCC:/);
+  }
+  e.setClock({ hse: 26 });
+  assert.match(e.cSource(), /#error "WCHCube RCC: invalid USBSS_PLL clock configuration"/);
+  e.setClock({ hse: 40 });
+  assert.match(e.cSource(), /#error "WCHCube RCC: HSE is outside its clock limits"/);
+  e.setClock({ hse: 32 });
+  e.setSetting('RCC', 'High Speed Clock (HSE)', 'BYPASS clock source');
+  assert.match(e.cSource(), /#error "WCHCube RCC: HSE is outside its clock limits"/);
+});
+
 test('a PLL wired to itself reports nothing rather than hanging', () => {
   const e = fresh();
   e.registerMcuFile(PLLS.replace('{ name: HSE, source: HSE, div: 1 }\n        - { name: "SYS PLL /2", source: PLLCLK, div: 2 }\n      multipliers',
