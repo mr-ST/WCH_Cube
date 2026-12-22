@@ -908,10 +908,23 @@ export function usartBaud(pid, m = M, s = S, clockResult) {
   if (!mhz) return null;
   const fck = mhz * 1e6;
   const requested = Number(want);
-  const brr = Math.round(fck / requested);
+  const sdk = m.clock?.usart_brr;
+  if (sdk && requested > fck / sdk.oversampling) {
+    return { requested, clockMhz: mhz, brr: null, actual: null, errorPct: null,
+      note: `${requested} Bd exceeds the ${sdk.oversampling}x sampling limit (HCLK/${sdk.oversampling} = ${Math.floor(fck / sdk.oversampling)} Bd)` };
+  }
+  // H417 EVT truncates USARTDIV before it rounds the four fractional bits.
+  const brr = sdk
+    ? Math.round(Math.floor(fck * sdk.divider_scale / (sdk.oversampling * requested)) * sdk.oversampling / sdk.divider_scale)
+    : Math.round(fck / requested);
   if (!Number.isFinite(brr) || brr < 1) {
     return { requested, clockMhz: mhz, brr: null, actual: null, errorPct: null,
              note: `${requested} Bd is faster than this clock can divide down to` };
+  }
+  // BRR has a 12-bit mantissa and a 4-bit fraction (RM §19.11.3).
+  if (sdk && brr > 0xFFFF) {
+    return { requested, clockMhz: mhz, brr: null, actual: null, errorPct: null,
+      note: `BRR ${brr} exceeds 16-bit maximum (65535)` };
   }
   const actual = fck / brr;
   const errorPct = ((actual - requested) / requested) * 100;
