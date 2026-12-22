@@ -53,7 +53,7 @@ DS = ROOT / "data" / "sources" / "H417" / "Datasheets" / "CH32H417DS0.md"
 
 # Table 2-1-1 only. 2-1-2 is CH32H416 (QFN60X6) and 2-1-3 is CH32H415 (QFN60X6);
 # both are separate parts with their own pin tables and neither is extracted here.
-TABLE_2_1_1 = (3742, 5537)
+TABLE_2_1_1 = re.compile(r"^Table 2-1-1 CH32H417 Pin definitions\b(.*?)^Table 2-1-2\b", re.M | re.S)
 PACKAGES = ("QFN68", "QFN88", "QFN128")          # H417WEU6, H417MEU6, H417QEU6
 
 COL = r'(\d+|-)'
@@ -74,7 +74,7 @@ BARE_COL = re.compile(rf'^##\s+{COL}\s*$')
 SUBSCRIPT = re.compile(r'[A-Z][A-Z0-9]*')     # the "SS" of a PDF-split "V" + "SS"
 
 # Header and footer furniture the PDF repeats on every page.
-NOISE = re.compile(r'Datasheet|wch-ic\.com|^## V1\.8|^## Pin|^Pin name|^## H417|'
+NOISE = re.compile(r'Datasheet|wch-ic\.com|^## V1\.\d+|^## Pin|^Pin name|^## H417|'
                    r'characte|^## Main|^function|^\(After|^reset\)|^Pin function|'
                    r'^## Remapping|^## \(1\)|^## \(2\)|^## \(3\)|^## I/O|^## type')
 
@@ -176,8 +176,11 @@ def repair_split_names(rows, dictionary: set) -> list:
 
 def parse(ds_path):
     """-> (rows, package tables, signal map). Every row is reported, never dropped."""
-    text = ds_path.read_text(encoding="utf-8", errors="replace").splitlines()
-    lines = text[TABLE_2_1_1[0] - 1:TABLE_2_1_1[1]]
+    all_text = ds_path.read_text(encoding="utf-8")
+    table = TABLE_2_1_1.search(all_text)
+    if not table:
+        raise ValueError(f"{ds_path}: cannot locate CH32H417 Table 2-1-1 and its end")
+    lines = table.group(1).splitlines()
 
     rows, cur = [], None
     pending = None      # (a) three columns seen, still waiting for the pin name
@@ -224,7 +227,6 @@ def parse(ds_path):
 
     # Rejoin signal names the page break split (`I2` + `C4_SMBA` -> `I2C4_SMBA`). Done
     # BEFORE anything reads the text, so every consumer downstream sees whole names.
-    all_text = ds_path.read_text(encoding="utf-8", errors="replace")
     af_repairs = []
     for r in rows:
         fixed = SPLIT_AF.sub(lambda m: f"(AF{m.group(1)})", r["text"])
@@ -317,7 +319,7 @@ def main():
     rows, tables, signals = parse(a.ds)
 
     if a.yaml is not None:
-        # The point of emitting rather than transcribing: 950 pin-AF assignments cannot
+        # The point of emitting rather than transcribing: over 950 pin-AF assignments cannot
         # be hand-copied without an error, and an error here is invisible - a wrong AF
         # code compiles and the pin carries the wrong function on the board.
         want = set(a.yaml)

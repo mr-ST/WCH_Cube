@@ -105,7 +105,7 @@ const ABSENT = {
   // per-part keys on AGENT-1's adjudication (board, same day) rather than left generic a
   // second time - the shape that broke is "one citation, two parts", so the fix is not
   // "a better shared citation", it is "no shared citation".
-  'CH32H417.PIOC.params': 'no ch32h417_pioc.c exists and no function of any kind applies PIOC_TypeDef; PIOC is a second, embedded RISC8B CPU configured by loading an assembly program into its own ROM, not an init struct (RM ch.34, CH32H417RM.md:49360-49399)',
+  'CH32H417.PIOC.params': 'no ch32h417_pioc.c exists and no function of any kind applies PIOC_TypeDef; PIOC is a second, embedded RISC8B CPU configured by loading an assembly program into its own ROM, not an init struct (RM ch.34, CH32H417RM.md:45778-45810)',
   'CH32X035.PIOC.params': 'no ch32x035_pioc.c exists and no function of any kind applies PIOC_TypeDef; PIOC is a second, embedded RISC core configured by loading an assembly program into its own ROM, not an init struct (RM ch.22, CH32X035RM.md:16942-16957)',
 
   // --- no clock-enable bit exists for it (ch32v00X_rcc.h:84-104)
@@ -278,17 +278,17 @@ const ABSENT = {
   //     clock to gate. Read off the RM's own register addresses, not by analogy with a
   //     sibling.
   'CH32H417.DBGMCU.clock': 'Debug Support is a core CSR, not a bus peripheral: RM 45.2.1 '
-    + 'gives R32_DBGMCU_CR "Offset address: 0x7C0(CSR)" (CH32H417RM.md:66907), so it sits in '
+    + 'gives R32_DBGMCU_CR "Offset address: 0x7C0(CSR)" (CH32H417RM.md:60470), so it sits in '
     + 'the CPU\'s control-and-status register file and never appears on HB, HB1 or HB2. There '
     + 'is no RCC_*Periph_DBGMCU in ch32h417_rcc.h:230-307. Same shape as the bare FLASH.clock '
     + 'and EXTI.clock entries above',
   'CH32H417.HSEM.clock': 'the hardware semaphore is a CORE-PRIVATE peripheral, not a bus one: '
-    + 'RM 4.5 (CH32H417RM.md:6561) puts R32_HSEM_RX0 at 0xE000C000 (:6652), inside the '
-    + '0xE000_xxxx core space, and RM:4313 says so in words - "Private peripherals include '
+    + 'RM 4.5 (CH32H417RM.md:6033) puts R32_HSEM_RX0 at 0xE000C000 (:6113), inside the '
+    + '0xE000_xxxx core space, and RM:4040 says so in words - "Private peripherals include '
     + 'system timers, inter-core communication, and hardware semaphore modules". The RCC gates '
     + 'HB/HB1/HB2 and there is no RCC_*Periph_HSEM in ch32h417_rcc.h:230-307',
   'CH32H417.IPC.clock': 'inter-process communication is the other core-private block named at '
-    + 'CH32H417RM.md:4313: RM 4.4 (:6287) puts R32_IPC_CTLR at 0xE000D000 (:6332), beside HSEM '
+    + 'CH32H417RM.md:4040: RM 4.4 (:5744) puts R32_IPC_CTLR at 0xE000D000 (:5785), beside HSEM '
     + 'in the core space. No RCC_*Periph_IPC exists in ch32h417_rcc.h:230-307. Its generated C '
     + 'correctly emits IPC_Init() with no clock line',
 
@@ -320,7 +320,7 @@ const ABSENT = {
     + 'enable, not a peripheral parameter - nvic\'s job if modelled at all). A hardware RNG '
     + 'genuinely has no operating mode: it is either running or not',
   'CH32H417.TKEY.params': 'no ch32h417_tkey.h exists at all - confirmed by the peripheral\'s '
-    + 'own `pins:`/`notes:` citation (RM ch.13, CH32H417RM.md:15745-15752): TKEY is realized '
+    + 'own `pins:`/`notes:` citation (RM ch.13, CH32H417RM.md:14371-14378): TKEY is realized '
     + 'entirely as an ADC mode (ADC_CTLR1.TKENABLE), so its only configuration is the pad '
     + 'chosen on ADC1\'s or ADC2\'s Channels row, already modelled there. Nothing is left for '
     + 'a standalone TKEY params: block to hold',

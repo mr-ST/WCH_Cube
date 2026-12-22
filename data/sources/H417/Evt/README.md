@@ -14,7 +14,6 @@ The examples outside `EXAM/SRC`, board files and package lists remain from
 the September 2026 snapshot (1.6 baseline). Do not treat them as 1.81 examples.
 PlatformIO builds use their own framework package, not this reference tree.
 
-The extraction sources remain RM 1.7 and DS 1.8 until their Markdown and parsers
-are migrated together. WCH also publishes [RM 1.8](https://www.wch-ic.com/downloads/CH32H417RM_PDF.html)
+The extraction sources use [RM 1.8](https://www.wch-ic.com/downloads/CH32H417RM_PDF.html)
 and [DS 1.9](https://www.wch-ic.com/downloads/CH32H417DS0_PDF.html).
 
