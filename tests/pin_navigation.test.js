@@ -93,3 +93,38 @@ test('opening pin picker hides hover card and long peripheral notes collapse', (
     assert.empty(a.problems());
   } finally { a.close(); }
 });
+
+test('auto pin assignment avoids occupied pins, dropdowns mark them, and Problems offers Reassign', () => {
+  const a = boot();
+  try {
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    a.ev("setSetting('USART3', 'Mode', 'Asynchronous'); setSetting('SDIO', 'Mode', 'SD 1-bit'); renderAll()");
+    assert.equal(a.E.conflictList.length, 0, 'USART3 + SDIO 1-bit should avoid avoidable conflicts');
+    assert.ok(a.S.periph.SDIO.afPins && Object.keys(a.S.periph.SDIO.afPins).length > 0,
+      'resolved non-default SDIO pins should be persisted in afPins');
+
+    // Dropdowns for SDIO signals should mark USART3 pins as in use.
+    a.ev("S.sel = 'SDIO'; renderAll()");
+    const optTexts = [...a.document.querySelectorAll('#mode select[data-afsig] option')].map(o => o.textContent);
+    assert.ok(optTexts.some(t => t.includes('in use by USART3')),
+      'pin dropdowns should label pins already occupied by USART3');
+
+    // Force a conflict manually, then resolve it via the Problems Reassign button.
+    const txPin = a.ev("signalPins('USART3').pins.TX");
+    const cmdHasTx = a.ev(`signalPinOptions('SDIO', 'CMD').some(o => o.pin === ${JSON.stringify(txPin)})`);
+    const forceSig = cmdHasTx ? 'CMD' : 'CK';
+    const targetPin = cmdHasTx ? txPin : a.ev("signalPins('USART3').pins.RX");
+    a.ev(`setSignalPin('SDIO', ${JSON.stringify(forceSig)}, ${JSON.stringify(targetPin)}); renderAll()`);
+    assert.ok(a.E.conflictList.length > 0, 'forced conflict should register');
+    const reassign = a.document.querySelector('#issues-pop button[data-iss-reassign-pid]');
+    assert.ok(reassign, 'Problems should offer a one-click Move/Reassign button');
+    reassign.click();
+    assert.equal(a.E.conflictList.length, 0, 'clicking Reassign should resolve the conflict');
+
+    // Reverse order: SDIO first, then USART3.
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    a.ev("setSetting('SDIO', 'Mode', 'SD 1-bit'); setSetting('USART3', 'Mode', 'Asynchronous'); renderAll()");
+    assert.equal(a.E.conflictList.length, 0, 'SDIO 1-bit + USART3 (reverse order) should avoid avoidable conflicts');
+    assert.empty(a.problems());
+  } finally { a.close(); }
+});

@@ -46514,7 +46514,7 @@ function compute() {
   const issues = {};                     // pid -> [message]
   // `via` is the name the signal actually uses: on a shorted pair the claim sits
   // under the canonical pin (PD7) but the register to configure may be PA4's.
-  const add = (pin, who, signal, via) => (claims[pin] ||= []).push({ who, signal, via });
+  const add = (pin, who, signal, via, rawSig) => (claims[pin] ||= []).push({ who, signal, via, rawSig });
 
   for (const [pid, P] of Object.entries(M.peripherals)) {
     const req = requiredSignals(pid);
@@ -46524,10 +46524,10 @@ function compute() {
       const pin = r.pins[sig];
       if (!pin) { (issues[pid] ||= []).push(`${sig}: not routed in "${r.name}"`); continue; }
       if (!pinExists(pin)) { (issues[pid] ||= []).push(`${sig} needs ${pin}, which is not bonded on ${S.pkg}`); continue; }
-      add(canon(pin), pid, sigName(pid, sig), pin);
+      add(canon(pin), pid, sigName(pid, sig), pin, sig);
     }
   }
-  for (const [pin, sig] of Object.entries(S.manual)) if (pinExists(pin)) add(canon(pin), 'GPIO', sig, pin);
+  for (const [pin, sig] of Object.entries(S.manual)) if (pinExists(pin)) add(canon(pin), 'GPIO', sig, pin, sig);
 
   const pins = {}, conflictList = [];
   for (const [pin, cl] of Object.entries(claims)) {
@@ -46540,7 +46540,7 @@ function compute() {
     if (!conflict) continue;
     const label = pinLabel(pin);
     conflictList.push({
-      pin, label, num: pinNum(pin), owners, shorted,
+      pin, label, num: pinNum(pin), owners, shorted, claims: cl,
       signals: cl.map(c => c.signal),
       text: `${label}: ${cl.map(c => c.signal).join(' / ')}${shorted ? ' (shorted inside the package)' : ''}`,
     });
@@ -46980,6 +46980,89 @@ function modeBindings(pid, setting, choice) {
 }
 
 // A dropdown setting: "Mode" -> "Asynchronous".
+function occupiedCanonicalPins(excludePid) {
+  const used = new Set();
+  const isAdc = !!(M.peripherals[excludePid] && M.peripherals[excludePid].adc);
+  for (const [other, P] of Object.entries(M.peripherals)) {
+    if (other === excludePid) continue;
+    if (isAdc && P && P.adc) continue;
+    const req = requiredSignals(other);
+    if (!req.size) continue;
+    const r = signalPins(other);
+    for (const sig of req) {
+      const p = r.pins[sig];
+      if (p && pinExists(p)) used.add(canon(p));
+    }
+  }
+  for (const pin of Object.keys(S.manual)) if (pinExists(pin)) used.add(canon(pin));
+  return used;
+}
+
+function assignFreeAfPins(pid, newSigs) {
+  if (!isAfMuxed(pid) || !newSigs.size) return;
+  const st = S.periph[pid];
+  const chosen = st.afPins || {};
+  const used = occupiedCanonicalPins(pid);
+  if (!used.size) return;
+  const reqAll = requiredSignals(pid);
+  const curRouted = signalPins(pid).pins;
+  const doneGroups = new Set();
+  for (const sig of newSigs) {
+    if (chosen[sig]) continue;
+    const grp = signalGroupOf(pid, sig);
+    if (grp) {
+      if (doneGroups.has(grp)) continue;
+      doneGroups.add(grp);
+      if (grp.signals.some(s => chosen[s])) continue;
+      const activeMembers = grp.signals.filter(s => reqAll.has(s));
+      const curPins = activeMembers.map(s => curRouted[s]).filter(Boolean);
+      const curConflict = curPins.length < activeMembers.length || curPins.some(p => !pinExists(p) || used.has(canon(p)));
+      if (!curConflict) continue;
+      const len = signalPinOptions(pid, grp.signals[0]).length;
+      for (let i = 0; i < len; i++) {
+        const cand = activeMembers.map(s => signalPinOptions(pid, s)[i]?.pin);
+        if (cand.every(p => p && pinExists(p) && !used.has(canon(p)))) {
+          st.afPins ||= {};
+          for (const s of grp.signals) {
+            const p = signalPinOptions(pid, s)[i]?.pin;
+            if (p) st.afPins[s] = p;
+          }
+          break;
+        }
+      }
+      continue;
+    }
+    const opts = signalPinOptions(pid, sig);
+    if (!opts.length) continue;
+    const def = curRouted[sig];
+    if (def && pinExists(def) && !used.has(canon(def))) continue;
+    const free = opts.find(o => pinExists(o.pin) && !used.has(canon(o.pin)));
+    if (free) (st.afPins ||= {})[sig] = free.pin;
+  }
+}
+
+function freePinForSignal(pid, sig) {
+  if (!isAfMuxed(pid)) return null;
+  const used = occupiedCanonicalPins(pid);
+  const reqAll = requiredSignals(pid);
+  const curRouted = signalPins(pid).pins;
+  const grp = signalGroupOf(pid, sig);
+  if (grp) {
+    const activeMembers = grp.signals.filter(s => reqAll.has(s));
+    const len = signalPinOptions(pid, grp.signals[0]).length;
+    for (let i = 0; i < len; i++) {
+      const cand = activeMembers.map(s => signalPinOptions(pid, s)[i]?.pin);
+      if (cand.every(p => p && pinExists(p) && !used.has(canon(p)))) {
+        return signalPinOptions(pid, sig)[i]?.pin || null;
+      }
+    }
+    return null;
+  }
+  const opts = signalPinOptions(pid, sig);
+  const free = opts.find(o => pinExists(o.pin) && !used.has(canon(o.pin)) && canon(o.pin) !== canon(curRouted[sig] || ''));
+  return free ? free.pin : null;
+}
+
 function setSetting(pid, setting, choice) {
   const s = findSetting(pid, setting);
   // Round-3 C5. Writing a String over the Set left the next compute() calling
@@ -46989,6 +47072,7 @@ function setSetting(pid, setting, choice) {
     throw new Error(`${pid}.${setting} is a checkbox setting — use toggleSetting(pid, setting, choice, on), not setSetting`);
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
   batch(`${pid} ${setting}`, () => {
+    const before = requiredSignals(pid);
     S.periph[pid].settings[setting] = choice;
     for (const { channel, key, values, actual } of modeBindings(pid, setting, choice)) {
       if (values.includes(actual)) continue;
@@ -46996,6 +47080,8 @@ function setSetting(pid, setting, choice) {
       else setParam(pid, key, values[0]);
     }
     syncAdcMode(pid, setting);
+    const added = new Set([...requiredSignals(pid)].filter(x => !before.has(x)));
+    assignFreeAfPins(pid, added);
   });
 }
 
@@ -47043,9 +47129,12 @@ function toggleSetting(pid, setting, choice, on) {
     throw new Error(`${pid}.${setting} is not a checkbox setting — use setSetting(pid, setting, choice)`);
   if (!s.choices.some(c => c.name === choice)) throw new Error(`${pid}.${setting} has no choice "${choice}"`);
   record(`${pid} ${choice}`);
+  const before = requiredSignals(pid);
   const set = S.periph[pid].settings[setting];
   if (on === undefined ? set.has(choice) : !on) set.delete(choice); else set.add(choice);
   syncAdcMode(pid, setting);
+  const added = new Set([...requiredSignals(pid)].filter(x => !before.has(x)));
+  assignFreeAfPins(pid, added);
 }
 
 // The AFIO remap / pin-location selector.
@@ -54639,7 +54728,18 @@ function renderIssuesBar() {
   for (const c of pinConfs) {
     const owners = [...new Set(c.owners || [])];
     const btns = owners.map(o => `<button type="button" class="iss-jump" data-iss-jump="${attr(o)}">${esc(o)}</button>`).join('');
-    rows.push(`<div class="iss-row bad"><span class="iss-ico" aria-hidden="true">\u26d4</span><span class="iss-txt"><b>${esc(c.pin)}</b>: pin conflict (${esc(c.claims ? c.claims.map(x => x.label || x.signal).join(' / ') : owners.join(' / '))})</span><span class="iss-act">${btns}</span></div>`);
+    let reassign = '';
+    if (typeof freePinForSignal === 'function' && c.claims) {
+      for (const cl of c.claims) {
+        if (cl.who === 'GPIO' || !cl.rawSig) continue;
+        const alt = freePinForSignal(cl.who, cl.rawSig);
+        if (alt) {
+          reassign = `<button type="button" class="iss-fix" data-iss-reassign-pid="${attr(cl.who)}" data-iss-reassign-sig="${attr(cl.rawSig)}" data-iss-reassign-pin="${attr(alt)}">Move ${esc(cl.signal)} \u2192 ${esc(alt)}</button>`;
+          break;
+        }
+      }
+    }
+    rows.push(`<div class="iss-row bad"><span class="iss-ico" aria-hidden="true">\u26d4</span><span class="iss-txt"><b>${esc(c.pin)}</b>: pin conflict (${esc(c.claims ? c.claims.map(x => x.label || x.signal).join(' / ') : owners.join(' / '))})</span><span class="iss-act">${reassign}${btns}</span></div>`);
   }
   resIssues.forEach((iss, idx) => {
     const bad = iss.severity === 'conflict';
@@ -54666,6 +54766,12 @@ function renderIssuesBar() {
       document.querySelector(`.tab[data-view="${issue.view}"]`).click();
       if (issue.node) clockReveal(issue.node);
       else document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
+      return;
+    }
+    const reassignBtn = ev.target.closest('button[data-iss-reassign-pid]');
+    if (reassignBtn) {
+      setSignalPin(reassignBtn.dataset.issReassignPid, reassignBtn.dataset.issReassignSig, reassignBtn.dataset.issReassignPin);
+      renderAll();
       return;
     }
     const fixBtn = ev.target.closest('button[data-iss-fix]');
@@ -55642,8 +55748,11 @@ function renderCentre() {
         h += `<div class="afrow"><span class="afsig">${esc(sigName(pid, sig))}</span>`
           + `<select data-afsig="${attr(sig)}" aria-label="${attr(pid + ' ' + sig)} pin">` + opts.map(o => {
             const gone = !pinExists(o.pin);
+            const cur = E.pins[canon(o.pin)];
+            const others = cur ? (cur.claims || []).filter(c => !(c.who === pid && c.rawSig === sig)).map(c => c.signal) : [];
+            const note = gone ? ' — not bonded' : others.length ? ` — in use by ${[...new Set(others)].join(', ')}` : '';
             return `<option value="${attr(o.pin)}"${routed[sig] === o.pin ? ' selected' : ''}>`
-              + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${gone ? ' — not bonded' : ''}</option>`;
+              + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${esc(note)}</option>`;
           }).join('') + '</select></div>';
       }
     }
