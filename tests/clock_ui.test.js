@@ -52,6 +52,62 @@ async function onClockTab(page, mcu) {
 // AGENT-2 on the board — it is not fixed by shrinking this list.
 const MCUS = ['CH32V006', 'CH32V005', 'CH32X035', 'CH32L103', 'CH32H417'];
 
+test('clock overview: solver presets, compact paths and undoable reset', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const initial = await page.eval(`return JSON.stringify(S.clock)`);
+    const pinned = await page.eval(`
+      const view = document.getElementById('view-clock');
+      view.scrollTop = view.scrollHeight;
+      const delta = document.querySelector('#clock .ck-overview').getBoundingClientRect().top - view.getBoundingClientRect().top;
+      const scrolled = view.scrollTop;
+      view.scrollTop = 0;
+      return scrolled > 0 && Math.abs(delta) < 3;`);
+    assert.ok(pinned, 'overview stays at the top while scrolling through the tree');
+    await page.setValue('#ck-solve', 'max:CORE1');
+    const solved = await page.eval(`return {
+      state: JSON.stringify(S.clock), summary: document.querySelector('.ck-overview output').textContent,
+      core: clockCalc().CORE1, hclk: clockCalc().HCLK,
+      active: document.querySelectorAll('.cedge.on').length
+    }`);
+    assert.equal(solved.core, 400);
+    assert.includes(solved.summary, `CORE1 ${solved.core} MHz`);
+    assert.includes(solved.summary, `HCLK ${solved.hclk} MHz`);
+    await page.click('#ck-compact');
+    assert.equal(await page.eval(`return document.querySelectorAll('.cedge').length`), solved.active);
+    await page.click('#ck-reset');
+    assert.equal(await page.eval(`return JSON.stringify(S.clock)`), initial);
+    assert.equal(await page.eval(`runHistory(false); return JSON.stringify(S.clock)`), solved.state);
+    await page.setValue('#ck-solve', 'HB');
+    assert.ok(await page.eval(`return document.activeElement.matches('#clock input.tgtin')`));
+    assert.empty(page.problems());
+  });
+});
+
+test('invalid PLL reference: show only reachable HSE choices and jump to the offending card', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    await page.setValue('#ck-sys', 'USBSS_PLL_CLK');
+    await page.setValue('#ck-hse', '26');
+    await page.setValue('#ck-issues', 'pll:USBSS_PLL');
+    const issue = await page.eval(`return {
+      id: document.activeElement.dataset.id,
+      card: document.activeElement.textContent,
+      summary: document.querySelector('#clock .issues').textContent
+    }`);
+    assert.equal(issue.id, 'pll:USBSS_PLL');
+    assert.includes(issue.card, 'invalid reference: 26 MHz');
+    assert.includes(issue.card, '20, 24, 25, 30, 32 MHz');
+    assert.notOk(/40|60|80/.test(issue.card));
+    assert.match(issue.summary, /USBSS_PLL \(invalid reference/);
+    await page.setValue('#ck-hse', '25');
+    assert.notOk(await page.eval(`return !!document.querySelector('[data-id="pll:USBSS_PLL"] .ck-reason')`));
+    assert.empty(page.problems());
+  });
+});
+
 for (const mcu of MCUS) {
   test(`${mcu}: the SYSCLK mux offers every source in the data, none disabled`, async () => {
     if (!browserAvailable()) return assert.ok(true, NO_BROWSER);

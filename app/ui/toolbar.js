@@ -185,7 +185,8 @@ function renderIssuesBar() {
       const issue = workspaceIssues()[Number(link.dataset.issueView)];
       if (issue.file) { PM.pick = issue.file; compareFiles.value = 'preview'; }
       document.querySelector(`.tab[data-view="${issue.view}"]`).click();
-      document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
+      if (issue.node) clockReveal(issue.node);
+      else document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
       return;
     }
     const fixBtn = ev.target.closest('button[data-iss-fix]');

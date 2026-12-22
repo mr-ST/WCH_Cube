@@ -749,6 +749,13 @@
   .cgrid .cnode[data-src]:focus-within{border-color:var(--blue)}
   .cnode.srchl{box-shadow:0 0 0 2px var(--blue)}
   .clock{position:relative}
+  .ck-overview{position:sticky;top:0;z-index:5;align-self:stretch;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+  .ck-overview output{display:flex;flex-wrap:wrap;gap:4px 12px;margin-right:auto;font-variant-numeric:tabular-nums}
+  .ck-overview select{max-width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);padding:3px}
+  #ck-issues{width:140px;color:var(--bad)}
+  .ck-overview .pfix{margin:0;font-size:12px;padding:4px 8px}
+  .ck-overview .pfix[aria-pressed=true]{background:var(--blue-pale);border-color:var(--blue)}
+  .cnode:focus-visible{outline:2px solid var(--blue)}
   #ck-srcarrow{position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none;overflow:visible}
   #ck-srcarrow path{fill:none;stroke:var(--blue);stroke-width:3;stroke-dasharray:8 4;animation:csrcrun .6s linear infinite}
   #ck-srcarrow path.head{fill:var(--blue);stroke:none;animation:none}
@@ -54559,7 +54566,8 @@ function renderIssuesBar() {
       const issue = workspaceIssues()[Number(link.dataset.issueView)];
       if (issue.file) { PM.pick = issue.file; compareFiles.value = 'preview'; }
       document.querySelector(`.tab[data-view="${issue.view}"]`).click();
-      document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
+      if (issue.node) clockReveal(issue.node);
+      else document.querySelector(issue.view === 'clock' ? '#clock .over' : '#pm-code .error')?.scrollIntoView?.({ block: 'center' });
       return;
     }
     const fixBtn = ev.target.closest('button[data-iss-fix]');
@@ -56754,6 +56762,29 @@ function renderClock() {
 
 const clockFmt = v => Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : '\u2014';
 
+// REFSEL codes describe the PLL input, not necessarily frequencies a crystal
+// can supply. Check the selected leg (including both input dividers) only.
+function clockReferences(c, d, pll) {
+  const hse = c.sources.HSE;
+  if (!hse || pll.source !== 'HSE') return d.in_mhz;
+  const div = (d.inputs[pll.index].div || 1) * pll.pre;
+  return d.in_mhz.filter(v => v * div >= (hse.min_mhz ?? 0) && v * div <= (hse.max_mhz ?? Infinity));
+}
+
+function clockIssueReason(c, r, name) {
+  const pll = r.plls?.[name];
+  const d = pll ? (pll.sys && c.pll || c.plls[name]) : c.prescalers?.[name];
+  if (pll?.feeding) {
+    if (Array.isArray(d.in_mhz) && !d.in_mhz.some(v => Math.abs(v - pll.in) < 1e-6)) {
+      return `invalid reference: ${clockFmt(pll.in)} MHz has no matching ${d.in_mhz.length > 1 ? 'REFSEL code' : 'input setting'}`;
+    }
+    if (pll.in < d.in_min_mhz) return 'input below minimum';
+    if (pll.in > d.in_max_mhz) return 'input above maximum';
+  }
+  if (d?.target_mhz) return 'off target';
+  return r.under?.includes(name) ? 'below minimum' : 'above maximum';
+}
+
 // Column widths at full size. They are a STARTING point, not a fixed layout: the tree
 // used to measure a fixed 1282 px, which is wider than a 1280 px window and much wider
 // than the 1024 CSS px a 1280 window has at 125 % zoom, so the right-hand column was
@@ -56880,8 +56911,8 @@ function clockGraph(c, k, r) {
   }
   // "input 0.39 MHz (5–32)": the PLL's own reference range beside the reference it is
   // getting, so a PLL fed too slow or too fast says which side it is on.
-  const pllInLim = (d, mhz) => `input ${f(mhz)} MHz`
-    + (Array.isArray(d.in_mhz) ? ` (${d.in_mhz.join('/')})`
+  const pllInLim = (d, pll) => `input ${f(pll.in)} MHz`
+    + (Array.isArray(d.in_mhz) ? ` · valid references: ${clockReferences(c, d, pll).join(', ') || 'none'} MHz`
       : d.in_min_mhz !== undefined || d.in_max_mhz !== undefined ? ` (${d.in_min_mhz ?? 0}\u2013${d.in_max_mhz ?? '\u221e'})` : '');
   if (c.pll) node('PLL', COL.pll, {
     title: 'PLL',
@@ -56894,7 +56925,7 @@ function clockGraph(c, k, r) {
         `<option value="${d}"${String(d) === String(k.pllPre) ? ' selected' : ''}>${d}</option>`).join('') + '</select></div>' : '') +
       `<div class="mul"><span>\u00d7</span><select id="ck-pllmul" aria-label="PLL multiplier">` + sel.pllMul.map(m =>
         `<option value="${m}"${String(m) === String(k.pllMul) ? ' selected' : ''}>${m}</option>`).join('') + '</select></div>',
-    val: r.PLLCLK, unit: 'MHz PLLCLK', lim: pllInLim(c.pll, r.pllIn), over: r.over.includes('PLL'),
+    val: r.PLLCLK, unit: 'MHz PLLCLK', lim: pllInLim(c.pll, r.plls.PLL), over: r.over.includes('PLL'),
   });
   // Every PLL that is not the SYS one. `outNode` maps an OUTPUT name (PLLCLK,
   // USBHS_PLL_CLK) to the node that produces it, which is what a tap's mux, another
@@ -56910,8 +56941,7 @@ function clockGraph(c, k, r) {
       title: p.label,
       body: pllSel(p.id, p),
       val: rp.out, unit: 'MHz ' + p.output,
-      lim: p.fixed ? `fixed ${f(rp.out)} MHz output` + (Array.isArray((c.plls[p.id] || {}).in_mhz) ? `, ${pllInLim(c.plls[p.id], rp.in)}` : '')
-        : pllInLim(c.plls[p.id] || {}, rp.in),
+      lim: (p.fixed ? `fixed ${f(rp.out)} MHz output, ` : '') + pllInLim(c.plls[p.id], rp),
       over: r.over.includes(p.id),
     });
   }
@@ -57006,7 +57036,13 @@ function clockGraph(c, k, r) {
   // Which nodes actually carry a clock right now. This used to be recomputed here from
   // M.clock, so the tree could contradict the frequencies printed inside it; it is
   // clockCalc().feeding now, and dimming is purely how a non-feeding branch LOOKS.
-  for (const n of nodes) n.off = !lit(n.id);
+  for (const n of nodes) {
+    n.off = !lit(n.id);
+    if (n.over) {
+      const name = n.id.replace(/^(pre|pll):/, '');
+      n.reason = r.over.includes(name) ? clockIssueReason(c, r, name) : ltdcOutputIssue(r)?.text;
+    }
+  }
 
   if (c.pll) sel.pllIn.forEach(i2 => edge(baseNodeOf(i2.source), 'PLL', lit('PLL') && k.pllIn === i2.index));
   for (const p of pllRows) {
@@ -57025,6 +57061,29 @@ function clockGraph(c, k, r) {
 }
 
 // ---- 2. paint the boxes ----------------------------------------------------
+function clockOverview(c, r, nodes) {
+  const root = firstPre(c), hk = hclkTap(c);
+  const values = [['SYSCLK', r.SYSCLK]];
+  if (root && root !== hk) values.push([root, r[root]]);
+  values.push(['HCLK', r.HCLK]);
+  const targets = nodes.filter(n => n.tgt);
+  const issues = nodes.filter(n => n.over);
+  return `<div class="ck-overview" role="group" aria-label="Clock overview">`
+    + `<output aria-live="polite">${values.map(([name, mhz]) => `<span>${esc(name)} <b>${clockFmt(mhz)} MHz</b></span>`).join(' ')}</output>`
+    + (targets.length ? `<select id="ck-solve" aria-label="Solve for a target frequency or preset"><option value="">Solve / presets…</option>`
+      + targets.map(n => {
+        const max = c.prescalers[n.tgt].max_mhz;
+        const label = n.tgt === hk ? 'HCLK' : n.tgt;
+        return `<option value="${attr(n.tgt)}">Set ${esc(label)} target…</option>`
+          + (max ? `<option value="max:${attr(n.tgt)}" data-max="${max}">Target ${esc(label)} max · ${max} MHz</option>` : '');
+      }).join('') + '</select>' : '')
+    + `<button class="pfix" type="button" id="ck-compact" aria-pressed="${!!U.ckCompact}" title="Tighten spacing and show only active connections">Compact paths</button>`
+    + `<button class="pfix" type="button" id="ck-reset" title="Restore clock defaults only. Undo to restore your settings.">Reset clocks</button>`
+    + (issues.length ? `<select id="ck-issues" aria-label="Jump to a clock issue"><option value="">⚠ ${issues.length} clock issue${issues.length === 1 ? '' : 's'}</option>`
+      + issues.map(n => `<option value="${attr(n.id)}">${esc(n.title)} · ${esc(n.reason)}</option>`).join('') + '</select>' : '')
+    + '</div>';
+}
+
 function clockHtml(c, r, nodes) {
   const f = clockFmt;
   const tree = nodes.filter(n => !n.grid), grid = nodes.filter(n => n.grid);
@@ -57047,22 +57106,16 @@ function clockHtml(c, r, nodes) {
       : `<div class="val">${f(n.val)}<small>${esc(n.unit || '')}</small></div>`)
     + tnote(n)
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
-    + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '') + '</div>';
-  let h = `<div class="cnote">This tree is drawn from the MCU file's <b>clock:</b> block \u2014 no part-specific UI. `
-    + `Change any selector and every frequency recomputes.</div>`
-    + `<div class="clegend"><span><i></i>active path</span><span><i class="dim"></i>not feeding SYSCLK</span>`
+    + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
+    + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
+  let h = clockOverview(c, r, nodes)
+    + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
     + tree.map(n => card(n, true)).join('')
     + `</div></div>`;
   if (grid.length) h += `<h4 class="cgridhead">Peripheral kernel clocks</h4><div class="cgrid">${grid.map(n => card(n)).join('')}</div>`;
   if (r.over.length) {
-    // `over` is everything out of specification; `under` is the subset that is too SLOW.
-    // Saying which way it is wrong is the difference between a warning the user can act
-    // on and one they have to go and re-derive from the limit line.
-    const under = new Set(r.under || []);
-    const why = n => under.has(n) ? 'below minimum'
-      : (((c.prescalers || {})[n] || (c.plls || {})[n] || {}).target_mhz ? 'off target' : 'above maximum');
     // One button per distinct change: one divider often clears several entries at once.
     // A fault no single dial clears gets a search over two, run on click: it can take
     // half a second on a big tree. A search that found nothing hides its button until
@@ -57074,7 +57127,7 @@ function clockHtml(c, r, nodes) {
       if (f) { if (!fixes.has(f.label)) fixes.set(f.label, [n, '']); }
       else if (!(U.ckNoFix && U.ckNoFix.names.includes(n))) fixes.set(`Search two dials for ${n}`, [n, '2']);
     }
-    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${why(n)})`).join(', '))}`
+    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${clockIssueReason(c, r, n)})`).join(', '))}`
       + [...fixes].map(([label, [n, two]]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}"${two ? ' data-two' : ''}>${esc(label)}</button>`).join('')
       + `</div>`;
   }
@@ -57115,7 +57168,7 @@ function clockLayout(wrap, { nodes, edges, byId }) {
   const tree = nodes.filter(n => !n.grid);
   const box = {};
   wrap.querySelectorAll('.cnode').forEach(d => box[d.dataset.id] = d);
-  const GAPY = 16, PAD = 4;
+  const GAPY = U.ckCompact ? 6 : 16, PAD = 4;
   const cols = [...new Set(tree.map(n => n.col))].sort((a, b) => a - b);
 
   // Fit the tree to the panel before anything is measured. Room comes from the scroll
@@ -57124,7 +57177,7 @@ function clockLayout(wrap, { nodes, edges, byId }) {
   // and stop at a floor rather than shrink a box past the point where its own <select>
   // and its "min 16, max 48 MHz" line are readable. Under that floor .ctreescroll
   // scrolls — which is visible and reversible, unlike painting past the window edge.
-  const GAPX_MAX = 56, GAPX_MIN = 20, SCALE_MIN = 0.74;
+  const GAPX_MAX = U.ckCompact ? 24 : 56, GAPX_MIN = 20, SCALE_MIN = 0.74;
   const scroller = wrap.parentElement;
   const room = (scroller && scroller.clientWidth ? scroller.clientWidth : el.clientWidth) - 2 * PAD;
   const baseW = cols.reduce((a, col) => a + Math.max(...tree.filter(n => n.col === col).map(n => n.w)), 0);
@@ -57209,6 +57262,7 @@ function clockLayout(wrap, { nodes, edges, byId }) {
   sv.setAttribute('width', totalW); sv.setAttribute('height', totalH);
   const seen = {};
   sv.innerHTML = edges.map(e => {
+    if (U.ckCompact && !e.active) return '';
     const a = byId[e.from], b = byId[e.to];
     if (!a || !b || a.x === undefined || b.x === undefined) return '';
     const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x - 8, y2 = b.y + b.h / 2;
@@ -57312,7 +57366,36 @@ function clockSolve(name, mhz) {
   }
   clockApply(res.patch, { name, want: mhz, got: res.got[name], exact: res.exact, changes: res.changes });
 }
+
+function clockReveal(id) {
+  const node = [...document.querySelectorAll('#clock .cnode')].find(n =>
+    n.dataset.id === id || n.dataset.id.replace(/^(pre|pll|drv):/, '') === id);
+  if (!node) return;
+  node.scrollIntoView({ block: 'center', inline: 'nearest' });
+  if (!node.hasAttribute('tabindex')) node.tabIndex = -1;
+  node.focus({ preventScroll: true });
+  node.classList.add('flash');
+  node.addEventListener('animationend', () => node.classList.remove('flash'), { once: true });
+  return node;
+}
+
 document.getElementById('clock').addEventListener('click', e => {
+  if (e.target.id === 'ck-compact') {
+    U.ckCompact = !U.ckCompact;
+    renderClock();
+    document.getElementById('ck-compact').focus({ preventScroll: true });
+    return;
+  }
+  if (e.target.id === 'ck-reset') {
+    // defaultClock includes placeholders even for parts without a PLL or HSE.
+    // Submit only real controls to setClock in one undoable transaction.
+    const defaults = defaultClock(M.clock);
+    if (!M.clock.pll) { delete defaults.pllIn; delete defaults.pllMul; }
+    if (!M.clock.sources.HSE) delete defaults.hse;
+    for (const key of Object.keys(defaults.pre)) if (defaults.pre[key] === undefined) delete defaults.pre[key];
+    clockApply(defaults);
+    return;
+  }
   const f = e.target.closest && e.target.closest('button[data-ckfix]');
   if (f) {
     const n = f.dataset.ckfix, fix = clockFix(n, M, S, 'two' in f.dataset);
@@ -57352,7 +57435,15 @@ document.getElementById('clock').addEventListener('scroll', () => { if (U.ckSrc)
 document.getElementById('clock').addEventListener('change', e => {
   const t = e.target;
   if (!t || !t.tagName) return;
-  if (t.id === 'ck-sys') clockApply({ sys: t.value });
+  if (t.id === 'ck-issues' && t.value) {
+    clockReveal(t.value);
+    t.selectedIndex = 0;
+  } else if (t.id === 'ck-solve' && t.value) {
+    const name = t.value, max = t.selectedOptions[0].dataset.max;
+    t.selectedIndex = 0;
+    if (max) clockSolve(name.slice(4), Number(max));
+    else clockReveal('pre:' + name)?.querySelector('button[data-target]')?.click();
+  } else if (t.id === 'ck-sys') clockApply({ sys: t.value });
   else if (t.id === 'ck-pllin') clockApply({ pllIn: +t.value });
   else if (t.id === 'ck-pllmul') clockApply({ pllMul: +t.value });
   else if (t.id === 'ck-pllpre') clockApply({ pllPre: +t.value });
@@ -59532,9 +59623,15 @@ function updateReadiness() {
   if (M.clock) {
     const r = clockCalc();
     for (const name of new Set(r.over)) {
-      if (extra.some(i => i.view === 'clock' && i.text.includes(name))) continue;
-      extra.push({ severity: 'warning', text: `${name}: out of specification. Check the clock sources and dividers.`,
-        owners: ['RCC'], view: 'clock' });
+      const reason = clockIssueReason(M.clock, r, name);
+      const issue = extra.find(i => i.view === 'clock' && i.text.includes(name));
+      if (issue) {
+        issue.node = name;
+        issue.text += `: ${reason}`;
+      } else {
+        extra.push({ severity: 'warning', text: `${name}: ${reason}`,
+          owners: ['RCC'], view: 'clock', node: name });
+      }
     }
   }
   for (const text of PROJECT.warnings || []) extra.push({ severity: 'warning', text: `Import: ${text}`, owners: [] });
