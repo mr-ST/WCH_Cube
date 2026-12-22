@@ -31,7 +31,7 @@ const TREE = { sort: 'cat', filter: 'all', focus: null, rows: [] };
 const isEnabledPeriph = pid => pid === 'GPIO' ? Object.keys(S.manual).length > 0
   // NVIC has no on/off of its own: it is "enabled" while something that owns a vector is.
   : pid === 'NVIC' ? ((M.nvic || {}).vectors || []).some(v => v.peripheral && isEnabledPeriph(v.peripheral))
-    : !!(E.status[pid] && E.status[pid] !== 'na');
+    : (typeof isEnabled === 'function' ? isEnabled(pid) : !!(E.status[pid] && E.status[pid] !== 'na'));
 // "MOSI" should find SPI1, not nothing.
 function periphHasSignal(pid, q) {
   const P = M.peripherals[pid];
@@ -157,7 +157,7 @@ function renderTree() {
       : pid === 'NVIC' ? (isEnabledPeriph('NVIC') ? 'ok' : '') : E.status[pid];
     const cn = conf[pid] || 0, rn = res[pid] || 0;
     const cnTxt = cn ? `${cn} pin conflict${cn > 1 ? 's' : ''}` : '';
-    const rnTxt = rn ? `${rn} shared-resource issue${rn > 1 ? 's' : ''}` : '';
+    const rnTxt = rn ? `${rn} configuration issue${rn > 1 ? 's' : ''}` : '';
     // `SDIO` alone is three letters of abbreviation. The full name comes from the
     // glossary, or from the MCU file when it overrides it, and goes in the tooltip AND
     // the accessible name - a screen reader reading "S D I O" has the same problem a
@@ -197,7 +197,7 @@ function renderTree() {
     const ccnt = items.reduce((n, p) => n + (conf[p] || 0), 0);
     const rcnt = items.reduce((n, p) => n + (res[p] || 0), 0);
     const cbadge = (ccnt ? ` <span class="cnt" title="pin conflicts">${ccnt}</span>` : '')
-      + (rcnt ? ` <span class="cnt res" title="shared-resource issues">${rcnt}</span>` : '');
+      + (rcnt ? ` <span class="cnt res" title="configuration issues">${rcnt}</span>` : '');
     const catTi = ('cat:' + c === activeKey) ? '0' : '-1';
     h += `<div class="cat${collapsed.has(c) && !q ? ' collapsed' : ''}"><button data-cat="${c}" tabindex="${catTi}"><span>${c}${cbadge}</span></button><div class="items">`;
     for (const pid of items) h += itemHtml(pid);

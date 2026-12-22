@@ -239,6 +239,7 @@ export function validateParam(def, value, where) {
     if (!hit) throw new Error(`${at}: "${value}" is not one of ${opts.map(o => String(o.name)).join(', ')}`);
     return String(hit.name);
   }
+  if (typeof value === 'string' && value.trim() === '') throw new Error(`${at}: enter a value`);
   const n = toNumber(value);
   if (!Number.isFinite(n)) throw new Error(`${at}: "${value}" is not a number`);
   if (def.type === 'int' && !Number.isInteger(n)) throw new Error(`${at}: ${n} must be a whole number`);

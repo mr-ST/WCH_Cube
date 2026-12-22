@@ -33,6 +33,7 @@ function updateReadiness() {
   const files = (snapshots.current || []).filter(f => /\.[ch]$/.test(f.path));
   for (const c of cComplaints(Object.fromEntries(files.map(f => [f.path, f.text])))) {
     const clock = c.text.startsWith('WCHCube RCC:');
+    if (E.conflictList.length && /^WCHCube: \d+ unresolved pin conflict/.test(c.text)) continue;
     if (E.resourceIssues.some(i => c.text.includes(i.text))) continue;
     extra.push({ severity: c.kind === 'error' ? 'conflict' : 'warning',
       text: `${c.text} (${c.file}:${c.line})`, owners: clock ? ['RCC'] : [],
