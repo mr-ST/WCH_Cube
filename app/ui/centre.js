@@ -280,12 +280,22 @@ function periphIntro(pid) {
         + `</button>`);
   }
   const clkHtml = pills.length ? `<div class="pi-clk">${pills.join('')}</div>` : '';
+  let notesHtml = '';
+  if (notes) {
+    if (notes.length > 220) {
+      const cut = notes.lastIndexOf(' ', 200);
+      const preview = notes.slice(0, cut > 120 ? cut : 200).trimEnd();
+      notesHtml = `<details class="pi-notes pi-notes-more"><summary>${esc(preview)}\u2026 <span class="pi-more-lbl">More</span></summary><div class="pi-notes-full">${esc(notes)}</div></details>`;
+    } else {
+      notesHtml = `<div class="pi-notes">${esc(notes)}</div>`;
+    }
+  }
   return `<div class="periphintro">`
     + (n.title ? `<div class="pi-name">${esc(n.title)}</div>` : '')
     + (bits.length ? `<div class="pi-cat">${esc(bits.join(' \u00b7 '))}</div>` : '')
     + clkHtml
     + (n.what ? `<div class="pi-what">${esc(n.what)}</div>` : '')
-    + (notes ? `<div class="pi-notes">${esc(notes)}</div>` : '')
+    + notesHtml
     + `</div>`;
 }
 

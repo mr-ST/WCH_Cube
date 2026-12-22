@@ -644,6 +644,11 @@
     letter-spacing:.04em;margin-top:1px}
   .periphintro .pi-what{margin-top:4px;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
   .periphintro .pi-notes{margin-top:4px;font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+  .periphintro .pi-notes-more summary{cursor:pointer;list-style:none}
+  .periphintro .pi-notes-more summary::-webkit-details-marker{display:none}
+  .periphintro .pi-notes-more .pi-more-lbl{color:var(--acc);font-weight:600;white-space:nowrap}
+  .periphintro .pi-notes-more[open] summary{display:none}
+  .periphintro .pi-notes-full{margin-top:2px}
   .periphintro .pi-clk{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
   .periphintro .pi-clkbtn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text);
     border-radius:3px;padding:2px 7px;font-size:11.5px;line-height:1.4;text-align:left;max-width:100%;overflow-wrap:anywhere}

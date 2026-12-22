@@ -71,3 +71,25 @@ test('pinout lock blocks direct edits and resets until a new project is opened',
     assert.empty(a.problems());
   } finally { a.close(); }
 });
+
+test('opening pin picker hides hover card and long peripheral notes collapse', () => {
+  const a = boot();
+  try {
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    const pad = a.document.querySelector('#svg .pin[data-pin="PB9"]');
+    a.ev(`showPinHover(document.querySelector('#svg .pin[data-pin="PB9"]'), { clientX: 100, clientY: 100 })`);
+    assert.equal(a.document.getElementById('pinhover').hidden, false, 'setup: hover card should be visible');
+    a.clickPin('PB9');
+    assert.ok(a.picker(), 'picker should open');
+    assert.equal(a.document.getElementById('pinhover').hidden, true, 'openPicker must hide #pinhover');
+    a.ev(`showPinHover(document.querySelector('#svg .pin[data-pin="PB9"]'), { clientX: 100, clientY: 100 })`);
+    assert.equal(a.document.getElementById('pinhover').hidden, true, 'hover card must stay hidden while picker is open');
+
+    a.ev("S.sel = 'FMC'; renderAll()");
+    const details = a.document.querySelector('#mode .pi-notes-more');
+    assert.ok(details && !details.open, 'long FMC notes should collapse by default');
+    assert.notOk(/AGENT-\d|BOARD\.md|TASKS\.md|this cycle/i.test(details.textContent),
+      'user-facing notes must not contain internal agent/tracker references');
+    assert.empty(a.problems());
+  } finally { a.close(); }
+});
