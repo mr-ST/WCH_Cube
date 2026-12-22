@@ -52,6 +52,16 @@ MARK_START = "\n  # " + "=" * 73 + "\n  #  Everything below this line was GENERA
 # package being drawn, so an option nothing bonds is not a default anywhere.
 BONDED: dict[str, set[str]] = {}
 
+# Projects store only explicit moves. Keep valid DS 1.8 defaults ahead of
+# newly available pads unless the old choice causes a collision.
+PREVIOUS_DEFAULTS = {
+    "LPTIM2_CH2": ("PD11",),
+    "QSPI2_SIOX2": ("PA0",),
+    "QSPI2_SIOX3": ("PA1",),
+    "USART8_RTS": ("PF8",),
+    "FMC_RAS_N": ("PC15", "PF11", "PF3"),
+}
+
 
 def _claim_groups(pid: str, sigs: dict) -> list[set[str]]:
     """The signal sets that are ever claimed AT ONCE, from the peripheral's own settings.
@@ -138,6 +148,7 @@ def order_defaults(merged: dict[str, dict[str, list]]) -> int:
             opts = list(sigs[sig])
             if len(opts) > 1:
                 pos = {e[0]: i for i, e in enumerate(opts)}
+                previous = PREVIOUS_DEFAULTS.get(sig, ())
 
                 def rank(e):
                     pin = e[0]
@@ -146,7 +157,8 @@ def order_defaults(merged: dict[str, dict[str, list]]) -> int:
                     also = sum(1 for pk, bond in BONDED.items()
                                if pin in bond and pin in wide[pk])
                     width = sum(1 for pk, bond in BONDED.items() if pin in bond)
-                    return (clash, also, -width, pos[pin])
+                    priority = previous.index(pin) if pin in previous else len(previous)
+                    return (clash, priority, also, -width, pos[pin])
 
                 opts.sort(key=rank)
                 sigs[sig] = opts
@@ -227,11 +239,8 @@ def _repair(sigs: dict, groups: list, members: dict, seed: set, rounds: int = 6)
 def af_map() -> dict[str, dict[str, list[tuple[str, int, str | None]]]]:
     """{peripheral: {signal: [(pin, af, note), ...]}} from the AF parser, via its JSON.
 
-    The note is None except where one pin carries two AF codes for the same signal, which
-    happens exactly once on this part (`QSPI2_SIO0` is reachable on PF8 through AF4 *and*
-    AF8 - DS Table 2-1-1 lists both on one row). Both are legal; `signal_pins:` is keyed
-    by pin, so the second entry would be dead, and the note is how the alternative
-    survives in the data instead of being dropped.
+    Preserve extra AF codes in notes if a pin appears twice for the same signal.
+    DS 1.9 removed the second QSPI2_SIO0 code on PF8 present in 1.8.
     """
     out = pathlib.Path(os.environ.get("TEMP", "/tmp")) / "h417_af.json"
     subprocess.run([sys.executable, str(PINS), "--json", str(out)], check=True,
@@ -325,12 +334,6 @@ NOT_A_PERIPHERAL: set[str] = set()
 # typo and not a second signal. Keyed by the parsed name, applied before grouping.
 SIGNAL_FIX = {
     "SDRAM_CS_NO": "SDRAM_CS_N0",
-    # PC6 is the I2S master clock. Table 2-1-1 writes it `SPI2_MCK(AF5)` and Table 2-2-8
-    # writes it `I2S2_MCK PC6(AF5), PB5(AF8)` - one pad, two spellings, and SPI has no
-    # master-clock output at all (RM ch.23: MCK belongs to the I2S mode of the block). Left
-    # as parsed it created a signal `SPI2_MCK` that no SPI2 setting claims, and left I2S2's
-    # MCK a one-pin signal where the datasheet gives it two.
-    "SPI2_MCK": "I2S2_MCK",
 }
 
 # Which tree section each peripheral appears under. Matches the categories the other four

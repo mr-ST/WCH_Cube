@@ -1227,25 +1227,25 @@ packages:
 </script>
 <script type="text/x-yaml" id="yaml-mcu-CH32H417" data-file="data/mcus/CH32H417.yaml">
 # =============================================================================
-#  CH32H417 - extracted from CH32H417/H416/H415 Datasheet V1.8 (DS), CH32H417
-#  Reference Manual V1.7 (RM) and the EVT package, all under data/sources/H417/.
+#  CH32H417 - extracted from CH32H417/H416/H415 Datasheet V1.9 (DS), CH32H417
+#  Reference Manual V1.8 (RM) and the EVT package, all under data/sources/H417/.
+#  Legacy line citations refer to the 51000f5 snapshot; see CH32H417.notes.md.
 #
 #  THIS IS THE FIRST AF-MUXED PART IN THE REPO, and it is why `signal_pins:` and
 #  `codegen.remap.style: af` exist. Every other part here moves a whole peripheral's
 #  pins with ONE register field (CH32V003/V005/V006) or ONE macro call (CH32X035).
 #  This one gives every PIN four bits in `GPIOx_AFRL`/`AFRH` - `AFRy[3:0]` = AF0..AF15,
 #  RM 9.3.2.2, applied by `GPIO_PinAFConfig` - so each signal picks its pin ALONE.
-#  A `remaps:` list cannot express that: 70 % of this part's 418 signals reach more
-#  than one pin, and enumerating the legal combinations would need 8.5e20 entries.
+#  A `remaps:` list would need to enumerate combinations of independent pin choices.
 #  `python tools/extract_h417_pins.py --audit` prints the measurement.
 #
 #  The `packages:`, `pins:` and `signal_pins:` blocks below are EMITTED by
 #  `tools/extract_h417_pins.py --yaml`, not transcribed. 284 package assignments and
-#  950 pin-AF pairs cannot be hand-copied without an error, and an error here is
+#  over 950 pin-AF pairs cannot be hand-copied without an error, and an error here is
 #  invisible: a wrong AF code compiles and the pin carries the wrong function.
 #  Re-emit and diff after any change to the datasheet.
 #
-#  SCOPE. This part has ~47 peripheral families and a 68,330-line reference manual.
+#  SCOPE. This part has ~47 peripheral families and a 1,031-page reference manual.
 #  Twelve connectivity and timer peripherals are modelled here - enough to exercise
 #  the mechanism on real silicon across five ports and AF codes 1..14. Everything
 #  else is listed as absent-by-omission in data/mcus/CH32H417.notes.md rather than
@@ -1267,12 +1267,7 @@ mcu:
   vdd_v: [3.0, 3.6]
   max_sysclk_mhz: 400
   default_package: QFN128
-  # DS p.1 model table for the resources; DS ch.4 ordering table and DS Table 2-1-1
-  # for the part numbers. THE TWO DISAGREE about which family MEU6 and WEU6 belong to
-  # - the model table calls them CH32H416 - and the disagreement is 3 sources to 1:
-  # Table 2-1-1 is titled "CH32H417 Pin definitions" with columns H417WEU6/MEU6/QEU6,
-  # ch.4 names them CH32H417MEU6/WEU6, and PlatformIO ships genericCH32H417{Q,M,W}EU6.
-  # Recorded in full in the notes; AGENT-1 owns the final call.
+  # DS 1.9 resource table, Table 2-1-1 and ordering table agree on all three variants.
   #
   # io_count is the model table's own "GPIO port number" row, and all three match the
   # extracted pin tables exactly (95 / 65 / 50) - which is what caught a parser bug in
@@ -1280,9 +1275,9 @@ mcu:
   variants:
     CH32H417QEU6: { package: QFN128, flash_kb: 960, sram_kb: 896, temp: 85, io_count: 95, pio_board: genericCH32H417QEU6 }
     CH32H417MEU6: { package: QFN88,  flash_kb: 960, sram_kb: 896, temp: 85, io_count: 65, pio_board: genericCH32H417MEU6,
-                    notes: "DS p.1 calls this CH32H416MEU6; DS Table 2-1-1, DS ch.4 and PlatformIO all call it CH32H417. Unresolved - see the notes file." }
+                    notes: "No SDIO; QSPI2 only (DS 1.9 resource table)." }
     CH32H417WEU6: { package: QFN68,  flash_kb: 960, sram_kb: 896, temp: 85, io_count: 50, pio_board: genericCH32H417WEU6,
-                    notes: "Same naming disagreement as MEU6. No SDIO, no USBFS and one QSPI on this package (DS p.1 resource table)." }
+                    notes: "No SDIO or USBFS; QSPI2 only (DS 1.9 resource table)." }
 
 # -----------------------------------------------------------------------------
 # DS Table 2-1-1, three package columns. EMITTED - see the header.
@@ -7113,7 +7108,7 @@ peripherals:
       A23: [{ pin: PE2, af: 12 }, { pin: PB14, af: 0 }]
       A24: [{ pin: PE1, af: 12 }]
       A25: [{ pin: PD2, af: 11 }]
-      A3: [{ pin: PE14, af: 14 }, { pin: PE0, af: 0 }, { pin: PB8, af: 12 }]
+      A3: [{ pin: PE14, af: 15 }, { pin: PE0, af: 0 }, { pin: PB8, af: 12 }]
       A4: [{ pin: PE15, af: 15 }, { pin: PB9, af: 12 }, { pin: PE1, af: 0 }]
       A5: [{ pin: PB6, af: 1 }, { pin: PC13, af: 12 }, { pin: PB10, af: 0 }]
       A6: [{ pin: PA10, af: 10 }, { pin: PB11, af: 0 }]
@@ -7123,8 +7118,8 @@ peripherals:
       BA0: [{ pin: PB1, af: 7 }, { pin: PB14, af: 12 }]
       BA1: [{ pin: PE10, af: 15 }, { pin: PB15, af: 12 }, { pin: PA13, af: 3 }]
       CAS_N: [{ pin: PC0, af: 15 }, { pin: PF12, af: 12 }]
-      CKE0: [{ pin: PC5, af: 12 }, { pin: PE5, af: 9 }, { pin: PC3, af: 12 }, { pin: PF3, af: 4 }]
-      CKE1: [{ pin: PC14, af: 9 }, { pin: PB5, af: 12 }, { pin: PE6, af: 7 }, { pin: PF4, af: 4 }]
+      CKE0: [{ pin: PC5, af: 12 }, { pin: PC3, af: 12 }, { pin: PF3, af: 4 }, { pin: PB8, af: 3 }]
+      CKE1: [{ pin: PC14, af: 9 }, { pin: PB5, af: 12 }, { pin: PF4, af: 4 }, { pin: PB9, af: 3 }]
       CLK: [{ pin: PF2, af: 12 }, { pin: PD3, af: 12 }, { pin: PE2, af: 9 }, { pin: PF14, af: 1 }]
       CS_N0: [{ pin: PC4, af: 12 }, { pin: PD6, af: 3 }, { pin: PE3, af: 9 }, { pin: PC2, af: 12 }]
       CS_N1: [{ pin: PF0, af: 4 }, { pin: PB6, af: 12 }, { pin: PE4, af: 9 }, { pin: PD7, af: 3 }]
@@ -7162,7 +7157,7 @@ peripherals:
       D9: [{ pin: PC9, af: 0 }, { pin: PE12, af: 12 }, { pin: PC7, af: 4 }]
       DQM0: [{ pin: PC2, af: 15 }, { pin: PC12, af: 0 }]
       DQM1: [{ pin: PE3, af: 1 }, { pin: PC11, af: 0 }, { pin: PC3, af: 15 }]
-      DQM2: [{ pin: PA6, af: 6 }, { pin: PA0, af: 15 }, { pin: PC10, af: 0 }, { pin: PB9, af: 3 }]
+      DQM2: [{ pin: PA6, af: 6 }, { pin: PA0, af: 15 }, { pin: PE6, af: 7 }, { pin: PC10, af: 0 }, { pin: PC11, af: 1 }]
       DQM3: [{ pin: PA8, af: 6 }, { pin: PA15, af: 0 }, { pin: PB0, af: 7 }]
       INT2: [{ pin: PF1, af: 12 }]
       NADV: [{ pin: PF14, af: 12 }, { pin: PB7, af: 12 }]
@@ -8877,7 +8872,7 @@ peripherals:
           - { name: "External clock", signals: [ETR] }
     signal_pins:
       CH1: [{ pin: PB10, af: 3 }, { pin: PD12, af: 3 }]
-      CH2: [{ pin: PD11, af: 3 }]
+      CH2: [{ pin: PD11, af: 3 }, { pin: PB12, af: 13 }]
       ETR: [{ pin: PB11, af: 3 }, { pin: PD10, af: 4 }]
       OC: [{ pin: PB13, af: 3 }]
     params:
@@ -9170,7 +9165,7 @@ peripherals:
       B5: [{ pin: PD5, af: 14 }, { pin: PF14, af: 15 }, { pin: PA3, af: 14 }, { pin: PB5, af: 3 }]
       B6: [{ pin: PA14, af: 14 }, { pin: PA15, af: 14 }, { pin: PB8, af: 14 }]
       B7: [{ pin: PD2, af: 9 }, { pin: PD8, af: 14 }, { pin: PB9, af: 14 }]
-      CLK: [{ pin: PA15, af: 15 }, { pin: PB14, af: 14 }, { pin: PE14, af: 13 }, { pin: PF1, af: 14 }]
+      CLK: [{ pin: PA15, af: 15 }, { pin: PB14, af: 14 }, { pin: PE14, af: 14 }, { pin: PF1, af: 14 }]
       DE: [{ pin: PE13, af: 14 }, { pin: PC12, af: 15 }, { pin: PC5, af: 14 }, { pin: PF10, af: 14 }]
       G0: [{ pin: PB1, af: 14 }, { pin: PB14, af: 6 }, { pin: PE5, af: 14 }]
       G1: [{ pin: PB0, af: 14 }, { pin: PE6, af: 14 }]
@@ -10147,14 +10142,14 @@ peripherals:
       SCK: [{ pin: PF0, af: 5 }, { pin: PE10, af: 7 }, { pin: PF6, af: 4 }]
       SCSN: [{ pin: PF1, af: 5 }, { pin: PE11, af: 7 }, { pin: PF7, af: 4 }]
       SCSXN: [{ pin: PB10, af: 11 }, { pin: PC1, af: 10 }]
-      SIO0: [{ pin: PF2, af: 5 }, { pin: PE12, af: 7 }, { pin: PF8, af: 4, notes: "DS Table 2-1-1 gives this pin AF4 and AF8 for this signal; `signal_pins:` takes one AF code per pin, so AF4 is used and AF8 also work here" }]
+      SIO0: [{ pin: PF2, af: 5 }, { pin: PE12, af: 7 }, { pin: PF8, af: 4 }]
       SIO1: [{ pin: PE13, af: 7 }, { pin: PF9, af: 4 }]
       SIO2: [{ pin: PE14, af: 7 }, { pin: PF10, af: 4 }]
       SIO3: [{ pin: PC0, af: 10 }, { pin: PE15, af: 7 }]
-      SIOX0: [{ pin: PB11, af: 11 }, { pin: PB13, af: 11 }, { pin: PC2, af: 10 }]
-      SIOX1: [{ pin: PB12, af: 11 }, { pin: PB14, af: 11 }, { pin: PC3, af: 10 }]
-      SIOX2: [{ pin: PA0, af: 4 }]
-      SIOX3: [{ pin: PA1, af: 4 }]
+      SIOX0: [{ pin: PB11, af: 11 }, { pin: PC2, af: 10 }]
+      SIOX1: [{ pin: PB12, af: 11 }, { pin: PC3, af: 10 }]
+      SIOX2: [{ pin: PA0, af: 4 }, { pin: PB13, af: 11 }]
+      SIOX3: [{ pin: PA1, af: 4 }, { pin: PB14, af: 11 }]
     params:
       - key: prescaler
         name: Clock prescaler
@@ -15043,8 +15038,8 @@ peripherals:
           - { name: "CTS/RTS", signals: [CTS, RTS] }
     signal_pins:
       CK: [{ pin: PA14, af: 11 }, { pin: PE6, af: 8 }, { pin: PB7, af: 10 }, { pin: PF10, af: 7 }]
-      CTS: [{ pin: PF10, af: 11 }, { pin: PF9, af: 7 }]
-      RTS: [{ pin: PF8, af: 7 }, { pin: PF9, af: 11 }]
+      CTS: [{ pin: PE10, af: 11 }, { pin: PF9, af: 7 }]
+      RTS: [{ pin: PF8, af: 7 }, { pin: PE9, af: 11 }]
       RX: [{ pin: PB3, af: 11 }, { pin: PA8, af: 11 }, { pin: PE7, af: 7 }, { pin: PF6, af: 7 }]
       TX: [{ pin: PA15, af: 11 }, { pin: PB4, af: 11 }, { pin: PE8, af: 7 }, { pin: PF7, af: 7 }]
     # THE WORD LENGTHS ARE NOT THE CH32V00x SET. ch32h417_usart.h:71-75 offers FIVE -

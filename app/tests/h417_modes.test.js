@@ -1,5 +1,29 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 DS 1.9 corrects AF codes without moving valid board defaults', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  assert.equal(e.signalAf('LTDC', 'CLK', 'PE14'), 14);
+  assert.equal(e.signalAf('FMC', 'A3', 'PE14'), 15);
+  assert.equal(e.signalAf('FMC', 'DQM2', 'PC11'), 1);
+  assert.equal(e.signalAf('FMC', 'DQM2', 'PE6'), 7);
+  assert.equal(e.signalAf('FMC', 'DQM2', 'PB9'), null);
+  assert.equal(e.defaultSignalPin('USART8', 'RTS'), 'PF8');
+  assert.equal(e.defaultSignalPin('USART8', 'CTS'), 'PE10');
+  assert.equal(e.defaultSignalPin('QSPI2', 'SIOX2'), 'PA0');
+  assert.equal(e.defaultSignalPin('QSPI2', 'SIOX3'), 'PA1');
+  e.setPackage('QFN88');
+  assert.equal(e.defaultSignalPin('FMC', 'RAS_N'), 'PF3');
+  assert.equal(e.signalAf('FMC', 'CKE0', 'PE5'), null);
+  assert.equal(e.signalAf('FMC', 'CKE1', 'PE6'), null);
+  e.setPackage('QFN68');
+  assert.equal(e.defaultSignalPin('LPTIM2', 'CH2'), 'PD11');
+  assert.equal(e.signalAf('LPTIM2', 'CH2', 'PB12'), 13);
+  for (const [pin, oldSignal, newSignal] of [['PB13', 'SIOX0', 'SIOX2'], ['PB14', 'SIOX1', 'SIOX3']]) {
+    assert.equal(e.signalAf('QSPI2', oldSignal, pin), null);
+    assert.equal(e.signalAf('QSPI2', newSignal, pin), 11);
+  }
+});
+
 test('H417 DFSDM filters share an input without coupling filter and channel indices', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setSetting('DFSDM', 'Channel 0', 'External clock');

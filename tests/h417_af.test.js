@@ -44,14 +44,9 @@ const MCU = path.join(ROOT, 'data', 'mcus', 'CH32H417.yaml');
  */
 const INVENTED = [
   'LTDC_B4 PA15 AF10',
-  'LTDC_CLK PE14 AF13',
   'QSPI1_SIOX3 PF5 AF9',
-  'QSPI2_SIOX0 PB13 AF11',
-  'QSPI2_SIOX1 PB14 AF11',
   'SAI_SD_A PC1 AF7',
   'SDIO_D1 PB15 AF9',
-  'USART8_CTS PF10 AF11',
-  'USART8_RTS PF9 AF11',
 ];
 const GAPS = [
   // 'I2S2_MCK PC6 AF5' was here until 2026-09-12. It was a GAP - the peripheral-first
@@ -59,20 +54,14 @@ const GAPS = [
   // now routes I2S2_MCK to PC6 with af: 5, verified against the data rather than against
   // this list. A line leaving GAPS is the good direction and it has to be recorded, because
   // the alternative is the audit staying red until somebody assumes it is noise.
-  'LPTIM2_CH2 PB12 AF13',
-  'LTDC_CLK PE14 AF14',
-  'QSPI2_SIOX2 PB13 AF11',
-  'QSPI2_SIOX3 PB14 AF11',
   'SAI_SD_A PC1 AF6',
-  'USART8_CTS PE10 AF11',
-  'USART8_RTS PE9 AF11',
 ];
 
-function runAudit() {
+function runAudit(tool = TOOL, ...args) {
   const tried = [];
   for (const exe of ['python', 'python3']) {
     tried.push(exe);
-    const res = spawnSync(exe, [TOOL], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    const res = spawnSync(exe, [tool, ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
     if (!res.error) return { ...res, out: ((res.stdout || '') + (res.stderr || '')) };
   }
   return { missing: true, tried };
@@ -101,6 +90,13 @@ function section(out, heading) {
   return got.sort();
 }
 
+test('both DMA muxes, EXTI lines and startup vectors match the H417 sources', () => {
+  const res = runAudit(path.join(ROOT, 'tools', 'extract_h417_setup.py'), '--audit');
+  if (res.missing) skip('no python interpreter on PATH');
+  assert.equal(res.status, 0, res.out);
+  assert.ok(res.out.includes('115 DMA requests, 27 EXTI lines'), res.out);
+});
+
 test('the AF map still matches the DS\'s second reading, difference for difference', () => {
   if (!fs.existsSync(TOOL)) skip(`${path.relative(ROOT, TOOL)} does not exist`);
   if (!fs.existsSync(DS)) skip('the CH32H417 datasheet is not in data/sources/ — nothing to compare');
@@ -119,12 +115,9 @@ test('the AF map still matches the DS\'s second reading, difference for differen
   assert.ok(invented && gaps,
     `could not read the difference lists out of the audit — its output format moved:\n${res.out}`);
 
-  // A cross-check that stops finding anything has stopped looking. Both lists being empty
-  // is possible in principle, but the pair `LTDC_CLK PE14` appears in both directions and
-  // cannot vanish without the DS changing, so its absence means the parse broke.
-  assert.ok(invented.includes('LTDC_CLK PE14 AF13'),
-    'the audit no longer sees the LTDC_CLK/PE14 disagreement, which is in the datasheet '
-    + 'itself. Either the datasheet changed or the parser stopped reading it');
+  // DS 1.9 resolves LTDC_CLK on PE14, but its two readings still disagree on PC1.
+  assert.ok(invented.includes('SAI_SD_A PC1 AF7') && gaps.includes('SAI_SD_A PC1 AF6'),
+    'the audit no longer sees both sides of the SAI_SD_A disagreement');
 
   assert.deep(invented, INVENTED.slice().sort(),
     'the set of pairs the MCU file has and the 2-2 tables do not has changed.\n'
