@@ -135,6 +135,7 @@
       <div class="chipbar">
         <button class="ic" id="z-in" title="Zoom in">⊕</button>
         <button class="ic" id="z-fit" title="Fit">⛶</button>
+        <button class="ic" id="z-100" title="Readable pin zoom (1.5×)">1:1</button>
         <button class="ic" id="z-out" title="Zoom out">⊖</button>
         <span class="sep" aria-hidden="true"></span>
         <button class="ic" id="c-rot" title="Rotate the package 90° clockwise">⟳</button>
@@ -191,13 +192,14 @@
     </div>
   </div>
   <section id="dock" aria-label="Project diagnostics">
+    <div id="dock-resize" class="dock-resize" role="separator" aria-orientation="horizontal" aria-label="Resize diagnostics panel" hidden></div>
     <div class="dockbar">
       <button data-panel="problems">Problems</button>
       <button data-panel="output">Output</button>
       <button data-panel="code">Code</button>
       <div id="workspace-status" aria-label="Workspace status"></div>
-      <button id="dock-expand" aria-pressed="false">Maximize</button>
-      <button id="dock-close">Close</button>
+      <button id="dock-expand" aria-pressed="false" hidden>Maximize</button>
+      <button id="dock-close" hidden>Close</button>
     </div>
     <div id="dock-body" hidden>
       <div id="issues-pop" data-content="problems" hidden>
