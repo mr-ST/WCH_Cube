@@ -17277,16 +17277,10 @@ clock:
     # silently: the RM's own `[1:0]` is wrong, its own `[6:4]` is right, both are
     # worth a reader knowing were in tension.
     #
-    # UNLIKE ETH_PLL and SERDES_PLL, this one DOES have a way to tell the silicon
-    # what its reference is (8 REFSEL codes) - but this file still ships ONE
-    # input, HSE, for the same reason USBHS_PLL shipped only HSI: the RESET value
-    # of REFSEL is `010b` = 25 MHz, which is this part's own HSE, and real
-    # firmware never touches the field - `ch32h417_usbss_device.c:28-47,589-600`
-    # brings the PLL up with no call to `RCC_USBSSPLLReferConfig` anywhere,
-    # relying on the reset default matching. So 125 MHz is true for the
-    # SHIPPED, un-reconfigured silicon exactly as long as HSE stays at 25 MHz -
-    # the same "default happens to be right for this part" shape as USBHS_PLL,
-    # not a case this file can make unconditional.
+    # The EVT USBSS device example relies on the reset reference (25 MHz).
+    # WCHCube writes USBSSPLL_REFSEL for the selected HSE before enabling the
+    # PLL. HSE is the only modeled reference; its limits still apply even
+    # when the REFSEL field has a code for a higher frequency.
     USBSS_PLL:
       label: USBSS PLL
       output: USBSS_PLL_CLK
@@ -17302,13 +17296,10 @@ clock:
     # same shape as USBFSDIV's missing 7.5, caught before it repeated). Reset
     # `1000b` = 50x. All sixteen macros confirmed present, `ch32h417_rcc.h:592-607`.
     #
-    # No REFSEL, no source mux - same HSE-only shape as ETH_PLL, and the same
-    # kind of inference, not a quoted sentence: real firmware's own
-    # `sds_initial()` (`Evt/EXAM/SerDes/AcquireConfig/Common/hardware.c:104-130`)
-    # explicitly waits on `RCC_HSERDY` immediately before enabling SERDES_PLL -
-    # no reason to gate SERDES_PLL's enable on HSE specifically being ready
-    # unless HSE is the reference it multiplies. So every multiplied number below
-    # holds only while HSE is 25 MHz, same caveat as ETH_PLL and USBSS_PLL.
+    # No REFSEL or source mux. The EVT's RCC_GetClocksFreq() calculates the
+    # SerDes output from HSE and this table. The EVT examples use 25 MHz HSE,
+    # but neither that default nor the calculation establishes a SerDes-specific
+    # input range. Do not equate the modeled frequency with bench qualification.
     SERDES_PLL:
       label: SerDes PLL
       output: SERDES_PLL_CLK
