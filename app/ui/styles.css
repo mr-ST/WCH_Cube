@@ -902,6 +902,11 @@
 
   /* ---- Tools: a report over the loaded MCU file, never a control --------------- */
   #view-tools{grid-template-columns:minmax(0,1fr);overflow:auto}
+  .resource-dashboard{display:grid;gap:10px;margin-bottom:12px;min-width:0}
+  .resource-dashboard button{padding:4px 7px;margin:2px;white-space:normal;overflow-wrap:anywhere;color:var(--link);background:var(--panel);border:1px solid var(--line)}
+  .resource-dashboard button:hover{background:var(--blue-pale)}
+  .resource-list{overflow:auto;max-height:38vh}
+  .resource-dashboard mark{background:var(--warn-bg);color:var(--ink-strong);font-weight:700;text-decoration:underline}
   .tools{padding:16px 22px 24px;max-width:100%}
   .toolshead h3{margin:0 0 4px;font-size:17px;color:var(--ink-strong)}
   .toolshead p{margin:0 0 16px;color:var(--muted);font-size:12px;max-width:min(820px,100%)}
