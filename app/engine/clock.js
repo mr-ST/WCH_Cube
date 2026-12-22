@@ -214,7 +214,7 @@ export const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hcl
  * feeding" is a DISPLAY fact (dashed and dimmed) — it never means the user may
  * not pick it.
  */
-function feedingSet(c, k, mcoSource) {
+function feedingSet(c, k, mcoSource, ethernet) {
   const on = new Set(['SYSCLK']);
   const fp = firstPre(c);
   const plls = pllList(c);
@@ -227,6 +227,7 @@ function feedingSet(c, k, mcoSource) {
   if (byOutput[k.sys]) want.add(byOutput[k.sys].id); else on.add(k.sys);
   if (byOutput[mcoSource]) want.add(byOutput[mcoSource].id);
   else if (mcoSource) on.add(mcoSource);
+  if (ethernet) want.add('ETH_PLL');
   for (const [name, v] of Object.entries(c.prescalers || {})) {
     const s = tapSource(v, name, k);
     if (s && byOutput[s]) want.add(byOutput[s].id);
@@ -388,7 +389,7 @@ export function clockCalc(m = M, s = S) {
   // is off, and its reference being wrong for it is not a fault of this configuration.
   const mco = m.codegen?.rcc?.mco;
   if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
-  const on = feedingSet(c, k, out.mcoSource);
+  const on = feedingSet(c, k, out.mcoSource, ethernetMode(m, s));
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);
@@ -766,7 +767,25 @@ export function periphClockMhz(pid, m = M, s = S, r) {
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
 }
 
-export function periphKernelClockRef(pid, c) {
+export function ethernetMode(m = M, s = S) {
+  const eth = m.codegen?.eth;
+  if (!eth) return null;
+  const selected = s.periph.ETH?.settings.Interface;
+  return selected === eth.rgmii ? 'rgmii' : selected === eth.internal ? 'internal' : null;
+}
+
+export function ethernetClockIssue(r, m = M, s = S) {
+  const mode = ethernetMode(m, s);
+  if (!mode) return 'Select an Ethernet interface before enabling SMI or status outputs.';
+  if (r.over.includes('ETH_PLL')) return 'Ethernet requires a 25 MHz HSE for ETH PLL.';
+  if (mode === 'rgmii' && (r.over.includes('ETH1G') || Math.abs((r.ETH1G ?? 0) - 125) > 1e-6))
+    return 'RGMII requires a valid 125 MHz ETH1G clock.';
+  return null;
+}
+
+export function periphKernelClockRef(pid, c, m = M, s = S) {
+  if (pid === 'ETH' && m.codegen?.eth && ethernetMode(m, s) !== 'rgmii')
+    return ethernetMode(m, s) === 'internal' ? { source: 'ETH_PLL_CLK', div: 5 } : null;
   const explicit = c.peripherals?.[pid];
   if (explicit) return explicit;
   const fam = pid.replace(/\d+$/, '');
@@ -888,7 +907,7 @@ export function periphClocks(pid, m = M, s = S, clockResult) {
   if (explicit) {
     kernEntry = resolveRef(explicit);
   } else {
-    const ktap = periphKernelClockRef(pid, c);
+    const ktap = periphKernelClockRef(pid, c, m, s);
     if (ktap && ktap !== busTap && ktap !== fp && ktap !== hk) kernEntry = fromTap(ktap);
   }
 

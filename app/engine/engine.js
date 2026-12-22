@@ -26,7 +26,7 @@ import { record, batch } from './history.js';
 import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
 import { adcPair, paramDefaults, paramDefs, paramApplies, paramValue, channelParamValue, setParam, setChannelParam,
   channelParamBlocks, paramInstances } from './params.js';
-import { hseFeedsSysclk, pllList, tapSources } from './clock.js';
+import { clockCalc, ethernetClockIssue, hseFeedsSysclk, pllList, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
 export let E = null;
@@ -462,6 +462,13 @@ function addGenerationIssues(pid, candidates, issues) {
     }
   }
   const warn = text => issues.push({ kind: 'manual', severity: 'warning', owners: [pid], text: `${pid}: ${text}` });
+  if (pid === 'ETH' && cfg.eth) {
+    const clocks = clockCalc();
+    const error = ethernetClockIssue(clocks);
+    if (error) issues.push({ kind: 'clock', severity: 'conflict', owners: [pid], text: `${pid}: ${error}` });
+    if (settings['SMI (serial management interface)'] === 'MDC + MDIO' && clocks.HCLK > 105)
+      warn('The /42 MDC clock exceeds 2.5 MHz. Check the PHY limit before using MDIO.');
+  }
   const manual = defs.filter(d => d.sdk_manual || d.sdk_none);
   if (manual.length) warn(`Configure in firmware: ${manual.map(d => d.name).join(', ')}. See Parameter Settings for details.`);
   const note = cfg.manual_steps?.[pid];

@@ -662,12 +662,13 @@ hide a field" rule every other dependency kind already follows.
 ### `call_arg: true` — a scalar the apply call needs beside the struct pointer
 
 Every mechanism above assumes the function that applies a struct takes the struct alone
-(or the struct plus the peripheral's own handle). CH32H417's Ethernet MAC does not:
+(or the struct plus the peripheral's own handle). The original CH32H417 example was
 `ETH_RegInit(ETH_InitTypeDef* ETH_InitStruct, uint16_t PHYAddress)` (found only in EXAMPLE
 driver code, `Evt/EXAM/ETH/.../ETH_Driver/eth_driver_100M.c:482` — there is no `ETH_Init()`
 in `Peripheral/src` at all) takes a second argument that is not a struct member anywhere:
 the MDIO address of whichever PHY chip the board actually wires up, a real per-board
-choice, not a fixed fact `const:` could name.
+choice, not a fixed fact `const:` could name. The current H417 generator no longer calls
+this example driver; it applies the register settings directly.
 
 ```yaml
 peripherals:

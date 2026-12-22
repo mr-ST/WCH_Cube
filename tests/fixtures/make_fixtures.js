@@ -494,6 +494,20 @@ export const FIXTURES = [
       // (the QFN128 fixture carries the UART one).
       eng.setSetting('PIOC', 'Mode', 'Programmable IO');
       eng.setPiocBench('rgb1w');
+      eng.setSetting('ETH', 'Interface', 'Internal PHY (built-in 10/100M)');
+    },
+  },
+  {
+    file: 'CH32H417_QFN128_rgmii.wchproj',
+    name: 'compile-gate CH32H417 QFN128 RGMII',
+    mcu: 'CH32H417',
+    pkg: 'QFN128',
+    variant: 'CH32H417QEU6',
+    env: 'CH32H417QEU6',
+    build() {
+      eng.setSetting('ETH', 'Interface', 'RGMII (external 1Gbps PHY)');
+      eng.setSetting('ETH', 'SMI (serial management interface)', 'MDC + MDIO');
+      eng.setGeneratorOption('split_peripherals', true);
     },
   },
   {
