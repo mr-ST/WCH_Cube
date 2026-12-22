@@ -4345,14 +4345,14 @@ extras:
             - { name: "11", value: 3, sdk: HSADC_First_Conversion_Cycle_11 }
           help: "ch32h417_hsadc.h:60-63. How many cycles the converter takes before its first sample is valid (8, 9, 10 or 11)."
         - key: clkdiv
-          name: Clock division
+          name: Clock divider code (CLKDIV)
           struct: HSADC_InitTypeDef
           sdk_field: HSADC_ClockDivision
           type: int
           default: 0
           min: 0
           max: 63
-          help: "ch32h417_hsadc.h:32-33, a number between 0x00 and 0x3F. HSADC internal divider off the HSADCSRC clock configured on the Clock tree."
+          help: "RM 12.3.2 and ch32h417_hsadc.h:32-33. The converter divides the HSADCSRC input by this code plus one (0 means /1; 63 means /64)."
         - key: hsadc_en
           name: HSADC enable
           const: ENABLE

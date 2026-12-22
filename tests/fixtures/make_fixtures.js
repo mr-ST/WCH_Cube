@@ -414,6 +414,7 @@ export const FIXTURES = [
       eng.setParam('ADC2', 'sample', '28.5 cycles');
       eng.setSetting('HSADC', 'Mode', 'Enabled');
       eng.toggleSetting('HSADC', 'Channels', 'IN6', true);
+      eng.setClock({ preSrc: { HSADC: 'USBHS_PLL_CLK' } });
       eng.setParam('HSADC', 'clkdiv', 4);
     },
   },

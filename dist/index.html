@@ -8066,14 +8066,14 @@ peripherals:
           - { name: "11", value: 3, sdk: HSADC_First_Conversion_Cycle_11 }
         help: "ch32h417_hsadc.h:60-63. How many cycles the converter takes before its first sample is valid (8, 9, 10 or 11)."
       - key: clkdiv
-        name: Clock division
+        name: Clock divider code (CLKDIV)
         struct: HSADC_InitTypeDef
         sdk_field: HSADC_ClockDivision
         type: int
         default: 0
         min: 0
         max: 63
-        help: "ch32h417_hsadc.h:32-33, a number between 0x00 and 0x3F. HSADC internal divider off the HSADCSRC clock configured on the Clock tree."
+        help: "RM 12.3.2 and ch32h417_hsadc.h:32-33. The converter divides the HSADCSRC input by this code plus one (0 means /1; 63 means /64)."
       - key: hsadc_en
         name: HSADC enable
         const: ENABLE
@@ -17369,7 +17369,7 @@ clock:
     # peripherals.HSADC.params already, a different axis entirely - flagged by
     # AGENT-2 so the two are not conflated here).
     HSADC:
-      label: HSADC clock (HSADCSRC)
+      label: HSADC input clock (HSADCSRC)
       source: [SYSCLK, PLLCLK, USBHS_PLL_CLK, ETH_PLL_CLK]
       default_source: SYSCLK
 
@@ -42865,6 +42865,23 @@ function rtcClockIssue(m = M, s = S) {
   return null;
 }
 
+function hsadcTiming(m = M, s = S, result) {
+  const tap = m.clock?.prescalers?.HSADC;
+  const code = s.periph.HSADC?.params.clkdiv;
+  if (!tap || !Number.isInteger(code) || code < 0 || code > 63) return null;
+  const inputMhz = (result || clockCalc(m, s)).HSADC;
+  if (!(inputMhz > 0)) return null;
+  const div = code + 1;
+  const clockMhz = inputMhz / div;
+  // RM 12.2.2: one sampling clock plus four conversion clocks, after first setup.
+  return {
+    inputMhz, div, clockMhz, conversionNs: 5000 / clockMhz, msps: clockMhz / 5,
+    warning: clockMhz > 100
+      ? 'HSADC converter clock exceeds the 100 MHz typical operating point (DS Table 3-52). Increase CLKDIV unless the higher rate is qualified on the board.'
+      : null,
+  };
+}
+
 function ltdcOutputIssue(r, m = M, s = S) {
   const tap = m.clock?.prescalers?.LTDC;
   if (!tap?.output_max_mhz || s.periph.LTDC?.settings['Sync and clock'] !== 'Enabled') return null;
@@ -45239,6 +45256,8 @@ function adcWarnings(clock) {
     }
   }
   if (M.peripherals.HSADC && isEnabled('HSADC')) {
+    const timing = M.clock?.prescalers?.HSADC ? hsadcTiming(M, S, clock()) : null;
+    if (timing?.warning) warn('HSADC', timing.warning);
     const chs = selectedChannels('HSADC');
     if (chs.length > 1) {
       warn('HSADC', `HSADC has ${chs.length} channels ticked, but HSADC_ChannelConfig selects one active channel (CFGR.CHSEL) — all ticked pads are configured as analog inputs and CHSEL is left on ${chs[chs.length - 1]}`);
@@ -51282,6 +51301,11 @@ function clockSummaryMarkdown() {
     lines.push(`| ${n === hk && hk !== fp ? `${n} (HCLK)` : n} | ${setting} | ${num(r[n])} MHz |`);
   }
   for (const d of c.derived || []) lines.push(`| ${d.name} | HCLK /${d.div} | ${num(r[d.name])} MHz |`);
+  const hsadc = M.peripherals.HSADC && isEnabled('HSADC') ? hsadcTiming(M, S, r) : null;
+  if (hsadc) {
+    lines.push(`| HSADC converter | HSADC input /${hsadc.div} | ${num(hsadc.clockMhz)} MHz |`);
+    lines.push(`| HSADC steady-state conversion | 5 converter clocks | ${num(hsadc.conversionNs)} ns (${num(hsadc.msps)} MSPS) |`);
+  }
   if (M.peripherals.GPHA && isEnabled('GPHA') && paramValue('GPHA', 'hb_deadtime') === 'Enabled') {
     const cycles = paramValue('GPHA', 'hb_deadtime_cycles');
     lines.push(`| GPHA HB master dead time | ${cycles} HCLK cycles | ${num(1000 * cycles / r.HCLK)} ns |`);
@@ -51291,6 +51315,7 @@ function clockSummaryMarkdown() {
   const over = ltdc?.severity === 'conflict' ? [...r.over, 'LTDC output'] : r.over;
   lines.push(over.length ? `**Out of specification: ${over.join(', ')}**` : 'All clocks within specification.');
   if (ltdc) lines.push('', ltdc.text);
+  if (hsadc?.warning) lines.push('', hsadc.warning);
   lines.push('');
   return lines.join('\n');
 }
@@ -56065,6 +56090,16 @@ function computedRows(pid) {
         }
       }
     }
+    if (pid === 'HSADC') {
+      const t = hsadcTiming();
+      if (t) {
+        add('Converter clock', Number(t.clockMhz.toFixed(4)), 'MHz',
+          t.warning || `${Number(t.inputMhz.toFixed(4))} MHz / ${t.div}`, !!t.warning);
+        add('Steady-state conversion time', Number(t.conversionNs.toFixed(3)), 'ns',
+          '1 sampling + 4 conversion clocks; excludes startup and first conversion setup');
+        add('Steady-state conversion rate', Number(t.msps.toFixed(4)), 'MSPS', '');
+      }
+    }
     if (typeof adcTiming === 'function') {
       const t = adcTiming(pid);
       if (t) {
@@ -56886,13 +56921,15 @@ function clockGraph(c, k, r) {
     const inTree = chain.has(name);
     const leg = (entries || []).find(e => e.name === chosenName);
     const inMhz = r[chosenSrc] / ((leg && leg.div) || 1);
+    const hsadc = name === 'HSADC' ? hsadcTiming(M, S, r) : null;
     node('pre:' + name, inTree ? COL.tap + depthOf(name) : null, {
       title: v.label || `${name} prescaler`, body: srcSel(name) + preSel(name),
       val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name),
       lim: v.output_max_mhz ? `output max ${v.output_max_mhz} MHz (load/supply dependent)` : lim ? lim + ' MHz' : '',
       over: r.over.includes(name) || (name === 'LTDC' && ltdcOutputIssue(r)?.severity === 'conflict'),
       tgt: name === hk ? name : undefined,
-      grid: !inTree, inp: !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
+      grid: !inTree, inp: hsadc ? `converter: ${f(hsadc.clockMhz)} MHz (/${hsadc.div})`
+        : !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
       src: inTree ? undefined : prebase[name].base,
     });
   }

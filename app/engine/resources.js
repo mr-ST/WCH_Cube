@@ -30,7 +30,7 @@ import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
 import { rccWord } from './codegen.js';
 import { timerLinks, timerMoeWarnings, timerDeadtimeNs, adcTrigger } from './timeline.js';
-import { adcTiming, clockCalc, timerFrequency, usartBaud, spiClock, periphClockMhz } from './clock.js';
+import { adcTiming, clockCalc, hsadcTiming, timerFrequency, usartBaud, spiClock, periphClockMhz } from './clock.js';
 
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 export function extiLineOf(pin) {
@@ -1010,6 +1010,8 @@ function adcWarnings(clock) {
     }
   }
   if (M.peripherals.HSADC && isEnabled('HSADC')) {
+    const timing = M.clock?.prescalers?.HSADC ? hsadcTiming(M, S, clock()) : null;
+    if (timing?.warning) warn('HSADC', timing.warning);
     const chs = selectedChannels('HSADC');
     if (chs.length > 1) {
       warn('HSADC', `HSADC has ${chs.length} channels ticked, but HSADC_ChannelConfig selects one active channel (CFGR.CHSEL) — all ticked pads are configured as analog inputs and CHSEL is left on ${chs[chs.length - 1]}`);
