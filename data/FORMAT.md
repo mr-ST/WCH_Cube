@@ -1438,7 +1438,9 @@ clock:
 | `source:` as a **list** | a mux. `clockCalc()` computes from the chosen entry, the `.wchproj` round-trips it, undo/redo covers it |
 | `default:` / `default_source:` | the value and the mux entry the tab opens on. Each must be in its own list — **the engine falls back to the first entry silently**, so a typo would ship a tab that looks deliberate and is not, which is why the validator refuses it |
 
-`sysclk.sources` may name a PLL `output`, not just `PLLCLK`.
+`sysclk.sources` may name a PLL `output`, not just `PLLCLK`. A divided mux leg
+uses `{ name: "SERDES_PLL/2", source: SERDES_PLL_CLK, div: 2 }`. The project and
+RCC encodings use `name`; the clock tree and PLL startup follow `source`.
 
 **Reserved names.** A prescaler, a derived tap or a PLL `output` may not be called
 `sources`, `pll`, `plls`, `feeding`, `over`, `under`, `selectable`, `sysclk` or `hclk` —

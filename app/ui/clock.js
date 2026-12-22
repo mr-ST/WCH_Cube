@@ -282,7 +282,7 @@ function clockGraph(c, k, r) {
     const id = 'pll:' + p.id;
     p.inputs.forEach(i2 => edge(baseNodeOf(i2.source), id, lit(id) && (pllSt(p.id).in || 0) === i2.index));
   }
-  for (const s of sel.sys) edge(outNode[s] || s, 'SYSCLK', k.sys === s);
+  for (const { name, source } of sel.sysEntries) edge(outNode[source] || source, 'SYSCLK', k.sys === name);
   if (fp) edge('SYSCLK', 'pre:' + fp, true);
   for (const [name, b] of Object.entries(prebase)) {
     if (byId['pre:' + name].grid) continue;

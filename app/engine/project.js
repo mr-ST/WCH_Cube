@@ -19,7 +19,7 @@ import {
   setChannelOrder, channelOrderObject,
   setInjectedChannelOrder, injectedChannelOrderObject,
 } from './params.js';
-import { pllList, tapSources, clockCalc } from './clock.js';
+import { pllList, sysclkEntry, tapSources, clockCalc } from './clock.js';
 import { compute, normaliseAdcModes } from './engine.js';
 import { setPiocSource, setPiocBench, setPiocParams, setPiocGenerate } from './piocbench.js';
 import { deepClone } from './util.js';
@@ -250,6 +250,9 @@ function applyClock(saved) {
           else drop(`${id} divider`, st.div, 'is not one of its dividers');
         }
       }
+    } else if (key === 'sys') {
+      if (sysclkEntry(c, val)) k.sys = val;
+      else drop('SYSCLK source', val, 'is not one of its sources');
     } else if (key === 'pllPre') {
       const pres = (c.pll || {}).prediv || [];
       if (pres.some(d => String(d) === String(val))) k.pllPre = val;

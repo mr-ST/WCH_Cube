@@ -16709,7 +16709,7 @@ codegen:
       values: { Disable: 0, SYSCLK: 4, HSI: 5, HSE: 6, PLLCLK/2: 7, UTMI clock: 8, USBSS_PLL/2: 9, ETH_PLL/8: 10, SERDES_PLL/16: 11 }
       sources: { SYSCLK: SYSCLK, HSI: HSI, HSE: HSE, PLLCLK/2: PLLCLK, UTMI clock: USBHS_PLL_CLK, USBSS_PLL/2: USBSS_PLL_CLK, ETH_PLL/8: ETH_PLL_CLK, SERDES_PLL/16: SERDES_PLL_CLK }
       gates: { UTMI clock: { lsb: 23, bits: 1 } }
-    sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, USBSS_PLL_CLK: 2 } }
+    sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, "SERDES_PLL/2": 2, USBSS_PLL_CLK: 2 } }
     startup:
       status_mask: RCC_SWS
       status_lsb: 2
@@ -16749,7 +16749,7 @@ codegen:
           ADC_PLL: { lsb: 11, bits: 5, offset: -5 }
     extra:
       - register: "RCC->PLLCFGR"
-        sysclk: { lsb: 28, bits: 3, values: { HSI: 0, HSE: 0, PLLCLK: 0, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, USBSS_PLL_CLK: 7 } }
+        sysclk: { lsb: 28, bits: 3, values: { HSI: 0, HSE: 0, PLLCLK: 0, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, "SERDES_PLL/2": 6, USBSS_PLL_CLK: 7 } }
         plls:
           PLL:
             src: { lsb: 5, bits: 3, values: { HSI: 0, HSE: 1, USBHS_PLL_CLK: 4, ETH_PLL_CLK: 5, USBSS_PLL_CLK: 6, SERDES_PLL_CLK: 7 } }
@@ -17121,10 +17121,17 @@ clock:
 
   # SW[1:0] picks HSI, HSE or "PLL". SYSPLL_SEL[2:0] (RCC_PLLCFGR, RM 3.4.3) then says
   # which PLL "PLL" means: 0xx = the SYS PLL (PLLCLK), 100 USBHS_PLL, 101 ETH_PLL,
-  # 110 SERDES_PLL/2, 111 USBSS_PLL. SERDES_PLL/2 is NOT offered: `sysclk.sources` is a
-  # list of node names and cannot carry a divider. No `max_mhz:` here: SYSCLK itself has
+  # 110 SERDES_PLL/2, 111 USBSS_PLL. No `max_mhz:` here: SYSCLK itself has
   # no DS limit of its own, the limits are on HPRE's (V5F) and FPRE's (HCLK) outputs.
-  sysclk: { sources: [HSI, HSE, PLLCLK, USBHS_PLL_CLK, ETH_PLL_CLK, USBSS_PLL_CLK] }
+  sysclk:
+    sources:
+      - HSI
+      - HSE
+      - PLLCLK
+      - USBHS_PLL_CLK
+      - ETH_PLL_CLK
+      - { name: "SERDES_PLL/2", source: SERDES_PLL_CLK, div: 2 }
+      - USBSS_PLL_CLK
 
   # ---- the secondary PLLs (RM 3.3.4) ----------------------------------------------
   # One of the five is modelled. The other four (ETH, USBSS, SERDES, and the three other
@@ -17544,7 +17551,7 @@ clock:
   notes: >
     MODELLED: the four oscillators; the SYS PLL (PLLSRC's six sources, PLL_SRC_DIV /1..64,
     the 32 PLLMUL factors, input 5..32 MHz and output 100..600 MHz per the DS); the SYSCLK
-    mux (HSI, HSE, PLLCLK and, through SYSPLL_SEL, USBHS_PLL, ETH_PLL and USBSS_PLL);
+    mux (HSI, HSE, PLLCLK and, through SYSPLL_SEL, USBHS_PLL, ETH_PLL, SERDES_PLL/2 and USBSS_PLL);
     HPRE to the V5F core (max 400 MHz) and FPRE to HCLK (max 160 MHz), the order the SDK's
     RCC_GetClocksFreq() uses; the ADC clock on both ADCSRC paths (max 80 MHz); bus
     membership from the three clock-enable registers (RM 3.4.7-3.4.9); all five PLLs
@@ -42102,6 +42109,13 @@ function pllDefaultState(p) {
 const normSrcEntry = e => (typeof e === 'string' ? { name: e, source: e, div: 1 }
   : { name: e.name, source: e.source, div: e.div || 1 });
 
+const sysclkEntries = c => c.sysclk.sources.map(normSrcEntry);
+
+function sysclkEntry(c, name) {
+  const entry = c.sysclk.sources.find(e => (typeof e === 'string' ? e : e.name) === name);
+  return entry === undefined ? null : normSrcEntry(entry);
+}
+
 /** The sources a tap offers when its `source:` is a LIST, as display/stored names,
  * else null. Every existing caller that used this as "the list of source names" is
  * unaffected: a plain-string entry's name IS the source name. */
@@ -42191,7 +42205,7 @@ function defaultClock(c) {
     hse: c.sources.HSE ? c.sources.HSE.mhz : 8,
     pllIn: 0,
     pllMul: sysPll && (sysPll.def.multipliers || []).length ? sysPll.def.multipliers[0] : 1,
-    sys: c.sysclk.sources[0],
+    sys: normSrcEntry(c.sysclk.sources[0]).name,
     pre,
   };
   if (sysPll && (sysPll.def.prediv || []).length) k.pllPre = sysPll.def.prediv[0];
@@ -42214,7 +42228,7 @@ const hclkTap = c => (c && c.hclk && (c.prescalers || {})[c.hclk] ? c.hclk : fir
  * feeding" is a DISPLAY fact (dashed and dimmed) — it never means the user may
  * not pick it.
  */
-function feedingSet(c, k, mcoSource, ethernet) {
+function feedingSet(c, k, sysSource, mcoSource, ethernet) {
   const on = new Set(['SYSCLK']);
   const fp = firstPre(c);
   const plls = pllList(c);
@@ -42224,7 +42238,8 @@ function feedingSet(c, k, mcoSource, ethernet) {
   // 1. the PLLs something asks for. A PLL a tap hangs off keeps running even when
   //    SYSCLK comes from somewhere else (USB on the dummy part, USBFS on H417).
   const want = new Set();
-  if (byOutput[k.sys]) want.add(byOutput[k.sys].id); else on.add(k.sys);
+  if (byOutput[sysSource]) want.add(byOutput[sysSource].id);
+  else if (sysSource) on.add(sysSource);
   if (byOutput[mcoSource]) want.add(byOutput[mcoSource].id);
   else if (mcoSource) on.add(mcoSource);
   if (ethernet) want.add('ETH_PLL');
@@ -42272,7 +42287,7 @@ function feedingSet(c, k, mcoSource, ethernet) {
  */
 function clockSelectable(m = M) {
   const c = m.clock;
-  if (!c) return { sys: [], pllIn: [], pllPre: [], pllMul: [], pre: {}, preSrc: {}, plls: {} };
+  if (!c) return { sys: [], sysEntries: [], pllIn: [], pllPre: [], pllMul: [], pre: {}, preSrc: {}, plls: {} };
   const inputsOf = def => (def.inputs || []).map((i, index) =>
     ({ index, name: i.name, source: i.source, div: i.div || 1 }));
   const list = pllList(c), sysPll = list.find(p => p.sys);
@@ -42287,9 +42302,10 @@ function clockSelectable(m = M) {
       fixed: p.def.output_mhz !== undefined,
     };
   }
-  const pre = Object.entries(c.prescalers || {});
+  const pre = Object.entries(c.prescalers || {}), sysEntries = sysclkEntries(c);
   return {
-    sys: [...c.sysclk.sources],
+    sys: sysEntries.map(e => e.name),
+    sysEntries,
     pllIn: sysPll ? inputsOf(sysPll.def) : [],
     pllPre: sysPll ? [...(sysPll.def.prediv || [])] : [],
     pllMul: sysPll ? [...(sysPll.def.multipliers || [])] : [],
@@ -42315,10 +42331,11 @@ function clockSelectable(m = M) {
 function hseFeedsSysclk(m = M, s = S) {
   const c = m.clock, k = s.clock;
   if (!c || !k) return false;
-  if (k.sys === 'HSE') return true;
+  const source = sysclkEntry(c, k.sys)?.source;
+  if (source === 'HSE') return true;
   const list = pllList(c), byOutput = {};
   for (const p of list) byOutput[p.output] = p;
-  let p = byOutput[k.sys];
+  let p = byOutput[source];
   for (let guard = 0; p && guard <= list.length; guard++) {
     const inp = (p.def.inputs || [])[pllState(p, k).in || 0];
     if (!inp) return false;
@@ -42389,7 +42406,8 @@ function clockCalc(m = M, s = S) {
   // is off, and its reference being wrong for it is not a fault of this configuration.
   const mco = m.codegen?.rcc?.mco;
   if (mco?.sources) out.mcoSource = mco.sources[s.periph?.[mco.peripheral]?.settings[mco.setting]];
-  const on = feedingSet(c, k, out.mcoSource, ethernetMode(m, s));
+  const sys = sysclkEntry(c, k.sys);
+  const on = feedingSet(c, k, sys?.source, out.mcoSource, ethernetMode(m, s));
   for (const q of plls) {
     const rp = out.plls[q.id], d = q.def;
     if (d.max_mhz && rp.out > d.max_mhz) out.over.push(q.id);
@@ -42409,7 +42427,7 @@ function clockCalc(m = M, s = S) {
     } else if (d.in_max_mhz !== undefined && rp.in > d.in_max_mhz) out.over.push(q.id);
   }
 
-  out.SYSCLK = src[k.sys] !== undefined ? src[k.sys] : (out[k.sys] !== undefined ? out[k.sys] : 0);
+  out.SYSCLK = sys ? (src[sys.source] ?? out[sys.source] ?? 0) / sys.div : 0;
   if (c.sysclk.max_mhz && out.SYSCLK > c.sysclk.max_mhz) out.over.push('SYSCLK');
 
   // ---- the taps, also in dependency order ------------------------------------
@@ -42572,9 +42590,10 @@ function solveClock(targets, m = M, s = S) {
   const sysPll = pllList(c).find(q => q.sys);
   const srcMhz = n => (cur.sources[n] ? cur.sources[n].mhz : cur[n]);
   const sysC = [];
-  for (const sys of c.sysclk.sources) {
-    if (!(sysPll && sys === sysPll.output && sysPll.def.output_mhz === undefined)) {
-      if (srcMhz(sys) > 0) sysC.push({ mhz: srcMhz(sys), set: { sys }, pllIn: 0, pllOut: 0 });
+  for (const { name: sys, source, div: sysDiv } of cur.selectable.sysEntries) {
+    if (!(sysPll && source === sysPll.output && sysPll.def.output_mhz === undefined)) {
+      const mhz = srcMhz(source) / sysDiv;
+      if (mhz > 0) sysC.push({ mhz, set: { sys }, pllIn: 0, pllOut: 0 });
       continue;
     }
     const d = sysPll.def, div = Number(pllState(sysPll, k).div || 1);
@@ -42589,7 +42608,7 @@ function solveClock(targets, m = M, s = S) {
           if ((d.max_mhz && out > d.max_mhz) || (d.min_mhz && out < d.min_mhz)) continue;
           const set = { sys, pllIn: i, pllMul: mul };
           if (pre !== null) set.pllPre = pre;
-          sysC.push({ mhz: out, set, pllIn: inMhz, pllOut: out });
+          sysC.push({ mhz: out / sysDiv, set, pllIn: inMhz, pllOut: out });
         }
       }
     });
@@ -42724,7 +42743,7 @@ function clockFix(name, m = M, s = S, two = false) {
       up.add(n);
       const q = plls.find(x => x.id === n || x.output === n);
       if (q) { up.add(q.id); const inp = (q.def.inputs || [])[pllState(q, k).in || 0]; n = inp && inp.source; }
-      else if (n === 'SYSCLK') n = k.sys;
+      else if (n === 'SYSCLK') n = sysclkEntry(c, k.sys)?.source;
       else if (n === fp) n = 'SYSCLK';
       else if (p[n]) { const src = tapSource(p[n], n, k); n = !src || src === fp ? fp : src; }
       else n = null;
@@ -47041,7 +47060,7 @@ function setClock(patch) {
     new Error(`setClock: ${k} "${v}" is not offered by ${M.mcu.name} (has ${allowed.join(', ')})`);
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'sys') {
-      if (!c.sysclk.sources.includes(v)) throw bad('sys', v, c.sysclk.sources);
+      if (!sysclkEntry(c, v)) throw bad('sys', v, c.sysclk.sources.map(e => typeof e === 'string' ? e : e.name));
     } else if (k === 'pllIn') {
       const inputs = (c.pll || {}).inputs || [];
       if (!inputs[v]) throw bad('pllIn', v, inputs.map((i, n) => `${n}=${i.name}`));
@@ -47358,6 +47377,9 @@ function applyClock(saved) {
           else drop(`${id} divider`, st.div, 'is not one of its dividers');
         }
       }
+    } else if (key === 'sys') {
+      if (sysclkEntry(c, val)) k.sys = val;
+      else drop('SYSCLK source', val, 'is not one of its sources');
     } else if (key === 'pllPre') {
       const pres = (c.pll || {}).prediv || [];
       if (pres.some(d => String(d) === String(val))) k.pllPre = val;
@@ -48728,7 +48750,8 @@ function rccStartupLines(spec, words, r) {
     visiting.delete(node);
     done.add(node);
   }
-  visit(k.sys);
+  const sysSource = sysclkEntry(c, k.sys)?.source;
+  visit(sysSource);
   visit(r.mcoSource);
   for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
     const ref = periphKernelClockRef(pid, c);
@@ -48773,7 +48796,7 @@ function rccStartupLines(spec, words, r) {
     const { enable, ready } = spec.plls[id];
     L.push(`    RCC->CTLR |= ${enable};`, wait(ready, true));
   }
-  if (byOutput.has(k.sys)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
+  if (byOutput.has(sysSource)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
   if (r.HCLK > spec.flash_div1_max_mhz) {
     L.push(`    FLASH->ACTLR = (FLASH->ACTLR & ~0x3U) | FLASH_ACTLR_LATENCY_HCLK_DIV2;`);
   }
@@ -56786,7 +56809,7 @@ function clockGraph(c, k, r) {
     const id = 'pll:' + p.id;
     p.inputs.forEach(i2 => edge(baseNodeOf(i2.source), id, lit(id) && (pllSt(p.id).in || 0) === i2.index));
   }
-  for (const s of sel.sys) edge(outNode[s] || s, 'SYSCLK', k.sys === s);
+  for (const { name, source } of sel.sysEntries) edge(outNode[source] || source, 'SYSCLK', k.sys === name);
   if (fp) edge('SYSCLK', 'pre:' + fp, true);
   for (const [name, b] of Object.entries(prebase)) {
     if (byId['pre:' + name].grid) continue;

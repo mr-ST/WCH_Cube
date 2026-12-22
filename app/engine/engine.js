@@ -26,7 +26,7 @@ import { record, batch } from './history.js';
 import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
 import { adcPair, paramDefaults, paramDefs, paramApplies, paramValue, channelParamValue, setParam, setChannelParam,
   channelParamBlocks, paramInstances } from './params.js';
-import { clockCalc, ethernetClockIssue, hseFeedsSysclk, pllList, tapSources } from './clock.js';
+import { clockCalc, ethernetClockIssue, hseFeedsSysclk, pllList, sysclkEntry, tapSources } from './clock.js';
 import { constraintFor, constraintSentence, gpioEffectiveMode, gpioModeForSignal, gpioFieldOptionNames, analogClaim, skippedClaim } from './constraints.js';
 
 export let E = null;
@@ -664,7 +664,7 @@ export function setClock(patch) {
     new Error(`setClock: ${k} "${v}" is not offered by ${M.mcu.name} (has ${allowed.join(', ')})`);
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'sys') {
-      if (!c.sysclk.sources.includes(v)) throw bad('sys', v, c.sysclk.sources);
+      if (!sysclkEntry(c, v)) throw bad('sys', v, c.sysclk.sources.map(e => typeof e === 'string' ? e : e.name));
     } else if (k === 'pllIn') {
       const inputs = (c.pll || {}).inputs || [];
       if (!inputs[v]) throw bad('pllIn', v, inputs.map((i, n) => `${n}=${i.name}`));

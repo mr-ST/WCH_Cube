@@ -45,7 +45,7 @@ import {
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
-import { clockCalc, ethernetClockIssue, ethernetMode, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
+import { clockCalc, ethernetClockIssue, ethernetMode, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
 import { PROJECT } from './project.js';
 import {
   constraintFor, constraintSentence, skippedClaim, gpioEffectiveMode,
@@ -1022,7 +1022,8 @@ function rccStartupLines(spec, words, r) {
     visiting.delete(node);
     done.add(node);
   }
-  visit(k.sys);
+  const sysSource = sysclkEntry(c, k.sys)?.source;
+  visit(sysSource);
   visit(r.mcoSource);
   for (const pid of Object.keys(M.peripherals).filter(isEnabled)) {
     const ref = periphKernelClockRef(pid, c);
@@ -1067,7 +1068,7 @@ function rccStartupLines(spec, words, r) {
     const { enable, ready } = spec.plls[id];
     L.push(`    RCC->CTLR |= ${enable};`, wait(ready, true));
   }
-  if (byOutput.has(k.sys)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
+  if (byOutput.has(sysSource)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
   if (r.HCLK > spec.flash_div1_max_mhz) {
     L.push(`    FLASH->ACTLR = (FLASH->ACTLR & ~0x3U) | FLASH_ACTLR_LATENCY_HCLK_DIV2;`);
   }

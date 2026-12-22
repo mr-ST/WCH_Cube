@@ -508,6 +508,7 @@ export const FIXTURES = [
       eng.setSetting('ETH', 'Interface', 'RGMII (external 1Gbps PHY)');
       eng.setSetting('ETH', 'SMI (serial management interface)', 'MDC + MDIO');
       eng.setGeneratorOption('split_peripherals', true);
+      eng.setClock({ sys: 'SERDES_PLL/2', plls: { SERDES_PLL: { mul: 32 } }, pre: { CORE1: 1, HB: 4 } });
     },
   },
   {
