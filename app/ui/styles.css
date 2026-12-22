@@ -142,6 +142,10 @@
   #workspace-status button{font:12px var(--mono);border-left:1px solid var(--line)}
   #palette{width:min(540px,90vw);margin:12vh auto;padding:8px;color:var(--text);background:var(--panel);border:1px solid var(--line)}
   #palette::backdrop{background:rgba(0,0,0,.28)}
+  #project-dialog{width:min(680px,92vw);max-height:85vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  #project-dialog::backdrop{background:rgba(0,0,0,.35)}
+  #project-dialog button{padding:5px 8px;margin:3px;color:var(--link);background:var(--panel);border:1px solid var(--line)}
+  #project-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
   #palette input,#palette button{display:block;width:100%;text-align:left;padding:7px;background:var(--panel);color:var(--text);border:0}
   #palette input{border:1px solid var(--line)}
   #palette-results{max-height:55vh;overflow:auto}
