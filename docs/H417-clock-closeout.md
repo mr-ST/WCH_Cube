@@ -12,7 +12,7 @@ It does not replace the historical audit or claim that firmware has run on a boa
 | 6–7. SYSCLK and USBHS PLL | SYSCLK includes ETH PLL, USBSS PLL and SerDes PLL `/2`. USBHS PLL has four input paths and checks the reference against the REFSEL codes. |
 | 8. HSE and secondary PLLs | Crystal HSE is modeled at 5–32 MHz. For bypass, the generator enforces the RM's stricter 25 MHz ceiling. ETH PLL requires 25 MHz. USBSS REFSEL is encoded; the SerDes-specific reference range remains unqualified. |
 | 9. ADC from USBHS PLL | Both ADCSRC paths are modeled. USBHS PLL uses the encoded divisor plus five; the ADC ceiling is 80 MHz. |
-| 10. MCO, RTC/LSI, RCC generation | MCO is routed to PB0. RTC supports LSE, LSI and HSE `/512`; LSI is 25–60 kHz, typically 40 kHz. RCC register values and oscillator/PLL startup order are generated. |
+| 10. MCO, RTC/LSI, RCC generation | The Clock tree shares the MCO and RTC selectors with RCC and RTC. MCO drives PB0 (AF0); the UTMI output rate is unknown. RTC shows the input before the prescaler: LSE, LSI (25–60 kHz, typically 40 kHz) or HSE `/512`. Enable external oscillators in RCC. Generated code configures the MCO source, pin and oscillator/PLL startup order. |
 
 [GPHA/LTDC](https://github.com/mr-ST/WCH_Cube/pull/177) and
 [HSADC](https://github.com/mr-ST/WCH_Cube/pull/178) also distinguish bus,
