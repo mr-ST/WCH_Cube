@@ -213,6 +213,7 @@ function npRenderFacets() {
 /** The selected part, spelled out — including what it will NOT be able to do. */
 function npRenderDetail() {
   const r = NP.pick, box = document.getElementById('np-detail');
+  document.getElementById('np-create').disabled = !r;
   if (!r) { box.innerHTML = '<span>Nothing selected.</span>'; return; }
   const bits = [
     `<b>${esc(r.part)}</b>`,
@@ -236,8 +237,8 @@ function openNewProject() {
   NP.pick = null; NP.named = false;
   // Start on the part that is loaded, so "New project" on the part you are already
   // looking at is one keystroke rather than a search.
-  const here = M ? NP.rows.find(r => r.mcu === M.mcu.name && r.pkg === S.pkg) : null;
   npApply();
+  const here = M && NP.view.find(r => r.mcu === M.mcu.name && r.pkg === S.pkg && (!PROJECT.variant || r.variant === PROJECT.variant));
   if (here) { npSelect(here, false); npRenderTable(); npRenderDetail(); }
   document.getElementById('newproj').classList.add('show');
   npRestoreSize();
@@ -251,12 +252,13 @@ function npClose() {
 }
 function npCreate() {
   const r = NP.pick;
-  if (!r) { toast('Pick a part first'); return; }
+  if (!NP.view.includes(r)) { toast('Pick a part first'); return; }
   if (!confirmReplaceProject()) return;
   loadMcu(MCU_FILES[r.mcu]);
   setPackage(r.pkg);
-  syncMcuUi();
+  clearHistory();
   setProject({ name: document.getElementById('np-name').value.trim() || 'Untitled', variant: r.variant, dirty: false, warnings: [] });
+  syncMcuUi();
   npClose(); updateCrumb(); renderAll(true);
   toast(`New project: ${PROJECT.name} — ${r.part} on ${r.pkg}`);
 }

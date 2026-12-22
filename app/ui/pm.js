@@ -75,6 +75,7 @@ function renderPmConfig(files) {
         : '<span class="ro">this MCU file lists no part numbers</span>';
   const dd = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
   const chosen = files.filter(f => !PM.skip.has(f.path));
+  const { flash, sram } = projectMemory();
 
   let h = `<div class="pmsec"><h4>Project</h4>`
     + `<label class="row"><span>Name</span><input type="text" id="pm-name" value="${attr(PROJECT.name)}" maxlength="64" aria-label="Project name"></label>`
@@ -83,7 +84,7 @@ function renderPmConfig(files) {
     + dd('Part number', partCell)
     + dd('Package', esc(S.pkg))
     + dd('Core', esc(M.mcu.core || '—'))
-    + dd('Memory', `${esc(String(M.mcu.flash_kb ?? '?'))} KB flash · ${esc(String(M.mcu.sram_kb ?? '?'))} KB SRAM`)
+    + dd('Memory', `${esc(String(flash))} KB flash · ${esc(String(sram))} KB SRAM`)
     + `</dl>`
     + `<p>Everything but the name comes from the project. Change the part or the package with <b>New project</b> or the package selector on the Pinout tab.</p></div>`;
 
