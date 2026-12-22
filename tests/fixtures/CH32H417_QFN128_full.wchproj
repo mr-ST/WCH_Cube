@@ -408,6 +408,17 @@ peripherals:
       Channel 1: Disable
       Clock output: Disable
     remap: 0
+    params:
+      flt0_mode: Disable
+      flt0_channel: 0
+      flt0_order: Sinc3
+      flt0_fosr: 64
+      flt0_iosr: 1
+      flt1_mode: Disable
+      flt1_channel: 1
+      flt1_order: Sinc3
+      flt1_fosr: 64
+      flt1_iosr: 1
   DMA1:
     settings:
       Mode: Activated

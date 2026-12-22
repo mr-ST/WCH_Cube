@@ -41,7 +41,7 @@ import {
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
-  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, generatedIrqHandlers, extiRoutes,
+  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, generatedIrqHandlers, extiRoutes, dfsdmFilters,
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -1389,6 +1389,39 @@ function canFilterLines(pid, f) {
   ];
 }
 
+function appendDfsdmFilters(defs, structs, calls) {
+  const filters = dfsdmFilters().filter(f => !f.errors.length);
+  if (!filters.length) return;
+  const after = text => calls.push({ order: 'after', text, name: 'DFSDM enable' });
+  for (const f of filters) {
+    const add = (fn, fields) => structs.push({
+      struct: `${fn}TypeDef`, fn, handle: f.handle, instance: { n: f.n, noun: 'filter' },
+      fields, missing: [],
+    });
+    const order = defs.find(d => d.key === `flt${f.n}_order`);
+    const sinc = paramLiteral('DFSDM', order);
+    if (sinc.missing) throw new Error(sinc.missing);
+    add('DFSDM_FilterInit', [
+      { member: 'DFSDM_FltSincOrder', text: sinc.text, name: order.name, value: f.order },
+      { member: 'DFSDM_FltOverSample', text: String(f.fosr), name: 'FOSR', value: f.fosr },
+      { member: 'DFSDM_FltIntegratorOverSample', text: String(f.iosr), name: 'IOSR', value: f.iosr },
+    ]);
+    if (f.mode === 'Injected') {
+      add('DFSDM_JcInit', [
+        { member: 'DFSDM_JcChannelGroup', text: `DFSDM_JC_Channel${f.channel}`, name: 'Injected input', value: f.channel },
+      ]);
+    } else {
+      add('DFSDM_RcInit', [
+        { member: 'DFSDM_RcChannel', text: `DFSDM_RC_Channel${f.channel}`, name: 'Regular input', value: f.channel },
+        { member: 'DFSDM_RcContinuousMode', text: f.mode === 'Continuous' ? 'ENABLE' : 'DISABLE', name: 'Mode', value: f.mode },
+      ]);
+    }
+  }
+  for (const ch of new Set(filters.map(f => f.channel))) after(`DFSDM_ChannelCmd(DFSDM_Channel${ch}, ENABLE);`);
+  for (const f of filters) after(`DFSDM_FilterCmd(${f.handle}, ENABLE);`);
+  after('DFSDM_Cmd(ENABLE);');
+}
+
 export function initPlan(pid) {
   const problems = [];
   const defs = paramDefs(pid).filter(d => {
@@ -1409,6 +1442,7 @@ export function initPlan(pid) {
   const handle = hs.handle;
   for (const d of defs) {
     if (cg.can_filter_banks?.[pid] !== undefined && d.key.startsWith('rx_')) continue;
+    if (pid === 'DFSDM' && cg.dfsdm_filters && /^flt\d+_/.test(d.key)) continue;
     // `sdk_manual:` FIRST, and checked separately from `sdk_none:` even though both
     // produce a note rather than a struct field — the two say opposite things about
     // whether the SDK exposes the setting at all, and `sdk_none` read over a
@@ -1649,6 +1683,7 @@ export function initPlan(pid) {
       }
     }
   }
+  if (pid === 'DFSDM') appendDfsdmFilters(defs, structs, calls);
   for (const block of structs) {
     const bindings = cg.init_structs?.[block.struct]?.setting_fields;
     if (bindings) applySettingFields(pid, block, bindings, calls);

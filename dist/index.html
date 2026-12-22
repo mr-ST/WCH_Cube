@@ -6125,6 +6125,33 @@ peripherals:
       CKOUT: [{ pin: PB0, af: 6 }, { pin: PC2, af: 6 }, { pin: PD10, af: 3 }, { pin: PD3, af: 3 }, { pin: PE9, af: 3 }]
       DATIN0: [{ pin: PC1, af: 3 }]
       DATIN1: [{ pin: PB1, af: 6 }, { pin: PB12, af: 6 }, { pin: PC3, af: 3 }, { pin: PD6, af: 4 }]
+    params:
+      - key: flt0_mode
+        name: FLT0 conversion
+        type: enum
+        default: Disable
+        options: &df_modes [{ name: Disable, value: 0 }, { name: Regular, value: 1 }, { name: Continuous, value: 2 }, { name: Injected, value: 3 }]
+        help: &df_help "Enable the input channel separately. Start conversion in application code after setup. Continuous uses regular conversion without fast mode and requires IOSR > 0."
+      - { key: flt0_channel, name: FLT0 input channel, type: int, min: 0, max: 1, default: 0, depends_on: &df0 { param: flt0_mode, ne: Disable } }
+      - key: flt0_order
+        name: FLT0 Sinc order
+        type: enum
+        default: Sinc3
+        depends_on: *df0
+        options: &df_orders
+          - { name: FastSinc, value: 0, sdk: DFSDM_FLT_FastSinc }
+          - { name: Sinc1, value: 1, sdk: DFSDM_FLT_Sinc1 }
+          - { name: Sinc2, value: 2, sdk: DFSDM_FLT_Sinc2 }
+          - { name: Sinc3, value: 3, sdk: DFSDM_FLT_Sinc3 }
+          - { name: Sinc4, value: 4, sdk: DFSDM_FLT_Sinc4 }
+          - { name: Sinc5, value: 5, sdk: DFSDM_FLT_Sinc5 }
+      - { key: flt0_fosr, name: FLT0 oversampling, type: int, min: 1, max: 1024, default: 64, depends_on: *df0, help: &df_fosr "Maximum 215 for Sinc4, 73 for Sinc5, otherwise 1024. A ratio of 1 bypasses the filter." }
+      - { key: flt0_iosr, name: FLT0 integrator exponent, type: int, min: 0, max: 8, default: 1, depends_on: *df0, help: &df_iosr "Integrator ratio = 2^IOSR. Zero bypasses the integrator." }
+      - { key: flt1_mode, name: FLT1 conversion, type: enum, default: Disable, options: *df_modes, help: *df_help }
+      - { key: flt1_channel, name: FLT1 input channel, type: int, min: 0, max: 1, default: 1, depends_on: &df1 { param: flt1_mode, ne: Disable } }
+      - { key: flt1_order, name: FLT1 Sinc order, type: enum, default: Sinc3, options: *df_orders, depends_on: *df1 }
+      - { key: flt1_fosr, name: FLT1 oversampling, type: int, min: 1, max: 1024, default: 64, depends_on: *df1, help: *df_fosr }
+      - { key: flt1_iosr, name: FLT1 integrator exponent, type: int, min: 0, max: 8, default: 1, depends_on: *df1, help: *df_iosr }
     channel_params:
       struct: DFSDM_ChannelInitTypeDef
       applies_per: channel
@@ -16419,6 +16446,9 @@ gpio:
 codegen:
   # RM 28.7.20: reset CAN2SB = 14, CAN3SB = 28 (first bank = 29).
   can_filter_banks: { CAN1: 0, CAN2: 14, CAN3: 29 }
+  dfsdm_filters:
+    handles: [DFSDM_FLT0, DFSDM_FLT1]
+    max_fosr: { Sinc4: 215, Sinc5: 73 }
   # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
   backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.
@@ -45472,6 +45502,40 @@ function manualInterruptSteps(vectors) {
     }));
 }
 
+function dfsdmFilters() {
+  const spec = M.codegen?.dfsdm_filters;
+  if (!spec || !isEnabled('DFSDM')) return [];
+  const filters = [];
+  for (const [n, handle] of spec.handles.entries()) {
+    const get = key => paramValue('DFSDM', `flt${n}_${key}`);
+    const mode = get('mode');
+    if (mode === 'Disable') continue;
+    const channel = get('channel');
+    const order = get('order');
+    const fosr = get('fosr');
+    const iosr = get('iosr');
+    const errors = [];
+    if (S.periph.DFSDM.settings[`Channel ${channel}`] === 'Disable') errors.push(`enable input channel ${channel}`);
+    const max = spec.max_fosr[order];
+    if (fosr > max) errors.push(`${order} oversampling must not exceed ${max}`);
+    if (mode === 'Continuous' && iosr === 0) errors.push('continuous conversion requires IOSR > 0');
+    filters.push({ n, handle, channel, order, fosr, iosr, mode, errors });
+  }
+  return filters;
+}
+
+function dfsdmSteps() {
+  return dfsdmFilters().flatMap(f => {
+    const owners = ['DFSDM'];
+    if (f.errors.length) return f.errors.map(error => ({
+      kind: 'mode', severity: 'conflict', owners, text: `${f.handle}: ${error}.`,
+    }));
+    const start = f.mode === 'Injected' ? 'DFSDM_JcSoftStartConversion' : 'DFSDM_RcSoftStartConversion';
+    return [{ kind: 'manual', severity: 'warning', owners,
+      text: `DFSDM: Call ${start}(${f.handle}) when the input and data consumer are ready.` }];
+  });
+}
+
 function canFilterSteps() {
   const steps = [];
   for (const pid of Object.keys(M.codegen?.can_filter_banks || {})) {
@@ -45514,6 +45578,7 @@ function resourceState() {
     ...dmaIrqWarnings(),
     ...manualInterruptSteps(nvic?.vectors || []),
     ...canFilterSteps(),
+    ...dfsdmSteps(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),
@@ -49015,6 +49080,39 @@ function canFilterLines(pid, f) {
   ];
 }
 
+function appendDfsdmFilters(defs, structs, calls) {
+  const filters = dfsdmFilters().filter(f => !f.errors.length);
+  if (!filters.length) return;
+  const after = text => calls.push({ order: 'after', text, name: 'DFSDM enable' });
+  for (const f of filters) {
+    const add = (fn, fields) => structs.push({
+      struct: `${fn}TypeDef`, fn, handle: f.handle, instance: { n: f.n, noun: 'filter' },
+      fields, missing: [],
+    });
+    const order = defs.find(d => d.key === `flt${f.n}_order`);
+    const sinc = paramLiteral('DFSDM', order);
+    if (sinc.missing) throw new Error(sinc.missing);
+    add('DFSDM_FilterInit', [
+      { member: 'DFSDM_FltSincOrder', text: sinc.text, name: order.name, value: f.order },
+      { member: 'DFSDM_FltOverSample', text: String(f.fosr), name: 'FOSR', value: f.fosr },
+      { member: 'DFSDM_FltIntegratorOverSample', text: String(f.iosr), name: 'IOSR', value: f.iosr },
+    ]);
+    if (f.mode === 'Injected') {
+      add('DFSDM_JcInit', [
+        { member: 'DFSDM_JcChannelGroup', text: `DFSDM_JC_Channel${f.channel}`, name: 'Injected input', value: f.channel },
+      ]);
+    } else {
+      add('DFSDM_RcInit', [
+        { member: 'DFSDM_RcChannel', text: `DFSDM_RC_Channel${f.channel}`, name: 'Regular input', value: f.channel },
+        { member: 'DFSDM_RcContinuousMode', text: f.mode === 'Continuous' ? 'ENABLE' : 'DISABLE', name: 'Mode', value: f.mode },
+      ]);
+    }
+  }
+  for (const ch of new Set(filters.map(f => f.channel))) after(`DFSDM_ChannelCmd(DFSDM_Channel${ch}, ENABLE);`);
+  for (const f of filters) after(`DFSDM_FilterCmd(${f.handle}, ENABLE);`);
+  after('DFSDM_Cmd(ENABLE);');
+}
+
 function initPlan(pid) {
   const problems = [];
   const defs = paramDefs(pid).filter(d => {
@@ -49035,6 +49133,7 @@ function initPlan(pid) {
   const handle = hs.handle;
   for (const d of defs) {
     if (cg.can_filter_banks?.[pid] !== undefined && d.key.startsWith('rx_')) continue;
+    if (pid === 'DFSDM' && cg.dfsdm_filters && /^flt\d+_/.test(d.key)) continue;
     // `sdk_manual:` FIRST, and checked separately from `sdk_none:` even though both
     // produce a note rather than a struct field — the two say opposite things about
     // whether the SDK exposes the setting at all, and `sdk_none` read over a
@@ -49275,6 +49374,7 @@ function initPlan(pid) {
       }
     }
   }
+  if (pid === 'DFSDM') appendDfsdmFilters(defs, structs, calls);
   for (const block of structs) {
     const bindings = cg.init_structs?.[block.struct]?.setting_fields;
     if (bindings) applySettingFields(pid, block, bindings, calls);
