@@ -324,7 +324,26 @@ function renderCentre() {
   document.getElementById('param-filter').hidden = true;
   document.getElementById('description').hidden = true;
   if (!pid) {
-    mode.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick a peripheral on the left, or click a pin on the chip.</div>';
+    mode.innerHTML = `<div class="start-actions" role="group" aria-label="Start configuring">
+      <button data-start="tree">Configure peripheral</button><button data-start="pin">Assign pins</button>
+      <button data-start="clock">Configure clocks</button><button data-start="open">Open project…</button>
+    </div>`;
+    for (const button of mode.querySelectorAll('[data-start]')) button.onclick = () => {
+      const view = document.getElementById('view-pinout');
+      switch (button.dataset.start) {
+        case 'tree':
+          if (view.classList.contains('tree-hidden')) document.getElementById('toggle-tree').click();
+          document.getElementById('tree-search').focus();
+          break;
+        case 'pin':
+          if (innerWidth < 1024) document.getElementById('expand-pin').click();
+          document.querySelector('[data-cview="pinout"]').click();
+          document.getElementById('pin-search').focus();
+          break;
+        case 'clock': document.querySelector('[data-view="clock"]').click(); break;
+        case 'open': document.getElementById('m-openproj').click(); break;
+      }
+    };
     body.innerHTML = gpioTable([...new Set([...Object.keys(E.pins), ...Object.keys(S.gpio).filter(p => userLabel(p) && pinExists(p))])]);
     return;
   }

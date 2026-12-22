@@ -501,6 +501,15 @@
   table.gpio select:hover,table.gpio input:hover,table.gpio input:focus,table.gpio select:focus{border-color:var(--line);background:var(--panel)}
   .foot{padding:6px 10px;color:var(--text);border-top:1px solid var(--line);background:var(--panel);font-size:12px}
   .empty{color:var(--muted);padding:20px;text-align:center}
+  .start-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}
+  .start-actions button,.pm-links button{padding:6px;background:var(--panel);color:var(--link);border:1px solid var(--line);border-radius:4px}
+  .start-actions button:hover,.pm-links button:hover{background:var(--blue-pale)}
+  .pm-links{position:sticky;top:0;z-index:1;padding:5px;display:flex;flex-wrap:wrap;gap:4px;background:var(--bar)}
+  .pm-links button{font-size:12px;padding:3px 6px}
+  .pmsec{scroll-margin-top:72px}
+  .pmsec .chk code,.pmgen p{overflow-wrap:anywhere}
+  .pmsec .chk span{min-width:0}
+  .ctabs{overflow-x:auto}
 
   /* right: chip */
   .chipwrap{display:flex;flex-direction:column;min-height:0;background:var(--panel);position:relative}

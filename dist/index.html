@@ -513,6 +513,15 @@
   table.gpio select:hover,table.gpio input:hover,table.gpio input:focus,table.gpio select:focus{border-color:var(--line);background:var(--panel)}
   .foot{padding:6px 10px;color:var(--text);border-top:1px solid var(--line);background:var(--panel);font-size:12px}
   .empty{color:var(--muted);padding:20px;text-align:center}
+  .start-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}
+  .start-actions button,.pm-links button{padding:6px;background:var(--panel);color:var(--link);border:1px solid var(--line);border-radius:4px}
+  .start-actions button:hover,.pm-links button:hover{background:var(--blue-pale)}
+  .pm-links{position:sticky;top:0;z-index:1;padding:5px;display:flex;flex-wrap:wrap;gap:4px;background:var(--bar)}
+  .pm-links button{font-size:12px;padding:3px 6px}
+  .pmsec{scroll-margin-top:72px}
+  .pmsec .chk code,.pmgen p{overflow-wrap:anywhere}
+  .pmsec .chk span{min-width:0}
+  .ctabs{overflow-x:auto}
 
   /* right: chip */
   .chipwrap{display:flex;flex-direction:column;min-height:0;background:var(--panel);position:relative}
@@ -53420,7 +53429,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
     <div class="centre">
       <div class="ptitle" id="ptitle">Select a peripheral</div>
       <div class="section-h">Mode</div>
-      <div class="mode" id="mode"><div class="empty">Pick a peripheral on the left, or click a pin on the chip.</div></div>
+      <div class="mode" id="mode"></div>
       <div class="config">
         <div class="section-h">Configuration</div>
         <!-- Filled by renderCtabs(): a peripheral only gets the tabs it can actually
@@ -55435,7 +55444,26 @@ function renderCentre() {
   document.getElementById('param-filter').hidden = true;
   document.getElementById('description').hidden = true;
   if (!pid) {
-    mode.innerHTML = '<div class="empty" style="grid-column:1/-1">Pick a peripheral on the left, or click a pin on the chip.</div>';
+    mode.innerHTML = `<div class="start-actions" role="group" aria-label="Start configuring">
+      <button data-start="tree">Configure peripheral</button><button data-start="pin">Assign pins</button>
+      <button data-start="clock">Configure clocks</button><button data-start="open">Open project…</button>
+    </div>`;
+    for (const button of mode.querySelectorAll('[data-start]')) button.onclick = () => {
+      const view = document.getElementById('view-pinout');
+      switch (button.dataset.start) {
+        case 'tree':
+          if (view.classList.contains('tree-hidden')) document.getElementById('toggle-tree').click();
+          document.getElementById('tree-search').focus();
+          break;
+        case 'pin':
+          if (innerWidth < 1024) document.getElementById('expand-pin').click();
+          document.querySelector('[data-cview="pinout"]').click();
+          document.getElementById('pin-search').focus();
+          break;
+        case 'clock': document.querySelector('[data-view="clock"]').click(); break;
+        case 'open': document.getElementById('m-openproj').click(); break;
+      }
+    };
     body.innerHTML = gpioTable([...new Set([...Object.keys(E.pins), ...Object.keys(S.gpio).filter(p => userLabel(p) && pinExists(p))])]);
     return;
   }
@@ -58635,7 +58663,17 @@ function renderPmConfig(files) {
     + `<p>${blocked ? esc(document.getElementById('generate').title) : chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
 
   const box = document.getElementById('pm-config');
-  box.innerHTML = h;
+  box.innerHTML = `<nav class="pm-links" aria-label="Project sections">
+    <button data-section="0">Project</button><button data-section="1">Toolchain</button>
+    <button data-section="3">Files</button><button data-section="4">Output</button>
+    <button data-section="problems">Validation</button></nav>` + h;
+  for (const link of box.querySelectorAll('[data-section]')) link.onclick = () => {
+    if (link.dataset.section === 'problems') { showDock('problems'); return; }
+    const target = box.querySelectorAll('.pmsec')[Number(link.dataset.section)];
+    target.scrollIntoView?.({ block: 'start' });
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  };
   const name = box.querySelector('#pm-name');
   name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); trackConfiguration(); updateCrumb(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
