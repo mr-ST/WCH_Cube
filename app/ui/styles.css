@@ -47,6 +47,8 @@
   .commands{position:absolute;top:100%;left:0;z-index:50;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 12px var(--shadow);padding:5px;min-width:170px;border-radius:4px}
   .commands.part{left:auto;right:0;display:grid;gap:6px;padding:10px}
   .commands button{display:block;text-align:left;background:none;color:var(--text);border:0;padding:5px 10px;width:100%}
+  .commands button.danger{color:var(--bad)}
+  .commands hr{border:0;border-top:1px solid var(--line);margin:4px 0}
   .commands button:disabled{color:var(--muted);cursor:default}
   .menubar #crumb-proj{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
   .menubar select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:3px 5px}
@@ -167,7 +169,10 @@
     #view-pinout:not(.expanded) .chipwrap,#view-pinout .divider,.menubar .logo{display:none}
     #view-pinout.active:not(.expanded) .centre{grid-column:1!important}
     #view-pinout .tree{position:absolute;inset:0 auto 0 0;width:285px;z-index:10;box-shadow:4px 0 10px var(--shadow)}
-    .menubar summary{padding:4px}
+    .menubar{gap:2px;padding:0 6px}
+    .menubar summary{padding:4px 5px}
+    .menubar #workspace-layout,.menubar #m-theme{max-width:88px;padding:2px 4px}
+    .menubar #crumb-proj{max-width:90px}
     .actions .tab{padding:0 4px}
   }
   .tree,.centre{position:relative}

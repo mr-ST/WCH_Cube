@@ -189,3 +189,27 @@ test('single pin conflict counts once, disabled edited peripheral is not active,
     assert.empty(a.problems());
   } finally { a.close(); }
 });
+
+test('a11y landmarks/ARIA, menu separators, and Configuration-only controls stay disabled on Clocks', () => {
+  const a = boot({ viewport: { width: 1280, height: 800 } });
+  try {
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    assert.ok(a.document.querySelector('.view.active[role="main"]'), 'active view should carry role="main" landmark');
+    assert.ok(a.document.querySelector('.menubar details .commands hr'), 'File/Project menus should include separators');
+    const crumb = a.document.getElementById('crumb-mcu');
+    a.document.querySelector('.tab[data-view="clock"]').click();
+    assert.equal(crumb.hasAttribute('aria-selected'), false, '#crumb-mcu outside tablist must not carry aria-selected');
+    assert.equal(a.document.getElementById('toggle-tree').disabled, true, 'Tree toggle should disable on Clocks');
+    assert.equal(a.document.getElementById('workspace-layout').disabled, true, 'Workspace layout should disable on Clocks');
+    a.document.querySelector('.tab[data-view="pinout"]').click();
+    assert.equal(a.document.getElementById('toggle-tree').disabled, false, 'Tree toggle should re-enable on Configuration');
+    assert.equal(a.document.getElementById('workspace-layout').disabled, false, 'Workspace layout should re-enable on Configuration');
+
+    a.ev("selectPeripheral('USART1')");
+    const grp = a.document.querySelector('#cbody tr.grp');
+    if (grp) {
+      assert.equal(grp.getAttribute('role'), 'button', 'collapsible parameter group row should expose role=button');
+    }
+    assert.empty(a.problems());
+  } finally { a.close(); }
+});

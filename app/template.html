@@ -21,10 +21,12 @@
       <button id="m-openproj">Open project…</button>
       <button id="m-recent">Recent projects &amp; recovery…</button>
       <button id="m-compare-project">Compare with project…</button>
-      <button id="m-clear-projects">Clear local projects…</button>
+      <hr>
       <button data-command="m-save">Save project</button>
       <button id="save-as">Save as…</button>
       <button id="m-open">Import MCU file…</button>
+      <hr>
+      <button id="m-clear-projects" class="danger">Clear local projects…</button>
     </div></details>
     <details><summary>Edit</summary><div class="commands">
       <button data-command="m-undo">Undo</button>
@@ -44,7 +46,8 @@
       <button data-command="crumb-mcu">MCU overview</button>
       <button data-command="generate">Generate project</button>
       <button data-command="c-svg">Export pinout SVG</button>
-      <button id="m-reset">Reset configuration…</button>
+      <hr>
+      <button id="m-reset" class="danger">Reset configuration…</button>
     </div></details>
     <details><summary>Help</summary><div class="commands">
       <button id="m-keys">Keyboard shortcuts</button>
@@ -87,7 +90,7 @@
   </div>
 
   <!-- ================= PINOUT VIEW ================= -->
-  <div class="view active" id="view-pinout">
+  <div class="view active" id="view-pinout" role="main">
     <div class="tree">
       <div class="search"><label class="sr" for="tree-search">Search peripherals</label><input id="tree-search" placeholder="🔍 search peripherals"></div>
       <div id="tree-filters" role="group" aria-label="Filter peripherals">
