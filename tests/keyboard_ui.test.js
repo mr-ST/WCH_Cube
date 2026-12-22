@@ -107,3 +107,64 @@ test('planted break: neutering the Delete branch leaves the focused pin set', as
     console.log(`      planted refusal (keyboard): Delete leaves ${pin} set once resetPin() is neutered`);
   }, { url: m.file });
 });
+
+test('editing a field does not swallow the next click or Tab focus', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    const pscSel = '#cbody [aria-label="TIM1 Prescaler (PSC)"]';
+    const arrSel = '#cbody [aria-label="TIM1 Counter period (ATRLR)"]';
+    const editPsc = async val => {
+      await page.mouseClick(pscSel, { settleMs: 80 });
+      await page.eval(`const el = document.querySelector(${JSON.stringify(pscSel)}); el.select();`);
+      await page.typeText(String(val), { settleMs: 50 });
+    };
+
+    await page.click('#cats .item[data-p="TIM1"]');
+    await page.eval(`const s = document.querySelector('#mode select'); s.selectedIndex = 2; s.dispatchEvent(new Event('change', { bubbles: true }));`);
+    await page.waitFor(`document.querySelector(${JSON.stringify(pscSel)})`);
+
+    // 1. Edit PSC, then click ARR — focus must land on ARR and PSC must be saved.
+    await editPsc(201);
+    await page.mouseClick(arrSel);
+    assert.equal(await page.eval('return document.activeElement.getAttribute("aria-label")'),
+      'TIM1 Counter period (ATRLR)', 'clicking ARR right after editing PSC lost focus');
+    assert.equal(await page.eval(`return document.querySelector(${JSON.stringify(pscSel)}).value`), '201', 'PSC edit was not saved');
+
+    // 2. Edit PSC, then press Tab and type 999 into ARR.
+    await editPsc(202);
+    await page.pressKey('Tab');
+    assert.equal(await page.eval('return document.activeElement.getAttribute("aria-label")'),
+      'TIM1 Counter period (ATRLR)', 'Tab after editing PSC lost focus');
+    await page.typeText('999');
+    await page.pressKey('Enter');
+    assert.equal(await page.eval(`return document.querySelector(${JSON.stringify(arrSel)}).value`), '999',
+      'typing into ARR after Tabbing out of edited PSC did not update period');
+
+    // 3. Edit PSC, then click NVIC tab in #ctabs.
+    await editPsc(203);
+    await page.mouseClick('#ctabs [role="tab"]:nth-child(2)');
+    assert.ok(await page.eval('return document.querySelector("#ctabs [aria-selected=true]").textContent.includes("NVIC")'),
+      'clicking NVIC tab right after editing PSC was swallowed');
+
+    // 4. Switch back to Parameter, edit PSC, then click TIM2 in #cats.
+    await page.mouseClick('#ctabs [role="tab"]:first-child');
+    await editPsc(204);
+    await page.mouseClick('#cats .item[data-p="TIM2"]');
+    assert.equal(await page.eval('return S.sel'), 'TIM2',
+      'clicking TIM2 in the tree right after editing PSC was swallowed');
+    await page.mouseClick('#cats .item[data-p="TIM1"]');
+    assert.equal(await page.eval(`return document.querySelector(${JSON.stringify(pscSel)}).value`), '204', 'PSC edit before clicking TIM2 was lost');
+
+    // 5. Clocks tab: edit HSE and press Tab — focus must not drop to BODY.
+    await page.click('.tabs [data-view="clock"]');
+    await page.waitFor('document.getElementById("ck-hse")');
+    await page.mouseClick('#ck-hse', { settleMs: 80 });
+    await page.eval('document.getElementById("ck-hse").select()');
+    await page.typeText('12', { settleMs: 50 });
+    await page.pressKey('Tab');
+    assert.notEqual(await page.eval('return document.activeElement.tagName'), 'BODY',
+      'Tab after editing HSE in Clocks dropped focus to BODY');
+
+    assert.deep(page.problems(), [], 'field edit + click/Tab logged console problems');
+  });
+});
