@@ -358,10 +358,13 @@ function main() {
     if (!fs.existsSync(path.join(o.pio, 'platformio.ini'))) {
       fail(`${o.pio} is not a PlatformIO project (no platformio.ini). Nothing was written.`);
     }
-    writeBatch(path.join(o.pio, ...PIO_COMPONENT), Object.entries(files).map(([name, text]) => {
+    const componentFiles = Object.entries(files).map(([name, text]) => {
       const sub = PIO_SUBDIR[path.extname(name)];
       return { path: sub ? `${sub}/${name}` : name, text };
-    }), o);
+    });
+    const clockFile = o.formats.includes('c') && eng.pioClockFile();
+    if (clockFile) componentFiles.push(clockFile);
+    writeBatch(path.join(o.pio, ...PIO_COMPONENT), componentFiles, o);
   } else if (o.out) {
     writeBatch(o.out, Object.entries(files).map(([path, text]) => ({ path, text })), o);
   } else {
