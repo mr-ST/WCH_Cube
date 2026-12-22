@@ -11,6 +11,25 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('project settings describe the actual console and require consent for a partial export', async () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.document.getElementById('settings-tab').click();
+    assert.includes(a.document.querySelector('.pmwill').textContent, 'No SDI');
+    const check = a.document.querySelector('[data-pmfile$="clock.ini"]');
+    check.click();
+    let message = '', wrote = false;
+    a.window.confirm = text => { message = text; return false; };
+    a.window.desktopWriteProject = () => { wrote = true; };
+    await a.ev('pmGenerate()');
+    assert.includes(message, 'clock.ini');
+    assert.equal(wrote, false);
+    a.document.querySelector('[data-pmopt="pin_map_only"]').click();
+    assert.equal(a.document.querySelector('.pmwill'), null);
+  } finally { a.close(); }
+});
+
 test('new projects use a visible part and do not inherit exclusions or output directories', () => {
   const a = boot();
   try {

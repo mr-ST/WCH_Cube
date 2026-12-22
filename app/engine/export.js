@@ -1036,11 +1036,12 @@ function iniFile(t, clockIni) {
     'lib_deps =',
     '    wchcube_generated',
     '',
+    ...(cfg().sdi_printf_fn === '' ? ['; No SDI console. Configure a USART for printf.', 'build_flags ='] : [
     '; printf() over the WCH-Link debug interface. Chosen because it claims NO pin:',
     '; routing printf to a USART would silently occupy whatever pins that USART is on',
     '; and fight the configuration in lib/wchcube_generated.',
     'build_flags =',
-    '    -D SDI_PRINT=1',
+    '    -D SDI_PRINT=1']),
     ...(clockIni ? [`    ${PIO_HSE_FLAG}`] : []),
     '',
     'upload_protocol = wch-link',
@@ -1159,11 +1160,11 @@ function readmeMd(t, clockIni) {
   L.push('```bash');
   L.push('pio run                 # build');
   L.push('pio run -t upload       # flash over WCH-Link');
-  L.push('pio device monitor      # read the SDI output (115200)');
+  if (cfg().sdi_printf_fn !== '') L.push('pio device monitor      # read the SDI output (115200)');
   L.push('```');
   L.push('');
-  L.push('`printf` goes to the WCH-Link SDI channel, which claims **no pin** — so the startup');
-  L.push('banner works on a bare chip with nothing else wired.');
+  L.push(cfg().sdi_printf_fn === '' ? 'No SDI console. Configure a USART and initialize `printf` to see the banner.'
+    : '`printf` goes to WCH-Link SDI and uses no GPIO pin.');
   L.push('');
   L.push('## What is generated, and what is yours');
   L.push('');
@@ -1194,7 +1195,7 @@ function readmeMd(t, clockIni) {
   L.push('`WCHCube_RCC_Init()` applies the tree this project asked for and wins. `main.c` calls');
   L.push(`\`${cfg().clock_update_fn || 'SystemCoreClockUpdate'}()\` afterwards so \`Delay_Ms()\` and anything else reading`);
   L.push(`\`SystemCoreClock\` stay honest${r ? `. This project asks for ${r.SYSCLK} MHz from ${S.clock.sys}` : ''}.`);
-  L.push('The banner prints both, so a configuration that did not take is visible on the first run.');
+  L.push('With a console configured, the banner prints both clock values.');
   L.push('');
   if (clockIni) {
     L.push(`PlatformIO reads the configured HSE in Hz from \`${clockIni}\` and passes`,

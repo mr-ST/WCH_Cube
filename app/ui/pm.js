@@ -54,8 +54,14 @@ function complaintsByFile(files) {
 
 function renderProjectManager() {
   const view = document.getElementById('view-pm');
-  if (!view.classList.contains('active') && dock.dataset.open !== 'code') return;
   const files = snapshots.current || [];
+  const chosen = files.filter(f => !PM.skip.has(f.path));
+  const generate = document.getElementById('generate');
+  generate.disabled = generate.dataset.blocked === 'true' || !chosen.length;
+  if (generate.dataset.blocked !== 'true') generate.title = chosen.length
+    ? pmDeliverSentence(chosen.length, files.length) : 'Select files in Project Settings';
+  document.querySelector('[data-command="generate"]').disabled = generate.disabled;
+  if (!view.classList.contains('active') && dock.dataset.open !== 'code') return;
   const flags = complaintsByFile(files);
   if (!files.some(f => f.path === PM.pick)) PM.pick = files.length ? files[0].path : null;
   if (view.classList.contains('active')) renderPmConfig(files);
@@ -96,11 +102,13 @@ function renderPmConfig(files) {
     + dd('Platform', '<code>ch32v</code> · framework <code>noneos-sdk</code>')
     + dd('Board', board.ok ? `<code>${esc(board.id)}</code>`
       : `<span class="ro">${esc(board.why)}</span>`)
-    + dd('Environment', pmEnvName(variant))
-    + `</dl><p>No other toolchain is supported — there is nothing hidden behind this, it is the only one implemented.</p></div>`;
+    + dd('Environment', `<code>${esc(pioTarget().env || 'Unavailable')}</code>`)
+    + `</dl></div>`;
 
   // ---- the generated PlatformIO project ---------------------------------------
-  h += pmProjectSection(board, files);
+  h += generatorOption('pin_map_only')
+    ? '<div class="pmsec"><h4>Pin map only</h4><p>No firmware or PlatformIO project. Reports are optional.</p></div>'
+    : pmProjectSection(board, chosen);
 
   // Code generator. The list comes from `generatorOptions()` - the options THIS BUILD can
   // honour - and is never a set of checkboxes typed here: an option the engine cannot
@@ -133,7 +141,7 @@ function renderPmConfig(files) {
     + `</div>`;
 
   const blocked = document.getElementById('generate').dataset.blocked === 'true';
-  h += `<div class="pmgen"><button id="pm-generate"${chosen.length && !blocked ? '' : ' disabled'}>GENERATE PROJECT</button>`
+  h += `<div class="pmgen"><button id="pm-generate"${chosen.length && !blocked ? '' : ' disabled'}>${generatorOption('pin_map_only') ? 'EXPORT PIN MAP' : 'GENERATE PROJECT'}</button>`
     + `<p>${blocked ? esc(document.getElementById('generate').title) : chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
 
   const box = document.getElementById('pm-config');
@@ -179,7 +187,7 @@ function pmDeliverSentence(n, total) {
 /** Why the button is disabled, in the generator's own words rather than a shrug. */
 function pmCannotGenerateSentence() {
   if (typeof projectFiles !== 'function') return 'This build generates the init code but not the project around it.';
-  if (!pmFileList().length) {
+  if (!snapshots.current?.length) {
     const board = pmBoard(PROJECT.variant || null);
     if (!board.ok) return `${esc(board.why)} — so there is no project to generate.`;
   }
@@ -201,19 +209,19 @@ function pmCannotGenerateSentence() {
  * of which are true today - and the button is absent rather than present and broken.
  */
 function pmProjectSection(board, files) {
+  if (snapshots.failure) return `<div class="pmsec"><h4>Project unavailable</h4><p class="issue">${esc(snapshots.failure)}</p></div>`;
   const willDo = pmMainWillDo();
   const engineHasProject = typeof projectFiles === 'function';
   const layout = engineHasProject ? files.map(f => f.path) : PM_LAYOUT;
 
   let h = `<div class="pmsec"><h4>PlatformIO project</h4>`
-    + `<p>A complete folder: open it in VS Code, press Upload, and the chip runs this configuration.`
-    + ` Nothing to copy and no template to edit.</p>`;
+    + (pmMissingRequired(files).length ? `<p class="issue">Partial export. Missing: ${esc(pmMissingRequired(files).join(', '))}</p>` : '<p>Build with PlatformIO. Review manual steps before flashing.</p>');
 
   // What you get, listed before it exists.
   h += `<div class="pmtree">${layout.map(p => `<code>${esc(p)}</code>`).join('')}</div>`;
 
   // What main.c will do - the one line that is driven by the configuration.
-  h += `<p class="pmwill${willDo.blink ? ' ok' : ''}">${esc(willDo.text)}</p>`;
+  if (files.some(f => f.path === 'src/main.c')) h += `<p class="pmwill${willDo.blink ? ' ok' : ''}">${esc(willDo.text)}</p>`;
 
   // The refusal, when the part has no board. Visible reason, and the parts that do work.
   if (!board.ok) {
@@ -299,57 +307,19 @@ function pmBoard(variant) {
   };
 }
 
-/**
- * What the generated `main.c` will do, in one sentence, before it exists.
- *
- * Driven entirely by the configuration. printf over the WCH-Link SDI channel claims no
- * pin, so it is always true; a blink is only true when the USER has configured an output,
- * and when they have not the honest sentence is the one that teaches. There is deliberately
- * no "blink an LED" option that would pick a pin for them - inventing a pin the board may
- * not have wired is exactly the class of guess this project bans.
- */
 function pmMainWillDo() {
-  const outs = pmOutputPins();
-  if (!outs.length) {
-    return {
-      blink: null,
-      text: 'Prints over the WCH-Link debug channel. No output GPIO is configured, so nothing '
-        + 'will blink — assign one in Pinout & Configuration to get a visible result.',
-    };
-  }
-  const p = outs[0];
-  const label = (S.gpio[p] || {}).label || '';
+  const pin = outputPins()[0];
+  const debug = cfg().sdi_printf_fn === '' ? 'No SDI console. Configure a USART for printf.' : 'Prints over WCH-Link SDI.';
   return {
-    blink: p,
-    text: `Blinks ${p}${label ? ` (${label})` : ''} and prints over the WCH-Link debug channel.`
-      + (outs.length > 1 ? ` ${outs.length - 1} other output${outs.length > 2 ? 's are' : ' is'} configured and left alone.` : ''),
+    blink: pin?.pin,
+    text: `${debug} ${pin ? `Toggles ${pin.pin}${pin.label ? ` (${pin.label})` : ''}.` : 'Assign a GPIO output for a visible result.'}`,
   };
 }
 
-/** Pins the user configured as an output, in pin order. Their configuration, not ours. */
-function pmOutputPins() {
-  return Object.keys(S.gpio)
-    .filter(p => pinExists(p) && /^Output/.test(String((S.gpio[p] || {}).mode || '')))
-    .filter(p => (S.manual[p] || (E.pins[p] && E.pins[p].claims.some(c => c.who === 'GPIO'))))
-    .sort(pinSort);
-}
-
-/**
- * Which PlatformIO environment this part builds in.
- *
- * NOT derived from the part number. `data/firmware/platformio.ini` maps the configurator
- * part `CH32V006F8P7` (the 105 °C grade `data/mcus/CH32V006.yaml` lists) to the
- * environment `CH32V006F8P6` (the 85 °C board file the platform ships) - same die, same
- * pinout, different trailing digit. Guessing "the env is the part number" would print a
- * name that does not exist, which is exactly the class of bug this round is about. The
- * mapping is a per-variant fact and belongs in the MCU file; AGENT-1 landed it.
- */
-function pmEnvName(variant) {
-  const info = variant ? (M.mcu.variants || {})[variant] : null;
-  const env = info && (info.pio_env || info.env);
-  if (env) return `<code>${esc(env)}</code>`;
-  return `<span class="ro">not stated by this MCU file — see <code>data/firmware/platformio.ini</code>.`
-    + ` It is not always the part number, so this panel will not guess it.</span>`;
+function pmMissingRequired(files) {
+  const paths = new Set(files.map(f => f.path));
+  return (snapshots.current || []).map(f => f.path).filter(path => !paths.has(path) &&
+    (generatorOption('pin_map_only') ? path === 'BoardPins.h' : /(?:\.ini|\.[ch])$/.test(path) && !path.endsWith('/BoardPins.h')));
 }
 
 function pmDescribe(f) {
@@ -505,6 +475,8 @@ async function pmGenerate() {
   const name = pmFolderName();
   const files = pmFileList().filter(f => !PM.skip.has(f.path));
   if (!files.length) { toast('Nothing selected to generate'); return; }
+  const missing = pmMissingRequired(files);
+  if (missing.length && !confirm(`Partial export. Required files excluded:\n${missing.join('\n')}\nContinue without them?`)) return;
   const bad = complaintsByFile(files);
   const errs = Object.values(bad).reduce((n, m) => n + Object.values(m).filter(k => k === 'error').length, 0);
   const warn = errs ? ` — ${errs} #error line(s), see the preview` : '';
