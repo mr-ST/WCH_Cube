@@ -55455,7 +55455,7 @@ function renderCentre() {
     if (s.type === 'checkboxes') {
       h += `<div class="checks">` + s.choices.map(c => `<label><input type="checkbox" data-s="${attr(s.name)}" data-c="${attr(c.name)}"${st.settings[s.name].has(c.name) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('') + '</div>';
     } else {
-      h += `<select data-s="${attr(s.name)}">` + s.choices.map(c => `<option${st.settings[s.name] === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select>';
+      h += `<select data-s="${attr(s.name)}" aria-label="${attr(pid + ' ' + s.name)}">` + s.choices.map(c => `<option${st.settings[s.name] === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select>';
     }
   }
   // `P.notes` is printed by periphIntro() at the top of the panel now, so it is not
@@ -55478,7 +55478,7 @@ function renderCentre() {
       + `</tbody></table>`;
   }
   if (P.remaps && P.remaps.length > 1) {
-    h += `<label>${P.remap_by_package ? 'Pin location (by package)' : 'Pin remap (AFIO)'}</label><select data-remap="1">` + P.remaps.map((r, i) => {
+    h += `<label for="pin-remap">${P.remap_by_package ? 'Pin location (by package)' : 'Pin remap (AFIO)'}</label><select id="pin-remap" data-remap="1">` + P.remaps.map((r, i) => {
       const missing = Object.values(r.pins).filter(p => !pinExists(p));
       return `<option value="${i}"${st.remap === i ? ' selected' : ''}>${r.name}${missing.length ? '  — missing ' + [...new Set(missing)].join(', ') : ''}</option>`;
     }).join('') + '</select>';
@@ -55495,7 +55495,7 @@ function renderCentre() {
       for (const sig of req) {
         const opts = signalPinOptions(pid, sig);
         h += `<div class="afrow"><span class="afsig">${esc(sigName(pid, sig))}</span>`
-          + `<select data-afsig="${attr(sig)}">` + opts.map(o => {
+          + `<select data-afsig="${attr(sig)}" aria-label="${attr(pid + ' ' + sig)} pin">` + opts.map(o => {
             const gone = !pinExists(o.pin);
             return `<option value="${attr(o.pin)}"${routed[sig] === o.pin ? ' selected' : ''}>`
               + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${gone ? ' — not bonded' : ''}</option>`;
@@ -56004,7 +56004,7 @@ function paramActive(pid, row, byName) {
 // (`data-dp`/`data-dn` -> setDmaParam). `dma.channel_params` is deliberately the same
 // schema as `params:`, and this is what lets that pay off as one set of editors.
 function paramEditor(pid, row, live, A = { o: 'pp', k: 'pn' }) {
-  const key = `data-${A.o}="${attr(pid)}" data-${A.k}="${attr(paramKey(row))}"${A.extra || ''}`;
+  const key = `data-${A.o}="${attr(pid)}" data-${A.k}="${attr(paramKey(row))}"${A.extra || ''} aria-label="${attr(pid + ' ' + paramLabel(row))}"`;
   const unit = row.unit ? `<span class="unit">${esc(row.unit)}</span>` : '';
   if (paramReadonly(row)) {
     const has = row.value !== undefined && row.value !== null && row.value !== '';
@@ -58635,8 +58635,10 @@ function renderPmConfig(files) {
   const name = box.querySelector('#pm-name');
   name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); trackConfiguration(); updateCrumb(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {
+    const focused = document.activeElement === cb;
     cb.checked ? PM.skip.delete(cb.dataset.pmfile) : PM.skip.add(cb.dataset.pmfile);
     renderProjectManager();
+    if (focused) [...box.querySelectorAll('[data-pmfile]')].find(el => el.dataset.pmfile === cb.dataset.pmfile)?.focus();
   });
   // A generator option changes what the generator PRODUCES, so it is engine state: it
   // goes through setGeneratorOption (validated, one undo step, saved in the .wchproj),
@@ -59341,6 +59343,7 @@ function npRenderDetail() {
 }
 
 function openNewProject() {
+  NP.opener = document.activeElement;
   NP.rows = npCatalogue();
   NP.pick = null; NP.named = false;
   // Start on the part that is loaded, so "New project" on the part you are already
@@ -59352,11 +59355,14 @@ function openNewProject() {
   npRestoreSize();
   const q = document.getElementById('np-q');
   q.value = NP.q;
-  setTimeout(() => { q.focus(); const el = document.querySelector('#np-table tbody tr.on'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }, 0);
+  q.focus();
+  document.querySelector('#np-table tbody tr.on')?.scrollIntoView?.({ block: 'nearest' });
 }
 function npClose() {
   npRememberSize();
   document.getElementById('newproj').classList.remove('show');
+  NP.opener?.focus();
+  if (document.activeElement === document.body) document.querySelector('.menubar summary').focus();
 }
 function npCreate() {
   const r = NP.pick;
@@ -59413,6 +59419,16 @@ document.getElementById('np-create').onclick = npCreate;
 document.getElementById('newproj').onmousedown = e => { if (e.target.id === 'newproj') npClose(); };
 // The list is navigable from the search box without touching the mouse.
 document.getElementById('newproj').addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    const controls = [...e.currentTarget.querySelectorAll('input:enabled,button:enabled,select:enabled,[tabindex="0"]')]
+      .filter(el => !el.closest('[hidden]'));
+    const first = controls[0], last = controls.at(-1);
+    if (e.target === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+    return;
+  }
   if (e.key === 'Escape') { e.preventDefault(); npClose(); return; }
   if (e.key === 'Enter' && !e.target.matches('button')) { e.preventDefault(); npCreate(); return; }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -59838,6 +59854,8 @@ window.addEventListener('keydown', e => {
 // ---------- 8. glue -----------------------------------------------------------
 let lastConflicts = '';
 function renderAll(fit) {
+  const focused = document.activeElement;
+  const editor = focused?.matches('.centre input,.centre select,#pm-config input') && focused.closest('.centre,#pm-config');
   compute();
   trackConfiguration();
   updateCrumb();
@@ -59845,6 +59863,11 @@ function renderAll(fit) {
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
   renderWorkspaceStatus();
+  if (editor && !focused.isConnected && Object.keys(focused.dataset).length) {
+    const next = [...editor.querySelectorAll(focused.localName)].find(el =>
+      Object.keys(focused.dataset).every(k => el.dataset[k] === focused.dataset[k]));
+    next?.focus({ preventScroll: true });
+  }
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));

@@ -233,6 +233,7 @@ function npRenderDetail() {
 }
 
 function openNewProject() {
+  NP.opener = document.activeElement;
   NP.rows = npCatalogue();
   NP.pick = null; NP.named = false;
   // Start on the part that is loaded, so "New project" on the part you are already
@@ -244,11 +245,14 @@ function openNewProject() {
   npRestoreSize();
   const q = document.getElementById('np-q');
   q.value = NP.q;
-  setTimeout(() => { q.focus(); const el = document.querySelector('#np-table tbody tr.on'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }, 0);
+  q.focus();
+  document.querySelector('#np-table tbody tr.on')?.scrollIntoView?.({ block: 'nearest' });
 }
 function npClose() {
   npRememberSize();
   document.getElementById('newproj').classList.remove('show');
+  NP.opener?.focus();
+  if (document.activeElement === document.body) document.querySelector('.menubar summary').focus();
 }
 function npCreate() {
   const r = NP.pick;
@@ -305,6 +309,16 @@ document.getElementById('np-create').onclick = npCreate;
 document.getElementById('newproj').onmousedown = e => { if (e.target.id === 'newproj') npClose(); };
 // The list is navigable from the search box without touching the mouse.
 document.getElementById('newproj').addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    const controls = [...e.currentTarget.querySelectorAll('input:enabled,button:enabled,select:enabled,[tabindex="0"]')]
+      .filter(el => !el.closest('[hidden]'));
+    const first = controls[0], last = controls.at(-1);
+    if (e.target === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+    return;
+  }
   if (e.key === 'Escape') { e.preventDefault(); npClose(); return; }
   if (e.key === 'Enter' && !e.target.matches('button')) { e.preventDefault(); npCreate(); return; }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

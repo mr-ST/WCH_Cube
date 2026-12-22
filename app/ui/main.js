@@ -73,6 +73,8 @@ window.addEventListener('keydown', e => {
 // ---------- 8. glue -----------------------------------------------------------
 let lastConflicts = '';
 function renderAll(fit) {
+  const focused = document.activeElement;
+  const editor = focused?.matches('.centre input,.centre select,#pm-config input') && focused.closest('.centre,#pm-config');
   compute();
   trackConfiguration();
   updateCrumb();
@@ -80,6 +82,11 @@ function renderAll(fit) {
   renderTree(); renderCentre(); renderChip(); renderClock(); renderTimers(); renderPioc(); renderProjectManager(); renderTools();
   renderIssuesBar();
   renderWorkspaceStatus();
+  if (editor && !focused.isConnected && Object.keys(focused.dataset).length) {
+    const next = [...editor.querySelectorAll(focused.localName)].find(el =>
+      Object.keys(focused.dataset).every(k => el.dataset[k] === focused.dataset[k]));
+    next?.focus({ preventScroll: true });
+  }
   if (fit) fitChip();
   const key = E.conflicts.join('|');
   if (key && key !== lastConflicts) toast('⚠ Pin conflict: ' + E.conflicts.join(' · '));

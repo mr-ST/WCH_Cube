@@ -348,7 +348,7 @@ function renderCentre() {
     if (s.type === 'checkboxes') {
       h += `<div class="checks">` + s.choices.map(c => `<label><input type="checkbox" data-s="${attr(s.name)}" data-c="${attr(c.name)}"${st.settings[s.name].has(c.name) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('') + '</div>';
     } else {
-      h += `<select data-s="${attr(s.name)}">` + s.choices.map(c => `<option${st.settings[s.name] === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select>';
+      h += `<select data-s="${attr(s.name)}" aria-label="${attr(pid + ' ' + s.name)}">` + s.choices.map(c => `<option${st.settings[s.name] === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select>';
     }
   }
   // `P.notes` is printed by periphIntro() at the top of the panel now, so it is not
@@ -371,7 +371,7 @@ function renderCentre() {
       + `</tbody></table>`;
   }
   if (P.remaps && P.remaps.length > 1) {
-    h += `<label>${P.remap_by_package ? 'Pin location (by package)' : 'Pin remap (AFIO)'}</label><select data-remap="1">` + P.remaps.map((r, i) => {
+    h += `<label for="pin-remap">${P.remap_by_package ? 'Pin location (by package)' : 'Pin remap (AFIO)'}</label><select id="pin-remap" data-remap="1">` + P.remaps.map((r, i) => {
       const missing = Object.values(r.pins).filter(p => !pinExists(p));
       return `<option value="${i}"${st.remap === i ? ' selected' : ''}>${r.name}${missing.length ? '  — missing ' + [...new Set(missing)].join(', ') : ''}</option>`;
     }).join('') + '</select>';
@@ -388,7 +388,7 @@ function renderCentre() {
       for (const sig of req) {
         const opts = signalPinOptions(pid, sig);
         h += `<div class="afrow"><span class="afsig">${esc(sigName(pid, sig))}</span>`
-          + `<select data-afsig="${attr(sig)}">` + opts.map(o => {
+          + `<select data-afsig="${attr(sig)}" aria-label="${attr(pid + ' ' + sig)} pin">` + opts.map(o => {
             const gone = !pinExists(o.pin);
             return `<option value="${attr(o.pin)}"${routed[sig] === o.pin ? ' selected' : ''}>`
               + `${esc(o.pin)}${o.af === null ? '' : ` (AF${o.af})`}${gone ? ' — not bonded' : ''}</option>`;
