@@ -63,11 +63,19 @@ export function extiState() {
     if (users.length < 2) continue;
     const names = users.map(u => u.pin);
     issues.push({
-      kind: 'exti', severity: 'conflict', pins: names, owners: ['GPIO'], line,
+      kind: 'exti', severity: 'conflict', pins: names, owners: M.codegen?.exti ? ['GPIO', 'EXTI'] : ['GPIO'], line,
       text: `${names.join(' and ')} both need ${line} — AFIO_EXTICR selects one port per line, so only one of them can be an external interrupt`,
     });
   }
   return { lines, issues };
+}
+
+export function extiRoutes() {
+  if (!M.codegen?.exti) return [];
+  return Object.entries(extiState().lines)
+    .filter(([, users]) => users.length === 1)
+    .map(([line, users]) => ({ bit: Number(line.slice(4)), pin: users[0].pin }))
+    .sort((a, b) => a.bit - b.bit);
 }
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
@@ -890,7 +898,7 @@ function extiVectorWarnings() {
   for (const row of extiVectorsNeeded()) {
     if (row.vector.enabled) continue;
     out.push({
-      kind: 'nvic', severity: 'warning', owners: ['EXTI', row.vector.peripheral].filter(Boolean),
+      kind: 'nvic', severity: 'warning', owners: [...new Set(['EXTI', row.vector.peripheral].filter(Boolean))],
       text: `${row.pins.join(', ')} ${row.pins.length === 1 ? 'is an external interrupt' : 'are external interrupts'}`
         + ` but ${row.vector.name} is not enabled — nothing will fire.`
         + ` One vector covers line${row.vector.lines[0] === row.vector.lines[1] ? '' : 's'}`

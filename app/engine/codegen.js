@@ -41,7 +41,7 @@ import {
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
-  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, dmaIrqHandlers,
+  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, dmaIrqHandlers, extiRoutes,
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -664,6 +664,7 @@ function skipNote(left) {
 
 function gpioSection() {
   const plan = gpioPlan();
+  const routes = extiRoutes();
   const left = skippedPins();
   const unparsed = unparsedGpioPins();
   const sc = settingCalls();
@@ -689,7 +690,7 @@ function gpioSection() {
   const gc = cfg().gpio_clock;
   // AFIO registers ignore writes while the AFIO clock is off, so every PCFR writer
   // needs it: the register word, the macro remap calls and the setting calls.
-  const afio = !!(remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
+  const afio = !!(routes.length || remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
   if (!ports.length && !afio) {
     // Every claimed io pin failed to parse - `unparsed.length` is why this function
     // was even called - so there is no port to enable a clock for and no
@@ -762,6 +763,20 @@ function gpioSection() {
     }
   }
 
+  if (routes.length) {
+    const spec = cfg().exti;
+    const trigger = spec.triggers[S.periph.EXTI.settings[spec.setting]];
+    if (!trigger) throw new Error(`Missing EXTI trigger for ${spec.setting}`);
+    for (const { pin, bit } of routes) {
+      L.push(`    ${spec.route}(GPIO_PortSourceGPIO${pin[1]}, GPIO_PinSource${bit});`);
+    }
+    L.push('    EXTI_InitTypeDef exti = {0};',
+      `    exti.EXTI_Line = ${routes.map(r => `EXTI_Line${r.bit}`).join(' | ')};`,
+      '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
+      `    exti.EXTI_Trigger = ${trigger};`,
+      '    exti.EXTI_LineCmd = ENABLE;',
+      `    ${spec.init}(&exti);`, '');
+  }
   if (left.length) L.push(...skipNote(left));
 
   if (unparsed.length) {

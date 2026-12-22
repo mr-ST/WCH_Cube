@@ -1,5 +1,23 @@
 import { test, assert, fresh } from './_harness.js';
 
+test('H417 routes unique EXTI inputs after enabling AFIO and applies the selected edge', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.assignSignal('PA8', { gpio: 'GPIO_EXTI' });
+  e.assignSignal('PB0', { gpio: 'GPIO_EXTI' });
+  for (const [edge, macro] of [['Rising edge', 'Rising'], ['Falling edge', 'Falling'], ['Both edges', 'Rising_Falling']]) {
+    e.setSetting('EXTI', 'EXTI trigger edge', edge);
+    const c = initBody(e, 'GPIO');
+    assert.match(c, /RCC_HB2Periph_AFIO[\s\S]*GPIO_EXTILineConfig\(GPIO_PortSourceGPIOB, GPIO_PinSource0\);/);
+    assert.ok(c.includes('GPIO_EXTILineConfig(GPIO_PortSourceGPIOA, GPIO_PinSource8);'));
+    assert.ok(c.includes('exti.EXTI_Line = EXTI_Line0 | EXTI_Line8;'));
+    assert.ok(c.includes(`exti.EXTI_Trigger = EXTI_Trigger_${macro};`));
+    assert.match(c, /EXTI_LineCmd = ENABLE;\s*EXTI_Init\(&exti\);/);
+  }
+  e.assignSignal('PA0', { gpio: 'GPIO_EXTI' });
+  assert.deepEqual(e.extiRoutes(), [{ bit: 8, pin: 'PA8' }]);
+  assert.ok(!initBody(e, 'GPIO').includes('GPIO_PinSource0'));
+});
+
 test('H417 shares each EXTI line across ports and separates the two vector groups', () => {
   const e = fresh('CH32H417', 'QFN128');
   const groups = () => {
