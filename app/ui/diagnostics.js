@@ -77,6 +77,8 @@ function markSaved(point) {
   snapshots.saved = point.key;
   PROJECT.dirty = configurationKey() !== point.key;
   updateCrumb();
+  rememberLocalProject(point.key);
+  trackProjectRecovery();
   return true;
 }
 
@@ -94,6 +96,7 @@ function trackConfiguration() {
   snapshots.key = key;
   logOutput(missing ? `Preview unavailable: ${missing}` :
     snapshots.change ? (undoLabel() || 'Configuration changed') : `Loaded ${M.mcu.name} ${S.pkg}`);
+  trackProjectRecovery();
   return true;
 }
 

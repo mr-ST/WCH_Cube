@@ -136,6 +136,12 @@ bottom panel, and **F4** switches between the inspector and Pinout on narrow dis
 The layout and Custom divider positions stay on this computer, separate from the project.
 Click clock, GPIO, DMA and IRQ values in the status bar to inspect the corresponding settings.
 
+**File → Compare with project** compares configuration fields without loading
+the other file. **Recent projects & recovery** can keep five recent copies
+and one draft in local browser storage. Storage is opt-in and unencrypted;
+avoid it on shared computers. Use **Clear local projects** to remove copies.
+Keep your own `.wchproj` backups.
+
 Pin search brings the pad into view. In the pin picker, inspect the peripheral
 without assigning a signal. A pin lock protects direct pin edits for this project
 session only. It does not prevent indirect changes from peripheral remapping.
