@@ -4709,9 +4709,8 @@ peripherals:
         depends_on: { setting: Output, equals: OUT }
         help: >
           R32_CMP_CTLR MODE[3:0]=0000, "Connect to GPIO" (CH32H417RM.md:50694-50698).
-          Derived from the Output setting. The other 15 MODE codes route the result to
-          an internal timer break/capture input instead of a pad (CH32H417RM.md:
-          50699-50734) - not modelled, TASKS.md line.
+          Derived from the Output setting. Internal timer break/capture routing modes
+          are not yet modelled.
       - key: vref
         name: Internal bias voltage
         struct: CMP_InitTypeDef
@@ -6711,17 +6710,12 @@ peripherals:
       strobes` for the panel's RD and WR. That is eleven pins; switching the whole
       controller on used to claim 103. The panel's RESET and backlight are ordinary
       GPIO outputs and are not FSMC signals.
-      `FMC_NORSRAMInit()` now emits, through AGENT-2's `embed:` mechanism
-      (`agents/BOARD.md` 2026-09-13T19:07Z) for the two pointer-nested
-      `FMC_NORSRAMTimingInitTypeDef` blocks. It covers one selected bank (see the `bank`
-      param's own comment - the "Chip select" row above is a checkbox, so more than one
-      bank can be wired at once and this generator does not yet emit one call per bank),
-      and it covers the NOR/PSRAM/SRAM controller only: `ETH`, `FMC_NAND` and
-      `FMC_SDRAM` (SDRAM control above) are separate structs behind the same `embed:`
-      contract, not modelled this cycle. Every timing default is the SLOWEST value the
-      header's own range allows, not a real memory's number - CH32H417's own EVT ships
-      no FMC example to check one against, unlike SDIO/SDMMC. Narrow every timing once
-      the attached device's own datasheet is in hand.
+      `FMC_NORSRAMInit()` emits initialization for the selected NOR/PSRAM/SRAM bank
+      together with its read and write timing blocks (`FMC_NORSRAMTimingInitTypeDef`).
+      Only one selected bank is emitted per project; NAND (`FMC_NAND`) and SDRAM
+      (`FMC_SDRAM`) init structs are not yet modelled. Every timing default is the
+      slowest value the header range allows; narrow the timings for your attached
+      memory datasheet.
   GPHA:
     category: Graphics
     settings:
@@ -13274,14 +13268,8 @@ peripherals:
       that is already powered on, and the channel converted is the first of that ADC's
       regular sequence. Pick the pads on ADC1's or ADC2's `Channels` row; up to 16
       detection channels, one conversion at a time (RM 13.1).
-      # No `params:` here - AGENT-3 confirmed ABSENT (tests/completeness.test.js's
-      # 'CH32H417.TKEY.params'): no ch32h417_tkey.h exists at all, TKEY is realized
-      # entirely as ADC_CTLR1.TKENABLE, and the only configuration - which pad(s) -
-      # is already the ADC's own `Channels` row above. A prior draft added a
-      # `sdk_manual` row for the TKENABLE bit itself; withdrawn, since the bit has
-      # no independent user-facing choice left once the ADC channel is picked (it is
-      # just "TKEY mode is on for this ADC", implied by claiming a touch channel at
-      # all, not a second decision).
+    # No `params:` here: no ch32h417_tkey.h exists, TKEY is realized entirely as
+    # ADC_CTLR1.TKENABLE, and the only configuration (which pads) is on ADC's Channels row.
   UHSIF:
     category: Connectivity
     settings:
@@ -16370,33 +16358,11 @@ clock:
     25 MHz HSE and USBSS_PLL (125 MHz) one of its eight REFSEL frequencies; both are shown
     as errors otherwise while they are in use. SERDES_PLL multiplies HSE (16 codes).
 
-    The eight RM 3.4.13 muxes: RNG/I2S2/I2S3 (bare 2-way, SYSCLK/PLL_CLK, no divider
-    field in the register at all) and HSADC (the same, four-way) needed nothing but the
-    data once their PLLs existed. UHSIF is USBFS-shaped (bare 4-way mux + a plain /1..64
-    `options:` divider). LTDC and ETH1G needed AGENT-2's mux-leg-divider mechanism (a
-    `source:` list entry may be a name/source/div mapping instead of a bare string) - LTDC is
-    ALSO a correction to an earlier two-choice description: RM:4082-4094 is a FOUR-way mux
-    (PLL_CLK bare, SERDES_PLL/2 divided, ETH_PLL bare, USBHS_PLL bare), read directly
-    rather than assumed from the survey that first flagged the divided leg. ETH1G's own
-    two divided legs (ETH_PLL/4, SERDES_PLL/8) are anchored to real firmware, not just the
-    RM: `eth_driver_RGMII.c:400-413` sets ETH1GSRC to ETH_PLL/4 for its own 125 MHz
-    Gigabit link clock, which only works if ETH_PLL really is 500 MHz - the proof, from a
-    shipped EVT, that the HSE-conditional number above is right for the silicon it ships
-    on. Every leg-divider computation verified end to end, not just at its default:
-    SERDES_PLL fed at its own default 25x multiplier (625 MHz off 25 MHz HSE) through
-    BOTH divided legs at once (LTDC /2 = 312.5 MHz, ETH1G /8 = 78.125 MHz), same project.
+    The eight RM 3.4.13 peripheral clock muxes (RNG, I2S2, I2S3, HSADC, UHSIF, LTDC,
+    and ETH1G) are modelled including their fixed input dividers (such as SERDES_PLL/2
+    for LTDC and ETH_PLL/4 or SERDES_PLL/8 for ETH1G).
 
-    MCO (RM 3.3.5.5, eight sources) remains unmodelled - it is an RCC *setting* already
-    present with all eight sources (`peripherals.RCC.settings`), not a `clock.prescalers`
-    tap, and the register-field encoding to let codegen WRITE the chosen source is a
-    separate, params/codegen-shaped gap (see the FINDING at `agents/BOARD.md`
-    2026-09-14T02:10Z). RCC code generation writes all eight peripheral muxes and both
-    ADC paths. It starts only the PLLs needed by SYSCLK and enabled peripherals,
-    after leaving the SDK's boot clock and before switching to the requested SYSCLK.
-
-    A wrong clock number is worse than a missing one - round 5's rule. A computed 48 MHz
-    that is really 24 reaches the generated C and the SDI banner as a stated fact, so a
-    gap this file cannot close stays visible here and in TASKS.md rather than being filled
-    with a guess - and where a number IS shipped despite a real precondition (the three
-    HSE-only PLLs above), that precondition is named in the same breath as the number,
-    not left for a reader to discover by disagreeing with the silicon.
+    MCO (RM 3.3.5.5, eight sources) is available as an RCC setting, while MCO clock
+    code generation is not yet modelled. RCC code generation writes all eight
+    peripheral muxes and both ADC paths, starting only the PLLs needed by SYSCLK and
+    enabled peripherals before switching to the requested SYSCLK.

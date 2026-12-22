@@ -467,7 +467,7 @@ function supplyOfPin(pin) {
 
 function showPinHover(padElement, ev) {
   const el = document.getElementById('pinhover');
-  if (!el || !M || !E || !padElement) return;
+  if (!el || !M || !E || !padElement || document.getElementById('picker')) return;
   el.innerHTML = pinHoverHTML(padElement.dataset.pin, padElement.dataset.num);
   el.hidden = false;
   // Clamp into the viewport: a card that runs off the right edge is unreadable, and the
@@ -495,6 +495,7 @@ function highlightRoutes(opt) {
 
 function openPicker(pin, cx, cy) {
   closePicker();
+  hidePinHover();
   const t = pinType(pin);
   if (t !== 'io') { toast(`${pin}: ${t} pin (${(M.pins[pin] || {}).notes || 'fixed function'})`); return; }
   U.focus = S.selPin = pin;

@@ -2062,8 +2062,28 @@ def validate_file(path: pathlib.Path, geom: dict) -> Report:
     check_gpio(doc, r)
     check_constraints(doc, r)
     check_exti(doc, r)
+    check_user_text(doc, r)
     check_flow_mappings(path.read_text(encoding="utf-8"), r)
     return r
+
+
+INTERNAL_TEXT_RE = re.compile(r"\bAGENT-\d|\bBOARD\.md\b|\bTASKS\.md\b|\bthis cycle\b", re.IGNORECASE)
+
+
+def check_user_text(doc: dict, r: Report) -> None:
+    """Reject internal agent/tracker references in user-facing notes and help strings."""
+    def walk(obj, where: str, key: str = "") -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                walk(v, f"{where}.{k}" if where else str(k), str(k))
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                walk(v, f"{where}[{i}]", key)
+        elif isinstance(obj, str) and key in ("notes", "help"):
+            m = INTERNAL_TEXT_RE.search(obj)
+            if m:
+                r.error(where, f"user-facing `{key}:` contains internal reference `{m.group(0)}`")
+    walk(doc, "")
 
 
 def main() -> int:
