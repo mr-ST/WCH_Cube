@@ -14918,6 +14918,25 @@ dma:
       ADC2: { dir: Peripheral to memory, psize: Half Word, msize: Half Word, mode: Normal }
       TIM6_UP: { dir: Memory to peripheral, psize: Half Word, msize: Half Word }
       TIM7_UP: { dir: Memory to peripheral, psize: Half Word, msize: Half Word }
+# CH32H417RM.md:12013-12108, AFIO_EXTICR1/2; ch32h417_gpio.c:555-571.
+exti:
+  lines:
+    EXTI0:  { "0000": PA0,  "0001": PB0,  "0010": PC0,  "0011": PD0,  "0100": PE0,  "0101": PF0 }
+    EXTI1:  { "0000": PA1,  "0001": PB1,  "0010": PC1,  "0011": PD1,  "0100": PE1,  "0101": PF1 }
+    EXTI2:  { "0000": PA2,  "0001": PB2,  "0010": PC2,  "0011": PD2,  "0100": PE2,  "0101": PF2 }
+    EXTI3:  { "0000": PA3,  "0001": PB3,  "0010": PC3,  "0011": PD3,  "0100": PE3,  "0101": PF3 }
+    EXTI4:  { "0000": PA4,  "0001": PB4,  "0010": PC4,  "0011": PD4,  "0100": PE4,  "0101": PF4 }
+    EXTI5:  { "0000": PA5,  "0001": PB5,  "0010": PC5,  "0011": PD5,  "0100": PE5,  "0101": PF5 }
+    EXTI6:  { "0000": PA6,  "0001": PB6,  "0010": PC6,  "0011": PD6,  "0100": PE6,  "0101": PF6 }
+    EXTI7:  { "0000": PA7,  "0001": PB7,  "0010": PC7,  "0011": PD7,  "0100": PE7,  "0101": PF7 }
+    EXTI8:  { "0000": PA8,  "0001": PB8,  "0010": PC8,  "0011": PD8,  "0100": PE8,  "0101": PF8 }
+    EXTI9:  { "0000": PA9,  "0001": PB9,  "0010": PC9,  "0011": PD9,  "0100": PE9,  "0101": PF9 }
+    EXTI10: { "0000": PA10, "0001": PB10, "0010": PC10, "0011": PD10, "0100": PE10, "0101": PF10 }
+    EXTI11: { "0000": PA11, "0001": PB11, "0010": PC11, "0011": PD11, "0100": PE11, "0101": PF11 }
+    EXTI12: { "0000": PA12, "0001": PB12, "0010": PC12, "0011": PD12, "0100": PE12, "0101": PF12 }
+    EXTI13: { "0000": PA13, "0001": PB13, "0010": PC13, "0011": PD13, "0100": PE13, "0101": PF13 }
+    EXTI14: { "0000": PA14, "0001": PB14, "0010": PC14, "0011": PD14, "0100": PE14, "0101": PF14 }
+    EXTI15: { "0000": PA15, "0001": PB15, "0010": PC15, "0011": PD15, "0100": PE15 }
 nvic:
   controller: PFIC
   scheme:
