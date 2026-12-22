@@ -52,6 +52,26 @@ async function onClockTab(page, mcu) {
 // AGENT-2 on the board — it is not fixed by shrinking this list.
 const MCUS = ['CH32V006', 'CH32V005', 'CH32X035', 'CH32L103', 'CH32H417'];
 
+test('clock references expand independently and survive a redraw', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    assert.equal(await page.eval(`return document.querySelectorAll('.cnote[open]').length`), 0);
+    await page.eval(`document.querySelector('#ck-buses summary').click(); renderClock(); return 1;`);
+    assert.ok(await page.eval(`
+      const rows = [...document.querySelectorAll('#ck-buses dd')];
+      return !document.querySelector('#ck-notes').open && rows.length === Object.keys(M.clock.buses).length
+        && rows.every(row => row.offsetHeight && [...row.children].map(s => s.textContent).join(',')
+          === M.clock.buses[row.previousElementSibling.textContent].join(','));
+    `));
+    assert.ok(await page.eval(`
+      document.querySelector('#ck-notes summary').click();
+      const paragraphs = [...document.querySelectorAll('#ck-notes p')];
+      return paragraphs.length > 1 && paragraphs.map(p => p.innerText).join('\\n') === M.clock.notes.trim();
+    `));
+  });
+});
+
 test('clock overview: solver presets, compact paths and undoable reset', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
