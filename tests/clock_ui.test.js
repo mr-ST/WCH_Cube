@@ -106,6 +106,26 @@ test('RTC input follows the peripheral and flags missing external clocks', async
   });
 });
 
+test('operating mode updates clock presets and reset restores normal limits', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    assert.ok(await page.eval(`
+      const mode = document.querySelector('#ck-mode');
+      if (mode.value !== 'normal') return false;
+      mode.value = 'performance';
+      mode.dispatchEvent(new Event('change', { bubbles: true }));
+      return document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '500'
+        && document.querySelector('#ck-solve [value="max:HB"]').dataset.max === '200'
+        && document.querySelector('#clock [role=status]').textContent.includes('70');
+    `));
+    await page.click('#ck-reset');
+    assert.ok(await page.eval(`
+      return !S.clock.performance && document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '400';
+    `));
+  });
+});
+
 test('clock references expand independently and survive a redraw', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

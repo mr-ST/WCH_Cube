@@ -17,8 +17,10 @@ It does not replace the historical audit or claim that firmware has run on a boa
 [GPHA/LTDC](https://github.com/mr-ST/WCH_Cube/pull/177) and
 [HSADC](https://github.com/mr-ST/WCH_Cube/pull/178) also distinguish bus,
 input and operating clocks where applicable. These are configuration and
-build results, not electrical measurements. The 500/200 MHz performance
-mode remains out of scope.
+build results, not electrical measurements. Performance mode is opt-in for
+planning (DS Table 3-2, note 5). Its 500 MHz V5F and 200 MHz HCLK limits are
+independent: at 500 MHz only FPRE /4 fits, giving 125 MHz HCLK. Normal remains
+the default for new and legacy projects.
 
 ## References other than 25 MHz
 

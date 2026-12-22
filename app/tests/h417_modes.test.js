@@ -79,6 +79,30 @@ test('H417 CAN separates software predicates and hardware FIFO0 banks', () => {
   }
 });
 
+test('H417 performance limits apply to solving and project reload without changing normal limits', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'ETH_PLL_CLK', pre: { CORE1: 1, HB: 4 } });
+  assert.ok(e.clockCalc().over.includes('CORE1'));
+  e.setClock({ performance: true });
+  assert.ok(!e.clockCalc().over.includes('CORE1'));
+  const active = e.clockForMode(e.M.clock, e.S.clock);
+  assert.equal(active.prescalers[e.hclkTap(active)].max_mhz, 200);
+  assert.equal(e.M.clock.prescalers[e.hclkTap(active)].max_mhz, 160);
+  e.setClock({ pre: { HB: 2 } });
+  assert.ok(e.clockCalc().over.includes('HB'));
+  const saved = e.projectSerialize();
+  e.setClock({ performance: false });
+  e.projectApply(saved);
+  assert.equal(e.S.clock.performance, true);
+  const choice = e.solveClock({ CORE1: 400, HB: 200 });
+  assert.ok(choice?.exact);
+  e.setClock(choice.patch);
+  assert.equal(e.clockCalc().HCLK, 200);
+  e.setClock({ performance: false });
+  assert.ok(e.clockCalc().over.includes('HB'));
+  assert.ok(!e.solveClock({ CORE1: 500 })?.exact);
+});
+
 test('H417 SerDes controller divides the raw PLL by 40 independently of MCO', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setSetting('RCC', 'Master Clock Output (MCO)', 'SERDES_PLL/16');

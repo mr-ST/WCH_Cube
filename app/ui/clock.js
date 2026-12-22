@@ -6,9 +6,10 @@ function renderClock() {
   const el = document.getElementById('clock');
   if (!M.clock) { el.innerHTML = '<div class="empty">This MCU file has no clock section.</div>'; return; }
   const r = clockCalc();
-  const g = clockGraph(M.clock, S.clock, r);
+  const c = clockForMode(M.clock, S.clock);
+  const g = clockGraph(c, S.clock, r);
   const openRefs = [...el.querySelectorAll('.cnote[open]')].map(d => d.id);
-  el.innerHTML = clockHtml(M.clock, r, g.nodes);
+  el.innerHTML = clockHtml(c, r, g.nodes);
   for (const ref of el.querySelectorAll('.cnote')) ref.open = openRefs.includes(ref.id);
   clockSyncControls(el, S.clock);
   // Only the GEOMETRY can be deferred. Interaction is bound once, by delegation, below
@@ -374,6 +375,8 @@ function clockOverview(c, r, nodes) {
   const issues = nodes.filter(n => n.over);
   return `<div class="ck-overview" role="group" aria-label="Clock overview">`
     + `<output aria-live="polite">${values.map(([name, mhz]) => `<span>${esc(name)} <b>${clockFmt(mhz)} MHz</b></span>`).join(' ')}</output>`
+    + (c.performance ? `<select id="ck-mode" aria-label="Operating mode"><option value="normal">Normal</option>`
+      + `<option value="performance"${S.clock.performance ? ' selected' : ''}>Performance</option></select>` : '')
     + (targets.length ? `<select id="ck-solve" aria-label="Solve for a target frequency or preset"><option value="">Solve / presets…</option>`
       + targets.map(n => {
         const max = c.prescalers[n.tgt].max_mhz;
@@ -413,6 +416,7 @@ function clockHtml(c, r, nodes) {
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
   let h = clockOverview(c, r, nodes)
+    + (c.performance && S.clock.performance ? `<div class="issues" role="status">${esc(c.performance.conditions)} Performance mode is for planning only; firmware generation is blocked.</div>` : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
@@ -758,7 +762,8 @@ document.getElementById('clock').addEventListener('change', e => {
     t.selectedIndex = 0;
     if (max) clockSolve(name.slice(4), Number(max));
     else clockReveal('pre:' + name)?.querySelector('button[data-target]')?.click();
-  } else if (t.id === 'ck-sys') clockApply({ sys: t.value });
+  } else if (t.id === 'ck-mode') clockApply({ performance: t.value === 'performance' });
+  else if (t.id === 'ck-sys') clockApply({ sys: t.value });
   else if (t.id === 'ck-pllin') clockApply({ pllIn: +t.value });
   else if (t.id === 'ck-pllmul') clockApply({ pllMul: +t.value });
   else if (t.id === 'ck-pllpre') clockApply({ pllPre: +t.value });

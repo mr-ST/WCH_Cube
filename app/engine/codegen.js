@@ -997,6 +997,7 @@ function rccWordLines(w) {
 }
 
 function rccStartupLines(spec, words, r) {
+  if (S.clock.performance === true) return ['#error "WCHCube RCC: Performance mode requires regulator setup before clock switching"'];
   const c = M.clock, k = S.clock;
   const byOutput = new Map(pllList(c).map(p => [p.output, p.id]));
   const visiting = new Set(), done = new Set(), order = [];

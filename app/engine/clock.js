@@ -204,7 +204,18 @@ export function defaultClock(c) {
   if (sysPll && (sysPll.def.prediv || []).length) k.pllPre = sysPll.def.prediv[0];
   if (Object.keys(preSrc).length) k.preSrc = preSrc;
   if (Object.keys(plls).length) k.plls = plls;
+  if (c.performance) k.performance = false;
   return k;
+}
+
+// Keep the part's normal limits intact for undo, reset and solver candidates.
+export function clockForMode(c, k) {
+  if (!c?.performance || k?.performance !== true) return c;
+  const prescalers = { ...c.prescalers };
+  for (const [name, max_mhz] of Object.entries(c.performance.max_mhz)) {
+    prescalers[name] = { ...prescalers[name], max_mhz };
+  }
+  return { ...c, prescalers };
 }
 
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
@@ -349,7 +360,7 @@ export function hseFeedsSysclk(m = M, s = S) {
  * `pll`, `plls`, `feeding`, `over`, `under`, `selectable`, `sysclk` or `hclk`.
  */
 export function clockCalc(m = M, s = S) {
-  const c = m.clock, k = s.clock, out = { over: [], under: [] };
+  const k = s.clock, c = clockForMode(m.clock, k), out = { over: [], under: [] };
   // Every oscillator the file declares, not the four CH32V006 happens to have: a
   // part may name its input clock anything (H417 feeds USBHS_PLL from ETHCLK_20M),
   // and a source with no entry here is a source no tap could ever resolve.
@@ -540,7 +551,7 @@ export function clockCalc(m = M, s = S) {
  * Returns `{ patch, got, exact, changes }` - `patch` is for setClock() - or null.
  */
 export function solveClock(targets, m = M, s = S) {
-  const c = m && m.clock, k = s && s.clock;
+  const k = s && s.clock, c = clockForMode(m?.clock, k);
   if (!c || !k || !targets) return null;
   const p = c.prescalers || {}, fp = firstPre(c);
   const want = Object.entries(targets).filter(([n, v]) => p[n] && Number(v) > 0).map(([n, v]) => [n, Number(v)]);
