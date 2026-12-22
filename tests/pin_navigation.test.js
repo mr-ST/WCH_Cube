@@ -155,3 +155,37 @@ test('dock hides Close/Maximize when closed and #z-100 toggles readable zoom on 
     assert.empty(a.problems());
   } finally { a.close(); }
 });
+
+test('single pin conflict counts once, disabled edited peripheral is not active, and invalid param shows inline error', () => {
+  const a = boot({ viewport: { width: 1280, height: 800 } });
+  try {
+    // 1. Force one pin conflict on CH32H417 and verify Problems reports 1 conflict (not 2).
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    a.ev("setSetting('USART1', 'Mode', 'Asynchronous'); setSignalPin('USART1', 'TX', 'PA9'); S.manual['PA9'] = 'GPIO_Output'; renderAll()");
+    const issText = a.document.getElementById('issues-btn').textContent;
+    assert.ok(issText.includes('1 conflict') && !issText.includes('2 conflict'),
+      `expected single pin conflict to count once, got: ${issText}`);
+
+    // 2. Disabled peripheral with modified param should not appear in Active peripherals,
+    //    and empty / out-of-range input should show inline .perr with a clear message.
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    a.ev("selectPeripheral('USART1')");
+    const baudInput = a.document.querySelector('#cbody input[data-pp="USART1"][data-pn="baud"]');
+    assert.ok(baudInput, 'USART1 baud input should exist');
+    baudInput.value = '9600';
+    baudInput.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+    const activeRows = a.document.getElementById('active-rows').textContent;
+    assert.ok(!activeRows.includes('USART1'), 'disabled USART1 with edited baud must not appear in Active peripherals');
+    const resBar = a.document.querySelector('.resbar');
+    if (resBar) assert.ok(!resBar.textContent.includes('shared-resource'), 'disabled-param warning must not be labeled shared-resource');
+
+    // Empty number input -> "enter a value" inline error next to field.
+    const baudInput2 = a.document.querySelector('#cbody input[data-pp="USART1"][data-pn="baud"]');
+    baudInput2.value = '';
+    baudInput2.dispatchEvent(new a.window.Event('change', { bubbles: true }));
+    const perr = a.document.querySelector('#cbody .perr');
+    assert.ok(perr, 'invalid input should render inline .perr');
+    assert.ok(/enter a value/i.test(perr.textContent), `empty input should say "enter a value", got: ${perr.textContent}`);
+    assert.empty(a.problems());
+  } finally { a.close(); }
+});

@@ -658,13 +658,29 @@ document.getElementById('cbody').addEventListener('keydown', e => {
     e.preventDefault(); e.target.click();
   }
 });
+function showInlineParamError(match, message) {
+  const field = [...document.getElementById('cbody').querySelectorAll('input,select')].find(match);
+  if (!field) return;
+  field.setAttribute('aria-invalid', 'true');
+  field.classList.add('invalid');
+  const cell = field.closest('td') || field.parentElement;
+  if (!cell) return;
+  const note = document.createElement('div');
+  note.className = 'perr';
+  note.setAttribute('role', 'alert');
+  note.textContent = message;
+  cell.appendChild(note);
+}
 document.getElementById('cbody').addEventListener('change', e => {
   const el = e.target;
   // A DMA_InitTypeDef field, through the same editors but a different setter.
   if (el.dataset.dp) {
-    try { setDmaParam(el.dataset.dp, el.dataset.dn, el.type === 'checkbox' ? el.checked : el.value); }
-    catch (err) { toast(err.message); }
+    const dp = el.dataset.dp, dn = el.dataset.dn;
+    let errMsg = '';
+    try { setDmaParam(dp, dn, el.type === 'checkbox' ? el.checked : el.value); }
+    catch (err) { errMsg = err.message; toast(errMsg); }
     renderAll();
+    if (errMsg) showInlineParamError(f => f.dataset.dp === dp && f.dataset.dn === dn, errMsg);
     return;
   }
   if (el.dataset.dr) {                      // the channel selector on a request row
@@ -674,24 +690,31 @@ document.getElementById('cbody').addEventListener('change', e => {
     return;
   }
   if (el.dataset.cp) {                      // a per-instance struct member
-    try { setChannelParam(el.dataset.cp, Number(el.dataset.ci), el.dataset.cn,
-      el.type === 'checkbox' ? el.checked : el.value); }
-    catch (err) { toast(err.message); }
+    const cp = el.dataset.cp, ci = el.dataset.ci, cn = el.dataset.cn;
+    let errMsg = '';
+    try { setChannelParam(cp, Number(ci), cn, el.type === 'checkbox' ? el.checked : el.value); }
+    catch (err) { errMsg = err.message; toast(errMsg); }
     renderAll();
+    if (errMsg) showInlineParamError(f => f.dataset.cp === cp && f.dataset.ci === ci && f.dataset.cn === cn, errMsg);
     return;
   }
   if (el.dataset.cv) {                      // one channel's own value of a per-channel param
-    try { setChannelValue(el.dataset.cv, el.dataset.ck, el.dataset.cs, el.type === 'checkbox' ? el.checked : el.value); }
-    catch (err) { toast(err.message); }
+    const cv = el.dataset.cv, ck = el.dataset.ck, cs = el.dataset.cs;
+    let errMsg = '';
+    try { setChannelValue(cv, ck, cs, el.type === 'checkbox' ? el.checked : el.value); }
+    catch (err) { errMsg = err.message; toast(errMsg); }
     renderAll();
+    if (errMsg) showInlineParamError(f => f.dataset.cv === cv && f.dataset.ck === ck && f.dataset.cs === cs, errMsg);
     return;
   }
   if (!el.dataset.pp) return;
   if (typeof setParam !== 'function') return;
   const pid = el.dataset.pp, key = el.dataset.pn;
   const v = el.type === 'checkbox' ? el.checked : el.value;
-  try { setParam(pid, key, v); } catch (err) { toast(err.message); }
+  let errMsg = '';
+  try { setParam(pid, key, v); } catch (err) { errMsg = err.message; toast(errMsg); }
   renderAll();
+  if (errMsg) showInlineParamError(f => f.dataset.pp === pid && f.dataset.pn === key, errMsg);
 });
 
 /**

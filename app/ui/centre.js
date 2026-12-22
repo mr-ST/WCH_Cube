@@ -156,20 +156,25 @@ function resourceBanner() {
   const rows = E.resourceIssues || [];
   if (!rows.length) return '';
   const n = rows.length;
+  const sharedOnly = rows.every(r => r.kind === 'exti' || r.kind === 'dma');
+  const warnOnly = rows.every(r => r.severity === 'warning');
+  const heading = sharedOnly
+    ? `${n} shared-resource issue${n > 1 ? 's' : ''}`
+    : `${n} configuration ${warnOnly ? 'warning' : 'issue'}${n > 1 ? 's' : ''}`;
   const line = r => {
     const owners = (r.owners || []).filter(o => M.peripherals[o]);
     const links = owners.map(o => `<a data-goto="${attr(o)}" title="Go to ${attr(o)}">${esc(o)}</a>`).join(' ');
     return `<span class="rw">${r.severity === 'warning' ? '⚑' : '⚠'} ${esc(r.text)}${links ? ' — ' + links : ''}${fixButton(r)}</span>`;
   };
-  return `<div class="resbar" role="status" aria-live="polite">${n} shared-resource issue${n > 1 ? 's' : ''}` +
-    ` <span class="note">(EXTI, DMA, NVIC, timer links and parameters, not pin conflicts)</span>${rows.map(line).join('')}</div>`;
+  return `<div class="resbar" role="status" aria-live="polite">${heading}` +
+    (sharedOnly ? ` <span class="note">(EXTI, DMA — not pin conflicts)</span>` : '') + `${rows.map(line).join('')}</div>`;
 }
 // The one-click repair an issue carries; the index is its place in E.resourceIssues at render time.
 const fixButton = r => (r.fix && typeof applyFix === 'function'
   ? `<button type="button" class="pfix" data-fix="${E.resourceIssues.indexOf(r)}">${esc(r.fix.label)}</button>` : '');
-const RES_KIND = { exti: 'EXTI line', dma: 'DMA channel', timer: 'Timer link', nvic: 'Interrupt', adc: 'ADC', params: 'Parameter' };
-// One shared-resource issue as a panel line, with its fix button when it has one.
-const resIssueRow = r => `<div class="issue res"><b>${esc(RES_KIND[r.kind] || 'Shared resource')}`
+const RES_KIND = { exti: 'EXTI line', dma: 'DMA channel', timer: 'Timer link', nvic: 'Interrupt', adc: 'ADC', params: 'Parameter', manual: 'Manual step', clock: 'Clock', mode: 'Mode', setting: 'Setting' };
+// One issue as a panel line, with its fix button when it has one.
+const resIssueRow = r => `<div class="issue res"><b>${esc(RES_KIND[r.kind] || 'Configuration')}`
   + `${r.severity === 'warning' ? '' : ' conflict'}:</b> ${esc(r.text)}${fixButton(r)}</div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-fix]'); if (!b) return;
