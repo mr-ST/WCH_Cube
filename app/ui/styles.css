@@ -86,12 +86,17 @@
   .issues-btn:hover{filter:brightness(1.1)}
   #dock{grid-row:4;background:var(--panel);border-top:1px solid var(--line);min-width:0}
   #dock.maximized{position:fixed;inset:74px 0 0;z-index:20}
+  .dock-resize{height:5px;cursor:ns-resize;background:transparent;border-top:1px solid var(--line)}
+  .dock-resize:hover,.dock-resize.dragging{background:var(--blue-pale);border-top-color:var(--blue)}
   .dockbar,.preview-bar{display:flex;align-items:center;gap:5px;height:30px;padding:2px 8px;background:var(--bar);border-bottom:1px solid var(--line)}
   .dockbar button,.preview-bar button{background:none;color:var(--text);font-size:12px;border:0;padding:3px 8px}
   .dockbar button:hover,.preview-bar button:hover,.dockbar [aria-pressed=true]{color:var(--link);background:var(--blue-pale)}
   #dock-expand{margin-left:auto}
-  #dock-body{height:clamp(140px,27vh,390px);overflow:auto}
-  #dock.maximized #dock-body{height:calc(100% - 30px)}
+  #dock-body{height:var(--dock-h,auto);min-height:64px;max-height:min(36vh,340px);overflow:auto}
+  #dock[data-open="code"] #dock-body{min-height:180px}
+  #dock.maximized #dock-body{height:calc(100% - 30px);max-height:none}
+  #z-100{width:auto;padding:0 5px;font-size:10px;font-weight:600}
+  #z-100.hint{color:var(--link);border-color:var(--blue);background:var(--blue-pale)}
   #dock [hidden]{display:none}
   #output-log{font:12px/1.6 var(--mono);padding:5px 10px;white-space:pre-wrap}
   #code-home,#preview-home{height:100%;min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr)}

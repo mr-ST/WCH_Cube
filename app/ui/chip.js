@@ -364,6 +364,30 @@ function fitChip() {
 }
 function applyTransform() {
   const r = document.getElementById('root'); if (r) r.setAttribute('transform', `translate(${S.panX},${S.panY}) scale(${S.zoom})`);
+  const zBtn = document.getElementById('z-100');
+  if (zBtn) {
+    const pct = Math.round((S.zoom || 1) * 100);
+    const dense = M && Object.keys(M.pins || {}).length >= 64;
+    zBtn.textContent = `${pct}%`;
+    zBtn.classList.toggle('hint', !!(dense && S.zoom < 1.1));
+    zBtn.title = dense && S.zoom < 1.1
+      ? `Pin labels are scaled to ${pct}% — click to zoom to readable 150%`
+      : `Zoom ${pct}% — click to toggle readable 150% / Fit`;
+  }
+}
+function zoomReadable() {
+  const c = document.getElementById('canvas');
+  const W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  if (S.zoom >= 1.45) { fitChip(); return; }
+  const target = 1.5;
+  if (U.focus && pinAt(canon(U.focus))) {
+    revealPin(U.focus, true);
+    return;
+  }
+  U.autoFit = false;
+  const f = target / (S.zoom || 1);
+  zoomAt(f, W / 2, H / 2);
 }
 function zoomAt(f, cx, cy) {
   U.autoFit = false;                       // the user took control of the view
@@ -410,6 +434,8 @@ function revealPin(name, search = false) {
   document.getElementById('z-in').onclick = () => zoomAt(1.25, c.clientWidth / 2, c.clientHeight / 2);
   document.getElementById('z-out').onclick = () => zoomAt(1 / 1.25, c.clientWidth / 2, c.clientHeight / 2);
   document.getElementById('z-fit').onclick = fitChip;
+  const z100 = document.getElementById('z-100');
+  if (z100) z100.onclick = zoomReadable;
   new ResizeObserver(() => { if (M && U.autoFit) fitChip(); }).observe(c);
 })();
 

@@ -128,3 +128,30 @@ test('auto pin assignment avoids occupied pins, dropdowns mark them, and Problem
     assert.empty(a.problems());
   } finally { a.close(); }
 });
+
+test('dock hides Close/Maximize when closed and #z-100 toggles readable zoom on dense packages', () => {
+  const a = boot({ viewport: { width: 1280, height: 800 } });
+  try {
+    a.ev('openMcu(MCU_FILES.CH32H417)');
+    assert.equal(a.document.getElementById('dock-close').hidden, true, 'Close should be hidden when dock is closed');
+    assert.equal(a.document.getElementById('dock-expand').hidden, true, 'Maximize should be hidden when dock is closed');
+    assert.equal(a.document.getElementById('dock-resize').hidden, true, 'Resize handle should be hidden when dock is closed');
+
+    a.ev("showDock('problems')");
+    assert.equal(a.document.getElementById('dock-close').hidden, false, 'Close should appear when dock opens');
+    assert.equal(a.document.getElementById('dock-expand').hidden, false, 'Maximize should appear when dock opens');
+    assert.equal(a.document.getElementById('dock-resize').hidden, false, 'Resize handle should appear when dock opens');
+    a.ev("showDock('')");
+    assert.equal(a.document.getElementById('dock-close').hidden, true, 'Close should hide again after closing dock');
+
+    const zBtn = a.document.getElementById('z-100');
+    assert.ok(zBtn, '#z-100 readable zoom button should exist');
+    const fitZoom = a.S.zoom;
+    assert.ok(zBtn.textContent.endsWith('%'), 'zoom readout should show percentage');
+    zBtn.click();
+    assert.ok(a.S.zoom >= 1.45, 'clicking #z-100 should zoom to readable 150%');
+    zBtn.click();
+    assert.ok(Math.abs(a.S.zoom - fitZoom) < 0.05, 'clicking #z-100 again should return to Fit');
+    assert.empty(a.problems());
+  } finally { a.close(); }
+});
