@@ -383,6 +383,23 @@ test('SPI panel shows live SCK badge, live prescaler dividers (including HSCR), 
   });
 });
 
+test('CH32H417: the LTDC tile flags the pin limit only when the output is enabled', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    const r = await page.eval(`
+      setClock({ preSrc: { LTDC: 'SERDES_PLL clock / 2' } });
+      const tile = () => clockGraph(M.clock, S.clock, clockCalc()).nodes.find(n => n.id === 'pre:LTDC');
+      const before = tile().over;
+      setSetting('LTDC', 'Sync and clock', 'Enabled');
+      const { over, lim } = tile();
+      return { before, over, lim };`);
+    assert.equal(r.before, false);
+    assert.equal(r.over, true);
+    assert.match(r.lim, /output max 200 MHz/);
+  });
+});
+
 test('CH32H417: LSI shows its typical frequency and the datasheet range', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {

@@ -7987,6 +7987,28 @@ peripherals:
           - { name: ARGB1555, value: 3, sdk: GPHA_ARGB1555 }
           - { name: ARGB4444, value: 4, sdk: GPHA_ARGB4444 }
         help: "ch32h417_gpha.h:27-28,152-157. Also sets the range every per-operation colour/offset value must respect (documented per-field in the header, not enforced by this schema). The one shipped example (:98) uses ARGB8888, the default here."
+      - key: hb_deadtime
+        name: HB master dead time
+        type: enum
+        group: Advanced
+        default: Disabled
+        depends_on: { setting: Mode, equals: Enabled }
+        sdk_call: GPHA_DeadTimeConfig
+        sdk_args: [$PARAM.hb_deadtime_cycles, $VALUE]
+        options:
+          - { name: Disabled, value: 0, sdk_skip: true }
+          - { name: Enabled, value: 1, sdk: ENABLE }
+        help: "Throttle consecutive HB master transactions. This does not start a GPHA transfer."
+      - key: hb_deadtime_cycles
+        name: Minimum HB cycles between accesses
+        type: int
+        group: Advanced
+        default: 1
+        min: 0
+        max: 255
+        unit: cycles
+        depends_on: { param: hb_deadtime, equals: Enabled }
+        help: "RM 44.2.15 and 44.3.20: GPHA_AMTCR.DT counts HCLK cycles, not V5F core or LTDC pixel clock cycles."
   HSADC:
     category: Analog
     # ONLY THE THREE MEMBERS THAT ARE A CONFIGURATION ARE ROWS. `HSADC_InitTypeDef` has
@@ -17376,7 +17398,10 @@ clock:
     # chosen - the mechanism already supports both at once (a leg divider AND a
     # tap-level `options:`), applied leg-first.
     LTDC:
-      label: LTDC clock (LTDCSRC/LTDCDIV)
+      label: LTDC pixel clock (LTDCSRC/LTDCDIV)
+      # DS Table 3-45. This is a pin limit, not a limit on an unused PLL or mux.
+      output_max_mhz: 200
+      output_check_above_mhz: 55
       source:
         - PLLCLK
         - { name: "SERDES_PLL clock / 2", source: SERDES_PLL_CLK, div: 2 }
@@ -17570,9 +17595,9 @@ clock:
     membership from the three clock-enable registers (RM 3.4.7-3.4.9); all five PLLs
     (RM 3.3.4); and all eight RM 3.4.13 (RCC_CFGR2) peripheral clock muxes.
 
-    NOT MODELLED: performance mode (V5F 500 MHz, HCLK 200 MHz); SERDES_PLL/2 as a SYSCLK
-    source (a SYSCLK source cannot carry a divider in this schema); MCO and the RTC clock
-    select; the HB1/HB2 buses have no divider of their own and run at HCLK.
+    NOT MODELLED: performance mode (V5F 500 MHz, HCLK 200 MHz). The HB1/HB2 buses
+    have no divider of their own and run at HCLK. GPHA's bus master timer uses HCLK;
+    LTDC has a separate pixel clock in addition to its bus clock.
 
     USBHS_PLL: fixed 480 MHz (RM:1733, :1806-1811) from HSI, HSE, ETHCLK_20M or the SYS PLL
     output /1../32. USBHSPLL_REFSEL[1:0] (RM 3.4.14) must match the input (RM:1808), so an
@@ -42840,6 +42865,21 @@ function rtcClockIssue(m = M, s = S) {
   return null;
 }
 
+function ltdcOutputIssue(r, m = M, s = S) {
+  const tap = m.clock?.prescalers?.LTDC;
+  if (!tap?.output_max_mhz || s.periph.LTDC?.settings['Sync and clock'] !== 'Enabled') return null;
+  const mhz = (r || clockCalc(m, s)).LTDC;
+  if (mhz > tap.output_max_mhz) return {
+    severity: 'conflict',
+    text: `LTDC pixel clock exceeds the ${tap.output_max_mhz} MHz maximum for the output pin. Increase LTDCDIV.`,
+  };
+  if (mhz > tap.output_check_above_mhz) return {
+    severity: 'warning',
+    text: `LTDC pixel clock above ${tap.output_check_above_mhz} MHz: check the clock pin supply and load (DS Table 3-45).`,
+  };
+  return null;
+}
+
 /**
  * Every clock the MCU file connects to `pid`: its dedicated kernel/PHY clock
  * (`clock.peripherals[pid]`, or a prescaler named after the peripheral or its
@@ -46872,7 +46912,8 @@ function generationChecks() {
     const defs = paramDefs(pid).filter(d => !d.readonly && (d.sdk_manual || d.sdk_none ||
       cfg.init_structs?.[d.struct]?.setting_fields));
     if (defs.length || cfg.manual_steps?.[pid] || cfg.single_bank?.[pid] ||
-        (cfg.backup_rtc?.sources && cfg.backup_rtc.peripheral === pid)) checks.set(pid, defs);
+        (cfg.backup_rtc?.sources && cfg.backup_rtc.peripheral === pid) ||
+        (pid === 'LTDC' && M.clock?.prescalers?.LTDC?.output_max_mhz)) checks.set(pid, defs);
   }
   generationIndex.set(M, checks);
   return checks;
@@ -46900,6 +46941,10 @@ function addGenerationIssues(pid, candidates, issues) {
   if (cfg.backup_rtc?.peripheral === pid) {
     const error = rtcClockIssue();
     if (error) issues.push({ kind: 'clock', severity: 'conflict', owners: [pid], text: `${pid}: ${error}` });
+  }
+  if (pid === 'LTDC') {
+    const issue = ltdcOutputIssue();
+    if (issue) issues.push({ kind: 'clock', owners: [pid], ...issue });
   }
   const manual = defs.filter(d => d.sdk_manual || d.sdk_none);
   if (manual.length) warn(`Configure in firmware: ${manual.map(d => d.name).join(', ')}. See Parameter Settings for details.`);
@@ -51237,8 +51282,15 @@ function clockSummaryMarkdown() {
     lines.push(`| ${n === hk && hk !== fp ? `${n} (HCLK)` : n} | ${setting} | ${num(r[n])} MHz |`);
   }
   for (const d of c.derived || []) lines.push(`| ${d.name} | HCLK /${d.div} | ${num(r[d.name])} MHz |`);
+  if (M.peripherals.GPHA && isEnabled('GPHA') && paramValue('GPHA', 'hb_deadtime') === 'Enabled') {
+    const cycles = paramValue('GPHA', 'hb_deadtime_cycles');
+    lines.push(`| GPHA HB master dead time | ${cycles} HCLK cycles | ${num(1000 * cycles / r.HCLK)} ns |`);
+  }
   lines.push('');
-  lines.push(r.over.length ? `**Out of specification: ${r.over.join(', ')}**` : 'All clocks within specification.');
+  const ltdc = ltdcOutputIssue(r);
+  const over = ltdc?.severity === 'conflict' ? [...r.over, 'LTDC output'] : r.over;
+  lines.push(over.length ? `**Out of specification: ${over.join(', ')}**` : 'All clocks within specification.');
+  if (ltdc) lines.push('', ltdc.text);
   lines.push('');
   return lines.join('\n');
 }
@@ -56836,7 +56888,9 @@ function clockGraph(c, k, r) {
     const inMhz = r[chosenSrc] / ((leg && leg.div) || 1);
     node('pre:' + name, inTree ? COL.tap + depthOf(name) : null, {
       title: v.label || `${name} prescaler`, body: srcSel(name) + preSel(name),
-      val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name), lim: lim ? lim + ' MHz' : '', over: r.over.includes(name),
+      val: r[name], unit: 'MHz ' + (name === hk ? 'HCLK' : name),
+      lim: v.output_max_mhz ? `output max ${v.output_max_mhz} MHz (load/supply dependent)` : lim ? lim + ' MHz' : '',
+      over: r.over.includes(name) || (name === 'LTDC' && ltdcOutputIssue(r)?.severity === 'conflict'),
       tgt: name === hk ? name : undefined,
       grid: !inTree, inp: !inTree && Number.isFinite(inMhz) ? `in ${f(inMhz)} MHz` : '',
       src: inTree ? undefined : prebase[name].base,

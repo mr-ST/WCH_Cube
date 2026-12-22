@@ -348,6 +348,44 @@ test('H417 SMBus requires a role instead of silently producing I2C', () => {
   }
 });
 
+test('H417 GPHA configures HB dead time without borrowing the LTDC pixel clock', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('GPHA', 'Mode', 'Enabled');
+  const sys = 'SERDES_PLL/2';
+  e.setClock({ sys, plls: { SERDES_PLL: { mul: 32 } }, pre: { CORE1: 1, HB: 4, LTDC: 16 },
+    preSrc: { LTDC: 'SERDES_PLL clock / 2' } });
+  assert.equal(e.periphClockMhz('GPHA'), 100);
+  assert.equal(e.clockCalc().LTDC, 25);
+  assert.doesNotMatch(initBody(e, 'GPHA'), /GPHA_DeadTimeConfig/);
+  e.setParam('GPHA', 'hb_deadtime', 'Enabled');
+  e.setParam('GPHA', 'hb_deadtime_cycles', 255);
+  assert.match(initBody(e, 'GPHA'), /RCC_HB2PeriphClockCmd\(RCC_HB2Periph_GPHA, ENABLE\);[\s\S]*GPHA_DeadTimeConfig\(255, ENABLE\);/);
+  assert.match(e.clockSummaryMarkdown(), /\| GPHA HB master dead time \| 255 HCLK cycles \| 2550 ns \|/);
+  e.setClock({ pre: { CORE1: 2 } });
+  assert.match(e.clockSummaryMarkdown(), /\| GPHA HB master dead time \| 255 HCLK cycles \| 5100 ns \|/);
+});
+
+test('H417 LTDC output checks pixel frequency after both dividers and only with the CLK pin enabled', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  const issues = () => e.compute().resourceIssues.filter(i => i.kind === 'clock' && i.owners.includes('LTDC'));
+  e.setClock({ plls: { SERDES_PLL: { mul: 32 } }, preSrc: { LTDC: 'SERDES_PLL clock / 2' }, pre: { LTDC: 1 } });
+  assert.deepEqual(issues(), []);
+  e.setSetting('LTDC', 'Sync and clock', 'Enabled');
+  assert.equal(e.clockCalc().LTDC, 400);
+  assert.equal(e.ltdcOutputIssue().severity, 'conflict');
+  assert.ok(issues().some(i => i.severity === 'conflict' && /200 MHz/.test(i.text)));
+  assert.match(e.cSource(), /#error "WCHCube: LTDC pixel clock exceeds/);
+  assert.match(e.clockSummaryMarkdown(), /Out of specification:.*LTDC output/);
+  e.setClock({ pre: { LTDC: 2 } });
+  assert.equal(e.clockCalc().LTDC, 200);
+  assert.ok(issues().some(i => i.severity === 'warning' && /supply and load/.test(i.text)));
+  assert.doesNotMatch(e.cSource(), /#error "WCHCube: LTDC/);
+  e.setClock({ hse: 27.5, pre: { LTDC: 8 } });
+  assert.equal(e.clockCalc().LTDC, 55);
+  assert.deepEqual(issues(), []);
+  assert.match(e.cSource(), /RCC->CTLR \|= RCC_SERDES_PLLON;[\s\S]*RCC_SERDES_PLLRDY[\s\S]*RCC_HB2PeriphClockCmd\(RCC_HB2Periph_LTDC, ENABLE\)/);
+});
+
 test('H417 RTC gates both interfaces, synchronizes writes and preserves a retained domain', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setSetting('RTC', 'Wakeup', 'Output on RTC pin');

@@ -568,11 +568,13 @@ peripherals:
       sdram_rcddelay: 15
   GPHA:
     settings:
-      Mode: Disable
+      Mode: Enabled
     remap: 0
     params:
       mode: R2M (fill memory from a colour/data source)
       cmode: ARGB8888
+      hb_deadtime: Enabled
+      hb_deadtime_cycles: 8
   HSADC:
     settings:
       Mode: Disable
@@ -707,10 +709,12 @@ peripherals:
   LTDC:
     settings:
       Colour depth: Disable
-      Sync and clock: Disable
+      Sync and clock: Enabled
       Layer 1: Disable
       Layer 2: Disable
     remap: 0
+    af_pins:
+      CLK: PE14
     params:
       hs_polarity: Active low
       vs_polarity: Active low
@@ -1220,7 +1224,7 @@ clock:
   pre:
     USBFS: 10
     UHSIF: 1
-    LTDC: 1
+    LTDC: 16
     CORE1: 1
     HB: 4
     PPRE2: 1
@@ -1234,7 +1238,7 @@ clock:
     I2S3: SYSCLK
     HSADC: SYSCLK
     UHSIF: SYSCLK
-    LTDC: PLLCLK
+    LTDC: SERDES_PLL clock / 2
     ETH1G: ETH_PLL clock / 4
     ADC: ADCPRE
   plls:

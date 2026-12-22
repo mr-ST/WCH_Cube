@@ -911,6 +911,12 @@ def check_clock(doc: dict, r: Report) -> None:
             continue
         if name in RESERVED_CLOCK_NAMES:
             r.error(pw, f"`{name}` is a reserved name")
+        if "output_max_mhz" in p or "output_check_above_mhz" in p:
+            maximum = p.get("output_max_mhz")
+            check_above = p.get("output_check_above_mhz")
+            if (type(maximum) not in (int, float) or type(check_above) not in (int, float)
+                    or not 0 < check_above <= maximum < float("inf")):
+                r.error(pw, "output limits must satisfy 0 < output_check_above_mhz <= output_max_mhz")
         opts = p.get("options")
         src_raw = p.get("source")
         is_mux = isinstance(src_raw, list)
