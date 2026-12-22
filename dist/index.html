@@ -51924,8 +51924,12 @@ function readmeMd(t, clockIni) {
   if (cfg().sdi_printf_fn !== '') L.push('pio device monitor      # read the SDI output (115200)');
   L.push('```');
   L.push('');
-  L.push(cfg().sdi_printf_fn === '' ? 'No SDI console. Configure a USART and initialize `printf` to see the banner.'
-    : '`printf` goes to WCH-Link SDI and uses no GPIO pin.');
+  if (cfg().sdi_printf_fn === '') {
+    L.push('No SDI console. Configure a USART and initialize `printf` to see the banner.');
+  } else {
+    L.push('`printf` goes to the WCH-Link SDI channel, which claims **no pin** — so the startup');
+    L.push('banner works on a bare chip with nothing else wired.');
+  }
   L.push('');
   L.push('## What is generated, and what is yours');
   L.push('');
