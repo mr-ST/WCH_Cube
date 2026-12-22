@@ -1369,6 +1369,22 @@ function manualInterruptSteps(vectors) {
     }));
 }
 
+function canFilterSteps() {
+  const steps = [];
+  for (const pid of Object.keys(M.codegen?.can_filter_banks || {})) {
+    if (!isEnabled(pid)) continue;
+    const mode = paramValue(pid, 'rx_filter');
+    if (mode === 'Disable') continue;
+    steps.push({
+      kind: 'manual', severity: 'warning', owners: [pid],
+      text: mode === 'Hardware'
+        ? `${pid}: Verify silicon revision. Revision A does not support hardware filters. Use Software instead.`
+        : `${pid}: Call WCHCube_${pid}_Accept(&msg) after CAN_Receive and discard rejected frames. FIFO0 receives all IDs.`,
+    });
+  }
+  return steps;
+}
+
 // Everything above, plus the flat issue list compute() folds into E.
 export function resourceState() {
   const exti = extiState();
@@ -1394,6 +1410,7 @@ export function resourceState() {
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
     ...manualInterruptSteps(nvic?.vectors || []),
+    ...canFilterSteps(),
     ...paramReachWarnings(),
     ...timerLinkWarnings(),
     ...timerIrqWarnings(),

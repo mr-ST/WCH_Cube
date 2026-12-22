@@ -2332,6 +2332,22 @@ _params:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
 
   # LPTIM1/LPTIM2 share ONE struct, ONE apply call - `LPTIM_TimeBaseInitTypeDef`
   # (ch32h417_lptim.h:23-92), applied whole by `LPTIM_TimeBaseInit(LPTIMx, &s)` (:176).

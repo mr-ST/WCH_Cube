@@ -653,6 +653,7 @@ export function cHeader() {
       ? ['extern uint8_t WCHCube_RTC_Ready;'] : []),
     ...(generatorOption('split_peripherals') || !initPeripherals().length ? [] : ['']),
     ...(!generatorOption('split_peripherals') && initPeripherals().includes('PIOC') ? piocHeader() : []),
+    ...initPeripherals().flatMap(canFilterHeader),
     ...user('Prototypes'),
     ...(generatorOption('user_code') ? [''] : []),
     `#endif /* ${guard} */`,
@@ -1343,6 +1344,51 @@ function applySettingFields(pid, block, bindings, calls) {
   }
 }
 
+function canFilter(pid) {
+  const bank = cfg().can_filter_banks?.[pid];
+  if (bank === undefined) return null;
+  const mode = paramValue(pid, 'rx_filter');
+  if (mode === 'Disable') return null;
+  const extended = paramValue(pid, 'rx_format') === 'Extended';
+  const key = extended ? 'rx_ext' : 'rx_std';
+  return { bank, mode, extended, id: paramValue(pid, key), mask: paramValue(pid, `${key}_mask`) };
+}
+
+function canFilterHeader(pid) {
+  const f = canFilter(pid);
+  if (f?.mode !== 'Software') return [];
+  return [
+    `static inline uint8_t WCHCube_${pid}_Accept(const CanRxMsg *msg)`,
+    '{',
+    `    return msg->IDE == CAN_Id_${f.extended ? 'Extended' : 'Standard'} &&`,
+    `           ((msg->${f.extended ? 'ExtId' : 'StdId'} ^ ${hex(f.id)}) & ${hex(f.mask)}) == 0U;`,
+    '}', '',
+  ];
+}
+
+function canFilterLines(pid, f) {
+  // EVT subtracts 27 instead of 28 and writes the first scale register for CAN3.
+  const suffix = f.bank >= 28 ? '_CAN3' : '';
+  const bit = hex(1 << (f.bank % 28));
+  const shift = f.extended ? 3 : 21;
+  const hw = f.mode === 'Hardware';
+  const bank = `CAN1->sFilterRegister[${f.bank}]`;
+  return [
+    ...(pid === 'CAN1' ? [] : clockEnable(clockBitOf('CAN1'))),
+    hw ? '    /* Hardware filters are unavailable on revision A. */'
+      : `    /* Pass all to FIFO0. Call WCHCube_${pid}_Accept after CAN_Receive. */`,
+    '    CAN1->FCTLR |= 1U;',
+    `    CAN1->FWR${suffix} &= ~${bit};`,
+    `    CAN1->FSCFGR${suffix} |= ${bit};`,
+    `    CAN1->FMCFGR${suffix} &= ~${bit};`,
+    `    CAN1->FAFIFOR${suffix} &= ~${bit};`,
+    `    ${bank}.FR1 = ${hex(hw ? (f.id << shift) | (f.extended ? 4 : 0) : 0)};`,
+    `    ${bank}.FR2 = ${hex(hw ? (f.mask << shift) | 4 : 0)};`,
+    `    CAN1->FWR${suffix} |= ${bit};`,
+    '    CAN1->FCTLR &= ~1U;',
+  ];
+}
+
 export function initPlan(pid) {
   const problems = [];
   const defs = paramDefs(pid).filter(d => {
@@ -1362,6 +1408,7 @@ export function initPlan(pid) {
   const hs = periphHandle(pid);
   const handle = hs.handle;
   for (const d of defs) {
+    if (cg.can_filter_banks?.[pid] !== undefined && d.key.startsWith('rx_')) continue;
     // `sdk_manual:` FIRST, and checked separately from `sdk_none:` even though both
     // produce a note rather than a struct field — the two say opposite things about
     // whether the SDK exposes the setting at all, and `sdk_none` read over a
@@ -1975,6 +2022,8 @@ function periphBlock(pid) {
     L.push('    if (!writable) PWR_BackupAccessCmd(DISABLE);');
   }
   for (const p of plan.problems) L.push(`    /* TODO: ${p}. */`);
+  const filter = canFilter(pid);
+  if (filter) L.push(...canFilterLines(pid, filter));
   for (const n of plan.notes) L.push(`    /* ${n} */`);
   if (L.length === 1) L.push(`    /* nothing to configure */`);
   L.push('');

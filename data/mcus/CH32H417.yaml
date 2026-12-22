@@ -4265,6 +4265,22 @@ peripherals:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
   CAN2:
     category: Connectivity
     settings:
@@ -4412,6 +4428,22 @@ peripherals:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
   CAN3:
     category: Connectivity
     settings:
@@ -4559,6 +4591,22 @@ peripherals:
           - { name: Disable, value: 0, sdk: DISABLE }
           - { name: Enable,  value: 1, sdk: ENABLE }
         help: "ch32h417_can.h:64-66. CTLR TXFP bit (ch32h417_can.c:252-259). Default matches CAN_StructInit() (ch32h417_can.c:418)."
+      - key: rx_filter
+        name: Receive filter
+        type: enum
+        default: Disable
+        options: [{ name: Disable, value: 0 }, { name: Software, value: 1 }, { name: Hardware, value: 2 }]
+        help: "Use Software for revision A or unknown silicon. Call the generated Accept function after CAN_Receive. Hardware requires filter support. Both use FIFO0 and accept data and remote frames."
+      - key: rx_format
+        name: Identifier format
+        type: enum
+        default: Standard
+        options: [{ name: Standard, value: 0 }, { name: Extended, value: 1 }]
+        depends_on: { param: rx_filter, ne: Disable }
+      - { key: rx_std, name: Standard ID, type: int, min: 0, max: 2047, default: 0, depends_on: { param: rx_format, equals: Standard } }
+      - { key: rx_std_mask, name: Standard mask, type: int, min: 0, max: 2047, default: 2047, depends_on: { param: rx_format, equals: Standard }, help: "One bits must match. Zero accepts any standard ID." }
+      - { key: rx_ext, name: Extended ID, type: int, min: 0, max: 536870911, default: 0, depends_on: { param: rx_format, equals: Extended } }
+      - { key: rx_ext_mask, name: Extended mask, type: int, min: 0, max: 536870911, default: 536870911, depends_on: { param: rx_format, equals: Extended }, help: "One bits must match. Zero accepts any extended ID." }
   CMP:
     category: Analog
     # `CMP_InitTypeDef` (ch32h417_opa.h:145-151) is applied WHOLE by
@@ -15141,6 +15189,8 @@ gpio:
 
 # -----------------------------------------------------------------------------
 codegen:
+  # RM 28.7.20: reset CAN2SB = 14, CAN3SB = 28 (first bank = 29).
+  can_filter_banks: { CAN1: 0, CAN2: 14, CAN3: 29 }
   # RTC_Calendar/Common/hardware.c:94-134; ch32h417.h:7869-7878.
   backup_rtc_lsi: RTC
   # ch32h417_can.h:163-166; ch32h417_tim.h:199-204, ch32h417_tim.c:166-174.

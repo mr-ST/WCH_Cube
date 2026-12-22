@@ -330,6 +330,12 @@ peripherals:
       nart: Disable
       rflm: Disable
       txfp: Disable
+      rx_filter: Disable
+      rx_format: Standard
+      rx_std: 0
+      rx_std_mask: 2047
+      rx_ext: 0
+      rx_ext_mask: 536870911
   CAN2:
     settings:
       Mode: Disable
@@ -346,6 +352,12 @@ peripherals:
       nart: Disable
       rflm: Disable
       txfp: Disable
+      rx_filter: Disable
+      rx_format: Standard
+      rx_std: 0
+      rx_std_mask: 2047
+      rx_ext: 0
+      rx_ext_mask: 536870911
   CAN3:
     settings:
       Mode: Disable
@@ -362,6 +374,12 @@ peripherals:
       nart: Disable
       rflm: Disable
       txfp: Disable
+      rx_filter: Disable
+      rx_format: Standard
+      rx_std: 0
+      rx_std_mask: 2047
+      rx_ext: 0
+      rx_ext_mask: 536870911
   CMP:
     settings:
       Positive input: Disable
