@@ -107,6 +107,7 @@ function filterParameters() {
         row.hidden = true;
         row.classList.toggle('closed', closed);
         row.tabIndex = 0;
+        row.setAttribute('role', 'button');
         row.setAttribute('aria-expanded', String(!closed));
       } else {
         const match = (!modified || row.classList.contains('mod')) && row.cells[0].textContent.toLowerCase().includes(query);

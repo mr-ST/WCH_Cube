@@ -59,6 +59,8 @@
   .commands{position:absolute;top:100%;left:0;z-index:50;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 12px var(--shadow);padding:5px;min-width:170px;border-radius:4px}
   .commands.part{left:auto;right:0;display:grid;gap:6px;padding:10px}
   .commands button{display:block;text-align:left;background:none;color:var(--text);border:0;padding:5px 10px;width:100%}
+  .commands button.danger{color:var(--bad)}
+  .commands hr{border:0;border-top:1px solid var(--line);margin:4px 0}
   .commands button:disabled{color:var(--muted);cursor:default}
   .menubar #crumb-proj{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
   .menubar select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:3px 5px}
@@ -179,7 +181,10 @@
     #view-pinout:not(.expanded) .chipwrap,#view-pinout .divider,.menubar .logo{display:none}
     #view-pinout.active:not(.expanded) .centre{grid-column:1!important}
     #view-pinout .tree{position:absolute;inset:0 auto 0 0;width:285px;z-index:10;box-shadow:4px 0 10px var(--shadow)}
-    .menubar summary{padding:4px}
+    .menubar{gap:2px;padding:0 6px}
+    .menubar summary{padding:4px 5px}
+    .menubar #workspace-layout,.menubar #m-theme{max-width:88px;padding:2px 4px}
+    .menubar #crumb-proj{max-width:90px}
     .actions .tab{padding:0 4px}
   }
   .tree,.centre{position:relative}
@@ -53428,10 +53433,12 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
       <button id="m-openproj">Open project…</button>
       <button id="m-recent">Recent projects &amp; recovery…</button>
       <button id="m-compare-project">Compare with project…</button>
-      <button id="m-clear-projects">Clear local projects…</button>
+      <hr>
       <button data-command="m-save">Save project</button>
       <button id="save-as">Save as…</button>
       <button id="m-open">Import MCU file…</button>
+      <hr>
+      <button id="m-clear-projects" class="danger">Clear local projects…</button>
     </div></details>
     <details><summary>Edit</summary><div class="commands">
       <button data-command="m-undo">Undo</button>
@@ -53451,7 +53458,8 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
       <button data-command="crumb-mcu">MCU overview</button>
       <button data-command="generate">Generate project</button>
       <button data-command="c-svg">Export pinout SVG</button>
-      <button id="m-reset">Reset configuration…</button>
+      <hr>
+      <button id="m-reset" class="danger">Reset configuration…</button>
     </div></details>
     <details><summary>Help</summary><div class="commands">
       <button id="m-keys">Keyboard shortcuts</button>
@@ -53494,7 +53502,7 @@ function piocBenchRun(bench, words, raw, hz, stopAt) {
   </div>
 
   <!-- ================= PINOUT VIEW ================= -->
-  <div class="view active" id="view-pinout">
+  <div class="view active" id="view-pinout" role="main">
     <div class="tree">
       <div class="search"><label class="sr" for="tree-search">Search peripherals</label><input id="tree-search" placeholder="🔍 search peripherals"></div>
       <div id="tree-filters" role="group" aria-label="Filter peripherals">
@@ -55472,6 +55480,7 @@ function filterParameters() {
         row.hidden = true;
         row.classList.toggle('closed', closed);
         row.tabIndex = 0;
+        row.setAttribute('role', 'button');
         row.setAttribute('aria-expanded', String(!closed));
       } else {
         const match = (!modified || row.classList.contains('mod')) && row.cells[0].textContent.toLowerCase().includes(query);
@@ -60742,8 +60751,20 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   maximizeDock(false);
   if (b.dataset.view === 'pm' && dock.dataset.open === 'code') showDock('');
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
-  document.querySelectorAll('.tab[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('.view').forEach(v => {
+    const active = v.id === 'view-' + b.dataset.view;
+    v.classList.toggle('active', active);
+    if (active) v.setAttribute('role', 'main'); else v.removeAttribute('role');
+  });
+  document.querySelectorAll('.tab[data-view]').forEach(x => {
+    if (x.getAttribute('role') === 'tab') x.setAttribute('aria-selected', String(x === b));
+    else x.setAttribute('aria-pressed', String(x === b));
+  });
+  const onPinout = b.dataset.view === 'pinout';
+  for (const id of ['toggle-tree', 'mobile-pin', 'workspace-layout']) {
+    const ctrl = document.getElementById(id);
+    if (ctrl) ctrl.disabled = !onPinout;
+  }
   // Text measured while the view was hidden comes back 0, so a repaint made from
   // another tab leaves the chip unfitted. Re-fit on the way in; it is idempotent.
   if (b.dataset.view === 'pinout') { fitSvgTexts(svg); fitChip(); }

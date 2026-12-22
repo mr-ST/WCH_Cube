@@ -225,8 +225,20 @@ document.querySelectorAll('.tab[data-view]').forEach(b => b.onclick = () => {
   maximizeDock(false);
   if (b.dataset.view === 'pm' && dock.dataset.open === 'code') showDock('');
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
-  document.querySelectorAll('.tab[data-view]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('.view').forEach(v => {
+    const active = v.id === 'view-' + b.dataset.view;
+    v.classList.toggle('active', active);
+    if (active) v.setAttribute('role', 'main'); else v.removeAttribute('role');
+  });
+  document.querySelectorAll('.tab[data-view]').forEach(x => {
+    if (x.getAttribute('role') === 'tab') x.setAttribute('aria-selected', String(x === b));
+    else x.setAttribute('aria-pressed', String(x === b));
+  });
+  const onPinout = b.dataset.view === 'pinout';
+  for (const id of ['toggle-tree', 'mobile-pin', 'workspace-layout']) {
+    const ctrl = document.getElementById(id);
+    if (ctrl) ctrl.disabled = !onPinout;
+  }
   // Text measured while the view was hidden comes back 0, so a repaint made from
   // another tab leaves the chip unfitted. Re-fit on the way in; it is idempotent.
   if (b.dataset.view === 'pinout') { fitSvgTexts(svg); fitChip(); }
