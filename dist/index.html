@@ -16655,6 +16655,8 @@ codegen:
     sources:
       ADC: { lsb: 31, bits: 1, values: { ADCPRE: 0, ADC_PLL: 1 } }
     # ch32h417_rcc.c:633-642 decodes the same five bits in two different ways.
+    # CH32H417RM.md:2276-2278,2322-2324: applies to the encoded bits on both ADC paths.
+    ppre2_restricted_timers: [TIM1, TIM8, TIM9, TIM10]
     mux_prescalers:
       ADC:
         ADCPRE:
@@ -44051,6 +44053,7 @@ function adcLane(pid, sim, W) {
 
 
 
+
 // EXTI line a pin can drive, or null. `lines` maps a selector value to a pin.
 function extiLineOf(pin) {
   const lines = (M.exti || {}).lines || {};
@@ -45223,6 +45226,19 @@ function timerIrqWarnings() {
  */
 function timerSafetyWarnings() {
   const out = [];
+  const restricted = M.codegen?.rcc?.ppre2_restricted_timers;
+  const active = restricted?.filter(pid => M.peripherals[pid] && isEnabled(pid));
+  if (active?.length) {
+    // ADC_PLL reuses these bits, so the saved PPRE2 menu value can be inactive.
+    const bits = (rccWord().value >>> 11) & 7;
+    if (bits >= 5) out.push({
+      kind: 'clock', severity: 'conflict', owners: ['RCC', ...active],
+      text: `${active.join(', ')} cannot use PPRE2=${bits.toString(2)}. `
+        + (S.clock.preSrc.ADC === 'ADC_PLL'
+          ? 'Change the USBHS PLL ADC divider so CFGR0[13:11] is below 101.'
+          : 'Select PPRE2 /1 or /2.'),
+    });
+  }
   for (const [pid, P] of Object.entries(M.peripherals)) {
     if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
     const st = (S.periph[pid] || {}).settings || {};
@@ -48678,7 +48694,7 @@ function cSource() {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
-  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode')) {
+  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode' || (i.kind === 'clock' && i.severity === 'conflict'))) {
     L.push(`#error "WCHCube: ${issue.text.replace(/"/g, "'")}"`, '');
   }
   if (e.conflictList.length) {
