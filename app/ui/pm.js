@@ -145,7 +145,17 @@ function renderPmConfig(files) {
     + `<p>${blocked ? esc(document.getElementById('generate').title) : chosen.length ? pmDeliverSentence(chosen.length, files.length) : pmCannotGenerateSentence()}</p></div>`;
 
   const box = document.getElementById('pm-config');
-  box.innerHTML = h;
+  box.innerHTML = `<nav class="pm-links" aria-label="Project sections">
+    <button data-section="0">Project</button><button data-section="1">Toolchain</button>
+    <button data-section="3">Files</button><button data-section="4">Output</button>
+    <button data-section="problems">Validation</button></nav>` + h;
+  for (const link of box.querySelectorAll('[data-section]')) link.onclick = () => {
+    if (link.dataset.section === 'problems') { showDock('problems'); return; }
+    const target = box.querySelectorAll('.pmsec')[Number(link.dataset.section)];
+    target.scrollIntoView?.({ block: 'start' });
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  };
   const name = box.querySelector('#pm-name');
   name.onchange = () => { setProject({ name: name.value.trim() || 'Untitled' }); trackConfiguration(); updateCrumb(); renderProjectManager(); };
   box.querySelectorAll('input[data-pmfile]').forEach(cb => cb.onchange = () => {

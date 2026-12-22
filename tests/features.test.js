@@ -11,6 +11,21 @@ import { withMutantDist } from './lib/mutant.js';
 
 suite('features');
 
+test('quick start opens hidden peripheral and pin controls on narrow screens', () => {
+  const a = boot();
+  try {
+    a.window.innerWidth = 900;
+    const view = a.document.getElementById('view-pinout');
+    view.classList.add('tree-hidden');
+    a.document.querySelector('[data-start="tree"]').click();
+    assert.equal(a.document.activeElement.id, 'tree-search');
+    assert.ok(!view.classList.contains('tree-hidden'));
+    a.document.querySelector('[data-start="pin"]').click();
+    assert.ok(view.classList.contains('expanded'));
+    assert.equal(a.document.activeElement.id, 'pin-search');
+  } finally { a.close(); }
+});
+
 test('keyboard focus survives mode edits and stays inside the project selector', () => {
   const a = boot();
   try {
