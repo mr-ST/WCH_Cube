@@ -31,6 +31,15 @@ readback before starting PLLs (RM §2.4.3). Readback is not a voltage measuremen
 The generator blocks HCLK above 150 MHz in both modes for Flash reads (RM §46.4.1).
 The solver and its HCLK preset use the same Flash ceiling. Manual edits can
 still explore the electrical limits without producing buildable firmware.
+
+**Clock → Solve / presets…** offers three internal-oscillator profiles
+(V5F / HCLK): Direct HSI **25 / 25 MHz**, Normal **400 / 100 MHz** and
+Performance **500 / 125 MHz**. The latter two use the main PLL fed by HSI.
+Each profile changes the system clock and core/bus dividers in one undo step.
+It leaves HSE and peripheral selections intact, so check the clock warnings
+for any active peripherals. The Performance profile does not confirm board
+conditions; use the existing checkbox if the board meets them.
+
 Flash erase/write has separate limits: 60 MHz at /1, 120 MHz at /2.
 Generated RCC startup bounds each register wait by a poll count. On timeout,
 `WCHCube_RCC_Error` identifies the stage; `WCHCube_Init()` skips GPIO and

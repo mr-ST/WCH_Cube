@@ -373,11 +373,14 @@ function clockOverview(c, r, nodes) {
   values.push(['HCLK', r.HCLK]);
   const targets = nodes.filter(n => n.tgt);
   const issues = nodes.filter(n => n.over);
+  const profiles = c.profiles || [];
   return `<div class="ck-overview" role="group" aria-label="Clock overview">`
     + `<output aria-live="polite">${values.map(([name, mhz]) => `<span>${esc(name)} <b>${clockFmt(mhz)} MHz</b></span>`).join(' ')}</output>`
     + (c.performance ? `<select id="ck-mode" aria-label="Operating mode"><option value="normal">Normal</option>`
       + `<option value="performance"${S.clock.performance ? ' selected' : ''}>Performance</option></select>` : '')
-    + (targets.length ? `<select id="ck-solve" aria-label="Solve for a target frequency or preset"><option value="">Solve / presets…</option>`
+    + (targets.length || profiles.length ? `<select id="ck-solve" aria-label="Solve for a target frequency or preset"><option value="">Solve / presets…</option>`
+      + (profiles.length ? '<optgroup label="Profiles (V5F / HCLK)">'
+        + profiles.map(p => `<option value="profile:${attr(p.id)}">${esc(p.label)}</option>`).join('') + '</optgroup>' : '')
       + targets.map(n => {
         const max = clockTargetMax(c, n.tgt);
         const label = n.tgt === hk ? 'HCLK' : n.tgt;
@@ -765,7 +768,11 @@ document.getElementById('clock').addEventListener('change', e => {
   } else if (t.id === 'ck-solve' && t.value) {
     const name = t.value, max = t.selectedOptions[0].dataset.max;
     t.selectedIndex = 0;
-    if (max) clockSolve(name.slice(4), Number(max));
+    if (name.startsWith('profile:')) {
+      const profile = M.clock.profiles?.find(p => p.id === name.slice(8));
+      if (profile) clockApply(profile.patch);
+      else toast('⚠ Clock profile is not available for this MCU');
+    } else if (max) clockSolve(name.slice(4), Number(max));
     else clockReveal('pre:' + name)?.querySelector('button[data-target]')?.click();
   } else if (t.id === 'ck-mode') clockApply({ performance: t.value === 'performance' });
   else if (t.id === 'ck-confirm') clockApply({ performanceConfirmed: t.checked });
