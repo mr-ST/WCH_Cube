@@ -52,7 +52,7 @@ async function onClockTab(page, mcu) {
 // AGENT-2 on the board — it is not fixed by shrinking this list.
 const MCUS = ['CH32V006', 'CH32V005', 'CH32X035', 'CH32L103', 'CH32H417'];
 
-test('MCO follows RCC, shows divided output and does not substitute the USBHS PLL rate for UTMI', async () => {
+test('MCO follows RCC and shows divided USBSS and UTMI outputs', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
     await onClockTab(page, 'CH32H417');
@@ -69,7 +69,9 @@ test('MCO follows RCC, shows divided output and does not substitute the USBHS PL
     assert.ok(await page.eval(`
       setSetting('RCC', 'Master Clock Output (MCO)', 'UTMI clock');
       renderAll();
-      return document.querySelector('#ck-mco').value === 'UTMI clock' && !document.querySelector('[data-id=MCO] .val');
+      return document.querySelector('#ck-mco').value === 'UTMI clock'
+        && document.querySelector('[data-id=MCO] .val').textContent === '60MHz'
+        && document.querySelector('[data-id=MCO] .lim').textContent === '480 MHz / 8';
     `));
   });
 });

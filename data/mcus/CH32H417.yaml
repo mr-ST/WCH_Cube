@@ -15509,8 +15509,8 @@ codegen:
       bits: 4
       values: { Disable: 0, SYSCLK: 4, HSI: 5, HSE: 6, PLLCLK/2: 7, UTMI clock: 8, USBSS_PLL/2: 9, ETH_PLL/8: 10, SERDES_PLL/16: 11 }
       sources: { SYSCLK: SYSCLK, HSI: HSI, HSE: HSE, PLLCLK/2: PLLCLK, UTMI clock: USBHS_PLL_CLK, USBSS_PLL/2: USBSS_PLL_CLK, ETH_PLL/8: ETH_PLL_CLK, SERDES_PLL/16: SERDES_PLL_CLK }
-      # CH32H417RM.md:2084-2096. UTMI has a gate but no documented output ratio here.
-      divisors: { SYSCLK: 1, HSI: 1, HSE: 1, PLLCLK/2: 2, USBSS_PLL/2: 2, ETH_PLL/8: 8, SERDES_PLL/16: 16 }
+      # CH32H417RM.md:2084-2109; RM Fig 3-2 (PDF p.20) shows /8 before UTMION.
+      divisors: { SYSCLK: 1, HSI: 1, HSE: 1, PLLCLK/2: 2, UTMI clock: 8, USBSS_PLL/2: 2, ETH_PLL/8: 8, SERDES_PLL/16: 16 }
       gates: { UTMI clock: { lsb: 23, bits: 1 } }
     sw: { lsb: 0, bits: 2, values: { HSI: 0, HSE: 1, PLLCLK: 2, USBHS_PLL_CLK: 2, ETH_PLL_CLK: 2, "SERDES_PLL/2": 2, USBSS_PLL_CLK: 2 } }
     startup:
@@ -16349,8 +16349,8 @@ clock:
     the V5F clock for HCLK (160 MHz maximum). Performance mode (500/200 MHz) is not modelled.
 
     MCO: select one of eight sources here or in RCC. Generated code configures PB0
-    (AF0) and the selected source. The UTMI output frequency is unknown; do not use
-    the USBHS PLL rate as the pin frequency (RM 3.3.5.5, RCC_CFGR0[27:24]).
+    (AF0) and the selected source. The expected UTMI rate is 60 MHz (USBHS PLL
+    divided by 8, RM Fig. 3-2). The pin rate has not been measured.
 
     RTC: the card shows the input before the RTC prescaler, not the counter rate.
     LSI is typically 40 kHz (25-60 kHz). For LSE or HSE/512, enable the corresponding
