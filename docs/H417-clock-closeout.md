@@ -31,7 +31,10 @@ mode remains out of scope.
   does not make those frequencies valid at the HSE pins. The regression
   covers 26 MHz (no reference code), 40 MHz (outside the HSE range), and
   32 MHz in bypass (over the RM bypass limit).
-- **SerDes PLL:** RM §3.4.14 gives the 16 multipliers; EVT
+- **SerDes PLL:** The controller uses the raw PLL divided by 40 (RM §20.2.3).
+  At 25 MHz HSE the EVT examples `SerDes/FullDuxTrans` (×50) and
+  `SerDes/AcquireConfig` (×56) give 31.25 and 35 MHz respectively.
+  This divider does not apply to SYSCLK or MCO. RM §3.4.14 gives the 16 multipliers; EVT
   `RCC_GetClocksFreq` calculates the divided branch from
   `HSE_VALUE × multiplier / 2`. The examples use 25 MHz HSE. Neither the
   generic HSE range nor that formula qualifies another reference or VCO rate
