@@ -379,10 +379,10 @@ function clockOverview(c, r, nodes) {
       + `<option value="performance"${S.clock.performance ? ' selected' : ''}>Performance</option></select>` : '')
     + (targets.length ? `<select id="ck-solve" aria-label="Solve for a target frequency or preset"><option value="">Solve / presets…</option>`
       + targets.map(n => {
-        const max = c.prescalers[n.tgt].max_mhz;
+        const max = clockTargetMax(c, n.tgt);
         const label = n.tgt === hk ? 'HCLK' : n.tgt;
         return `<option value="${attr(n.tgt)}">Set ${esc(label)} target…</option>`
-          + (max ? `<option value="max:${attr(n.tgt)}" data-max="${max}">Target ${esc(label)} max · ${max} MHz</option>` : '');
+          + (max ? `<option value="max:${attr(n.tgt)}" data-max="${max}">Target ${esc(label)} ${max < c.prescalers[n.tgt].max_mhz ? 'Flash limit' : 'max'} · ${max} MHz</option>` : '');
       }).join('') + '</select>' : '')
     + `<button class="pfix" type="button" id="ck-compact" aria-pressed="${!!U.ckCompact}" title="Tighten spacing and show only active connections">Compact paths</button>`
     + `<button class="pfix" type="button" id="ck-reset" title="Restore clock defaults only. Undo to restore your settings.">Reset clocks</button>`

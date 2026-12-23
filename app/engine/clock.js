@@ -232,6 +232,11 @@ export function rccStartupIssue(r, m = M, s = S) {
 
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
 export const firstPre = c => Object.keys(c.prescalers || {}).find(n => !(c.prescalers[n].source));
+export function clockTargetMax(c, name, m = M) {
+  const electrical = c.prescalers[name].max_mhz;
+  const flash = name === hclkTap(c) ? m.codegen?.rcc?.startup?.flash_read_max_mhz : undefined;
+  return flash === undefined ? electrical : Math.min(electrical ?? Infinity, flash);
+}
 
 // The prescaler whose output IS HCLK, the bus clock. The root one unless the file says
 // otherwise with `clock.hclk:` — CH32H417 divides SYSCLK twice, HPRE to its V5F core
@@ -594,7 +599,10 @@ export function solveClock(targets, m = M, s = S) {
       below.push(t); grew = true;
     }
   }
-  const fits = (v, mhz) => !(v.max_mhz && mhz > v.max_mhz * (1 + 1e-9)) && !(v.min_mhz && mhz < v.min_mhz * (1 - 1e-9));
+  const hk = hclkTap(c), flash = m.codegen?.rcc?.startup?.flash_read_max_mhz;
+  const fits = (t, mhz) => !(t === hk && mhz > flash)
+    && !(p[t].max_mhz && mhz > p[t].max_mhz * (1 + 1e-9))
+    && !(p[t].min_mhz && mhz < p[t].min_mhz * (1 - 1e-9));
   // The root tap is published as HCLK alone when it IS HCLK (clockCalc()).
   const mhzOf = (r, t) => (r[t] !== undefined ? r[t] : t === fp ? r.HCLK : undefined);
   let combos = [[]];
@@ -644,13 +652,14 @@ export function solveClock(targets, m = M, s = S) {
       for (let j = 0; j < chain.length && ok; j++) {
         const t = chain[j];
         f[t] = (j ? f[parent[t]] / muxDiv[t] : sc.mhz) / cb[j];
-        ok = fits(p[t], f[t]);
+        ok = fits(t, f[t]);
       }
       for (const t of below) {
         if (!ok) break;
         const in_ = f[parent[t]] / muxDiv[t], held = Number(k.pre[t] ?? belowOpts[t][0]);
-        bd[t] = fits(p[t], in_ / held) ? held : (belowOpts[t].find(d => fits(p[t], in_ / d)) ?? held);
+        bd[t] = fits(t, in_ / held) ? held : (belowOpts[t].find(d => fits(t, in_ / d)) ?? held);
         f[t] = in_ / bd[t];
+        if (t === hk && f[t] > flash) ok = false;
       }
       if (!ok) continue;
       let dev = 0, above = 0;
@@ -682,6 +691,7 @@ export function solveClock(targets, m = M, s = S) {
       for (const t of below) if ((p[t].options || []).length && String(x.bd[t]) !== String(k.pre[t])) pre[t] = x.bd[t];
       const patch = { ...x.sc.set, pre };
       const r = clockCalc(m, { ...s, clock: { ...k, ...x.sc.set, pre: { ...k.pre, ...pre } } });
+      if (r.HCLK > flash) continue;
       if (r.over.some(o => !curOver.has(o)) || chain.some(t => differs(mhzOf(r, t), x.f[t]))) continue;
       const key = [
         (patch.sys !== k.sys) + (patch.pllIn !== undefined && patch.pllIn !== (k.pllIn || 0)),
