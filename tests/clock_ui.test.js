@@ -116,7 +116,7 @@ test('operating mode updates clock presets and reset restores normal limits', as
       mode.value = 'performance';
       mode.dispatchEvent(new Event('change', { bubbles: true }));
       return document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '500'
-        && document.querySelector('#ck-solve [value="max:HB"]').dataset.max === '200'
+        && document.querySelector('#ck-solve [value="max:HB"]').dataset.max === '150'
         && document.querySelector('#clock [role=status]').textContent.includes('70')
         && document.querySelector('#clock [role=status] .issues').textContent.includes('Firmware blocked');
     `));
@@ -675,8 +675,8 @@ test('CH32H417: typing a V5F target into the tree solves the clock in one undo s
     assert.ok(r.hclk <= 160);
     assert.deep(r.over, []);
     assert.match(r.note, /target 400 MHz/);
-    assert.equal(r.hb, 160, 'HCLK 333 is above the 160 MHz limit, so the nearest legal value below it');
-    assert.match(r.note2, /target 333 \u2192 160 MHz/);
+    assert.equal(r.hb, 150, 'the solver stops at the firmware Flash limit');
+    assert.match(r.note2, /target 333 \u2192 150 MHz/);
     assert.equal(r.backHb, 100, 'one undo returns to the 400/100 solution');
     assert.equal(r.noteAfterUndo, undefined, 'the note does not outlive the frequency it describes');
     assert.empty(page.problems(), 'typing a target wrote to the console');

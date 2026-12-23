@@ -87,6 +87,7 @@ test('H417 performance limits apply to solving and project reload without changi
   assert.ok(!e.clockCalc().over.includes('CORE1'));
   const active = e.clockForMode(e.M.clock, e.S.clock);
   assert.equal(active.prescalers[e.hclkTap(active)].max_mhz, 200);
+  assert.equal(e.clockTargetMax(active, 'HB'), 150);
   assert.equal(e.M.clock.prescalers[e.hclkTap(active)].max_mhz, 160);
   e.setClock({ pre: { HB: 2 } });
   assert.ok(e.clockCalc().over.includes('HB'));
@@ -95,11 +96,12 @@ test('H417 performance limits apply to solving and project reload without changi
   e.projectApply(saved);
   assert.equal(e.S.clock.performance, true);
   const choice = e.solveClock({ CORE1: 400, HB: 200 });
-  assert.ok(choice?.exact);
+  assert.ok(choice && !choice.exact);
   e.setClock(choice.patch);
-  assert.equal(e.clockCalc().HCLK, 200);
+  assert.ok(e.clockCalc().HCLK <= 150);
   e.setClock({ performance: false });
-  assert.ok(e.clockCalc().over.includes('HB'));
+  const normal = e.solveClock({ HB: 160 });
+  assert.equal(normal.got.HB, 150);
   assert.ok(!e.solveClock({ CORE1: 500 })?.exact);
 });
 

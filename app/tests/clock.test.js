@@ -573,9 +573,9 @@ test('CH32H417 SYSCLK uses the divided SERDES leg, not the raw PLL output', () =
   assert.equal(e.clockCalc().SYSCLK, 400);
   e.setClock({ plls: { SERDES_PLL: { mul: 25 } }, pre: { HB: 2 } });
   assert.equal(e.clockCalc().HCLK, 156.25);
-  const solution = e.solveClock({ CORE1: 312.5, HB: 156.25 });
+  const solution = e.solveClock({ CORE1: 312.5, HB: 78.125 });
   assert.equal(solution.patch.sys, sys);
-  assert.deepEqual(solution.got, { CORE1: 312.5, HB: 156.25 });
+  assert.deepEqual(solution.got, { CORE1: 312.5, HB: 78.125 });
   e.setClock({ plls: { SERDES_PLL: { mul: 40 } } });
   assert.ok(e.clockCalc().over.includes('CORE1'));
   assert.match(e.cSource(), /#error "WCHCube RCC: CORE1 is outside its clock limits"/);
