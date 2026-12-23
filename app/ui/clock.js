@@ -90,6 +90,12 @@ function clockGraph(c, k, r) {
   const nodes = [], edges = [], byId = {};
   const node = (id, col, o) => { const n = Object.assign({ id, col, w: CLOCK_COLW[col] || 200 }, o); nodes.push(n); byId[id] = n; return n; };
   const edge = (from, to, active) => { if (byId[from] && byId[to]) edges.push({ from, to, active: !!active }); };
+  const peripheralMux = (id, pid, setting) => {
+    const choices = M.peripherals[pid].settings.find(s => s.name === setting).choices;
+    const current = S.periph[pid].settings[setting];
+    return `<select id="${id}" data-peripheral="${attr(pid)}" data-setting="${attr(setting)}" aria-label="${attr(pid + ' ' + setting)}">`
+      + choices.map(({ name }) => `<option${current === name ? ' selected' : ''}>${esc(name)}</option>`).join('') + '</select>';
+  };
   // A tap whose only divider lives in its mux legs (RM 4085-4089's "SERDES_PLL clock
   // divided by 2" shape) needs no separate options: draws nothing, exactly like
   // srcSel() below draws nothing for a tap with one fixed source.
@@ -299,13 +305,27 @@ function clockGraph(c, k, r) {
   for (const d of c.derived || []) node('drv:' + d.name, COL.tap, {
     title: d.name, val: r[d.name], unit: 'MHz', lim: `${d.source || fp || 'SYSCLK'} / ${d.div}`,
   });
+  const mco = M.codegen?.rcc?.mco;
+  if (mco?.sources) {
+    const pin = M.peripherals[mco.peripheral].signal_pins.MCO[0].pin;
+    const info = E.pins[canon(pin)];
+    const conflict = r.mcoSource && info?.state === 'conflict';
+    const div = mco.divisors[S.periph[mco.peripheral].settings[mco.setting]];
+    node('MCO', COL.root, {
+      title: `MCO · ${pin}`, body: peripheralMux('ck-mco', mco.peripheral, mco.setting),
+      val: r.MCO, unit: 'MHz',
+      lim: div > 1 ? `${f(r.MCO * div)} MHz / ${div}` : r.mcoSource && !div ? 'Output frequency unknown' : '',
+      over: !!conflict, reason: conflict ? `${pin} conflict: ${info.label}` : '',
+    });
+    if (r.mcoSource) edge(baseNodeOf(r.mcoSource), 'MCO', true);
+  }
 
   // Which nodes actually carry a clock right now. This used to be recomputed here from
   // M.clock, so the tree could contradict the frequencies printed inside it; it is
   // clockCalc().feeding now, and dimming is purely how a non-feeding branch LOOKS.
   for (const n of nodes) {
     n.off = !lit(n.id);
-    if (n.over) {
+    if (n.over && !n.reason) {
       const name = n.id.replace(/^(pre|pll):/, '');
       n.reason = r.over.includes(name) ? clockIssueReason(c, r, name) : ltdcOutputIssue(r)?.text;
     }
@@ -710,7 +730,10 @@ document.getElementById('clock').addEventListener('scroll', () => { if (U.ckSrc)
 document.getElementById('clock').addEventListener('change', e => {
   const t = e.target;
   if (!t || !t.tagName) return;
-  if (t.id === 'ck-issues' && t.value) {
+  if (t.dataset.peripheral) {
+    setSetting(t.dataset.peripheral, t.dataset.setting, t.value);
+    renderAll();
+  } else if (t.id === 'ck-issues' && t.value) {
     clockReveal(t.value);
     t.selectedIndex = 0;
   } else if (t.id === 'ck-solve' && t.value) {
