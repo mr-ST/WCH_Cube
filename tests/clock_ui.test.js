@@ -74,6 +74,36 @@ test('MCO follows RCC, shows divided output and does not substitute the USBHS PL
   });
 });
 
+test('RTC input follows the peripheral and flags missing external clocks', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32H417');
+    assert.ok(await page.eval(`
+      const sel = document.querySelector('#ctreewrap #ck-rtc');
+      if (sel.value !== 'Disable' || document.querySelector('[data-id=RTC] .val')) return false;
+      sel.value = 'LSI';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return S.periph.RTC.settings['Clock source'] === 'LSI'
+        && document.querySelector('[data-id=RTC] .val').textContent.includes('40')
+        && !document.querySelector('[data-id=LSI]').classList.contains('off');
+    `));
+    assert.ok(await page.eval(`
+      setSetting('RTC', 'Clock source', 'LSE');
+      renderAll();
+      return document.querySelector('[data-id=RTC] .ck-reason').textContent.includes('LSE')
+        && !document.querySelector('[data-id=RTC] .val');
+    `));
+    assert.ok(await page.eval(`
+      setSetting('RTC', 'Clock source', 'HSE/512');
+      setSetting('RCC', 'High Speed Clock (HSE)', 'Crystal / ceramic resonator');
+      renderAll();
+      return document.querySelector('#ck-rtc').value === 'HSE/512'
+        && document.querySelector('[data-id=RTC] .val').textContent.includes('48.828')
+        && clockGraph(M.clock, S.clock, clockCalc()).edges.some(e => e.from === 'HSE' && e.to === 'RTC' && e.active);
+    `));
+  });
+});
+
 test('clock references expand independently and survive a redraw', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
