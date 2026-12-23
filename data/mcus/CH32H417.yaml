@@ -15521,6 +15521,9 @@ codegen:
       hse_bypass_choice: BYPASS clock source
       hse_bypass_max_mhz: 25   # RM 3.3.2 (external clock); DS lists 32 MHz
       flash_div1_max_mhz: 75   # RM 46.4.1 (read threshold)
+      flash_read_max_mhz: 150 # RM 46.4.1 (HCLK/2 read recommendation, both modes)
+      # CH32H417RM.md:1312-1343; EVT DAC/DAC_DMA/V3F/User/system_ch32h417.c:620-625.
+      performance: { register: SYS_CFGR0_BASE, mask: 0x70, value: 0x50 }
       plls:
         PLL: { enable: RCC_PLLON, ready: RCC_PLLRDY }
         USBHS_PLL: { enable: RCC_USBHS_PLLON, ready: RCC_USBHS_PLLRDY }
@@ -16352,6 +16355,11 @@ clock:
     Core limits: HPRE divides SYSCLK for V5F (400 MHz maximum). FPRE then divides
     the V5F clock for HCLK (160 MHz maximum). Performance mode raises these limits
     to 500 and 200 MHz respectively. At 500 MHz, use FPRE /4 for 125 MHz HCLK.
+
+    Performance firmware requires the internal VDDK regulator, commercial-grade
+    operation at up to 70 °C ambient and good cooling. HCLK above 150 MHz is for
+    planning only in either mode (Flash reads, RM 46.4.1). Check Flash erase/write
+    limits separately before using in-application programming.
 
     MCO: select one of eight sources here or in RCC. Generated code configures PB0
     (AF0) and the selected source. The expected UTMI rate is 60 MHz (USBHS PLL

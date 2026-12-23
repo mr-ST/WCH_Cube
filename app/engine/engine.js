@@ -764,6 +764,9 @@ export function setClock(patch) {
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'performance') {
       if (!c.performance || typeof v !== 'boolean') throw bad(k, v, c.performance ? [false, true] : []);
+    } else if (k === 'performanceConfirmed') {
+      if (!c.performance || typeof v !== 'boolean' || (patch.performance ?? S.clock.performance) !== true)
+        throw new Error('setClock: board confirmation requires Performance mode and a boolean value');
     } else if (k === 'sys') {
       if (!sysclkEntry(c, v)) throw bad('sys', v, c.sysclk.sources.map(e => typeof e === 'string' ? e : e.name));
     } else if (k === 'pllIn') {
@@ -823,6 +826,7 @@ export function setClock(patch) {
         for (const [id, st] of Object.entries(v)) S.clock.plls[id] = Object.assign(S.clock.plls[id] || {}, st);
       } else S.clock[k] = v;
     }
+    if (!S.clock.performance) delete S.clock.performanceConfirmed;
     if (!hseFeedsSysclk()) return;
     const h = hseSetting();
     if (!h || S.periph[h.pid].settings[h.setting] !== h.neutral) return;   // already the user's choice: leave it

@@ -16804,6 +16804,9 @@ codegen:
       hse_bypass_choice: BYPASS clock source
       hse_bypass_max_mhz: 25   # RM 3.3.2 (external clock); DS lists 32 MHz
       flash_div1_max_mhz: 75   # RM 46.4.1 (read threshold)
+      flash_read_max_mhz: 150 # RM 46.4.1 (HCLK/2 read recommendation, both modes)
+      # CH32H417RM.md:1312-1343; EVT DAC/DAC_DMA/V3F/User/system_ch32h417.c:620-625.
+      performance: { register: SYS_CFGR0_BASE, mask: 0x70, value: 0x50 }
       plls:
         PLL: { enable: RCC_PLLON, ready: RCC_PLLRDY }
         USBHS_PLL: { enable: RCC_USBHS_PLLON, ready: RCC_USBHS_PLLRDY }
@@ -17635,6 +17638,11 @@ clock:
     Core limits: HPRE divides SYSCLK for V5F (400 MHz maximum). FPRE then divides
     the V5F clock for HCLK (160 MHz maximum). Performance mode raises these limits
     to 500 and 200 MHz respectively. At 500 MHz, use FPRE /4 for 125 MHz HCLK.
+
+    Performance firmware requires the internal VDDK regulator, commercial-grade
+    operation at up to 70 °C ambient and good cooling. HCLK above 150 MHz is for
+    planning only in either mode (Flash reads, RM 46.4.1). Check Flash erase/write
+    limits separately before using in-application programming.
 
     MCO: select one of eight sources here or in RCC. Generated code configures PB0
     (AF0) and the selected source. The expected UTMI rate is 60 MHz (USBHS PLL
@@ -42292,6 +42300,18 @@ function clockForMode(c, k) {
   return { ...c, prescalers };
 }
 
+// Firmware startup is narrower than the electrical clock tree's planning limits.
+function rccStartupIssue(r, m = M, s = S) {
+  const spec = m.codegen?.rcc?.startup;
+  if (spec?.flash_read_max_mhz !== undefined && r.HCLK > spec.flash_read_max_mhz)
+    return `Firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
+  if (s.clock?.performance !== true) return null;
+  if (!spec?.performance) return 'No Performance regulator setup is available.';
+  if (s.clock.performanceConfirmed !== true)
+    return 'Confirm the internal VDDK supply and thermal conditions on the Clock tab.';
+  return null;
+}
+
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
 const firstPre = c => Object.keys(c.prescalers || {}).find(n => !(c.prescalers[n].source));
 
@@ -47334,6 +47354,9 @@ function setClock(patch) {
   for (const [k, v] of Object.entries(patch)) {
     if (k === 'performance') {
       if (!c.performance || typeof v !== 'boolean') throw bad(k, v, c.performance ? [false, true] : []);
+    } else if (k === 'performanceConfirmed') {
+      if (!c.performance || typeof v !== 'boolean' || (patch.performance ?? S.clock.performance) !== true)
+        throw new Error('setClock: board confirmation requires Performance mode and a boolean value');
     } else if (k === 'sys') {
       if (!sysclkEntry(c, v)) throw bad('sys', v, c.sysclk.sources.map(e => typeof e === 'string' ? e : e.name));
     } else if (k === 'pllIn') {
@@ -47393,6 +47416,7 @@ function setClock(patch) {
         for (const [id, st] of Object.entries(v)) S.clock.plls[id] = Object.assign(S.clock.plls[id] || {}, st);
       } else S.clock[k] = v;
     }
+    if (!S.clock.performance) delete S.clock.performanceConfirmed;
     if (!hseFeedsSysclk()) return;
     const h = hseSetting();
     if (!h || S.periph[h.pid].settings[h.setting] !== h.neutral) return;   // already the user's choice: leave it
@@ -47657,6 +47681,9 @@ function applyClock(saved) {
     } else if (key === 'performance') {
       if (c.performance && typeof val === 'boolean') k.performance = val;
       else drop('performance mode', val, 'is not a supported mode');
+    } else if (key === 'performanceConfirmed') {
+      if (c.performance && saved.performance === true && typeof val === 'boolean') k.performanceConfirmed = val;
+      else drop('board confirmation', val, 'requires Performance mode and a boolean value');
     } else if (key === 'sys') {
       if (sysclkEntry(c, val)) k.sys = val;
       else drop('SYSCLK source', val, 'is not one of its sources');
@@ -47912,6 +47939,7 @@ function snapshotProject(src, label) {
     const k = S.clock, r = clockCalc();
     clock['SYSCLK source'] = k.sys;
     if (M.clock.performance) clock['Operating mode'] = k.performance ? 'Performance' : 'Normal';
+    if (k.performance) clock['Performance board conditions'] = k.performanceConfirmed ? 'Confirmed' : 'Not confirmed';
     if (M.clock.pll) {
       const inp = M.clock.pll.inputs[k.pllIn];
       clock['PLL input'] = inp ? inp.name : String(k.pllIn);
@@ -48627,7 +48655,7 @@ function headerComment() {
     ' *',
     ` * Project : ${PROJECT.name}${PROJECT.variant ? ` (${PROJECT.variant})` : ''}`,
     ` * Part    : ${M.mcu.name}  ${S.pkg}`,
-    ` * Core    : ${M.mcu.core || 'unknown'}`,
+    ` * Core    : ${M.mcu.core || 'unknown'}${S.clock?.performance ? ' (nominal ratings; Performance selected)' : ''}`,
   ];
   if (r) lines.push(` * Clocks  : SYSCLK ${r.SYSCLK} MHz, HCLK ${r.HCLK} MHz (source ${S.clock.sys})`);
   lines.push(' *');
@@ -49006,12 +49034,13 @@ function rccWordLines(w) {
 }
 
 function rccStartupLines(spec, words, r) {
-  if (S.clock.performance === true) return ['#error "WCHCube RCC: Performance mode requires regulator setup before clock switching"'];
   const c = M.clock, k = S.clock;
   const byOutput = new Map(pllList(c).map(p => [p.output, p.id]));
   const visiting = new Set(), done = new Set(), order = [];
   let usesHse = false;
   const errors = new Set();
+  const blocked = rccStartupIssue(r);
+  if (blocked) errors.add(blocked);
   function visit(node) {
     if (done.has(node) || !node) return;
     if (visiting.has(node)) {
@@ -49067,6 +49096,13 @@ function rccStartupLines(spec, words, r) {
     `    RCC->CTLR &= ~(${clocks.map(p => p.enable).join(' | ')});`,
     ...clocks.map(p => wait(p.ready, false)),
   ];
+  if (k.performance === true) {
+    const { register, mask, value } = spec.performance;
+    L.push('    /* Performance: internal VDDK only, ambient <= 70 C, adequate cooling. */',
+      `    volatile uint32_t *const sysCfg = (volatile uint32_t *)${register};`,
+      `    *sysCfg = (*sysCfg & ~${hex(mask)}) | ${hex(value)};`,
+      `    while ((*sysCfg & ${hex(mask)}) != ${hex(value)}) {}`);
+  }
   if (usesHse || (hse && hseChoice !== hse.neutral)) {
     const mode = bypass ? 'RCC_HSEBYP' : '0U';
     L.push(`    if ((RCC->CTLR & (RCC_HSEON | RCC_HSEBYP)) != (RCC_HSEON | ${mode})) {`,
@@ -49109,7 +49145,7 @@ function rccSection() {
     L.push(`    /* ${p.id}: ${rp.name || rp.source || '?'}${rp.fixed ? '' : ` x ${rp.mul}${rp.div !== 1 ? ` / ${rp.div}` : ''}`}`
       + ` -> ${p.output} ${rp.out} MHz${rp.fixed ? ' (fixed)' : ''} */`);
   }
-  for (const [name, v] of Object.entries(M.clock.prescalers || {})) {
+  for (const [name, v] of Object.entries(clockForMode(M.clock, k).prescalers || {})) {
     if (name === fp) continue;
     // `tapSetting()` (clock.js) resolves the mux leg's own display name ("SERDES_PLL
     // clock / 2" reads rather than only the bare signal it divides) and this tap's
@@ -51451,7 +51487,13 @@ function clockSummaryMarkdown() {
   if (!M.clock) return `# ${M.mcu.name} — clocks\n\nThis MCU file has no clock section.\n`;
   const c = M.clock, k = S.clock, r = clockCalc();
   const fp = firstPre(c), hk = hclkTap(c);
-  const lines = [`# ${M.mcu.name} — clock configuration`, '', '| Node | Setting | Frequency |', '|---|---|---|'];
+  const lines = [`# ${M.mcu.name} — clock configuration`, ''];
+  const blocked = rccStartupIssue(r);
+  if (k.performance) {
+    lines.push(`**Performance mode**: ${c.performance.conditions}`,
+      blocked ? `Firmware blocked: ${blocked}` : 'Board conditions confirmed.', '');
+  } else if (blocked) lines.push(`Firmware blocked: ${blocked}`, '');
+  lines.push('| Node | Setting | Frequency |', '|---|---|---|');
   if (c.sources.HSI) lines.push(`| HSI | fixed | ${num(c.sources.HSI.mhz)} MHz |`);
   if (c.sources.HSE) lines.push(`| HSE | crystal | ${num(k.hse)} MHz |`);
   const lsi = c.sources.LSI;
@@ -57600,8 +57642,13 @@ function clockHtml(c, r, nodes) {
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
+  const blocked = rccStartupIssue(r);
+  const performance = c.performance && S.clock.performance;
   let h = clockOverview(c, r, nodes)
-    + (c.performance && S.clock.performance ? `<div class="issues" role="status">${esc(c.performance.conditions)} Performance mode is for planning only; firmware generation is blocked.</div>` : '')
+    + (performance || blocked ? '<div role="status">'
+      + (performance ? `<label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
+        + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>` : '')
+      + (blocked ? `<div class="issues">Firmware blocked: ${esc(blocked)}</div>` : '') + '</div>' : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
@@ -57948,6 +57995,7 @@ document.getElementById('clock').addEventListener('change', e => {
     if (max) clockSolve(name.slice(4), Number(max));
     else clockReveal('pre:' + name)?.querySelector('button[data-target]')?.click();
   } else if (t.id === 'ck-mode') clockApply({ performance: t.value === 'performance' });
+  else if (t.id === 'ck-confirm') clockApply({ performanceConfirmed: t.checked });
   else if (t.id === 'ck-sys') clockApply({ sys: t.value });
   else if (t.id === 'ck-pllin') clockApply({ pllIn: +t.value });
   else if (t.id === 'ck-pllmul') clockApply({ pllMul: +t.value });

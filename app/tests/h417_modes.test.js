@@ -103,6 +103,49 @@ test('H417 performance limits apply to solving and project reload without changi
   assert.ok(!e.solveClock({ CORE1: 500 })?.exact);
 });
 
+test('H417 performance startup requires board confirmation and configures VDDK on HSI', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ performance: true });
+  const solution = e.solveClock({ CORE1: 500 });
+  assert.ok(solution?.exact);
+  e.setClock(solution.patch);
+  assert.equal(e.clockCalc().HCLK, 125);
+  assert.match(initBody(e, 'RCC'), /#error .*Confirm the internal VDDK/);
+  assert.throws(() => e.setClock({ performanceConfirmed: 'true' }));
+  e.setClock({ performanceConfirmed: true });
+  e.projectApply(e.projectSerialize());
+  const body = initBody(e, 'RCC');
+  assert.doesNotMatch(body, /#error/);
+  assert.match(body, /RCC_SWS[\s\S]*SYS_CFGR0_BASE[\s\S]*\*sysCfg = \(\*sysCfg & ~0x00000070U\) \| 0x00000050U;[\s\S]*RCC->CTLR \|= RCC_ETH_PLLON[\s\S]*FLASH_ACTLR_LATENCY_HCLK_DIV2[\s\S]*RCC_SWS/);
+  e.setClock({ sys: 'PLLCLK', pllMul: 16, pllPre: 1, pre: { HB: 2 } });
+  assert.equal(e.clockCalc().HCLK, 200);
+  assert.match(e.rccStartupIssue(e.clockCalc()), /150 MHz/);
+  assert.match(e.clockSummaryMarkdown(), /Firmware blocked: .*150 MHz/);
+  assert.match(initBody(e, 'RCC'), /#error .*Flash reads/);
+  e.setClock({ performance: false, sys: 'HSI' });
+  assert.doesNotMatch(initBody(e, 'RCC'), /SYS_CFGR0_BASE|#error/);
+  e.setClock({ performance: true });
+  assert.match(initBody(e, 'RCC'), /#error .*Confirm/);
+});
+
+test('H417 Normal and Performance startup share the 150 MHz Flash read ceiling', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const performance of [false, true]) {
+    e.setClock({ performance, sys: 'PLLCLK', pllIn: 0, pllPre: 1, pllMul: 12.5,
+      pre: { CORE1: 1, HB: 2 } });
+    if (performance) e.setClock({ performanceConfirmed: true });
+    assert.equal(e.clockCalc().HCLK, 156.25);
+    assert.ok(!e.clockCalc().over.includes('HB')); // planning keeps the electrical limits
+    assert.match(initBody(e, 'RCC'), /#error .*150 MHz.*Flash reads/);
+    assert.match(e.clockSummaryMarkdown(), /Firmware blocked: .*150 MHz/);
+    e.setClock({ pllMul: 12 });
+    assert.equal(e.clockCalc().HCLK, 150);
+    assert.doesNotMatch(initBody(e, 'RCC'), /#error/);
+    assert.match(initBody(e, 'RCC'), /FLASH_ACTLR_LATENCY_HCLK_DIV2/);
+    assert.doesNotMatch(e.clockSummaryMarkdown(), /Firmware blocked:/);
+  }
+});
+
 test('H417 SerDes controller divides the raw PLL by 40 independently of MCO', () => {
   const e = fresh('CH32H417', 'QFN128');
   e.setSetting('RCC', 'Master Clock Output (MCO)', 'SERDES_PLL/16');

@@ -45,7 +45,7 @@ import {
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
-import { clockCalc, ethernetClockIssue, ethernetMode, firstPre, hclkTap, periphKernelClockRef, pllList, pllState, rtcClock, rtcClockIssue, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
+import { clockCalc, clockForMode, ethernetClockIssue, ethernetMode, firstPre, hclkTap, rccStartupIssue, periphKernelClockRef, pllList, pllState, rtcClock, rtcClockIssue, sysclkEntry, tapSource, tapSources, tapSourceEntry, tapSetting } from './clock.js';
 import { PROJECT } from './project.js';
 import {
   constraintFor, constraintSentence, skippedClaim, gpioEffectiveMode,
@@ -618,7 +618,7 @@ function headerComment() {
     ' *',
     ` * Project : ${PROJECT.name}${PROJECT.variant ? ` (${PROJECT.variant})` : ''}`,
     ` * Part    : ${M.mcu.name}  ${S.pkg}`,
-    ` * Core    : ${M.mcu.core || 'unknown'}`,
+    ` * Core    : ${M.mcu.core || 'unknown'}${S.clock?.performance ? ' (nominal ratings; Performance selected)' : ''}`,
   ];
   if (r) lines.push(` * Clocks  : SYSCLK ${r.SYSCLK} MHz, HCLK ${r.HCLK} MHz (source ${S.clock.sys})`);
   lines.push(' *');
@@ -997,12 +997,13 @@ function rccWordLines(w) {
 }
 
 function rccStartupLines(spec, words, r) {
-  if (S.clock.performance === true) return ['#error "WCHCube RCC: Performance mode requires regulator setup before clock switching"'];
   const c = M.clock, k = S.clock;
   const byOutput = new Map(pllList(c).map(p => [p.output, p.id]));
   const visiting = new Set(), done = new Set(), order = [];
   let usesHse = false;
   const errors = new Set();
+  const blocked = rccStartupIssue(r);
+  if (blocked) errors.add(blocked);
   function visit(node) {
     if (done.has(node) || !node) return;
     if (visiting.has(node)) {
@@ -1058,6 +1059,13 @@ function rccStartupLines(spec, words, r) {
     `    RCC->CTLR &= ~(${clocks.map(p => p.enable).join(' | ')});`,
     ...clocks.map(p => wait(p.ready, false)),
   ];
+  if (k.performance === true) {
+    const { register, mask, value } = spec.performance;
+    L.push('    /* Performance: internal VDDK only, ambient <= 70 C, adequate cooling. */',
+      `    volatile uint32_t *const sysCfg = (volatile uint32_t *)${register};`,
+      `    *sysCfg = (*sysCfg & ~${hex(mask)}) | ${hex(value)};`,
+      `    while ((*sysCfg & ${hex(mask)}) != ${hex(value)}) {}`);
+  }
   if (usesHse || (hse && hseChoice !== hse.neutral)) {
     const mode = bypass ? 'RCC_HSEBYP' : '0U';
     L.push(`    if ((RCC->CTLR & (RCC_HSEON | RCC_HSEBYP)) != (RCC_HSEON | ${mode})) {`,
@@ -1100,7 +1108,7 @@ function rccSection() {
     L.push(`    /* ${p.id}: ${rp.name || rp.source || '?'}${rp.fixed ? '' : ` x ${rp.mul}${rp.div !== 1 ? ` / ${rp.div}` : ''}`}`
       + ` -> ${p.output} ${rp.out} MHz${rp.fixed ? ' (fixed)' : ''} */`);
   }
-  for (const [name, v] of Object.entries(M.clock.prescalers || {})) {
+  for (const [name, v] of Object.entries(clockForMode(M.clock, k).prescalers || {})) {
     if (name === fp) continue;
     // `tapSetting()` (clock.js) resolves the mux leg's own display name ("SERDES_PLL
     // clock / 2" reads rather than only the bare signal it divides) and this tap's
