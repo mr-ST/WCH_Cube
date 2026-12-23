@@ -313,6 +313,46 @@ test('master/slave and encoder parameters generate their SDK calls, trigger inpu
     'the encoder owns SMS, so the slave-mode rows step aside');
 });
 
+test('CH32H417 Compare pulse uses the same CMS direction for ITR, ADC and waveforms', () => {
+  const e = fresh('CH32H417');
+  e.timerEnable('TIM3');
+  e.setSetting('TIM3', 'Channel1', 'PWM Generation CH1');
+  e.setParam('TIM3', 'period', 1000);
+  e.setChannelParam('TIM3', 1, 'pulse', 500);
+  e.timerSetTrigger('TIM4', 'ITR2 (TIM3 TRGO)');
+  e.setParam('TIM4', 'smode', 'External clock mode 1');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('TIM3', 'trgo', 'Compare pulse');
+  const T = 1 / 12500;
+  for (const [mode, phases] of [[1, [0.75]], [2, [0.25]], [3, [0.25, 0.75]]]) {
+    e.setParam('TIM3', 'counter', `Center aligned ${mode}`);
+    assert.equal(e.timerClock('TIM4').hz, 12500 * phases.length);
+    assert.equal(e.adcTrigger('ADC1').hz, 12500 * phases.length);
+    const master = e.timerTimeline(T).timers.find(t => t.pid === 'TIM3');
+    assert.deepEqual(master.sim.trgo.edges.map(x => x / T), phases);
+  }
+});
+
+test('CH32H417 unconfigured or constant OC1REF does not clock a slave or ADC', () => {
+  const e = fresh('CH32H417');
+  e.timerSetTrigger('TIM4', 'ITR2 (TIM3 TRGO)');
+  e.setParam('TIM4', 'smode', 'External clock mode 1');
+  e.setSetting('ADC1', 'Mode', 'Independent');
+  e.setParam('ADC1', 'trig', 'TIM3 TRGO');
+  e.setParam('TIM3', 'trgo', 'OC1REF');
+  assert.equal(e.timerClock('TIM4').hz, null);
+  assert.equal(e.adcTrigger('ADC1').hz, null);
+  assert.match(e.adcTrigger('ADC1').why, /CH1 is not configured/);
+  e.setSetting('TIM3', 'Channel1', 'PWM Generation CH1');
+  e.timerApplyDuty('TIM3', 1, 0);
+  assert.equal(e.timerClock('TIM4').hz, null);
+  assert.match(e.adcTrigger('ADC1').why, /0% duty/);
+  e.timerApplyDuty('TIM3', 1, 50);
+  assert.equal(e.timerClock('TIM4').hz, 1000);
+  assert.equal(e.adcTrigger('ADC1').hz, 1000);
+});
+
 test('timer timeline: a Reset-mode slave restarts on each master TRGO, and that restart is an update', () => {
   const e = fresh('CH32H417');
   e.setSetting('TIM2', 'Time base', 'Enabled (no pins)');

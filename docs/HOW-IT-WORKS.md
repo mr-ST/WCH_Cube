@@ -257,7 +257,7 @@ timers it switches on. A timer switched on here with PSC and ARR still at their 
 at 1 kHz.
 
 **Warnings.** A red dashed link carries nothing: the source is off, its TRGO is `Reset`, an
-OCxREF never toggles, a CCn channel is unset or its pulse is past ARR, or the links form a
+OCxREF never toggles, a CCn pulse is past ARR, or the links form a
 loop. A link also turns red when the generated code starts only one end of it ("Start after
 init" differs between master and a non-Trigger slave). "MOE off" turns red when the generated
 code starts a timer whose output channels MOE holds idle. Pinout lists the same warnings.
@@ -284,6 +284,10 @@ Beside the cursor each lane reads its value there: CNT, a pin's level and how lo
 the ADC rank and phase, the DAC counter and the DMA transfers with CNTR.
 The PIOC plot works the same way (`app/ui/plotnav.js`): beside the cursor each pin reads its
 level, width and period, and a decoded mark too narrow for its own label reads its value.
+Center-aligned compare events use the configured direction: down in mode 1, up in mode 2,
+and both in mode 3. Compare-pulse TRGO follows CC1. The periodic rate uses the same compare
+phases as the plot; external input captures have no predictable rate. OCxREF rates are
+modeled for PWM only, and a constant PWM reference has no periodic edges.
 
 **ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger
 (▼) starts the regular sequence, and each rank shows its sampling time (light) and its

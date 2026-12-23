@@ -15,7 +15,7 @@
 import { M, S, isEnabled } from './model.js';
 import {
   paramValue, paramRegisterValue, paramDefs, normaliseParamDefs, setParam, activeInstances,
-  channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
+  channelParamBlocks, channelParamDefs, channelParamValue, channelParamRegisterValue, setChannelParam,
   selectedChannels, injectedChannels, paramApplies, channelValue,
 } from './params.js';
 import { batch } from './history.js';
@@ -1062,11 +1062,15 @@ export function usartBaud(pid, m = M, s = S, clockResult) {
 }
 
 // The counter mode, read off the option's SDK name rather than its display name.
-function timerMode(pid) {
+function timerCounterSdk(pid) {
   const d = paramDefs(pid).find(x => x.key === 'counter');
   const v = String(paramValue(pid, 'counter'));
   const o = d && (d.options || []).find(x => String(x.name) === v);
-  const sdk = String((o && o.sdk) || '');
+  return String((o && o.sdk) || '');
+}
+
+function timerMode(pid) {
+  const sdk = timerCounterSdk(pid);
   return /CenterAligned/.test(sdk) ? 'center' : /Down/.test(sdk) ? 'down' : 'up';
 }
 
@@ -1082,8 +1086,7 @@ export function timerBits(pid) {
 /**
  * What drives a timer's counter. The bus clock, unless the timer counts an external
  * input (ETR, encoder, a TIx pin) or, in external clock mode 1, another timer's TRGO -
- * then the rate is that master's update rate (TRGO = Update) or its cycle rate
- * (Compare pulse / OCxREF: one rising edge per cycle). `hz: null` with a `note` when
+ * then the rate follows the selected event on that master. `hz: null` with a `note` when
  * the rate cannot be known here, rather than a bus clock the counter does not see.
  */
 export function timerClock(pid, seen = []) {
@@ -1101,12 +1104,9 @@ export function timerClock(pid, seen = []) {
   if (!master) return none(`counts ${ts} edges`);
   if (master === pid || seen.includes(master)) return none(`${[...seen, pid, master].join(' → ')} is a loop`);
   if (!M.peripherals[master] || !isEnabled(master)) return none(`${master} is not enabled`);
-  const trgo = String(paramValue(master, 'trgo'));
   const mf = timerFrequency(master, M, S, [...seen, pid]);
-  if (!mf || !mf.hz) return none(mf && mf.clockNote ? `${master}: ${mf.clockNote}` : `${master} has no known rate`);
-  const hz = trgo === 'Update' ? mf.updateHzExact : /REF$|^Compare/.test(trgo) ? mf.hzExact : null;
-  return hz ? { hz, src: `${master} TRGO (${trgo})`, master, note: '' }
-    : none(`${master} TRGO is ${trgo}, which is not a clock`);
+  const { hz, why } = timerEventRate(master, 'TRGO', mf);
+  return hz ? { hz, src: `${master} TRGO (${paramValue(master, 'trgo')})`, master, note: '' } : none(why);
 }
 
 /**
@@ -1181,12 +1181,50 @@ function pwm1Pulse(mode, arr, d) {
 }
 
 /** Duty cycle of one channel in %, or null when the channel is not in a PWM mode. */
-export function timerDuty(pid, ch) {
-  const f = timerFrequency(pid);
+export function timerDuty(pid, ch, f = timerFrequency(pid)) {
   const pm = f && pwmMode(pid, ch);
   if (!pm) return null;
   const d = pwm1Duty(f.mode, f.period, Number(channelParamValue(pid, ch, 'pulse')));
   return Math.round((pm === 'pwm2' ? 1 - d : d) * 1e5) / 1e3;
+}
+
+// Output-compare phases as fractions of a cycle; input capture has no predictable phase.
+export function timerCompareOffsets(pid, ch, f) {
+  const st = S.periph[pid]?.settings || {};
+  const ic = channelParamBlocks(pid).find(b => b.struct === 'TIM_ICInitTypeDef');
+  if (ic && activeInstances(pid, ic).instances.some(r => r.n === ch && /input/i.test(String(st[r.setting])))) return null;
+  const arr = f.period, ccr = Number(channelParamValue(pid, ch, 'pulse') || 0);
+  if (ccr > arr) return [];
+  if (f.mode !== 'center') return [(f.mode === 'down' ? arr - ccr : ccr) / (arr + 1)];
+  if (!arr) return [];
+  const up = ccr / (2 * arr), down = 1 - up;
+  const cms = timerCounterSdk(pid);
+  const phases = cms.endsWith('1') ? [down] : cms.endsWith('2') ? [up] : [up, down];
+  return [...new Set(phases.map(p => p % 1))];
+}
+
+/** Rate of a periodic CC or TRGO event, before edge selection at its consumer. */
+export function timerEventRate(pid, event, f) {
+  const none = why => ({ hz: null, why });
+  const trgo = event === 'TRGO' ? paramValue(pid, 'trgo') : null;
+  const oc = /^OC(\d)REF$/.exec(trgo || '');
+  if (oc) {
+    const ch = Number(oc[1]);
+    if (!activeInstances(pid).instances.some(r => r.n === ch))
+      return none(`${pid} TRGO is ${trgo} but CH${ch} is not configured, so it never toggles`);
+    const duty = timerDuty(pid, ch, f);
+    if (duty === null) return none(`${pid} TRGO is ${trgo}, but its non-PWM waveform is not modeled`);
+    if (duty <= 0 || duty >= 100) return none(`${pid} TRGO is ${trgo} at ${duty}% duty, so it never toggles`);
+  }
+  if (!f?.hzExact) return none(f?.clockNote ? `${pid}: ${f.clockNote}` : `${pid} has no known rate`);
+  if (oc) return { hz: f.hzExact, why: '' };
+  if (trgo === 'Update') return { hz: f.updateHzExact, why: '' };
+  const ch = event === 'TRGO' ? (trgo === 'Compare pulse' ? 1 : 0) : Number(event.slice(2));
+  if (!ch) return none(`${pid} TRGO is ${trgo || 'not set'}, which is not a periodic event`);
+  const phases = timerCompareOffsets(pid, ch, f);
+  if (phases === null) return none(`${pid} CH${ch} counts external capture events`);
+  if (!phases.length) return none(`${pid} CH${ch} pulse is above ARR, so CC${ch} never matches`);
+  return { hz: phases.length * f.hzExact, why: '' };
 }
 
 function pulseForDuty(pid, ch, pct, f) {
