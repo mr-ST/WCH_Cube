@@ -318,6 +318,9 @@ export function gpioEffectiveMode(pin, claims, stored) {
   if (g.mode) return { mode: g.mode, inferred: false };
   const an = list.map(c => analogClaim(c, c.via || pin)).find(x => x.analog);
   if (an) return { mode: 'Analog', inferred: an.inferred };
+  if (list.length && list.every(c => c.input || M.codegen?.input_signals?.[c.who]?.includes(c.rawSig))) {
+    return { mode: 'Input', inferred: false };
+  }
   if (list.length === 1 && list[0].who === 'ETH' && M.codegen?.eth?.rx.includes(list[0].signal))
     return { mode: 'Input', inferred: false };
   if (list.some(c => c.who !== 'GPIO')) return { mode: 'Alternate Function Push Pull', inferred: false };

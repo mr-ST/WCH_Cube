@@ -390,16 +390,21 @@ export function signalAf(pid, sig, pin) {
 }
 
 // ---- peripheral queries ------------------------------------------------------
-// Which signals this peripheral needs, given its current settings.
-export function requiredSignals(pid) {
-  const P = M.peripherals[pid], st = S.periph[pid], out = new Set();
+export function* selectedChoices(pid) {
+  const P = M.peripherals[pid], st = S.periph[pid];
   for (const s of P.settings || []) {
     const v = st.settings[s.name];
     for (const c of s.choices) {
       const on = s.type === 'checkboxes' ? v.has(c.name) : v === c.name;
-      if (on) (c.signals || []).forEach(x => out.add(x));
+      if (on) yield c;
     }
   }
+}
+
+// Which signals this peripheral needs, given its current settings.
+export function requiredSignals(pid) {
+  const out = new Set();
+  for (const c of selectedChoices(pid)) for (const sig of c.signals || []) out.add(sig);
   return out;
 }
 // ---- what the FILE does not say ----------------------------------------------

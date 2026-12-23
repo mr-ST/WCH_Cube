@@ -1,0 +1,419 @@
+# Integration profile: HSI 8 MHz or 8 MHz crystal / PLL, with EVT SystemInit on HSI.
+# DS v3.9 (model table), RM v2.5 (RCC_CFGR0), EVT ch32v30x_gpio.h and ch32v30x_usart.h.
+# Deliberately not a catalog model: other peripheral init is open.
+mcu:
+  name: CH32V317
+  vendor: WCH
+  family: CH32V30x
+  core: QingKe V4F
+  flash_kb: 256
+  sram_kb: 64
+  default_package: QFN68
+  variants:
+    CH32V317WCU6: { package: QFN68 }
+    CH32V317VCT6: { package: LQFP100 }
+
+clock:
+  sources:
+    HSI: { mhz: 8, fixed: true }
+    HSE: { mhz: 8, min_mhz: 8, max_mhz: 8 }
+  hse_peripheral: RCC
+  hse_setting: High Speed Clock (HSE)
+  hse_signals: [OSC_IN, OSC_OUT]
+  pll:
+    inputs: [{ name: HSE, source: HSE, div: 1 }]
+    multipliers: [18]
+    max_mhz: 144
+  sysclk: { sources: [HSI, PLLCLK], max_mhz: 144 }
+  prescalers:
+    HB:  { options: [1], max_mhz: 144 }
+    PB2: { options: [1], source: HB, max_mhz: 144 }
+    PB1: { options: [1, 2], default: 2, source: HB, max_mhz: 72 }
+  buses:
+    PB2: [AFIO, GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, USART1]
+    PB1: [TIM2]
+  timer_x2_buses: [PB1] # RM Figure 3-2: TIM2 uses 2 x PCLK1 if the PB1 prescaler is not /1.
+
+gpio:
+  speeds:
+    - { name: "2 MHz", macro: GPIO_Speed_2MHz }
+    - { name: "10 MHz", macro: GPIO_Speed_10MHz }
+    - { name: "50 MHz", macro: GPIO_Speed_50MHz }
+  modes:
+    - { name: Output Push Pull, macro: GPIO_Mode_Out_PP, class: out }
+    - { name: Output Open Drain, macro: GPIO_Mode_Out_OD, class: out }
+    - { name: Alternate Function Push Pull, macro: GPIO_Mode_AF_PP, class: out }
+    - { name: Alternate Function Open Drain, macro: GPIO_Mode_AF_OD, class: out }
+    - { name: Analog, macro: GPIO_Mode_AIN, class: analog }
+  input_modes:
+    - { name: No pull, macro: GPIO_Mode_IN_FLOATING }
+    - { name: Pull-up, macro: GPIO_Mode_IPU }
+    - { name: Pull-down, macro: GPIO_Mode_IPD }
+
+peripherals:
+  EXTI:
+    category: System
+    pins: { none: true, source: "RM 10.3.2.3-10.3.2.6: GPIO pins reach EXTI through AFIO_EXTICR" }
+    settings:
+      - name: Default EXTI edge
+        choices:
+          - { name: Rising edge }
+          - { name: Falling edge }
+          - { name: Both edges }
+    notes: Assign GPIO_EXTI to a GPIO pin and enable its vector in NVIC. This edge applies to all assigned lines.
+  RCC:
+    category: System
+    settings:
+      - name: High Speed Clock (HSE)
+        choices:
+          - { name: Disable }
+          - { name: Crystal / ceramic resonator, signals: [OSC_IN, OSC_OUT] }
+  TIM2:
+    category: Timers
+    settings:
+      - name: Time base
+        choices:
+          - { name: Disable }
+          - { name: Enabled (no pins) }
+      - name: Channel1
+        choices:
+          - { name: Disable }
+          - { name: PWM Generation CH1, signals: [CH1_ETR] }
+          - { name: Input Capture direct mode, signals: [CH1_ETR], input_signals: [CH1_ETR] }
+          - { name: External clock mode 2, signals: [CH1_ETR], input_signals: [CH1_ETR] }
+      - name: Channel2
+        choices:
+          - { name: Disable }
+          - { name: PWM Generation CH2, signals: [CH2] }
+          - { name: Input Capture direct mode, signals: [CH2], input_signals: [CH2] }
+      - name: Channel3
+        choices:
+          - { name: Disable }
+          - { name: PWM Generation CH3, signals: [CH3] }
+          - { name: Input Capture direct mode, signals: [CH3], input_signals: [CH3] }
+      - name: Channel4
+        choices:
+          - { name: Disable }
+          - { name: PWM Generation CH4, signals: [CH4] }
+          - { name: Input Capture direct mode, signals: [CH4], input_signals: [CH4] }
+      - name: Encoder Mode
+        choices:
+          - { name: Disable }
+          - name: Encoder CH1/CH2
+            signals: [CH1_ETR, CH2]
+            input_signals: [CH1_ETR, CH2]
+            excludes: [Channel1, Channel2]
+    params:
+      - { key: prescaler, name: Prescaler (PSC), type: int, default: 7, min: 0, max: 65535,
+          struct: TIM_TimeBaseInitTypeDef, sdk_field: TIM_Prescaler }
+      - { key: period, name: Counter period (ARR), type: int, default: 999, min: 1, max: 65535,
+          struct: TIM_TimeBaseInitTypeDef, sdk_field: TIM_Period }
+      - { key: counter_mode, name: Counter mode, const: TIM_CounterMode_Up,
+          struct: TIM_TimeBaseInitTypeDef, sdk_field: TIM_CounterMode }
+      - { key: clock_division, name: Clock division, const: TIM_CKD_DIV1,
+          struct: TIM_TimeBaseInitTypeDef, sdk_field: TIM_ClockDivision }
+      - key: etr_prescaler
+        name: ETR prescaler
+        group: External clock
+        when: { Channel1: External clock mode 2 }
+        sdk_call: TIM_ETRClockMode2Config
+        sdk_args: [$HANDLE, $VALUE, $PARAM.etr_polarity, $PARAM.etr_filter]
+        type: enum
+        default: DIV1
+        options:
+          - { name: DIV1, value: 0, sdk: TIM_ExtTRGPSC_OFF }
+          - { name: DIV2, value: 1, sdk: TIM_ExtTRGPSC_DIV2 }
+          - { name: DIV4, value: 2, sdk: TIM_ExtTRGPSC_DIV4 }
+          - { name: DIV8, value: 3, sdk: TIM_ExtTRGPSC_DIV8 }
+      - key: etr_polarity
+        name: ETR edge
+        group: External clock
+        when: { Channel1: External clock mode 2 }
+        type: enum
+        default: Rising
+        options:
+          - { name: Rising, value: 0, sdk: TIM_ExtTRGPolarity_NonInverted }
+          - { name: Falling, value: 1, sdk: TIM_ExtTRGPolarity_Inverted }
+      - { key: etr_filter, name: ETR filter, group: External clock, when: { Channel1: External clock mode 2 },
+          type: int, default: 0, min: 0, max: 15 }
+      - key: encoder
+        name: Encoder counting mode
+        group: Encoder
+        when: { Encoder Mode: Encoder CH1/CH2 }
+        sdk_call: TIM_EncoderInterfaceConfig
+        sdk_args: [$HANDLE, $VALUE, TIM_ICPolarity_Rising, TIM_ICPolarity_Rising]
+        type: enum
+        default: "Mode 3: TI1 and TI2 edges (x4)"
+        options:
+          # RM 15.3.7 and the SMS field description name the counted edge;
+          # the SDK suffixes TI1/TI2 refer to different inputs for modes 1 and 2.
+          - { name: "Mode 1: TI2 edges (x2)", value: 1, sdk: TIM_EncoderMode_TI1 }
+          - { name: "Mode 2: TI1 edges (x2)", value: 2, sdk: TIM_EncoderMode_TI2 }
+          - { name: "Mode 3: TI1 and TI2 edges (x4)", value: 3, sdk: TIM_EncoderMode_TI12 }
+      - key: start
+        name: Start after init
+        type: enum
+        default: "No"
+        sdk_call: TIM_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        sdk_call_order: after_init
+        options:
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+      # TIM_TimeBaseInit generates UG to load the prescaler and sets UIF.
+      - key: it_clear_update
+        name: Clear startup update flag
+        const: TIM_IT_Update
+        depends_on: { param: it_update, in: ["Yes"] }
+        sdk_call: TIM_ClearITPendingBit
+        sdk_args: [$HANDLE, $VALUE]
+      - key: it_update
+        name: Update interrupt (UIE)
+        group: Interrupts
+        type: enum
+        default: "No"
+        sdk_call: TIM_ITConfig
+        sdk_args: [$HANDLE, TIM_IT_Update, $VALUE]
+        options: &tim2_irq_options
+          - { name: "No", value: 0, sdk_skip: true }
+          - { name: "Yes", value: 1, sdk: ENABLE }
+      - { key: it_cc1, name: Capture/Compare 1 interrupt (CC1IE), group: Interrupts, type: enum, default: "No",
+          depends_on: { setting: Channel1, in: [PWM Generation CH1, Input Capture direct mode] },
+          sdk_call: TIM_ITConfig, sdk_args: [$HANDLE, TIM_IT_CC1, $VALUE], options: *tim2_irq_options }
+      - { key: it_cc2, name: Capture/Compare 2 interrupt (CC2IE), group: Interrupts, type: enum, default: "No",
+          depends_on: { setting: Channel2, in: [PWM Generation CH2, Input Capture direct mode] },
+          sdk_call: TIM_ITConfig, sdk_args: [$HANDLE, TIM_IT_CC2, $VALUE], options: *tim2_irq_options }
+      - { key: it_cc3, name: Capture/Compare 3 interrupt (CC3IE), group: Interrupts, type: enum, default: "No",
+          depends_on: { setting: Channel3, in: [PWM Generation CH3, Input Capture direct mode] },
+          sdk_call: TIM_ITConfig, sdk_args: [$HANDLE, TIM_IT_CC3, $VALUE], options: *tim2_irq_options }
+      - { key: it_cc4, name: Capture/Compare 4 interrupt (CC4IE), group: Interrupts, type: enum, default: "No",
+          depends_on: { setting: Channel4, in: [PWM Generation CH4, Input Capture direct mode] },
+          sdk_call: TIM_ITConfig, sdk_args: [$HANDLE, TIM_IT_CC4, $VALUE], options: *tim2_irq_options }
+    channel_params:
+      - struct: TIM_OCInitTypeDef
+        applies_per: channel
+        sdk_calls: { 1: TIM_OC1Init, 2: TIM_OC2Init, 3: TIM_OC3Init, 4: TIM_OC4Init }
+        channels:
+          1: { setting: Channel1, output_choices: [PWM Generation CH1] }
+          2: { setting: Channel2, output_choices: [PWM Generation CH2] }
+          3: { setting: Channel3, output_choices: [PWM Generation CH3] }
+          4: { setting: Channel4, output_choices: [PWM Generation CH4] }
+        params:
+          - key: ocmode
+            name: Output compare mode
+            type: enum
+            sdk_field: TIM_OCMode
+            default: PWM mode 1
+            options:
+              - { name: PWM mode 1, value: 6, sdk: TIM_OCMode_PWM1 }
+          - { key: pulse, name: Pulse (compare value), type: int, default: 500, min: 0, max: 65535,
+              sdk_field: TIM_Pulse }
+          - key: ocpolarity
+            name: Output polarity
+            type: enum
+            sdk_field: TIM_OCPolarity
+            default: High
+            options:
+              - { name: High, value: 0, sdk: TIM_OCPolarity_High }
+              - { name: Low, value: 1, sdk: TIM_OCPolarity_Low }
+          - key: outputstate
+            name: Output state
+            type: enum
+            sdk_field: TIM_OutputState
+            default: Enable
+            options:
+              - { name: Disable, value: 0, sdk: TIM_OutputState_Disable }
+              - { name: Enable, value: 1, sdk: TIM_OutputState_Enable }
+      - struct: TIM_ICInitTypeDef
+        applies_per: channel
+        instances:
+          1: { setting: Channel1, active_choices: [Input Capture direct mode], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_1 } }
+          2: { setting: Channel2, active_choices: [Input Capture direct mode], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_2 } }
+          3: { setting: Channel3, active_choices: [Input Capture direct mode], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_3 } }
+          4: { setting: Channel4, active_choices: [Input Capture direct mode], sdk_call: TIM_ICInit, fields: { TIM_Channel: TIM_Channel_4 } }
+        params:
+          - key: icpolarity
+            name: Input capture edge
+            type: enum
+            sdk_field: TIM_ICPolarity
+            default: Rising
+            options:
+              - { name: Rising, value: 0, sdk: TIM_ICPolarity_Rising }
+              - { name: Falling, value: 2, sdk: TIM_ICPolarity_Falling }
+              - { name: Both edges, value: 10, sdk: TIM_ICPolarity_BothEdge }
+          - key: icselection
+            name: Input source
+            type: enum
+            sdk_field: TIM_ICSelection
+            default: Direct TI
+            options:
+              - { name: Direct TI, value: 1, sdk: TIM_ICSelection_DirectTI }
+          - key: icprescaler
+            name: Capture prescaler
+            type: enum
+            sdk_field: TIM_ICPrescaler
+            default: DIV1
+            options:
+              - { name: DIV1, value: 0, sdk: TIM_ICPSC_DIV1 }
+              - { name: DIV2, value: 4, sdk: TIM_ICPSC_DIV2 }
+              - { name: DIV4, value: 8, sdk: TIM_ICPSC_DIV4 }
+              - { name: DIV8, value: 12, sdk: TIM_ICPSC_DIV8 }
+          - { key: icfilter, name: Input capture filter, type: int, default: 0, min: 0, max: 15,
+              sdk_field: TIM_ICFilter }
+  USART1:
+    category: Connectivity
+    settings:
+      - name: Mode
+        choices:
+          - { name: Disable }
+          - { name: Asynchronous, signals: [TX, RX] }
+    params:
+      - { key: baud, name: Baud rate, type: int, default: 115200, min: 2400, max: 500000,
+          struct: USART_InitTypeDef, sdk_field: USART_BaudRate, unit: Bd }
+      - key: word_length
+        name: Word length
+        type: enum
+        default: "8 bits"
+        struct: USART_InitTypeDef
+        sdk_field: USART_WordLength
+        options:
+          - { name: "8 bits", sdk: USART_WordLength_8b, value: 0 }
+      - key: stop_bits
+        name: Stop bits
+        type: enum
+        default: "1"
+        struct: USART_InitTypeDef
+        sdk_field: USART_StopBits
+        options:
+          - { name: "1", sdk: USART_StopBits_1, value: 0 }
+      - key: parity
+        name: Parity
+        type: enum
+        default: None
+        struct: USART_InitTypeDef
+        sdk_field: USART_Parity
+        options:
+          - { name: None, sdk: USART_Parity_No, value: 0 }
+      - key: mode
+        name: Direction
+        type: enum
+        default: TX and RX
+        struct: USART_InitTypeDef
+        sdk_field: USART_Mode
+        options:
+          - { name: TX and RX, sdk: "USART_Mode_Tx | USART_Mode_Rx", value: 3 }
+      - key: flow
+        name: Flow control
+        type: enum
+        default: None
+        struct: USART_InitTypeDef
+        sdk_field: USART_HardwareFlowControl
+        options:
+          - { name: None, sdk: USART_HardwareFlowControl_None, value: 0 }
+      - key: start
+        name: Start after init
+        type: enum
+        default: "Yes"
+        sdk_call: USART_Cmd
+        sdk_args: [$HANDLE, $VALUE]
+        options:
+          - { name: "Yes", sdk: ENABLE, value: 1 }
+          - { name: "No", sdk_skip: true, value: 0 }
+
+exti:
+  # RM 10.3.2.3–10.3.2.6. Only pins bonded on at least one of the modeled packages.
+  register: { name: AFIO_EXTICR, bits_per_line: 4, reset: 0x00000000 }
+  lines:
+    EXTI0:  { "0000": PA0,  "0001": PB0,  "0010": PC0,  "0011": PD0,  "0100": PE0 }
+    EXTI1:  { "0000": PA1,  "0001": PB1,  "0010": PC1,  "0011": PD1,  "0100": PE1 }
+    EXTI2:  { "0000": PA2,  "0001": PB2,  "0010": PC2,  "0011": PD2,  "0100": PE2 }
+    EXTI3:  { "0000": PA3,  "0001": PB3,  "0010": PC3,  "0011": PD3,  "0100": PE3 }
+    EXTI4:  { "0000": PA4,  "0001": PB4,  "0010": PC4,  "0011": PD4,  "0100": PE4 }
+    EXTI5:  { "0000": PA5,  "0001": PB5,  "0010": PC5,  "0011": PD5,  "0100": PE5 }
+    EXTI6:  { "0000": PA6,  "0001": PB6,  "0010": PC6,  "0011": PD6,  "0100": PE6 }
+    EXTI7:  { "0000": PA7,  "0001": PB7,  "0010": PC7,  "0011": PD7 }
+    EXTI8:  { "0000": PA8,  "0001": PB8,  "0010": PC8 }
+    EXTI9:  { "0000": PA9,  "0001": PB9,  "0010": PC9,  "0011": PD9 }
+    EXTI10: { "0000": PA10, "0001": PB10, "0010": PC10, "0011": PD10 }
+    EXTI11: { "0000": PA11, "0001": PB11, "0010": PC11, "0011": PD11 }
+    EXTI12: { "0000": PA12, "0001": PB12, "0010": PC12, "0011": PD12 }
+    EXTI13: { "0000": PA13, "0001": PB13, "0010": PC13, "0011": PD13 }
+    EXTI14: { "0000": PA14, "0001": PB14, "0010": PC14, "0011": PD14 }
+    EXTI15: { "0000": PA15, "0001": PB15, "0010": PC15, "0011": PD15 }
+
+nvic:
+  controller: PFIC
+  scheme:
+    register: { name: PFIC_IPRIOR, address: 0xE000E400, bits_per_vector: 8 }
+    priority_bits: 3
+    priority_lsb: 5
+    max_nesting: 4
+    groups:
+      - name: 4 levels of nesting (2 preemption bits, 1 sub-priority bit)
+        default: true
+        preempt: { bits: 2, lsb: 6, min: 0, max: 3 }
+        sub: { bits: 1, lsb: 5, min: 0, max: 1 }
+    # EVT startup_ch32v30x_D8C.S writes INTSYSCR = 0x0B.
+    startup:
+      - { file: startup_ch32v30x_D8C.S, intsyscr: 0x0B, group: "4 levels of nesting (2 preemption bits, 1 sub-priority bit)" }
+  vectors:
+    - name: TIM2
+      vector: 44
+      irqn: TIM2_IRQn
+      handler: TIM2_IRQHandler
+      peripheral: TIM2
+      description: TIM2 global interrupt; provide an ISR that handles and clears the enabled sources
+    - { name: EXTI0, vector: 22, irqn: EXTI0_IRQn, handler: EXTI0_IRQHandler, peripheral: EXTI, lines: [0, 0] }
+    - { name: EXTI1, vector: 23, irqn: EXTI1_IRQn, handler: EXTI1_IRQHandler, peripheral: EXTI, lines: [1, 1] }
+    - { name: EXTI2, vector: 24, irqn: EXTI2_IRQn, handler: EXTI2_IRQHandler, peripheral: EXTI, lines: [2, 2] }
+    - { name: EXTI3, vector: 25, irqn: EXTI3_IRQn, handler: EXTI3_IRQHandler, peripheral: EXTI, lines: [3, 3] }
+    - { name: EXTI4, vector: 26, irqn: EXTI4_IRQn, handler: EXTI4_IRQHandler, peripheral: EXTI, lines: [4, 4] }
+    - { name: EXTI9_5, vector: 39, irqn: EXTI9_5_IRQn, handler: EXTI9_5_IRQHandler, peripheral: EXTI, lines: [5, 9] }
+    - { name: EXTI15_10, vector: 56, irqn: EXTI15_10_IRQn, handler: EXTI15_10_IRQHandler, peripheral: EXTI, lines: [10, 15] }
+
+codegen:
+  header: ch32v30x.h
+  nvic: { set_priority: NVIC_SetPriority, enable: NVIC_EnableIRQ }
+  exti:
+    route: GPIO_EXTILineConfig
+    init: EXTI_Init
+    status: EXTI_GetITStatus
+    clear: EXTI_ClearITPendingBit
+    clear_pending_on_init: true
+    setting: Default EXTI edge
+    triggers: { Rising edge: EXTI_Trigger_Rising, Falling edge: EXTI_Trigger_Falling, Both edges: EXTI_Trigger_Rising_Falling }
+  gpio_clock: { fn: RCC_APB2PeriphClockCmd, port: RCC_APB2Periph_GPIO$PORT, afio: RCC_APB2Periph_AFIO }
+  periph_clock:
+    PB2: { register: RCC_APB2PCENR, fn: RCC_APB2PeriphClockCmd, prefix: RCC_APB2Periph_, bits: { USART1: 14 } }
+    PB1: { register: RCC_APB1PCENR, fn: RCC_APB1PeriphClockCmd, prefix: RCC_APB1Periph_, bits: { TIM2: 0 } }
+  periph_handle: { USART1: USART1, TIM2: TIM2 }
+  init_structs:
+    USART_InitTypeDef: { fn: USART_Init }
+    TIM_TimeBaseInitTypeDef: { fn: TIM_TimeBaseInit }
+  input_signals:
+    USART1: [RX]
+  rcc:
+    register: "RCC->CFGR0"
+    sw: { lsb: 0, bits: 2, values: { HSI: 0, PLLCLK: 2 } }
+    prescalers:
+      HB: { lsb: 4, bits: 4, values: { 1: 0 } }
+      PB2: { lsb: 11, bits: 3, values: { 1: 0 } }
+      PB1: { lsb: 8, bits: 3, values: { 1: 0, 2: 4 } }
+    # D8C: multiplier field 0 is x18, and HSE is selected via PREDIV1.
+    plls:
+      PLL:
+        src: { lsb: 16, bits: 1, values: { HSE: 1 } }
+        mul: { lsb: 18, bits: 4, values: { 18: 0 } }
+    extra:
+      - register: "RCC->CFGR2"
+        plls:
+          PLL:
+            src: { lsb: 16, bits: 1, values: { HSE: 0 } }
+            div_in: { lsb: 0, bits: 4, values: { 1: 0 } }
+    startup:
+      configure_before_pll: true
+      status_mask: RCC_SWS
+      status_lsb: 2
+      update_core_clock: true
+      plls:
+        PLL: { enable: RCC_PLLON, ready: RCC_PLLRDY }

@@ -806,14 +806,17 @@ export function clockFix(name, m = M, s = S, two = false) {
 export function periphClockMhz(pid, m = M, s = S, r) {
   if (!m.clock) return null;
   r = r || clockCalc(m, s);
-  const buses = m.clock.buses || {};
-  for (const [bus, list] of Object.entries(buses)) {
-    if (!Array.isArray(list) || !list.includes(pid)) continue;
+  const bus = peripheralBus(pid, m.clock);
+  if (bus !== undefined) {
     if (r[bus] !== undefined) return r[bus];
     if (bus === firstPre(m.clock)) return r.HCLK;
     return r.HCLK;
   }
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
+}
+
+function peripheralBus(pid, clock) {
+  return Object.keys(clock.buses || {}).find(bus => Array.isArray(clock.buses[bus]) && clock.buses[bus].includes(pid));
 }
 
 export function ethernetMode(m = M, s = S) {
@@ -1089,11 +1092,16 @@ export function timerBits(pid) {
 export function timerClock(pid, seen = []) {
   const st = (S.periph[pid] || {}).settings || {};
   const none = note => ({ hz: null, src: null, note });
-  if (/^ETR|External clock mode 2/.test(st['Clock Source'] || st.ETR || '')) return none('counts pulses on the ETR pin');
+  if (st.Channel1 === 'External clock mode 2' || /^ETR|External clock mode 2/.test(st['Clock Source'] || st.ETR || '')) {
+    return none('counts pulses on the ETR pin');
+  }
   if (st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable') return none('counts encoder edges on CH1/CH2');
   if (paramValue(pid, 'smode') !== 'External clock mode 1') {
     const mhz = periphClockMhz(pid);
-    return mhz ? { hz: mhz * 1e6, src: null, note: '' } : none('');
+    const doubledBuses = M.clock?.timer_x2_buses;
+    const bus = doubledBuses && peripheralBus(pid, M.clock);
+    const mul = doubledBuses?.includes(bus) && Number(S.clock.pre[bus]) > 1 ? 2 : 1;
+    return mhz ? { hz: mhz * mul * 1e6, src: null, note: '' } : none('');
   }
   const ts = String(paramValue(pid, 'ts'));
   const o = ((paramDefs(pid).find(d => d.key === 'ts') || {}).options || []).find(x => x.name === ts);

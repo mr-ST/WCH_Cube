@@ -1027,7 +1027,7 @@ test('the register-word family is untouched by any of this', () => {
   assert.deepEqual(e.cComplaints(), []);
 });
 
-test('a peripheral applied by a macro is left out of the register word', () => {
+test('a remap can apply both SDK macros in order without writing the register word again', () => {
   // A part could in principle carry both. Writing the same field twice - once by the
   // call and once in the word - is the bug this guards.
   const e = fresh();
@@ -1043,7 +1043,7 @@ peripherals:
   USART1:
     remaps:
       - { name: "000 Default", pins: { TX: PD5, RX: PD6 } }
-      - { name: "001", macro: GPIO_Remap_USART1_Test, pins: { TX: PD0, RX: PD1 } }
+      - { name: "001", macro: [GPIO_Remap_USART1, GPIO_Remap_USART1_HighBit], pins: { TX: PD0, RX: PD1 } }
 `);
   e.loadMcu('CH32V006-BOTHREMAPS');
   e.setPackage('TSSOP20');
@@ -1051,13 +1051,10 @@ peripherals:
   e.setRemap('USART1', 1);
   e.compute();
   const c = e.cSource();
-  assert.ok(c.includes('GPIO_PinRemapConfig(GPIO_Remap_USART1_Test, ENABLE);'), 'the call is made');
-  const word = /AFIO->PCFR1 = \(AFIO->PCFR1 & ~(0x[0-9A-F]+)U\)/.exec(c);
-  if (word) {
-    // USART1_RM is [9:6] on this part; the mask must not claim those bits any more
-    assert.equal((parseInt(word[1], 16) >>> 6) & 0xF, 0,
-      'the macro applies USART1, so the word must not write its field as well');
-  }
+  const calls = [...c.matchAll(/GPIO_PinRemapConfig\((GPIO_Remap_USART1\w*), ENABLE\);/g)];
+  assert.deepEqual(calls.map(m => m[1]), ['GPIO_Remap_USART1', 'GPIO_Remap_USART1_HighBit']);
+  const word = e.remapWord();
+  assert.ok(word && !word.parts.some(p => p.periph === 'USART1'));
 });
 
 test('a remap the data cannot apply is a TODO naming both ways of fixing it', () => {

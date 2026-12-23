@@ -102,7 +102,7 @@ SETTING_TYPES = {"choice", "checkboxes"}
 # app keys per-setting state by choice NAME, so two choices whose names both truncate to
 # the same string silently collapse into one. An unknown key is the only reliable tell.
 # `fn` + `macro` (always together): the call `fn(macro, ENABLE)` the choice needs.
-CHOICE_KEYS = {"name", "signals", "default", "fn", "macro"}
+CHOICE_KEYS = {"name", "signals", "input_signals", "excludes", "default", "fn", "macro"}
 SETTING_KEYS = {"name", "type", "choices", "notes", "group"}
 PIN_ENTRY_KEYS = {"type", "analog", "notes", "five_volt_tolerant", "drive"}
 # One entry of `signal_pins:` - a pin this signal may use, and the AF code that pin's
@@ -591,6 +591,11 @@ def check_peripherals(doc: dict, r: Report) -> None:
                 continue
             if not remap.get("name"):
                 r.warn(rw, "has no `name`; the UI shows an empty remap label")
+            if "macro" in remap:
+                macro = remap["macro"]
+                macros = macro if isinstance(macro, list) else [macro]
+                if not macros or any(not isinstance(m, str) or not m.strip() for m in macros):
+                    r.error(rw, "`macro` must be a non-empty macro name or list of macro names")
             table = remap.get("pins")
             if not isinstance(table, dict) or not table:
                 r.error(rw, "missing `pins:` mapping (signal -> pin)")
@@ -604,6 +609,7 @@ def check_peripherals(doc: dict, r: Report) -> None:
 
         # every signal a setting can turn on must be routed somewhere
         wanted: set[str] = set()
+        setting_names = {s["name"] for s in P.get("settings") or [] if isinstance(s, dict) and isinstance(s.get("name"), str)}
         for j, s in enumerate(P.get("settings") or []):
             sw = f"{where}.settings[{j}]"
             if not isinstance(s, dict):
@@ -648,6 +654,17 @@ def check_peripherals(doc: dict, r: Report) -> None:
                 if bool(c.get("fn")) != bool(c.get("macro")):
                     r.error(f"{sw}.choices[{k}]",
                             f"`{c['name']}` needs both `fn` and `macro`, or neither")
+                inputs = c.get("input_signals", [])
+                if not isinstance(inputs, list) or any(
+                    not isinstance(sig, str) or sig not in (c.get("signals") or []) for sig in inputs
+                ):
+                    r.error(f"{sw}.choices[{k}].input_signals", "must be a list of signals claimed by this choice")
+                excludes = c.get("excludes", [])
+                if not isinstance(excludes, list) or any(
+                    not isinstance(name, str) or name not in setting_names or name == s.get("name")
+                    for name in excludes
+                ):
+                    r.error(f"{sw}.choices[{k}].excludes", "must list other settings of this peripheral")
                 for sig in c.get("signals") or []:
                     wanted.add(str(sig))
             # the engine treats choices[0] as the off state (isEnabled/resetPin rely on it)
@@ -898,6 +915,12 @@ def check_clock(doc: dict, r: Report) -> None:
             r.error(where, "div: must be a positive integer")
 
     prescalers = clock.get("prescalers") or {}
+    timer_buses = clock.get("timer_x2_buses", [])
+    if not isinstance(timer_buses, list) or any(
+        not isinstance(bus, str) or bus not in prescalers or bus not in (clock.get("buses") or {})
+        for bus in timer_buses
+    ):
+        r.error("clock.timer_x2_buses", "must list bus names declared in both clock.buses and clock.prescalers")
     hk = clock.get("hclk")
     if hk is not None and hk not in prescalers:
         r.error("clock.hclk", f"`{hk}` is not a `clock.prescalers` entry")
@@ -1418,13 +1441,39 @@ def check_codegen(doc: dict, r: Report) -> None:
 
     # `codegen.remap.style` names the route a remap takes to the silicon. Three exist:
     #   register  an AFIO field per peripheral (the default when `fields:` is present)
-    #   macro     one GPIO_PinRemapConfig call per peripheral
+    #   macro     one GPIO_PinRemapConfig call per selected macro
     #   af        one GPIO_PinAFConfig call per PIN - the per-pin shape
     # `af` is the only one that pairs with `signal_pins:`, and the pairing is checked
     # in both directions: a style with no peripheral to apply it to is as dead as a
     # peripheral whose style was never declared, and both look like working data.
     remap_cfg = cg.get("remap") or {}
     style = remap_cfg.get("style")
+    if "pin_groups" in remap_cfg:
+        groups = remap_cfg["pin_groups"]
+        if not isinstance(groups, list) or not groups:
+            r.error("codegen.remap.pin_groups", "must be a non-empty list")
+            groups = []
+        if groups and not remap_cfg.get("fn"):
+            r.error("codegen.remap.fn", "`pin_groups` needs an SDK remap function")
+        for i, group in enumerate(groups):
+            where = f"codegen.remap.pin_groups[{i}]"
+            if not isinstance(group, dict) or set(group) != {"package", "pins", "exclusive", "macro"}:
+                r.error(where, "must have `package`, `pins`, `exclusive` and `macro`")
+                continue
+            package = group["package"]
+            packages = doc.get("packages") or {}
+            if not isinstance(package, str) or package not in packages:
+                r.error(where, f"unknown package `{package}`")
+                continue
+            bonded = {pin for value in packages[package].values()
+                      for pin in (value if isinstance(value, list) else [value]) if isinstance(pin, str)}
+            for key in ("pins", "exclusive"):
+                names = group[key]
+                if not isinstance(names, list) or not names or any(
+                        not isinstance(pin, str) or pin not in bonded for pin in names):
+                    r.error(where, f"`{key}` must list pins bonded on {package}")
+            if not isinstance(group["macro"], str) or not group["macro"].strip():
+                r.error(where, "`macro` must be a non-empty SDK name")
     if style is not None and style not in REMAP_STYLES:
         r.error("codegen.remap.style", f"unknown style `{style}` (known: {', '.join(sorted(REMAP_STYLES))})")
     af_periphs = sorted(pid for pid, P in periphs.items() if isinstance(P, dict) and P.get("signal_pins"))
@@ -1460,16 +1509,17 @@ def check_codegen(doc: dict, r: Report) -> None:
             r.error(where, f"{bits} bits hold {1 << bits} values but the peripheral has "
                            f"{count} remaps, so the high ones cannot be encoded")
 
-    for pid, sigs in (cg.get("analog_signals") or {}).items():
-        where = f"codegen.analog_signals.{pid}"
-        periph = periphs.get(pid)
-        if not isinstance(periph, dict):
-            r.error(where, "no such peripheral")
-            continue
-        routed = _signals_routed_by(periph)
-        for sig in sigs or []:
-            if sig not in routed:
-                r.error(where, f"`{sig}` is not a signal this peripheral routes to a pin")
+    for role in ("analog_signals", "input_signals"):
+        for pid, sigs in (cg.get(role) or {}).items():
+            where = f"codegen.{role}.{pid}"
+            periph = periphs.get(pid)
+            if not isinstance(periph, dict):
+                r.error(where, "no such peripheral")
+                continue
+            routed = _signals_routed_by(periph)
+            for sig in sigs or []:
+                if sig not in routed:
+                    r.error(where, f"`{sig}` is not a signal this peripheral routes to a pin")
 
     # periph_clock names the clock-enable bit per peripheral. Plenty of legitimate names
     # here are not modelled peripherals (AFIO, SRAM, the GPIO ports), so an unknown name

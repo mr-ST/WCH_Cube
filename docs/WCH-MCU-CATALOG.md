@@ -54,7 +54,32 @@ Quoted from `python tools/coverage.py --quiet`, run 2026-09-13:
 
 Everything else in this document — the CH32F Cortex-M line, the CH32V1xx/2xx/3xx line, the
 CH5xx Bluetooth SoCs, the CH32M motor parts, the CH64x/CH56x parts and the whole 8-bit
-catalogue — **has no file in `data/mcus/` and no documents in `data/sources/`.**
+catalogue — **has no model in `data/mcus/`.** CH32V317 has a
+[verified package pin map](../data/sources/V317/Datasheets/CH32V317_pin_map.yaml) and an
+[clock/GPIO/USART1/TIM2 integration profile](../data/sources/V317/CH32V317-core.yaml).
+Run `python tools/build_v317_core.py` to emit the standalone profile YAML for
+validation. Build with the EVT `CH32V30x_D8C` startup and leave `SystemInit`
+on the 8 MHz HSI (no `SYSCLK_FREQ_*` selection). The generated startup
+can stay on HSI or switch to 144 MHz using an 8 MHz crystal and the main
+PLL, with APB1 divided by two. Check `WCHCube_RCC_Error` after `WCHCube_Init()`
+before using the initialized peripherals. Both packages support GPIO,
+asynchronous USART1 TX/RX, and TIM2 with an internal time base. Each of its
+four channels supports PWM or direct input capture. TIM2's internal clock runs
+at 144 MHz when APB1 is 72 MHz. Alternatively, CH1 can select external clock
+mode 2 on the shared CH1/ETR pad while the other channels remain available.
+The quadrature encoder uses CH1 and CH2 as inputs and leaves CH3 and CH4
+available. Disable the separate CH1 and CH2 settings before using the encoder;
+otherwise code generation reports a conflict. TIM2 Update and CH1–CH4
+Capture/Compare interrupts share PFIC vector 44. Enable both the source and
+the TIM2 vector, then provide `TIM2_IRQHandler` with the EVT
+`interrupt("WCH-Interrupt-fast")` attribute. The handler is application code:
+check and clear every enabled source it services. The generator clears the
+startup Update flag before enabling that source.
+GPIO EXTI covers lines 0–15. All selected inputs use the same edge from
+**Default EXTI edge**. Enable the matching PFIC vector to generate its
+handler and place application code in the line's USER CODE block. Lines
+5–9 and 10–15 each share a vector. Internal EXTI sources are not covered.
+HSE bypass, other PLL profiles, and other peripheral initialization are not covered.
 
 Adding one is `docs/ADDING-A-PART.md`, and it is not done until
 `python tools/coverage.py <PART>` prints zero open rows.
@@ -71,7 +96,7 @@ and `agents/STATUS.md` §6 item 4 (the next-parts queue), 2026-09-14.
 |---|---|---|
 | **Added** | 11 | `data/mcus/<PART>.yaml` ships and the ledger reads `OPEN 0` |
 | **Next up** | 3 | Named as the next parts to add; **blocked on a human** dropping the DS + RM markdown into `data/sources/` |
-| **Not started** | 73 | No file, no sources |
+| **Not started** | 73 | No MCU model; source preparation may be in progress |
 | | **87** | the catalogue's own row count |
 
 The unit is **rows, not parts**, because WCH puts series and order codes in one column. Four
@@ -141,7 +166,7 @@ recorded anywhere**, so they are listed as not started rather than as out of sco
 
 | Part | Freq | Flash | RAM | Notable | Package | In this repo |
 |---|---|---|---|---|---|---|
-| `CH32V317` | 144MHz | 256K | 64K | USB 480Mbps H/D built-in PHY / 12Mbps OTG; ETH 10M/100M PHY; CAN 2; DVP/SDIO | LQFPF100/QFN68 | no |
+| `CH32V317` | 144MHz | 256K | 64K | USB 480Mbps H/D built-in PHY / 12Mbps OTG; ETH 10M/100M PHY; CAN 2; DVP/SDIO | LQFPF100/QFN68 | no model; pin map verified |
 | `CH32V307` | 144MHz | 256K | 64K | USB 480Mbps H/D built-in PHY / 12Mbps OTG; ETH 1G MAC+10M PHY; CAN 2; FSMC/DVP/SDIO | LQFP100/QFN68/LQFP64M | **next** — waiting on sources |
 | `CH32V305` | 144MHz | 128K | 32K | USB 480Mbps H/D built-in PHY / 12Mbps OTG; CAN 2; SDIO | LQFP64M/LQFP48/QFN28/TSSOP20 | no |
 | `CH32V303` | 144MHz | 256K | 64K | USB 12Mbps H/D; CAN 1; FSMC/SDIO | LQFP100/LQFP64M/LQFP48 | no |
@@ -181,7 +206,7 @@ recorded anywhere**, so they are listed as not started rather than as out of sco
 | `CH32L103` | 96MHz | 64K | 20K | USB 12Mbps; LPTIM/CAN/Type-C PD | LQFP48/QFN32/QSOP28/QFN20/TSSOP20 | **yes** — `data/mcus/CH32L103.yaml` |
 | `CH32X035` | 48MHz | 65K | 20K | USB 12Mbps; PIOC/Type-C PD | LQFP64M/LQFP48/QFN28/QSOP28/QFN20/TSSOP20 | **yes** — `data/mcus/CH32X035.yaml` |
 | `CH32X033` | 48MHz | 65K | 20K | USB 12Mbps / Device; PIOC | TSSOP20 | no |
-| `CH32V317` | 144MHz | 256K | 64K | USB 480Mbps / OTG; ETH 100M; TRNG/CAN | LQFP100/QFN68 | no |
+| `CH32V317` | 144MHz | 256K | 64K | USB 480Mbps / OTG; ETH 100M; TRNG/CAN | LQFP100/QFN68 | no model; pin map verified |
 | `CH32V305` | 144MHz | 128K | 32K | USB 480Mbps / OTG; TRNG | LQFP64M/LQFP48/QFN28/TSSOP20 | no |
 | `CH645` | 125MHz | 224K | 80K | USB 480Mbps; ETH 100M; Type-C PD | QFN68/QFN32 | no |
 | `CH643` | 48MHz | 62K | 20K | USB 12Mbps; LEDPWM / OPA/CMP / PIOC/Type-C PD | QFN80/LQFP64/LQFP48/QSOP28 | no |

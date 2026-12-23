@@ -171,6 +171,11 @@ def build_cases(doc: dict):
              {"style": "macro", "fn": "GPIO_PinRemapConfigure", "enable": "ENABLE"})),
          "codegen.remap.fn", "GPIO_PinRemapConfigure"),
 
+        ("the second macro in a remap is not declared",
+         lambda d: set_path(d, "peripherals.USART1.remaps.1.macro",
+                            ["GPIO_Pin_1", "GPIO_Remap_USART1_HighBit"]),
+         "peripherals.USART1.remaps[1].macro[1]", "GPIO_Remap_USART1_HighBit"),
+
         ("settings choice macro, the SWJ spelling on an SDI-only part",
          lambda d: set_path(d, "peripherals.SYS.settings.0.choices.0.macro", "GPIO_Remap_SWJ_Disable"),
          "peripherals.SYS.settings.", "GPIO_Remap_SWJ_Disable"),

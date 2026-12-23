@@ -27,7 +27,7 @@ import { piocProvidesHandler } from './piocbench.js';
 import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam, activeInstances, channelParamValue, setChannelParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
-import { setSetting } from './engine.js';
+import { E, setSetting } from './engine.js';
 import { rccWord } from './codegen.js';
 import { timerLinks, timerMoeWarnings, timerDeadtimeNs, adcTrigger } from './timeline.js';
 import { adcTiming, clockCalc, hsadcTiming, timerFrequency, usartBaud, spiClock, qspiClock, periphClockMhz } from './clock.js';
@@ -71,10 +71,15 @@ export function extiState() {
   return { lines, issues };
 }
 
-export function extiRoutes() {
+export function blockedRemapPins(pinRemaps) {
+  return new Set(pinRemaps.filter(r => r.text).flatMap(r => r.pins));
+}
+
+export function extiRoutes(pinRemaps = E?.pinRemaps || []) {
   if (!M.codegen?.exti) return [];
+  const blocked = blockedRemapPins(pinRemaps);
   return Object.entries(extiState().lines)
-    .filter(([, users]) => users.length === 1)
+    .filter(([, users]) => users.length === 1 && !blocked.has(users[0].pin))
     .map(([line, users]) => ({ bit: Number(line.slice(4)), pin: users[0].pin }))
     .sort((a, b) => a.bit - b.bit);
 }
@@ -763,11 +768,13 @@ export function nvicVectorForLine(line) {
  * the lines; this turns them into the rows the NVIC tab should light up, so the tab
  * lists three vectors rather than twenty-six lines.
  */
-export function extiVectorsNeeded() {
+export function extiVectorsNeeded(pinRemaps = E?.pinRemaps || []) {
   const ex = extiState();
   if (!ex) return [];
+  const blocked = blockedRemapPins(pinRemaps);
   const out = new Map();
   for (const [line, users] of Object.entries(ex.lines)) {
+    if (users.length !== 1 || blocked.has(users[0].pin)) continue;
     const num = Number(String(line).replace(/\D+/g, ''));
     const v = nvicVectorForLine(num);
     if (!v) continue;
@@ -894,9 +901,9 @@ function paramReachWarnings() {
  * routed and the line is claimed, and nothing will ever fire - which is invisible
  * until it is 3am. The mirror of the "enabled but nothing can raise it" warning.
  */
-function extiVectorWarnings() {
+function extiVectorWarnings(rows) {
   const out = [];
-  for (const row of extiVectorsNeeded()) {
+  for (const row of rows) {
     if (row.vector.enabled) continue;
     out.push({
       kind: 'nvic', severity: 'warning', owners: [...new Set(['EXTI', row.vector.peripheral].filter(Boolean))],
@@ -1135,16 +1142,17 @@ function nvicIssues() {
 }
 
 /** The whole NVIC picture, for the System Core overview. */
-export function nvicState() {
+export function nvicState(pinRemaps = E?.pinRemaps || []) {
   if (!nvicCfg().vectors) return null;
+  const extiVectors = extiVectorsNeeded(pinRemaps);
   return {
     controller: nvicCfg().controller || 'NVIC',
     scheme: nvicScheme(),
     groups: nvicGroups(),
     group: S.nvic.group,
     vectors: nvicVectors(),
-    extiVectors: extiVectorsNeeded(),
-    issues: [...nvicIssues(), ...extiVectorWarnings()],
+    extiVectors,
+    issues: [...nvicIssues(), ...extiVectorWarnings(extiVectors)],
   };
 }
 
@@ -1167,18 +1175,19 @@ const TIM_IT_SPECS = [
 function timerIrqWarnings() {
   const vectors = nvicVectors(), out = [];
   if (!vectors.length) return out;
-  for (const [pid, P] of Object.entries(M.peripherals)) {
+  for (const pid of Object.keys(M.peripherals)) {
     if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
-    const raw = P.params || [];
+    const defs = paramDefs(pid);
     const byVec = new Map();
     for (const [key, kind, label] of TIM_IT_SPECS) {
-      if (!raw.some(d => d && d.key === key)) continue;
+      const def = defs.find(d => d.key === key);
+      if (!def) continue;
       const vec = timerVectorFor(pid, kind, vectors);
       if (!vec) continue;
       let entry = byVec.get(vec.name);
       if (!entry) { entry = { vec, on: [], all: [] }; byVec.set(vec.name, entry); }
       entry.all.push(label);
-      if (String(paramValue(pid, key)) === 'Yes') entry.on.push(label);
+      if (paramApplies(pid, def) && String(paramValue(pid, key)) === 'Yes') entry.on.push(label);
     }
     for (const { vec, on, all } of byVec.values()) {
       if (on.length && !vec.enabled) {
@@ -1343,14 +1352,14 @@ function busTimingWarnings(clock) {
   return busTimingCacheIssues;
 }
 
-export function generatedIrqHandlers(vectors) {
+export function generatedIrqHandlers(vectors, routes = extiRoutes()) {
   const handlers = new Map();
   for (const [name, flags] of dmaIrqHandlers(vectors)) {
     handlers.set(name, { spec: M.codegen.dma_irq, flags });
   }
   const spec = M.codegen?.exti;
   if (!spec?.status || !spec.clear) return handlers;
-  for (const { bit } of extiRoutes()) {
+  for (const { bit } of routes) {
     const v = vectors.find(v => v.lines && bit >= v.lines[0] && bit <= v.lines[1]);
     if (!v?.enabled || v.fixed || !v.handler || !v.irqn) continue;
     if (!handlers.has(v.handler)) handlers.set(v.handler, { spec, flags: new Map() });
@@ -1359,10 +1368,10 @@ export function generatedIrqHandlers(vectors) {
   return handlers;
 }
 
-function manualInterruptSteps(vectors) {
+function manualInterruptSteps(vectors, routes) {
   const enabled = vectors.filter(v => v.enabled && !v.fixed && v.irqn);
   if (!enabled.length) return [];
-  const generated = generatedIrqHandlers(enabled);
+  const generated = generatedIrqHandlers(enabled, routes);
   return enabled.filter(v => !generated.has(v.handler) &&
     !(v.irqn === 'PIOC_IRQn' && M.peripherals.PIOC && isEnabled('PIOC') && piocProvidesHandler()))
     .map(v => ({
@@ -1422,10 +1431,10 @@ function canFilterSteps() {
 }
 
 // Everything above, plus the flat issue list compute() folds into E.
-export function resourceState() {
+export function resourceState(pinRemaps = []) {
   const exti = extiState();
   const dma = dmaState();
-  const nvic = nvicState();
+  const nvic = nvicState(pinRemaps);
   const hard = dmaConflicts().map(c => {
     const owner = dmaControllerFor(c.channel);
     return {
@@ -1445,7 +1454,7 @@ export function resourceState() {
     ...dmaManualSteps(),
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
-    ...manualInterruptSteps(nvic?.vectors || []),
+    ...manualInterruptSteps(nvic?.vectors || [], extiRoutes(pinRemaps)),
     ...canFilterSteps(),
     ...dfsdmSteps(),
     ...paramReachWarnings(),

@@ -1,0 +1,127 @@
+# Verified routing subset for integration; not a selectable MCU model.
+# DS v3.9 Table 3-2 and note 4; RM v2.5 Tables 10-16, 10-23, 10-34 to 10-36.
+# EVT openwch/ch32v307@8b3699d9e4eafc3102e382b74266a1165a2bb584, ch32v30x_gpio.h.
+# USART1 covers RX/TX only. SDIO/DVP automatic routing is not included.
+peripherals:
+  RCC:
+    settings:
+    - name: High Speed Clock (HSE)
+      choices:
+      - name: Disable
+      - name: BYPASS clock source
+        signals:
+        - OSC_IN
+      - name: Crystal / ceramic resonator
+        signals:
+        - OSC_IN
+        - OSC_OUT
+    remaps:
+    - name: Oscillator pads
+      pins:
+        OSC_IN: OSC_IN
+        OSC_OUT: OSC_OUT
+  USART1:
+    remaps:
+    - name: No remap
+      pins:
+        TX: PA9
+        RX: PA10
+    - name: Remap 1
+      pins:
+        TX: PB6
+        RX: PB7
+      macro: GPIO_Remap_USART1
+    - name: Remap 2
+      pins:
+        TX: PB15
+        RX: PA8
+      macro: GPIO_Remap_USART1_HighBit
+    - name: Remap 3
+      pins:
+        TX: PA6
+        RX: PA7
+      macro:
+      - GPIO_Remap_USART1
+      - GPIO_Remap_USART1_HighBit
+  TIM2:
+    # CH1 and ETR share one AFIO route on every mapping.
+    remaps:
+    - name: No remap
+      pins:
+        CH1_ETR: PA0
+        CH2: PA1
+        CH3: PA2
+        CH4: PA3
+    - name: Remap 1
+      pins:
+        CH1_ETR: PA15
+        CH2: PB3
+        CH3: PA2
+        CH4: PA3
+      macro: GPIO_PartialRemap1_TIM2
+    - name: Remap 2
+      pins:
+        CH1_ETR: PA0
+        CH2: PA1
+        CH3: PB10
+        CH4: PB11
+      macro: GPIO_PartialRemap2_TIM2
+    - name: Remap 3
+      pins:
+        CH1_ETR: PA15
+        CH2: PB3
+        CH3: PB10
+        CH4: PB11
+      macro: GPIO_FullRemap_TIM2
+  CAN1:
+    remaps:
+    - name: No remap
+      pins:
+        RX: PA11
+        TX: PA12
+    - name: Remap 2
+      pins:
+        RX: PB8
+        TX: PB9
+      macro: GPIO_Remap1_CAN1
+    - name: Remap 3
+      pins:
+        RX: PD0
+        TX: PD1
+      macro: GPIO_Remap2_CAN1
+  I2C1:
+    remaps:
+    - name: No remap
+      pins:
+        SCL: PB6
+        SDA: PB7
+    - name: Remap 1
+      pins:
+        SCL: PB8
+        SDA: PB9
+      macro: GPIO_Remap_I2C1
+  CAN2:
+    remaps:
+    - name: No remap
+      pins:
+        RX: PB12
+        TX: PB13
+    - name: Remap 1
+      pins:
+        RX: PB5
+        TX: PB6
+      macro: GPIO_Remap_CAN2
+codegen:
+  remap:
+    style: macro
+    fn: GPIO_PinRemapConfig
+    enable: ENABLE
+    pin_groups:
+    - package: QFN68
+      pins:
+      - PD0
+      - PD1
+      exclusive:
+      - OSC_IN
+      - OSC_OUT
+      macro: GPIO_Remap_PD0PD1

@@ -19,7 +19,7 @@
 // =============================================================================
 import {
   M, S, canon, pinExists, pinLabel, pinNum, groupOf, sigName,
-  requiredSignals, isEnabled, isAvailable, neutralChoice, gpioSpeeds, gpioSpeedFor,
+  requiredSignals, selectedChoices, isEnabled, isAvailable, neutralChoice, gpioSpeeds, gpioSpeedFor,
   signalPins, signalPinOptions, isAfMuxed, signalGroupOf, defaultNvicGroup,
 } from './model.js';
 import { record, batch } from './history.js';
@@ -34,19 +34,41 @@ export let E = null;
 export function compute() {
   const claims = {};                     // canonical pin -> [{who, signal}]
   const issues = {};                     // pid -> [message]
+  const modeIssues = [];
   // `via` is the name the signal actually uses: on a shorted pair the claim sits
   // under the canonical pin (PD7) but the register to configure may be PA4's.
-  const add = (pin, who, signal, via, rawSig) => (claims[pin] ||= []).push({ who, signal, via, rawSig });
+  const add = (pin, who, signal, via, rawSig, input) =>
+    (claims[pin] ||= []).push({ who, signal, via, rawSig, ...(input ? { input } : {}) });
 
   for (const [pid, P] of Object.entries(M.peripherals)) {
-    const req = requiredSignals(pid);
+    const req = new Set(), inputs = new Set();
+    for (const choice of selectedChoices(pid)) {
+      for (const sig of choice.signals || []) req.add(sig);
+      for (const sig of choice.input_signals || []) inputs.add(sig);
+      for (const name of choice.excludes || []) {
+        const setting = P.settings.find(s => s.name === name);
+        if (!setting) {
+          modeIssues.push({
+            kind: 'mode', severity: 'conflict', owners: [pid],
+            text: `${pid}: ${choice.name} excludes unknown setting ${name}. Correct the MCU file.`,
+          });
+          continue;
+        }
+        const value = S.periph[pid].settings[name];
+        const active = setting.type === 'checkboxes' ? value.size > 0 : value !== neutralChoice(setting).name;
+        if (active) modeIssues.push({
+          kind: 'mode', severity: 'conflict', owners: [pid],
+          text: `${pid}: ${choice.name} requires ${name} to be disabled. Disable ${name} or change mode.`,
+        });
+      }
+    }
     if (!req.size) continue;
     const r = signalPins(pid);
     for (const sig of req) {
       const pin = r.pins[sig];
       if (!pin) { (issues[pid] ||= []).push(`${sig}: not routed in "${r.name}"`); continue; }
       if (!pinExists(pin)) { (issues[pid] ||= []).push(`${sig} needs ${pin}, which is not bonded on ${S.pkg}`); continue; }
-      add(canon(pin), pid, sigName(pid, sig), pin, sig);
+      add(canon(pin), pid, sigName(pid, sig), pin, sig, inputs.has(sig));
     }
   }
   for (const [pin, sig] of Object.entries(S.manual)) if (pinExists(pin)) add(canon(pin), 'GPIO', sig, pin, sig);
@@ -73,8 +95,23 @@ export function compute() {
     }
   }
 
-  // Conflicts that are not about pins: EXTI lines and DMA channels.
-  const resources = resourceState();
+  const pinRemaps = [];
+  const pinRemapIssues = [];
+  for (const spec of M.codegen?.remap?.pin_groups || []) {
+    if (spec.package !== S.pkg) continue;
+    const active = spec.pins.flatMap(pin => (claims[canon(pin)] || []).filter(c => c.via === pin && !skippedClaim(c)));
+    if (!active.length) continue;
+    const blocked = spec.exclusive.flatMap(pin => (claims[canon(pin)] || []).filter(c => c.via === pin));
+    const text = blocked.length
+      ? `${spec.pins.join('/')} cannot be remapped while ${[...new Set(blocked.map(c => c.signal))].join(', ')} is in use.`
+      : null;
+    if (text) pinRemapIssues.push({ kind: 'pin-remap', severity: 'conflict',
+      owners: [...new Set([...active, ...blocked].map(c => c.who))], text });
+    pinRemaps.push({ macro: spec.macro, pins: spec.pins, text });
+  }
+  // EXTI routes must see the remap conflicts from this compute pass.
+  const resources = resourceState(pinRemaps);
+  resources.issues.push(...modeIssues, ...pinRemapIssues);
   for (const [pid, settings] of Object.entries(M.codegen?.mode_bindings || {})) {
     for (const setting of Object.keys(settings)) {
       const choice = S.periph[pid].settings[setting];
@@ -174,7 +211,7 @@ export function compute() {
 
   E = {
     pins, issues, status, issueCount, conflictList, resources,
-    resourceIssues: resources.issues,
+    resourceIssues: resources.issues, pinRemaps,
     constraintIssues, analogIssues,
     conflicts: conflictList.map(c => `${c.label}: ${c.signals.join(' / ')}`),
   };

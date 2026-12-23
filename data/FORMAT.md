@@ -266,6 +266,17 @@ Give both keys or neither (`validate_mcu.py`); `verify_sdk_names.py` checks both
 function is named per choice because register-style and AF-style parts have no matching
 `codegen.remap.fn`.
 
+A choice can list `input_signals`, a subset of its `signals`. Those pins
+default to GPIO input while that choice is active. Use this when the same
+signal is an input in one mode and an output in another, such as capture
+and PWM on a timer channel. An explicit GPIO mode still takes precedence.
+
+A choice can list `excludes`: other settings on the same peripheral that
+must remain inactive. An active excluded setting is a configuration conflict
+and blocks compilation with a generated `#error`. Selecting the choice does
+not modify the other settings. Use this when one mode takes over resources
+that another setting can configure, such as an encoder using timer channels.
+
 **Remap index is the register value.** Entry 0 is the default mapping, entry 1 is what you
 get when the field reads 1, and so on. Keep them in order and do not add entries for
 values that select something other than a pin: model those as a setting instead. CH32V006
@@ -920,9 +931,17 @@ peripherals:
         pins: { TX: PC0, RX: PC1 }
 ```
 
-The generator emits one `GPIO_PinRemapConfig(<macro>, ENABLE)` per enabled peripheral whose
-selected index has a macro, and **emits nothing for an index with none** — which is how
-"No remap" stays silent without a special case.
+The generator emits one `GPIO_PinRemapConfig(<macro>, ENABLE)` per macro in the selected
+remap of an enabled peripheral. Use a single name or an ordered list under `macro:`
+when the selection spans multiple fields. Every listed macro gets a separate SDK call.
+An index with no `macro:` emits no calls.
+
+For a package-specific switch that moves several pins at once, use
+`codegen.remap.pin_groups`. Each entry names a `package`, the `pins` that request the
+switch when claimed, the `exclusive` pins that prevent it when claimed, and a `macro`.
+The generator uses the shared `codegen.remap.fn`; it reports a conflict and leaves the
+switch untouched if both groups are in use. This also covers a crystal bypass input
+that prevents switching the adjacent oscillator output pad to GPIO.
 
 Why macro rather than raw fields where both would work: the EVT examples all use
 `GPIO_PinRemapConfig`, so it is the spelling a user reading WCH's own code recognises; the
@@ -1141,6 +1160,10 @@ and EXTI has one independent selector per line. The key is the register field va
 *x* can only ever reach pin number *x*; the validator checks that. Omit a value that
 selects a port pin the part does not have.
 
+For SPL-backed routing, `codegen.exti.clear_pending_on_init: true` clears
+pending bits for the selected GPIO lines after AFIO routing and before
+`EXTI_Init` unmasks them. It requires `codegen.exti.clear`.
+
 ## `dma`
 
 ```yaml
@@ -1350,6 +1373,17 @@ Performance qualification blocks firmware. Optional
 `codegen.rcc.startup.flash_read_max_mhz` sets the Flash read ceiling for startup
 in all operating modes, without changing electrical planning limits.
 
+With `codegen.rcc.startup.configure_before_pll: true`, startup checks all bus
+limits and writes the primary RCC register's fields except `sw` before enabling
+the PLLs. It writes `sw` only after lock. Omit `gate_register` and `gate_mask`
+for parts with no separate PLL clock gate. Set `update_core_clock: true` to
+call the SDK's `SystemCoreClockUpdate()` (or `codegen.clock_update_fn`) after
+the SYSCLK switch is confirmed.
+
+`clock.timer_x2_buses` lists buses where the internal timer kernel runs at
+twice the bus frequency when the bus prescaler is greater than one. The
+peripheral's bus in `clock.buses` and its gate are unchanged.
+
 An oscillator with `khz` can also declare `min_khz` and `max_khz`. Reports show
 the range and label `khz` as the typical frequency; calculations still use it
 as the nominal value.
@@ -1524,6 +1558,10 @@ only in a footnote about crystal ESR, not as a limit.)
 ---
 
 ## `gpio`
+
+`codegen.input_signals` maps a peripheral to the signal names that default to GPIO input
+instead of alternate-function output. Use it when the peripheral samples an ordinary
+GPIO input (for example USART RX on CH32V317). An explicit GPIO mode still takes precedence.
 
 What the GPIO block on **this part** offers. It exists so the UI can stop offering a
 hardware choice the silicon does not have — round 3's rule, and the reason the CH32V006

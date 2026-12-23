@@ -40933,16 +40933,21 @@ function signalAf(pid, sig, pin) {
 }
 
 // ---- peripheral queries ------------------------------------------------------
-// Which signals this peripheral needs, given its current settings.
-function requiredSignals(pid) {
-  const P = M.peripherals[pid], st = S.periph[pid], out = new Set();
+function* selectedChoices(pid) {
+  const P = M.peripherals[pid], st = S.periph[pid];
   for (const s of P.settings || []) {
     const v = st.settings[s.name];
     for (const c of s.choices) {
       const on = s.type === 'checkboxes' ? v.has(c.name) : v === c.name;
-      if (on) (c.signals || []).forEach(x => out.add(x));
+      if (on) yield c;
     }
   }
+}
+
+// Which signals this peripheral needs, given its current settings.
+function requiredSignals(pid) {
+  const out = new Set();
+  for (const c of selectedChoices(pid)) for (const sig of c.signals || []) out.add(sig);
   return out;
 }
 // ---- what the FILE does not say ----------------------------------------------
@@ -42888,14 +42893,17 @@ function clockFix(name, m = M, s = S, two = false) {
 function periphClockMhz(pid, m = M, s = S, r) {
   if (!m.clock) return null;
   r = r || clockCalc(m, s);
-  const buses = m.clock.buses || {};
-  for (const [bus, list] of Object.entries(buses)) {
-    if (!Array.isArray(list) || !list.includes(pid)) continue;
+  const bus = peripheralBus(pid, m.clock);
+  if (bus !== undefined) {
     if (r[bus] !== undefined) return r[bus];
     if (bus === firstPre(m.clock)) return r.HCLK;
     return r.HCLK;
   }
   return r.HCLK !== undefined ? r.HCLK : r.SYSCLK;
+}
+
+function peripheralBus(pid, clock) {
+  return Object.keys(clock.buses || {}).find(bus => Array.isArray(clock.buses[bus]) && clock.buses[bus].includes(pid));
 }
 
 function ethernetMode(m = M, s = S) {
@@ -43171,11 +43179,16 @@ function timerBits(pid) {
 function timerClock(pid, seen = []) {
   const st = (S.periph[pid] || {}).settings || {};
   const none = note => ({ hz: null, src: null, note });
-  if (/^ETR|External clock mode 2/.test(st['Clock Source'] || st.ETR || '')) return none('counts pulses on the ETR pin');
+  if (st.Channel1 === 'External clock mode 2' || /^ETR|External clock mode 2/.test(st['Clock Source'] || st.ETR || '')) {
+    return none('counts pulses on the ETR pin');
+  }
   if (st['Encoder Mode'] && st['Encoder Mode'] !== 'Disable') return none('counts encoder edges on CH1/CH2');
   if (paramValue(pid, 'smode') !== 'External clock mode 1') {
     const mhz = periphClockMhz(pid);
-    return mhz ? { hz: mhz * 1e6, src: null, note: '' } : none('');
+    const doubledBuses = M.clock?.timer_x2_buses;
+    const bus = doubledBuses && peripheralBus(pid, M.clock);
+    const mul = doubledBuses?.includes(bus) && Number(S.clock.pre[bus]) > 1 ? 2 : 1;
+    return mhz ? { hz: mhz * mul * 1e6, src: null, note: '' } : none('');
   }
   const ts = String(paramValue(pid, 'ts'));
   const o = ((paramDefs(pid).find(d => d.key === 'ts') || {}).options || []).find(x => x.name === ts);
@@ -44431,10 +44444,15 @@ function extiState() {
   return { lines, issues };
 }
 
-function extiRoutes() {
+function blockedRemapPins(pinRemaps) {
+  return new Set(pinRemaps.filter(r => r.text).flatMap(r => r.pins));
+}
+
+function extiRoutes(pinRemaps = E?.pinRemaps || []) {
   if (!M.codegen?.exti) return [];
+  const blocked = blockedRemapPins(pinRemaps);
   return Object.entries(extiState().lines)
-    .filter(([, users]) => users.length === 1)
+    .filter(([, users]) => users.length === 1 && !blocked.has(users[0].pin))
     .map(([line, users]) => ({ bit: Number(line.slice(4)), pin: users[0].pin }))
     .sort((a, b) => a.bit - b.bit);
 }
@@ -45123,11 +45141,13 @@ function nvicVectorForLine(line) {
  * the lines; this turns them into the rows the NVIC tab should light up, so the tab
  * lists three vectors rather than twenty-six lines.
  */
-function extiVectorsNeeded() {
+function extiVectorsNeeded(pinRemaps = E?.pinRemaps || []) {
   const ex = extiState();
   if (!ex) return [];
+  const blocked = blockedRemapPins(pinRemaps);
   const out = new Map();
   for (const [line, users] of Object.entries(ex.lines)) {
+    if (users.length !== 1 || blocked.has(users[0].pin)) continue;
     const num = Number(String(line).replace(/\D+/g, ''));
     const v = nvicVectorForLine(num);
     if (!v) continue;
@@ -45254,9 +45274,9 @@ function paramReachWarnings() {
  * routed and the line is claimed, and nothing will ever fire - which is invisible
  * until it is 3am. The mirror of the "enabled but nothing can raise it" warning.
  */
-function extiVectorWarnings() {
+function extiVectorWarnings(rows) {
   const out = [];
-  for (const row of extiVectorsNeeded()) {
+  for (const row of rows) {
     if (row.vector.enabled) continue;
     out.push({
       kind: 'nvic', severity: 'warning', owners: [...new Set(['EXTI', row.vector.peripheral].filter(Boolean))],
@@ -45495,16 +45515,17 @@ function nvicIssues() {
 }
 
 /** The whole NVIC picture, for the System Core overview. */
-function nvicState() {
+function nvicState(pinRemaps = E?.pinRemaps || []) {
   if (!nvicCfg().vectors) return null;
+  const extiVectors = extiVectorsNeeded(pinRemaps);
   return {
     controller: nvicCfg().controller || 'NVIC',
     scheme: nvicScheme(),
     groups: nvicGroups(),
     group: S.nvic.group,
     vectors: nvicVectors(),
-    extiVectors: extiVectorsNeeded(),
-    issues: [...nvicIssues(), ...extiVectorWarnings()],
+    extiVectors,
+    issues: [...nvicIssues(), ...extiVectorWarnings(extiVectors)],
   };
 }
 
@@ -45527,18 +45548,19 @@ const TIM_IT_SPECS = [
 function timerIrqWarnings() {
   const vectors = nvicVectors(), out = [];
   if (!vectors.length) return out;
-  for (const [pid, P] of Object.entries(M.peripherals)) {
+  for (const pid of Object.keys(M.peripherals)) {
     if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
-    const raw = P.params || [];
+    const defs = paramDefs(pid);
     const byVec = new Map();
     for (const [key, kind, label] of TIM_IT_SPECS) {
-      if (!raw.some(d => d && d.key === key)) continue;
+      const def = defs.find(d => d.key === key);
+      if (!def) continue;
       const vec = timerVectorFor(pid, kind, vectors);
       if (!vec) continue;
       let entry = byVec.get(vec.name);
       if (!entry) { entry = { vec, on: [], all: [] }; byVec.set(vec.name, entry); }
       entry.all.push(label);
-      if (String(paramValue(pid, key)) === 'Yes') entry.on.push(label);
+      if (paramApplies(pid, def) && String(paramValue(pid, key)) === 'Yes') entry.on.push(label);
     }
     for (const { vec, on, all } of byVec.values()) {
       if (on.length && !vec.enabled) {
@@ -45703,14 +45725,14 @@ function busTimingWarnings(clock) {
   return busTimingCacheIssues;
 }
 
-function generatedIrqHandlers(vectors) {
+function generatedIrqHandlers(vectors, routes = extiRoutes()) {
   const handlers = new Map();
   for (const [name, flags] of dmaIrqHandlers(vectors)) {
     handlers.set(name, { spec: M.codegen.dma_irq, flags });
   }
   const spec = M.codegen?.exti;
   if (!spec?.status || !spec.clear) return handlers;
-  for (const { bit } of extiRoutes()) {
+  for (const { bit } of routes) {
     const v = vectors.find(v => v.lines && bit >= v.lines[0] && bit <= v.lines[1]);
     if (!v?.enabled || v.fixed || !v.handler || !v.irqn) continue;
     if (!handlers.has(v.handler)) handlers.set(v.handler, { spec, flags: new Map() });
@@ -45719,10 +45741,10 @@ function generatedIrqHandlers(vectors) {
   return handlers;
 }
 
-function manualInterruptSteps(vectors) {
+function manualInterruptSteps(vectors, routes) {
   const enabled = vectors.filter(v => v.enabled && !v.fixed && v.irqn);
   if (!enabled.length) return [];
-  const generated = generatedIrqHandlers(enabled);
+  const generated = generatedIrqHandlers(enabled, routes);
   return enabled.filter(v => !generated.has(v.handler) &&
     !(v.irqn === 'PIOC_IRQn' && M.peripherals.PIOC && isEnabled('PIOC') && piocProvidesHandler()))
     .map(v => ({
@@ -45782,10 +45804,10 @@ function canFilterSteps() {
 }
 
 // Everything above, plus the flat issue list compute() folds into E.
-function resourceState() {
+function resourceState(pinRemaps = []) {
   const exti = extiState();
   const dma = dmaState();
-  const nvic = nvicState();
+  const nvic = nvicState(pinRemaps);
   const hard = dmaConflicts().map(c => {
     const owner = dmaControllerFor(c.channel);
     return {
@@ -45805,7 +45827,7 @@ function resourceState() {
     ...dmaManualSteps(),
     ...dmaControllerOffWarnings(),
     ...dmaIrqWarnings(),
-    ...manualInterruptSteps(nvic?.vectors || []),
+    ...manualInterruptSteps(nvic?.vectors || [], extiRoutes(pinRemaps)),
     ...canFilterSteps(),
     ...dfsdmSteps(),
     ...paramReachWarnings(),
@@ -46141,6 +46163,9 @@ function gpioEffectiveMode(pin, claims, stored) {
   if (g.mode) return { mode: g.mode, inferred: false };
   const an = list.map(c => analogClaim(c, c.via || pin)).find(x => x.analog);
   if (an) return { mode: 'Analog', inferred: an.inferred };
+  if (list.length && list.every(c => c.input || M.codegen?.input_signals?.[c.who]?.includes(c.rawSig))) {
+    return { mode: 'Input', inferred: false };
+  }
   if (list.length === 1 && list[0].who === 'ETH' && M.codegen?.eth?.rx.includes(list[0].signal))
     return { mode: 'Input', inferred: false };
   if (list.some(c => c.who !== 'GPIO')) return { mode: 'Alternate Function Push Pull', inferred: false };
@@ -46634,19 +46659,41 @@ let E = null;
 function compute() {
   const claims = {};                     // canonical pin -> [{who, signal}]
   const issues = {};                     // pid -> [message]
+  const modeIssues = [];
   // `via` is the name the signal actually uses: on a shorted pair the claim sits
   // under the canonical pin (PD7) but the register to configure may be PA4's.
-  const add = (pin, who, signal, via, rawSig) => (claims[pin] ||= []).push({ who, signal, via, rawSig });
+  const add = (pin, who, signal, via, rawSig, input) =>
+    (claims[pin] ||= []).push({ who, signal, via, rawSig, ...(input ? { input } : {}) });
 
   for (const [pid, P] of Object.entries(M.peripherals)) {
-    const req = requiredSignals(pid);
+    const req = new Set(), inputs = new Set();
+    for (const choice of selectedChoices(pid)) {
+      for (const sig of choice.signals || []) req.add(sig);
+      for (const sig of choice.input_signals || []) inputs.add(sig);
+      for (const name of choice.excludes || []) {
+        const setting = P.settings.find(s => s.name === name);
+        if (!setting) {
+          modeIssues.push({
+            kind: 'mode', severity: 'conflict', owners: [pid],
+            text: `${pid}: ${choice.name} excludes unknown setting ${name}. Correct the MCU file.`,
+          });
+          continue;
+        }
+        const value = S.periph[pid].settings[name];
+        const active = setting.type === 'checkboxes' ? value.size > 0 : value !== neutralChoice(setting).name;
+        if (active) modeIssues.push({
+          kind: 'mode', severity: 'conflict', owners: [pid],
+          text: `${pid}: ${choice.name} requires ${name} to be disabled. Disable ${name} or change mode.`,
+        });
+      }
+    }
     if (!req.size) continue;
     const r = signalPins(pid);
     for (const sig of req) {
       const pin = r.pins[sig];
       if (!pin) { (issues[pid] ||= []).push(`${sig}: not routed in "${r.name}"`); continue; }
       if (!pinExists(pin)) { (issues[pid] ||= []).push(`${sig} needs ${pin}, which is not bonded on ${S.pkg}`); continue; }
-      add(canon(pin), pid, sigName(pid, sig), pin, sig);
+      add(canon(pin), pid, sigName(pid, sig), pin, sig, inputs.has(sig));
     }
   }
   for (const [pin, sig] of Object.entries(S.manual)) if (pinExists(pin)) add(canon(pin), 'GPIO', sig, pin, sig);
@@ -46673,8 +46720,23 @@ function compute() {
     }
   }
 
-  // Conflicts that are not about pins: EXTI lines and DMA channels.
-  const resources = resourceState();
+  const pinRemaps = [];
+  const pinRemapIssues = [];
+  for (const spec of M.codegen?.remap?.pin_groups || []) {
+    if (spec.package !== S.pkg) continue;
+    const active = spec.pins.flatMap(pin => (claims[canon(pin)] || []).filter(c => c.via === pin && !skippedClaim(c)));
+    if (!active.length) continue;
+    const blocked = spec.exclusive.flatMap(pin => (claims[canon(pin)] || []).filter(c => c.via === pin));
+    const text = blocked.length
+      ? `${spec.pins.join('/')} cannot be remapped while ${[...new Set(blocked.map(c => c.signal))].join(', ')} is in use.`
+      : null;
+    if (text) pinRemapIssues.push({ kind: 'pin-remap', severity: 'conflict',
+      owners: [...new Set([...active, ...blocked].map(c => c.who))], text });
+    pinRemaps.push({ macro: spec.macro, pins: spec.pins, text });
+  }
+  // EXTI routes must see the remap conflicts from this compute pass.
+  const resources = resourceState(pinRemaps);
+  resources.issues.push(...modeIssues, ...pinRemapIssues);
   for (const [pid, settings] of Object.entries(M.codegen?.mode_bindings || {})) {
     for (const setting of Object.keys(settings)) {
       const choice = S.periph[pid].settings[setting];
@@ -46774,7 +46836,7 @@ function compute() {
 
   E = {
     pins, issues, status, issueCount, conflictList, resources,
-    resourceIssues: resources.issues,
+    resourceIssues: resources.issues, pinRemaps,
     constraintIssues, analogIssues,
     conflicts: conflictList.map(c => `${c.label}: ${c.signals.join(' / ')}`),
   };
@@ -48272,7 +48334,10 @@ function remapPlan() {
     const index = S.periph[pid].remap || 0;
     const r = (P.remaps || [])[index];
     if (!r || !r.macro) continue;
-    calls.push({ periph: pid, index, name: r.name, macro: r.macro, used: requiredSignals(pid).size > 0 });
+    const used = requiredSignals(pid).size > 0;
+    for (const macro of Array.isArray(r.macro) ? r.macro : [r.macro]) {
+      calls.push({ periph: pid, index, name: r.name, macro, used });
+    }
   }
   calls.sort((a, b) => a.periph.localeCompare(b.periph));
   return { style: c.style || (c.fields ? 'register' : null), fn: c.fn || null, enable: c.enable || 'ENABLE', calls };
@@ -48619,7 +48684,7 @@ function rccWord(r) {
     if (gate) put(gate, 1, 'MCO clock gate');
   }
   if (c.pllsrc && M.clock.pll) put(c.pllsrc, M.clock.pll.inputs[k.pllIn].source, 'PLL input');
-  else if (!c.pllsrc && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
+  else if (!c.pllsrc && !c.plls?.PLL?.src && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
     // A part with a PLL and no `pllsrc:` encoding used to land here SILENTLY: the word
     // covered SW and the prescalers and said nothing about the input, while the header
     // comment above named the input the configuration asked for. On CH32H417 that is up
@@ -48721,15 +48786,18 @@ function skipNote(left) {
 
 function gpioSection() {
   const plan = gpioPlan();
-  const routes = extiRoutes();
   const left = skippedPins();
   const unparsed = unparsedGpioPins();
   const sc = settingCalls();
+  const pinRemaps = (E || compute()).pinRemaps;
+  const blockedPins = blockedRemapPins(pinRemaps);
+  const gpioPins = plan.filter(p => !blockedPins.has(p.pin));
+  const routes = extiRoutes(pinRemaps);
   const L = [];
   L.push(banner('GPIO'));
   L.push('void WCHCube_GPIO_Init(void)');
   L.push('{');
-  if (!plan.length && !unparsed.length && !sc.length) {
+  if (!plan.length && !unparsed.length && !sc.length && !pinRemaps.length) {
     if (left.length) L.push(...skipNote(left).slice(0, 2));
     else L.push('    /* No pins configured. */');
     // The same USER CODE tag as the configured path: the set of tags must not depend
@@ -48738,16 +48806,17 @@ function gpioSection() {
     L.push('}');
     return L.join('\n');
   }
-  if (plan.length) {
+  if (gpioPins.length) {
     L.push('    GPIO_InitTypeDef GPIO_InitStructure = {0};');
     L.push('');
   }
 
-  const ports = [...new Set(plan.map(p => p.port))].sort();
+  const ports = [...new Set(gpioPins.map(p => p.port))].sort();
   const gc = cfg().gpio_clock;
   // AFIO registers ignore writes while the AFIO clock is off, so every PCFR writer
   // needs it: the register word, the macro remap calls and the setting calls.
-  const afio = !!(routes.length || remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
+  const afio = !!(routes.length || remapWord() || remapPlan().calls.some(c => c.used) || sc.length
+    || pinRemaps.some(r => !r.text));
   if (!ports.length && !afio) {
     // Every claimed io pin failed to parse - `unparsed.length` is why this function
     // was even called - so there is no port to enable a clock for and no
@@ -48764,6 +48833,14 @@ function gpioSection() {
   }
   if (ports.length || afio) L.push('');
 
+  const pinRemapFn = cfg().remap?.fn;
+  for (const r of pinRemaps) {
+    if (r.text) L.push(`    /* TODO: ${r.text} */`);
+    else if (!pinRemapFn) L.push(`    /* TODO: no codegen.remap.fn to apply ${r.macro}. */`);
+    else L.push(`    ${pinRemapFn}(${r.macro}, ${cfg().remap.enable || 'ENABLE'});`);
+  }
+  if (pinRemaps.length) L.push('');
+
   // Before GPIO_Init, the order WCH's own examples use: the pins are freed first.
   for (const c of sc) {
     L.push(`    /* ${c.periph}: ${c.setting} = ${c.name}. A debugger cannot attach to the running`);
@@ -48773,7 +48850,7 @@ function gpioSection() {
   }
 
   for (const port of ports) {
-    const mine = plan.filter(p => p.port === port);
+    const mine = gpioPins.filter(p => p.port === port);
     // one GPIO_Init call per distinct mode+speed on the port, the way CubeMX groups them
     const groups = new Map();
     for (const p of mine) {
@@ -48827,8 +48904,13 @@ function gpioSection() {
     for (const { pin, bit } of routes) {
       L.push(`    ${spec.route}(GPIO_PortSourceGPIO${pin[1]}, GPIO_PinSource${bit});`);
     }
+    const lines = routes.map(r => `EXTI_Line${r.bit}`).join(' | ');
+    if (spec.clear_pending_on_init) {
+      if (!spec.clear) throw new Error('EXTI clear_pending_on_init requires codegen.exti.clear');
+      L.push(`    ${spec.clear}(${lines});`);
+    }
     L.push('    EXTI_InitTypeDef exti = {0};',
-      `    exti.EXTI_Line = ${routes.map(r => `EXTI_Line${r.bit}`).join(' | ')};`,
+      `    exti.EXTI_Line = ${lines};`,
       '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
       `    exti.EXTI_Trigger = ${trigger};`,
       '    exti.EXTI_LineCmd = ENABLE;',
@@ -48935,7 +49017,7 @@ function gpioSection() {
     }
   }
 
-  // Macro style first: one SDK call per peripheral whose selected remap names a macro.
+  // Macro style first: one SDK call per selected macro.
   const rp = remapPlan();
   const live = rp.calls.filter(c => c.used);
   if (live.length && rp.fn) {
@@ -48950,8 +49032,7 @@ function gpioSection() {
     for (const c of live) L.push(`         ${c.periph}: ${c.name} — ${c.macro}`);
     L.push('       Add codegen.remap.fn (GPIO_PinRemapConfig on the parts seen so far). */');
   }
-  for (const c of rp.calls) {
-    if (c.used) continue;
+  for (const c of new Map(rp.calls.filter(c => !c.used).map(c => [c.periph, c])).values()) {
     L.push(`    /*   ${c.periph} selects "${c.name}" but is switched off; nothing is remapped for it. */`);
   }
 
@@ -49080,12 +49161,16 @@ function rccStartupLines(spec, words, r) {
     visit(typeof ref === 'string' ? ref : ref?.source);
     if (pid === 'ETH' && cfg().eth && ethernetMode()) visit('ETH_PLL_CLK');
   }
-  for (const id of ['SYSCLK', hclkTap(c), firstPre(c)]) {
+  const limits = spec.configure_before_pll ? Object.keys(c.prescalers) : [hclkTap(c), firstPre(c)];
+  for (const id of new Set(['SYSCLK', ...limits])) {
     if (r.over.includes(id)) errors.add(`${id} is outside its clock limits`);
   }
   const hse = hseSetting();
   const hseChoice = hse && S.periph[hse.pid].settings[hse.setting];
   const bypass = hseChoice === spec.hse_bypass_choice;
+  if (spec.configure_before_pll && usesHse && hse && hseChoice === hse.neutral) {
+    errors.add('HSE is required by the clock tree but disabled in RCC');
+  }
   if ((usesHse || (hse && hseChoice !== hse.neutral)) &&
       (r.over.includes('HSE') || (bypass && k.hse > spec.hse_bypass_max_mhz))) {
     errors.add('HSE is outside its clock limits');
@@ -49106,7 +49191,7 @@ function rccStartupLines(spec, words, r) {
     wait('RCC_HSIRDY', true),
     `    ${head.register} &= ~${hex(swMask)};`,
     swStatus(0, 'switch to HSI'),
-    `    ${spec.gate_register} &= ~${spec.gate_mask};`,
+    ...(spec.gate_register ? [`    ${spec.gate_register} &= ~${spec.gate_mask};`] : []),
     `    RCC->CTLR &= ~(${clocks.map(p => p.enable).join(' | ')});`,
     ...clocks.map(p => wait(p.ready, false)),
   ];
@@ -49124,15 +49209,26 @@ function rccStartupLines(spec, words, r) {
       '    }', wait('RCC_HSERDY', true));
   }
   L.push(...words.slice(1).flatMap(rccWordLines));
+  if (spec.configure_before_pll) {
+    L.push(...rccWordLines({
+      ...head, mask: (head.mask & ~swMask) >>> 0, value: (head.value & ~swMask) >>> 0,
+      parts: head.parts.filter(p => p.what !== 'SYSCLK source'),
+    }));
+  }
   for (const id of order) {
     const { enable, ready } = spec.plls[id];
     L.push(`    RCC->CTLR |= ${enable};`, wait(ready, true));
   }
-  if (byOutput.has(sysSource)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
+  if (spec.gate_register && byOutput.has(sysSource)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
   if (r.HCLK > spec.flash_div1_max_mhz) {
     L.push(`    FLASH->ACTLR = (FLASH->ACTLR & ~0x3U) | FLASH_ACTLR_LATENCY_HCLK_DIV2;`);
   }
-  L.push(...rccWordLines(head), swStatus((head.value & swMask) >>> sw.lsb, 'switch to configured SYSCLK'));
+  const selection = spec.configure_before_pll ? {
+    ...head, mask: swMask, value: head.value & swMask,
+    parts: head.parts.filter(p => p.what === 'SYSCLK source'),
+  } : head;
+  L.push(...rccWordLines(selection), swStatus((head.value & swMask) >>> sw.lsb, 'switch to configured SYSCLK'));
+  if (spec.update_core_clock) L.push(`    ${cfg().clock_update_fn || 'SystemCoreClockUpdate'}();`);
   return L;
 }
 
@@ -49251,7 +49347,8 @@ function cSource() {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
-  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode' || (i.kind === 'clock' && i.severity === 'conflict'))) {
+  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode'
+    || (i.severity === 'conflict' && (i.kind === 'clock' || (i.kind === 'exti' && cfg().exti))))) {
     L.push(`#error "WCHCube: ${issue.text.replace(/"/g, "'")}"`, '');
   }
   if (e.conflictList.length) {

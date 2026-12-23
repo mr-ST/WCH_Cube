@@ -551,15 +551,24 @@ def check_remaps(doc: dict, idx: Index, r: Report) -> None:
     """
     cg = doc.get("codegen") or {}
     rm = cg.get("remap") or {}
-    if rm.get("style") == "macro":
+    if rm.get("style") == "macro" or rm.get("pin_groups"):
         want(r, idx, "codegen.remap.fn", rm.get("fn"), idx.functions, "a declared function")
         want(r, idx, "codegen.remap.enable", rm.get("enable"),
+             idx.macros_or_enums, "a defined macro or enum member")
+    for i, entry in enumerate(rm.get("pin_groups") or []):
+        want(r, idx, f"codegen.remap.pin_groups[{i}].macro", entry.get("macro"),
              idx.macros_or_enums, "a defined macro or enum member")
     for pid, P in (doc.get("peripherals") or {}).items():
         for i, entry in enumerate((P or {}).get("remaps") or []):
             if isinstance(entry, dict) and entry.get("macro"):
-                want(r, idx, f"peripherals.{pid}.remaps[{i}].macro", entry["macro"],
-                     idx.macros_or_enums, "a defined macro or enum member")
+                macro = entry["macro"]
+                where = f"peripherals.{pid}.remaps[{i}].macro"
+                if isinstance(macro, list):
+                    for j, member in enumerate(macro):
+                        want(r, idx, f"{where}[{j}]", member,
+                             idx.macros_or_enums, "a defined macro or enum member")
+                else:
+                    want(r, idx, where, macro, idx.macros_or_enums, "a defined macro or enum member")
         # A setting choice's own call (the debug-off choice): `fn(macro, ENABLE)`.
         for s in (P or {}).get("settings") or []:
             for c in s.get("choices") or []:

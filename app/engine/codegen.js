@@ -42,6 +42,7 @@ import {
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
   dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, generatedIrqHandlers, extiRoutes, dfsdmFilters,
+  blockedRemapPins,
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -225,7 +226,10 @@ export function remapPlan() {
     const index = S.periph[pid].remap || 0;
     const r = (P.remaps || [])[index];
     if (!r || !r.macro) continue;
-    calls.push({ periph: pid, index, name: r.name, macro: r.macro, used: requiredSignals(pid).size > 0 });
+    const used = requiredSignals(pid).size > 0;
+    for (const macro of Array.isArray(r.macro) ? r.macro : [r.macro]) {
+      calls.push({ periph: pid, index, name: r.name, macro, used });
+    }
   }
   calls.sort((a, b) => a.periph.localeCompare(b.periph));
   return { style: c.style || (c.fields ? 'register' : null), fn: c.fn || null, enable: c.enable || 'ENABLE', calls };
@@ -572,7 +576,7 @@ export function rccWord(r) {
     if (gate) put(gate, 1, 'MCO clock gate');
   }
   if (c.pllsrc && M.clock.pll) put(c.pllsrc, M.clock.pll.inputs[k.pllIn].source, 'PLL input');
-  else if (!c.pllsrc && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
+  else if (!c.pllsrc && !c.plls?.PLL?.src && !(c.extra || []).some(spec => spec.plls?.PLL?.src) && M.clock.pll && k.sys === 'PLLCLK') {
     // A part with a PLL and no `pllsrc:` encoding used to land here SILENTLY: the word
     // covered SW and the prescalers and said nothing about the input, while the header
     // comment above named the input the configuration asked for. On CH32H417 that is up
@@ -674,15 +678,18 @@ function skipNote(left) {
 
 function gpioSection() {
   const plan = gpioPlan();
-  const routes = extiRoutes();
   const left = skippedPins();
   const unparsed = unparsedGpioPins();
   const sc = settingCalls();
+  const pinRemaps = (E || compute()).pinRemaps;
+  const blockedPins = blockedRemapPins(pinRemaps);
+  const gpioPins = plan.filter(p => !blockedPins.has(p.pin));
+  const routes = extiRoutes(pinRemaps);
   const L = [];
   L.push(banner('GPIO'));
   L.push('void WCHCube_GPIO_Init(void)');
   L.push('{');
-  if (!plan.length && !unparsed.length && !sc.length) {
+  if (!plan.length && !unparsed.length && !sc.length && !pinRemaps.length) {
     if (left.length) L.push(...skipNote(left).slice(0, 2));
     else L.push('    /* No pins configured. */');
     // The same USER CODE tag as the configured path: the set of tags must not depend
@@ -691,16 +698,17 @@ function gpioSection() {
     L.push('}');
     return L.join('\n');
   }
-  if (plan.length) {
+  if (gpioPins.length) {
     L.push('    GPIO_InitTypeDef GPIO_InitStructure = {0};');
     L.push('');
   }
 
-  const ports = [...new Set(plan.map(p => p.port))].sort();
+  const ports = [...new Set(gpioPins.map(p => p.port))].sort();
   const gc = cfg().gpio_clock;
   // AFIO registers ignore writes while the AFIO clock is off, so every PCFR writer
   // needs it: the register word, the macro remap calls and the setting calls.
-  const afio = !!(routes.length || remapWord() || remapPlan().calls.some(c => c.used) || sc.length);
+  const afio = !!(routes.length || remapWord() || remapPlan().calls.some(c => c.used) || sc.length
+    || pinRemaps.some(r => !r.text));
   if (!ports.length && !afio) {
     // Every claimed io pin failed to parse - `unparsed.length` is why this function
     // was even called - so there is no port to enable a clock for and no
@@ -717,6 +725,14 @@ function gpioSection() {
   }
   if (ports.length || afio) L.push('');
 
+  const pinRemapFn = cfg().remap?.fn;
+  for (const r of pinRemaps) {
+    if (r.text) L.push(`    /* TODO: ${r.text} */`);
+    else if (!pinRemapFn) L.push(`    /* TODO: no codegen.remap.fn to apply ${r.macro}. */`);
+    else L.push(`    ${pinRemapFn}(${r.macro}, ${cfg().remap.enable || 'ENABLE'});`);
+  }
+  if (pinRemaps.length) L.push('');
+
   // Before GPIO_Init, the order WCH's own examples use: the pins are freed first.
   for (const c of sc) {
     L.push(`    /* ${c.periph}: ${c.setting} = ${c.name}. A debugger cannot attach to the running`);
@@ -726,7 +742,7 @@ function gpioSection() {
   }
 
   for (const port of ports) {
-    const mine = plan.filter(p => p.port === port);
+    const mine = gpioPins.filter(p => p.port === port);
     // one GPIO_Init call per distinct mode+speed on the port, the way CubeMX groups them
     const groups = new Map();
     for (const p of mine) {
@@ -780,8 +796,13 @@ function gpioSection() {
     for (const { pin, bit } of routes) {
       L.push(`    ${spec.route}(GPIO_PortSourceGPIO${pin[1]}, GPIO_PinSource${bit});`);
     }
+    const lines = routes.map(r => `EXTI_Line${r.bit}`).join(' | ');
+    if (spec.clear_pending_on_init) {
+      if (!spec.clear) throw new Error('EXTI clear_pending_on_init requires codegen.exti.clear');
+      L.push(`    ${spec.clear}(${lines});`);
+    }
     L.push('    EXTI_InitTypeDef exti = {0};',
-      `    exti.EXTI_Line = ${routes.map(r => `EXTI_Line${r.bit}`).join(' | ')};`,
+      `    exti.EXTI_Line = ${lines};`,
       '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
       `    exti.EXTI_Trigger = ${trigger};`,
       '    exti.EXTI_LineCmd = ENABLE;',
@@ -888,7 +909,7 @@ function gpioSection() {
     }
   }
 
-  // Macro style first: one SDK call per peripheral whose selected remap names a macro.
+  // Macro style first: one SDK call per selected macro.
   const rp = remapPlan();
   const live = rp.calls.filter(c => c.used);
   if (live.length && rp.fn) {
@@ -903,8 +924,7 @@ function gpioSection() {
     for (const c of live) L.push(`         ${c.periph}: ${c.name} — ${c.macro}`);
     L.push('       Add codegen.remap.fn (GPIO_PinRemapConfig on the parts seen so far). */');
   }
-  for (const c of rp.calls) {
-    if (c.used) continue;
+  for (const c of new Map(rp.calls.filter(c => !c.used).map(c => [c.periph, c])).values()) {
     L.push(`    /*   ${c.periph} selects "${c.name}" but is switched off; nothing is remapped for it. */`);
   }
 
@@ -1033,12 +1053,16 @@ function rccStartupLines(spec, words, r) {
     visit(typeof ref === 'string' ? ref : ref?.source);
     if (pid === 'ETH' && cfg().eth && ethernetMode()) visit('ETH_PLL_CLK');
   }
-  for (const id of ['SYSCLK', hclkTap(c), firstPre(c)]) {
+  const limits = spec.configure_before_pll ? Object.keys(c.prescalers) : [hclkTap(c), firstPre(c)];
+  for (const id of new Set(['SYSCLK', ...limits])) {
     if (r.over.includes(id)) errors.add(`${id} is outside its clock limits`);
   }
   const hse = hseSetting();
   const hseChoice = hse && S.periph[hse.pid].settings[hse.setting];
   const bypass = hseChoice === spec.hse_bypass_choice;
+  if (spec.configure_before_pll && usesHse && hse && hseChoice === hse.neutral) {
+    errors.add('HSE is required by the clock tree but disabled in RCC');
+  }
   if ((usesHse || (hse && hseChoice !== hse.neutral)) &&
       (r.over.includes('HSE') || (bypass && k.hse > spec.hse_bypass_max_mhz))) {
     errors.add('HSE is outside its clock limits');
@@ -1059,7 +1083,7 @@ function rccStartupLines(spec, words, r) {
     wait('RCC_HSIRDY', true),
     `    ${head.register} &= ~${hex(swMask)};`,
     swStatus(0, 'switch to HSI'),
-    `    ${spec.gate_register} &= ~${spec.gate_mask};`,
+    ...(spec.gate_register ? [`    ${spec.gate_register} &= ~${spec.gate_mask};`] : []),
     `    RCC->CTLR &= ~(${clocks.map(p => p.enable).join(' | ')});`,
     ...clocks.map(p => wait(p.ready, false)),
   ];
@@ -1077,15 +1101,26 @@ function rccStartupLines(spec, words, r) {
       '    }', wait('RCC_HSERDY', true));
   }
   L.push(...words.slice(1).flatMap(rccWordLines));
+  if (spec.configure_before_pll) {
+    L.push(...rccWordLines({
+      ...head, mask: (head.mask & ~swMask) >>> 0, value: (head.value & ~swMask) >>> 0,
+      parts: head.parts.filter(p => p.what !== 'SYSCLK source'),
+    }));
+  }
   for (const id of order) {
     const { enable, ready } = spec.plls[id];
     L.push(`    RCC->CTLR |= ${enable};`, wait(ready, true));
   }
-  if (byOutput.has(sysSource)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
+  if (spec.gate_register && byOutput.has(sysSource)) L.push(`    ${spec.gate_register} |= ${spec.gate_mask};`);
   if (r.HCLK > spec.flash_div1_max_mhz) {
     L.push(`    FLASH->ACTLR = (FLASH->ACTLR & ~0x3U) | FLASH_ACTLR_LATENCY_HCLK_DIV2;`);
   }
-  L.push(...rccWordLines(head), swStatus((head.value & swMask) >>> sw.lsb, 'switch to configured SYSCLK'));
+  const selection = spec.configure_before_pll ? {
+    ...head, mask: swMask, value: head.value & swMask,
+    parts: head.parts.filter(p => p.what === 'SYSCLK source'),
+  } : head;
+  L.push(...rccWordLines(selection), swStatus((head.value & swMask) >>> sw.lsb, 'switch to configured SYSCLK'));
+  if (spec.update_core_clock) L.push(`    ${cfg().clock_update_fn || 'SystemCoreClockUpdate'}();`);
   return L;
 }
 
@@ -1204,7 +1239,8 @@ export function cSource() {
     L.push(`#error "WCHCube: ${c.text.replace(/"/g, "'")}. Remove one of them in DMA Settings."`);
     L.push('');
   }
-  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode' || (i.kind === 'clock' && i.severity === 'conflict'))) {
+  for (const issue of e.resourceIssues.filter(i => i.kind === 'mode'
+    || (i.severity === 'conflict' && (i.kind === 'clock' || (i.kind === 'exti' && cfg().exti))))) {
     L.push(`#error "WCHCube: ${issue.text.replace(/"/g, "'")}"`, '');
   }
   if (e.conflictList.length) {
