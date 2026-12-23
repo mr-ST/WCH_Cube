@@ -44431,13 +44431,14 @@ function extiState() {
   return { lines, issues };
 }
 
-function extiRoutes() {
-  if (!M.codegen?.exti) return [];
-  return Object.entries(extiState().lines)
+function routedExtiLines() {
+  return Object.entries(extiState()?.lines || {})
     .filter(([, users]) => users.length === 1)
     .map(([line, users]) => ({ bit: Number(line.slice(4)), pin: users[0].pin }))
     .sort((a, b) => a.bit - b.bit);
 }
+
+const extiRoutes = () => M.codegen?.exti ? routedExtiLines() : [];
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
 const requestOwner = name => M.codegen?.dma_request_owners?.[name]?.peripheral ||
@@ -45021,26 +45022,19 @@ const nvicStartupMismatch = () => {
 };
 const intsyscrHex = r => `0x${Number(r.intsyscr).toString(16).toUpperCase()}`;
 
-/** The EXTI lines the configuration has actually claimed, as numbers. */
-function claimedExtiLines() {
-  const ex = extiState();
-  if (!ex) return [];
-  return Object.keys(ex.lines).map(l => Number(String(l).replace(/\D+/g, ''))).filter(Number.isFinite);
-}
-
 /**
  * A vector is available when something can raise it.
  *
  * A vector that declares `lines:` is raised by a PIN, not by a peripheral being
  * switched on in the settings - EXTI has no "Mode: Enable", it has pins. So its
- * availability is "at least one of my lines is claimed". That is keyed off the data's
+ * availability is "at least one of my lines can be routed". That is keyed off the data's
  * own `lines:` key rather than off the peripheral being called EXTI, so a part that
  * groups some other vector the same way gets the same treatment for free.
  */
-function vectorAvailable(v) {
+function vectorAvailable(v, routes) {
   if (v.system) return true;                       // NMI, SysTick, the software interrupt
   if (Array.isArray(v.lines) && v.lines.length === 2) {
-    return claimedExtiLines().some(n => n >= v.lines[0] && n <= v.lines[1]);
+    return routes.some(({ bit }) => bit >= v.lines[0] && bit <= v.lines[1]);
   }
   if (!v.peripheral) return true;
   if (!M.peripherals[v.peripheral]) return false;  // the part does not have it at all
@@ -45059,6 +45053,7 @@ function nvicRange(which) {
 function nvicVectors() {
   const list = nvicCfg().vectors;
   if (!Array.isArray(list)) return [];
+  const routes = routedExtiLines();
   return list.map(v => {
     const st = (S.nvic.vectors || {})[v.name] || {};
     return {
@@ -45075,7 +45070,7 @@ function nvicVectors() {
       // carry 26 between them, so `lines: [first, last]` (inclusive) is how one row
       // stands for a group. A vector with no `lines:` is simply not an EXTI group.
       lines: Array.isArray(v.lines) && v.lines.length === 2 ? [v.lines[0], v.lines[1]] : null,
-      available: vectorAvailable(v),
+      available: vectorAvailable(v, routes),
       enabled: v.fixed ? true : !!st.enabled,
       preempt: st.preempt === undefined ? (nvicRange('preempt') || { min: 0 }).min : st.preempt,
       sub: st.sub === undefined ? (nvicRange('sub') || { min: 0 }).min : st.sub,
@@ -45119,21 +45114,19 @@ function nvicVectorForLine(line) {
 }
 
 /**
- * The vectors the configured external interrupts need, each once. `extiState()` gives
- * the lines; this turns them into the rows the NVIC tab should light up, so the tab
+ * The vectors the routed external interrupts need, each once. This turns the lines
+ * into the rows the NVIC tab should light up, so the tab
  * lists three vectors rather than twenty-six lines.
  */
 function extiVectorsNeeded() {
-  const ex = extiState();
-  if (!ex) return [];
+  const groups = nvicVectors().filter(v => v.lines);
   const out = new Map();
-  for (const [line, users] of Object.entries(ex.lines)) {
-    const num = Number(String(line).replace(/\D+/g, ''));
-    const v = nvicVectorForLine(num);
+  for (const { bit, pin } of routedExtiLines()) {
+    const v = groups.find(v => bit >= v.lines[0] && bit <= v.lines[1]);
     if (!v) continue;
     const row = out.get(v.name) || { vector: v, lines: [], pins: [] };
-    row.lines.push(num);
-    row.pins.push(...users.map(u => u.pin));
+    row.lines.push(bit);
+    row.pins.push(pin);
     out.set(v.name, row);
   }
   return [...out.values()].sort((a, b) => a.vector.vector - b.vector.vector);
@@ -46768,7 +46761,8 @@ function compute() {
 
   const status = {}, issueCount = {};
   for (const pid of Object.keys(M.peripherals)) {
-    status[pid] = !isAvailable(pid) ? 'na' : issues[pid] ? 'warn' : isEnabled(pid) ? 'ok' : '';
+    const enabled = pid === 'EXTI' && M.codegen?.exti ? extiRoutes().length > 0 : isEnabled(pid);
+    status[pid] = !isAvailable(pid) ? 'na' : issues[pid] ? 'warn' : enabled ? 'ok' : '';
     issueCount[pid] = (issues[pid] || []).length;
   }
 
@@ -55220,6 +55214,7 @@ const byPeripheral = (a, b) => synRank(a) - synRank(b) || periphOrder(a, b);
 // keydown handler below walks it instead of re-deriving the same filter twice.
 const TREE = { sort: 'cat', filter: 'all', focus: null, rows: [] };
 const isEnabledPeriph = pid => pid === 'GPIO' ? Object.keys(S.manual).length > 0
+  : pid === 'EXTI' && M.codegen?.exti ? extiRoutes().length > 0
   // NVIC has no on/off of its own: it is "enabled" while something that owns a vector is.
   : pid === 'NVIC' ? ((M.nvic || {}).vectors || []).some(v => v.peripheral && isEnabledPeriph(v.peripheral))
     : (typeof isEnabled === 'function' ? isEnabled(pid) : !!(E.status[pid] && E.status[pid] !== 'na'));
@@ -55235,7 +55230,7 @@ function periphHasSignal(pid, q) {
 }
 function activePeriph(pid) {
   return pid !== 'NVIC' && isEnabledPeriph(pid) &&
-    (pid === 'GPIO' || M.peripherals[pid]?.category !== 'System Core' || peripheralModified(pid));
+    (pid === 'GPIO' || pid === 'EXTI' || M.peripherals[pid]?.category !== 'System Core' || peripheralModified(pid));
 }
 
 function quickSetting(pid) {
@@ -56260,7 +56255,10 @@ function nvicEnableCell(v) {
   if (v.peripheral && !M.peripherals[v.peripheral]) {
     return `<span class="ro" title="${attr(`${M.mcu.name} has no ${v.peripheral}`)}">not on this part</span>`;
   }
-  if (!v.available && v.peripheral) {
+  if (v.lines && !v.available && !v.enabled) {
+    return `<a data-goto="GPIO" class="needson" title="Assign a GPIO_EXTI pin without a line conflict">No routed EXTI input</a>`;
+  }
+  if (!v.available && v.peripheral && !v.lines) {
     return `<a data-goto="${attr(v.peripheral)}" class="needson"`
       + ` title="${attr(`${v.peripheral} is switched off. Switch it on and this interrupt can be enabled.`)}">${esc(v.peripheral)} is off</a>`;
   }

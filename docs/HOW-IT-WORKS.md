@@ -232,6 +232,13 @@ with no HSE simply has no HSE box — no placeholder, no greyed control.
 
 ![The clock tree for CH32V006](images/app-clock.png)
 
+### GPIO external interrupts
+
+Assign `GPIO_EXTI` on the pinout, choose the trigger in **System Core → EXTI**,
+and enable the matching group in **NVIC Settings**. GPIO ports share the line
+with the same pin number: if two pins claim it, neither is routed until the
+conflict is resolved. An unrouted line does not offer an NVIC enable fix.
+
 ### Waveforms
 
 The tab was called Timers; it shows the whole timing chain (timers, the ADC conversions they

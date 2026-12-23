@@ -229,7 +229,10 @@ function nvicEnableCell(v) {
   if (v.peripheral && !M.peripherals[v.peripheral]) {
     return `<span class="ro" title="${attr(`${M.mcu.name} has no ${v.peripheral}`)}">not on this part</span>`;
   }
-  if (!v.available && v.peripheral) {
+  if (v.lines && !v.available && !v.enabled) {
+    return `<a data-goto="GPIO" class="needson" title="Assign a GPIO_EXTI pin without a line conflict">No routed EXTI input</a>`;
+  }
+  if (!v.available && v.peripheral && !v.lines) {
     return `<a data-goto="${attr(v.peripheral)}" class="needson"`
       + ` title="${attr(`${v.peripheral} is switched off. Switch it on and this interrupt can be enabled.`)}">${esc(v.peripheral)} is off</a>`;
   }

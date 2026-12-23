@@ -71,13 +71,14 @@ export function extiState() {
   return { lines, issues };
 }
 
-export function extiRoutes() {
-  if (!M.codegen?.exti) return [];
-  return Object.entries(extiState().lines)
+function routedExtiLines() {
+  return Object.entries(extiState()?.lines || {})
     .filter(([, users]) => users.length === 1)
     .map(([line, users]) => ({ bit: Number(line.slice(4)), pin: users[0].pin }))
     .sort((a, b) => a.bit - b.bit);
 }
+
+export const extiRoutes = () => M.codegen?.exti ? routedExtiLines() : [];
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
 const requestOwner = name => M.codegen?.dma_request_owners?.[name]?.peripheral ||
@@ -661,26 +662,19 @@ export const nvicStartupMismatch = () => {
 };
 export const intsyscrHex = r => `0x${Number(r.intsyscr).toString(16).toUpperCase()}`;
 
-/** The EXTI lines the configuration has actually claimed, as numbers. */
-function claimedExtiLines() {
-  const ex = extiState();
-  if (!ex) return [];
-  return Object.keys(ex.lines).map(l => Number(String(l).replace(/\D+/g, ''))).filter(Number.isFinite);
-}
-
 /**
  * A vector is available when something can raise it.
  *
  * A vector that declares `lines:` is raised by a PIN, not by a peripheral being
  * switched on in the settings - EXTI has no "Mode: Enable", it has pins. So its
- * availability is "at least one of my lines is claimed". That is keyed off the data's
+ * availability is "at least one of my lines can be routed". That is keyed off the data's
  * own `lines:` key rather than off the peripheral being called EXTI, so a part that
  * groups some other vector the same way gets the same treatment for free.
  */
-function vectorAvailable(v) {
+function vectorAvailable(v, routes) {
   if (v.system) return true;                       // NMI, SysTick, the software interrupt
   if (Array.isArray(v.lines) && v.lines.length === 2) {
-    return claimedExtiLines().some(n => n >= v.lines[0] && n <= v.lines[1]);
+    return routes.some(({ bit }) => bit >= v.lines[0] && bit <= v.lines[1]);
   }
   if (!v.peripheral) return true;
   if (!M.peripherals[v.peripheral]) return false;  // the part does not have it at all
@@ -699,6 +693,7 @@ function nvicRange(which) {
 export function nvicVectors() {
   const list = nvicCfg().vectors;
   if (!Array.isArray(list)) return [];
+  const routes = routedExtiLines();
   return list.map(v => {
     const st = (S.nvic.vectors || {})[v.name] || {};
     return {
@@ -715,7 +710,7 @@ export function nvicVectors() {
       // carry 26 between them, so `lines: [first, last]` (inclusive) is how one row
       // stands for a group. A vector with no `lines:` is simply not an EXTI group.
       lines: Array.isArray(v.lines) && v.lines.length === 2 ? [v.lines[0], v.lines[1]] : null,
-      available: vectorAvailable(v),
+      available: vectorAvailable(v, routes),
       enabled: v.fixed ? true : !!st.enabled,
       preempt: st.preempt === undefined ? (nvicRange('preempt') || { min: 0 }).min : st.preempt,
       sub: st.sub === undefined ? (nvicRange('sub') || { min: 0 }).min : st.sub,
@@ -759,21 +754,19 @@ export function nvicVectorForLine(line) {
 }
 
 /**
- * The vectors the configured external interrupts need, each once. `extiState()` gives
- * the lines; this turns them into the rows the NVIC tab should light up, so the tab
+ * The vectors the routed external interrupts need, each once. This turns the lines
+ * into the rows the NVIC tab should light up, so the tab
  * lists three vectors rather than twenty-six lines.
  */
 export function extiVectorsNeeded() {
-  const ex = extiState();
-  if (!ex) return [];
+  const groups = nvicVectors().filter(v => v.lines);
   const out = new Map();
-  for (const [line, users] of Object.entries(ex.lines)) {
-    const num = Number(String(line).replace(/\D+/g, ''));
-    const v = nvicVectorForLine(num);
+  for (const { bit, pin } of routedExtiLines()) {
+    const v = groups.find(v => bit >= v.lines[0] && bit <= v.lines[1]);
     if (!v) continue;
     const row = out.get(v.name) || { vector: v, lines: [], pins: [] };
-    row.lines.push(num);
-    row.pins.push(...users.map(u => u.pin));
+    row.lines.push(bit);
+    row.pins.push(pin);
     out.set(v.name, row);
   }
   return [...out.values()].sort((a, b) => a.vector.vector - b.vector.vector);

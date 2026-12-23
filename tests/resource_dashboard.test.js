@@ -31,6 +31,21 @@ test('active claims, requests, IRQs, timers and clock nodes navigate without cha
   } finally { a.close(); }
 });
 
+test('EXTI stays visible at the default edge and NVIC points to GPIO for unrouted inputs', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`assignSignal('PB0', { gpio: 'GPIO_EXTI' }); renderAll()`);
+    assert.ok(a.ev(`activePeriph('EXTI')`));
+    const enable = () => a.ev(`nvicEnableCell(nvicVectors().find(v => v.name === 'EXTI7_0'))`);
+    assert.includes(enable(), 'type="checkbox"');
+    a.ev(`assignSignal('PA0', { gpio: 'GPIO_EXTI' }); renderAll()`);
+    assert.notOk(a.ev(`activePeriph('EXTI')`));
+    assert.includes(enable(), 'data-goto="GPIO"');
+    assert.includes(enable(), 'No routed EXTI input');
+  } finally { a.close(); }
+});
+
 test('masked words compare consecutive edits while hidden, not tab visits or different projects', () => {
   const a = boot();
   try {
