@@ -418,15 +418,17 @@ function clockHtml(c, r, nodes) {
     + (n.inp ? `<div class="lim">${esc(n.inp)}</div>` : '')
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
-  const blocked = rccStartupIssue(r);
+  const blockers = rccStartupIssues(r);
+  const blockerLabels = { flash: 'Flash read limit', regulator: 'Regulator setup', board: 'Board confirmation required' };
   const performance = c.performance && S.clock.performance;
   let h = clockOverview(c, r, nodes)
-    + (performance || blocked ? '<div role="status">'
+    + (performance || blockers.length ? '<div role="status">'
       + (performance ? `<label><input type="checkbox" id="ck-confirm"${S.clock.performanceConfirmed ? ' checked' : ''}>`
         + ` I confirm the board meets these conditions: ${esc(c.performance.conditions)}</label>` : '')
-      + (blocked ? `<div class="issues">Firmware blocked: ${esc(blocked)}</div>` : '') + '</div>' : '')
+      + blockers.map(({ kind, message }) => `<div class="issues" data-ck-blocker="${attr(kind)}">`
+        + `<strong>Firmware blocked · ${esc(blockerLabels[kind])}:</strong> ${esc(message)}</div>`).join('') + '</div>' : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
-    + `<span><em></em>out of specification</span></div>`
+    + `<span><em></em>outside clock specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
     + tree.map(n => card(n, true)).join('')
     + `</div></div>`;
@@ -443,7 +445,7 @@ function clockHtml(c, r, nodes) {
       if (f) { if (!fixes.has(f.label)) fixes.set(f.label, [n, '']); }
       else if (!(U.ckNoFix && U.ckNoFix.names.includes(n))) fixes.set(`Search two dials for ${n}`, [n, '2']);
     }
-    h += `<div class="issues">\u26a0 Out of specification: ${esc(r.over.map(n => `${n} (${clockIssueReason(c, r, n)})`).join(', '))}`
+    h += `<div class="issues" id="ck-spec-issues">\u26a0 <strong>Clock specification:</strong> ${esc(r.over.map(n => `${n} (${clockIssueReason(c, r, n)})`).join(', '))}`
       + [...fixes].map(([label, [n, two]]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}"${two ? ' data-two' : ''}>${esc(label)}</button>`).join('')
       + `</div>`;
   }

@@ -219,15 +219,22 @@ export function clockForMode(c, k) {
 }
 
 // Firmware startup is narrower than the electrical clock tree's planning limits.
-export function rccStartupIssue(r, m = M, s = S) {
+export function rccStartupIssues(r, m = M, s = S) {
   const spec = m.codegen?.rcc?.startup;
+  const issues = [];
   if (spec?.flash_read_max_mhz !== undefined && r.HCLK > spec.flash_read_max_mhz)
-    return `Firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.`;
-  if (s.clock?.performance !== true) return null;
-  if (!spec?.performance) return 'No Performance regulator setup is available.';
-  if (s.clock.performanceConfirmed !== true)
-    return 'Confirm the internal VDDK supply and thermal conditions on the Clock tab.';
-  return null;
+    issues.push({ kind: 'flash', message: `Firmware requires HCLK at or below ${spec.flash_read_max_mhz} MHz for Flash reads. Increase the bus divider.` });
+  if (s.clock?.performance === true) {
+    if (!spec?.performance)
+      issues.push({ kind: 'regulator', message: 'No Performance regulator setup is available.' });
+    else if (s.clock.performanceConfirmed !== true)
+      issues.push({ kind: 'board', message: 'Confirm the internal VDDK supply and thermal conditions on the Clock tab.' });
+  }
+  return issues;
+}
+
+export function rccStartupIssue(r, m = M, s = S) {
+  return rccStartupIssues(r, m, s)[0]?.message ?? null;
 }
 
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
