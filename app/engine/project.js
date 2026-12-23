@@ -88,6 +88,8 @@ export function projectObject() {
     const io = injectedChannelOrderObject(pid);
     if (io) periph[pid].injected_order = io;
   }
+  const clock = S.clock && { ...S.clock };
+  if (clock?.performance === false) delete clock.performance;
   return {
     wchproj: PROJECT_FORMAT,
     name: PROJECT.name,
@@ -98,7 +100,7 @@ export function projectObject() {
     peripherals: periph,
     gpio_manual: S.manual,
     gpio_settings: S.gpio,
-    clock: S.clock,
+    clock,
     ...dmaObject(),
     ...nvicObject(),
     ...generatorObject(),
@@ -250,6 +252,9 @@ function applyClock(saved) {
           else drop(`${id} divider`, st.div, 'is not one of its dividers');
         }
       }
+    } else if (key === 'performance') {
+      if (c.performance && typeof val === 'boolean') k.performance = val;
+      else drop('performance mode', val, 'is not a supported mode');
     } else if (key === 'sys') {
       if (sysclkEntry(c, val)) k.sys = val;
       else drop('SYSCLK source', val, 'is not one of its sources');
@@ -504,6 +509,7 @@ function snapshotProject(src, label) {
   if (M.clock) {
     const k = S.clock, r = clockCalc();
     clock['SYSCLK source'] = k.sys;
+    if (M.clock.performance) clock['Operating mode'] = k.performance ? 'Performance' : 'Normal';
     if (M.clock.pll) {
       const inp = M.clock.pll.inputs[k.pllIn];
       clock['PLL input'] = inp ? inp.name : String(k.pllIn);

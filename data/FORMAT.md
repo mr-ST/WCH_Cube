@@ -1340,6 +1340,10 @@ not add one for symmetry.
 
 ## `clock`
 
+Optional `clock.performance.max_mhz` maps prescaler names to alternate upper
+limits. `clock.performance.conditions` explains the required board conditions.
+Projects opt in with the boolean `clock.performance`; absent means Normal.
+
 An oscillator with `khz` can also declare `min_khz` and `max_khz`. Reports show
 the range and label `khz` as the typical frequency; calculations still use it
 as the nominal value.

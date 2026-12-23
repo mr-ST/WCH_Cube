@@ -17175,8 +17175,11 @@ codegen:
 # prescaler"), the RM clock tree figure, and the SDK's own RCC_GetClocksFreq()
 # (ch32h417_rcc.c:526-645: SYSCLK / HPRE = Core1, then / FPRE = HCLK). The SDK's two
 # stock presets are SYSCLK 400 / HPRE 1 / FPRE 4 = 400 / 100 and 480 / 2 / 2 = 240 / 120.
-# DS limits: V5F 400 MHz and HCLK 160 MHz (500 / 200 in performance mode, not modelled).
+# DS Table 3-2 (CH32H417DS0.md:6200-6216,6298); CH32H417RM.md:1327-1343.
 clock:
+  performance:
+    max_mhz: { CORE1: 500, HB: 200 }
+    conditions: "Internal VDDK regulator only. Commercial grade, ambient temperature at most 70 °C and good cooling required."
   sources:
     HSI: { mhz: 25, fixed: true }
     # DS: crystal 5..32 MHz. The RM limits an EXTERNAL clock (HSEBYP) to 25 MHz.
@@ -17630,7 +17633,8 @@ clock:
 
   notes: >
     Core limits: HPRE divides SYSCLK for V5F (400 MHz maximum). FPRE then divides
-    the V5F clock for HCLK (160 MHz maximum). Performance mode (500/200 MHz) is not modelled.
+    the V5F clock for HCLK (160 MHz maximum). Performance mode raises these limits
+    to 500 and 200 MHz respectively. At 500 MHz, use FPRE /4 for 125 MHz HCLK.
 
     MCO: select one of eight sources here or in RCC. Generated code configures PB0
     (AF0) and the selected source. The expected UTMI rate is 60 MHz (USBHS PLL
@@ -42274,7 +42278,18 @@ function defaultClock(c) {
   if (sysPll && (sysPll.def.prediv || []).length) k.pllPre = sysPll.def.prediv[0];
   if (Object.keys(preSrc).length) k.preSrc = preSrc;
   if (Object.keys(plls).length) k.plls = plls;
+  if (c.performance) k.performance = false;
   return k;
+}
+
+// Keep the part's normal limits intact for undo, reset and solver candidates.
+function clockForMode(c, k) {
+  if (!c?.performance || k?.performance !== true) return c;
+  const prescalers = { ...c.prescalers };
+  for (const [name, max_mhz] of Object.entries(c.performance.max_mhz)) {
+    prescalers[name] = { ...prescalers[name], max_mhz };
+  }
+  return { ...c, prescalers };
 }
 
 // The root prescaler (the one with no `source:`) — AHB on F1-style parts, HB on V00x.
@@ -42419,7 +42434,7 @@ function hseFeedsSysclk(m = M, s = S) {
  * `pll`, `plls`, `feeding`, `over`, `under`, `selectable`, `sysclk` or `hclk`.
  */
 function clockCalc(m = M, s = S) {
-  const c = m.clock, k = s.clock, out = { over: [], under: [] };
+  const k = s.clock, c = clockForMode(m.clock, k), out = { over: [], under: [] };
   // Every oscillator the file declares, not the four CH32V006 happens to have: a
   // part may name its input clock anything (H417 feeds USBHS_PLL from ETHCLK_20M),
   // and a source with no entry here is a source no tap could ever resolve.
@@ -42610,7 +42625,7 @@ function clockCalc(m = M, s = S) {
  * Returns `{ patch, got, exact, changes }` - `patch` is for setClock() - or null.
  */
 function solveClock(targets, m = M, s = S) {
-  const c = m && m.clock, k = s && s.clock;
+  const k = s && s.clock, c = clockForMode(m?.clock, k);
   if (!c || !k || !targets) return null;
   const p = c.prescalers || {}, fp = firstPre(c);
   const want = Object.entries(targets).filter(([n, v]) => p[n] && Number(v) > 0).map(([n, v]) => [n, Number(v)]);
@@ -47317,7 +47332,9 @@ function setClock(patch) {
   const bad = (k, v, allowed) =>
     new Error(`setClock: ${k} "${v}" is not offered by ${M.mcu.name} (has ${allowed.join(', ')})`);
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'sys') {
+    if (k === 'performance') {
+      if (!c.performance || typeof v !== 'boolean') throw bad(k, v, c.performance ? [false, true] : []);
+    } else if (k === 'sys') {
       if (!sysclkEntry(c, v)) throw bad('sys', v, c.sysclk.sources.map(e => typeof e === 'string' ? e : e.name));
     } else if (k === 'pllIn') {
       const inputs = (c.pll || {}).inputs || [];
@@ -47473,6 +47490,8 @@ function projectObject() {
     const io = injectedChannelOrderObject(pid);
     if (io) periph[pid].injected_order = io;
   }
+  const clock = S.clock && { ...S.clock };
+  if (clock?.performance === false) delete clock.performance;
   return {
     wchproj: PROJECT_FORMAT,
     name: PROJECT.name,
@@ -47483,7 +47502,7 @@ function projectObject() {
     peripherals: periph,
     gpio_manual: S.manual,
     gpio_settings: S.gpio,
-    clock: S.clock,
+    clock,
     ...dmaObject(),
     ...nvicObject(),
     ...generatorObject(),
@@ -47635,6 +47654,9 @@ function applyClock(saved) {
           else drop(`${id} divider`, st.div, 'is not one of its dividers');
         }
       }
+    } else if (key === 'performance') {
+      if (c.performance && typeof val === 'boolean') k.performance = val;
+      else drop('performance mode', val, 'is not a supported mode');
     } else if (key === 'sys') {
       if (sysclkEntry(c, val)) k.sys = val;
       else drop('SYSCLK source', val, 'is not one of its sources');
@@ -47889,6 +47911,7 @@ function snapshotProject(src, label) {
   if (M.clock) {
     const k = S.clock, r = clockCalc();
     clock['SYSCLK source'] = k.sys;
+    if (M.clock.performance) clock['Operating mode'] = k.performance ? 'Performance' : 'Normal';
     if (M.clock.pll) {
       const inp = M.clock.pll.inputs[k.pllIn];
       clock['PLL input'] = inp ? inp.name : String(k.pllIn);
@@ -48983,6 +49006,7 @@ function rccWordLines(w) {
 }
 
 function rccStartupLines(spec, words, r) {
+  if (S.clock.performance === true) return ['#error "WCHCube RCC: Performance mode requires regulator setup before clock switching"'];
   const c = M.clock, k = S.clock;
   const byOutput = new Map(pllList(c).map(p => [p.output, p.id]));
   const visiting = new Set(), done = new Set(), order = [];
@@ -57167,9 +57191,10 @@ function renderClock() {
   const el = document.getElementById('clock');
   if (!M.clock) { el.innerHTML = '<div class="empty">This MCU file has no clock section.</div>'; return; }
   const r = clockCalc();
-  const g = clockGraph(M.clock, S.clock, r);
+  const c = clockForMode(M.clock, S.clock);
+  const g = clockGraph(c, S.clock, r);
   const openRefs = [...el.querySelectorAll('.cnote[open]')].map(d => d.id);
-  el.innerHTML = clockHtml(M.clock, r, g.nodes);
+  el.innerHTML = clockHtml(c, r, g.nodes);
   for (const ref of el.querySelectorAll('.cnote')) ref.open = openRefs.includes(ref.id);
   clockSyncControls(el, S.clock);
   // Only the GEOMETRY can be deferred. Interaction is bound once, by delegation, below
@@ -57535,6 +57560,8 @@ function clockOverview(c, r, nodes) {
   const issues = nodes.filter(n => n.over);
   return `<div class="ck-overview" role="group" aria-label="Clock overview">`
     + `<output aria-live="polite">${values.map(([name, mhz]) => `<span>${esc(name)} <b>${clockFmt(mhz)} MHz</b></span>`).join(' ')}</output>`
+    + (c.performance ? `<select id="ck-mode" aria-label="Operating mode"><option value="normal">Normal</option>`
+      + `<option value="performance"${S.clock.performance ? ' selected' : ''}>Performance</option></select>` : '')
     + (targets.length ? `<select id="ck-solve" aria-label="Solve for a target frequency or preset"><option value="">Solve / presets…</option>`
       + targets.map(n => {
         const max = c.prescalers[n.tgt].max_mhz;
@@ -57574,6 +57601,7 @@ function clockHtml(c, r, nodes) {
     + (n.lim ? `<div class="lim">${esc(n.lim)}</div>` : '')
     + (n.reason ? `<div class="lim ck-reason">⚠ ${esc(n.reason)}</div>` : '') + '</div>';
   let h = clockOverview(c, r, nodes)
+    + (c.performance && S.clock.performance ? `<div class="issues" role="status">${esc(c.performance.conditions)} Performance mode is for planning only; firmware generation is blocked.</div>` : '')
     + `<div class="clegend"><span><i></i>active path</span>${U.ckCompact ? '' : '<span><i class="dim"></i>inactive path</span>'}`
     + `<span><em></em>out of specification</span></div>`
     + `<div class="ctreescroll"><div class="ctreewrap" id="ctreewrap"><svg id="ctree-svg"></svg>`
@@ -57919,7 +57947,8 @@ document.getElementById('clock').addEventListener('change', e => {
     t.selectedIndex = 0;
     if (max) clockSolve(name.slice(4), Number(max));
     else clockReveal('pre:' + name)?.querySelector('button[data-target]')?.click();
-  } else if (t.id === 'ck-sys') clockApply({ sys: t.value });
+  } else if (t.id === 'ck-mode') clockApply({ performance: t.value === 'performance' });
+  else if (t.id === 'ck-sys') clockApply({ sys: t.value });
   else if (t.id === 'ck-pllin') clockApply({ pllIn: +t.value });
   else if (t.id === 'ck-pllmul') clockApply({ pllMul: +t.value });
   else if (t.id === 'ck-pllpre') clockApply({ pllPre: +t.value });

@@ -762,7 +762,9 @@ export function setClock(patch) {
   const bad = (k, v, allowed) =>
     new Error(`setClock: ${k} "${v}" is not offered by ${M.mcu.name} (has ${allowed.join(', ')})`);
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'sys') {
+    if (k === 'performance') {
+      if (!c.performance || typeof v !== 'boolean') throw bad(k, v, c.performance ? [false, true] : []);
+    } else if (k === 'sys') {
       if (!sysclkEntry(c, v)) throw bad('sys', v, c.sysclk.sources.map(e => typeof e === 'string' ? e : e.name));
     } else if (k === 'pllIn') {
       const inputs = (c.pll || {}).inputs || [];

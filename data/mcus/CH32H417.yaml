@@ -15892,8 +15892,11 @@ codegen:
 # prescaler"), the RM clock tree figure, and the SDK's own RCC_GetClocksFreq()
 # (ch32h417_rcc.c:526-645: SYSCLK / HPRE = Core1, then / FPRE = HCLK). The SDK's two
 # stock presets are SYSCLK 400 / HPRE 1 / FPRE 4 = 400 / 100 and 480 / 2 / 2 = 240 / 120.
-# DS limits: V5F 400 MHz and HCLK 160 MHz (500 / 200 in performance mode, not modelled).
+# DS Table 3-2 (CH32H417DS0.md:6200-6216,6298); CH32H417RM.md:1327-1343.
 clock:
+  performance:
+    max_mhz: { CORE1: 500, HB: 200 }
+    conditions: "Internal VDDK regulator only. Commercial grade, ambient temperature at most 70 °C and good cooling required."
   sources:
     HSI: { mhz: 25, fixed: true }
     # DS: crystal 5..32 MHz. The RM limits an EXTERNAL clock (HSEBYP) to 25 MHz.
@@ -16347,7 +16350,8 @@ clock:
 
   notes: >
     Core limits: HPRE divides SYSCLK for V5F (400 MHz maximum). FPRE then divides
-    the V5F clock for HCLK (160 MHz maximum). Performance mode (500/200 MHz) is not modelled.
+    the V5F clock for HCLK (160 MHz maximum). Performance mode raises these limits
+    to 500 and 200 MHz respectively. At 500 MHz, use FPRE /4 for 125 MHz HCLK.
 
     MCO: select one of eight sources here or in RCC. Generated code configures PB0
     (AF0) and the selected source. The expected UTMI rate is 60 MHz (USBHS PLL
