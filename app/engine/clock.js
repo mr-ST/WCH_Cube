@@ -1114,7 +1114,7 @@ export function timerClock(pid, seen = []) {
  * update-event rate. An edge-aligned counter runs (PSC+1)(ARR+1) ticks per cycle; a
  * center-aligned one counts up to ARR and back, 2·ARR·(PSC+1) ticks, and raises an
  * update at both ends. RCR then lets only every (RCR+1)-th update through.
- * `hz` is null, with `clockNote` saying why, when the counter clock is unknown.
+ * `hz` is null, with `clockNote` saying why, when the clock is unknown or ARR is zero.
  */
 export function timerFrequency(pid, m = M, s = S, seen = []) {
   const psc = paramValue(pid, 'prescaler');
@@ -1123,12 +1123,14 @@ export function timerFrequency(pid, m = M, s = S, seen = []) {
   const clk = timerClock(pid, seen);
   const mode = timerMode(pid);
   const rcr = Number(paramValue(pid, 'rcr') || 0);
-  const ticks = mode === 'center' ? 2 * Number(arr) * (Number(psc) + 1) : (Number(psc) + 1) * (Number(arr) + 1);
+  const period = Number(arr);
+  const ticks = (mode === 'center' ? 2 * period : period + 1) * (Number(psc) + 1);
   const r3 = x => Math.round(x * 1000) / 1000;
-  const hz = clk.hz && ticks ? clk.hz / ticks : null;   // center-aligned with ARR = 0 never counts
+  const hz = clk.hz && period > 0 ? clk.hz / ticks : null;
   const upd = hz && hz * (mode === 'center' ? 2 : 1) / (rcr + 1);
-  return { clockMhz: clk.hz && clk.hz / 1e6, clockSrc: clk.src, clockNote: clk.note, master: clk.master || null,
-           prescaler: Number(psc), period: Number(arr), mode, rcr,
+  return { clockMhz: clk.hz && clk.hz / 1e6, clockSrc: clk.src,
+           clockNote: period === 0 ? 'ARR = 0 stops the counter' : clk.note, master: clk.master || null,
+           prescaler: Number(psc), period, mode, rcr,
            hz: hz && r3(hz), periodUs: hz && r3(1e6 / hz), updateHz: upd && r3(upd),
            hzExact: hz, updateHzExact: upd };                // unrounded, for a slave counting this one
 }

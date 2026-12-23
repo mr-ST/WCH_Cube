@@ -288,6 +288,8 @@ Center-aligned compare events use the configured direction: down in mode 1, up i
 and both in mode 3. Compare-pulse TRGO follows CC1. The periodic rate uses the same compare
 phases as the plot; external input captures have no predictable rate. OCxREF rates are
 modeled for PWM only, and a constant PWM reference has no periodic edges.
+A timer with `ARR = 0` is stopped: it still has an input clock, but the preview shows no
+periodic output or update events. A frequency target can set a nonzero ARR again.
 
 **ADC lanes.** Under the timers, each ADC that a timer triggers gets a lane: every trigger
 (▼) starts the regular sequence, and each rank shows its sampling time (light) and its

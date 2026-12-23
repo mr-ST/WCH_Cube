@@ -313,6 +313,21 @@ test('master/slave and encoder parameters generate their SDK calls, trigger inpu
     'the encoder owns SMS, so the slave-mode rows step aside');
 });
 
+test('CH32H417 timer ARR zero stops the counter but still allows solving a new frequency', () => {
+  const e = fresh('CH32H417');
+  for (const pid of ['TIM1', 'TIM2', 'TIM6', 'TIM9']) {
+    e.timerEnable(pid);
+    e.setParam(pid, 'period', 0);
+    const f = e.timerFrequency(pid);
+    assert.equal(f.clockMhz, 25);
+    assert.equal(f.hz, null);
+    assert.equal(f.updateHzExact, null);
+    assert.match(f.clockNote, /ARR = 0 stops/);
+    assert.equal(e.timerApplyFrequency(pid, 1000).hz, 1000);
+    assert.equal(e.timerFrequency(pid).hz, 1000);
+  }
+});
+
 test('CH32H417 Compare pulse uses the same CMS direction for ITR, ADC and waveforms', () => {
   const e = fresh('CH32H417');
   e.timerEnable('TIM3');
