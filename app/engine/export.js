@@ -1115,6 +1115,9 @@ function mainC(t) {
   L.push(`       ${r ? r.SYSCLK : '?'} MHz project may boot at the board's rate and change here - which is why`);
   L.push(`       ${clockUpdate}() is called again below, before anything reads the clock. */`);
   L.push('    WCHCube_Init();');
+  if (cfg().rcc?.startup && M.clock) {
+    L.push('    if (WCHCube_RCC_Error) return 1;   /* inspect the failed stage in the debugger */');
+  }
   L.push(`    ${clockUpdate}();`);
   if (cfg().rcc?.startup) L.push('    Delay_Init();   /* recalibrate for the generated HCLK */');
   L.push('');
@@ -1206,6 +1209,10 @@ function readmeMd(t, clockIni) {
   L.push(`\`${cfg().clock_update_fn || 'SystemCoreClockUpdate'}()\` afterwards so \`Delay_Ms()\` and anything else reading`);
   L.push(`\`SystemCoreClock\` stay honest${r ? `. This project asks for ${r.SYSCLK} MHz from ${S.clock.sys}` : ''}.`);
   L.push('With a console configured, the banner prints both clock values.');
+  if (cfg().rcc?.startup && M.clock) {
+    L.push('If generated RCC startup times out, initialization stops before GPIO and peripherals.',
+      'Inspect `WCHCube_RCC_Error` in the debugger for the failed stage. This does not cover the SDK `SystemInit()` before `main()`.');
+  }
   L.push('');
   if (clockIni) {
     L.push(`PlatformIO reads the configured HSE in Hz from \`${clockIni}\` and passes`,

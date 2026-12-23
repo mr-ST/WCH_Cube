@@ -870,6 +870,12 @@ test('main.c prints both clocks, because a configuration that did not take is in
   assert.match(c, /WCHCube_RCC_Init\(\) then applies the tree this project asked for and wins/);
 });
 
+test('CH32H417 main.c stops on an RCC timeout before using the configured clock', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  const c = e.projectFiles().find(f => f.path === 'src/main.c').text;
+  assert.match(c, /WCHCube_Init\(\);\s*if \(WCHCube_RCC_Error\) return 1;[^\n]*\n\s*SystemAndCoreClockUpdate\(\);\s*Delay_Init\(\);/);
+});
+
 test('main.c has USER CODE sections, so regenerating it is not a reset', () => {
   const e = fresh('CH32V006', 'TSSOP20');
   e.setProject({ name: 'Keep', variant: 'CH32V006F8P7' });

@@ -638,6 +638,7 @@ export function cHeader() {
     `#include "${cfg().header || 'debug.h'}"`,
     '',
     'void WCHCube_RCC_Init(void);    /* clock tree: SYSCLK source, PLL, prescalers */',
+    ...(cfg().rcc?.startup && M.clock ? ['extern const char *volatile WCHCube_RCC_Error;  /* Failed stage, or NULL before init and after success */'] : []),
     'void WCHCube_GPIO_Init(void);   /* port clocks, AFIO remap, every configured pin */',
     'void WCHCube_Periph_Init(void); /* peripheral clocks and *_InitTypeDef blocks */',
     'void WCHCube_DMA_Init(void);    /* DMA_InitTypeDef per configured request */',
@@ -1046,15 +1047,18 @@ function rccStartupLines(spec, words, r) {
 
   const head = words[0], sw = cfg().rcc.sw;
   const swMask = ((1 << sw.bits) - 1) << sw.lsb;
-  const swStatus = value => `    while ((${head.register} & ${spec.status_mask}) != ${hex(value << spec.status_lsb)}) {}`;
-  const wait = (ready, on) => `    while ((RCC->CTLR & ${ready}) ${on ? '==' : '!='} 0U) {}`;
+  const poll = (reg, mask, value, stage) =>
+    `    if (!rccWait(${reg}, ${mask}, ${value}, "${stage}")) return;`;
+  const swStatus = (value, stage) => poll(`&${head.register}`, spec.status_mask, hex(value << spec.status_lsb), stage);
+  const wait = (ready, on) => poll('&RCC->CTLR', ready, on ? ready : '0U', `${ready} ${on ? 'set' : 'clear'}`);
   const clocks = Object.values(spec.plls);
   const L = [
+    '    WCHCube_RCC_Error = 0;',
     '    /* Switch to HSI before changing PLLs that the SDK may have started. */',
     '    RCC->CTLR |= RCC_HSION;',
     wait('RCC_HSIRDY', true),
     `    ${head.register} &= ~${hex(swMask)};`,
-    swStatus(0),
+    swStatus(0, 'switch to HSI'),
     `    ${spec.gate_register} &= ~${spec.gate_mask};`,
     `    RCC->CTLR &= ~(${clocks.map(p => p.enable).join(' | ')});`,
     ...clocks.map(p => wait(p.ready, false)),
@@ -1064,7 +1068,7 @@ function rccStartupLines(spec, words, r) {
     L.push('    /* Performance: internal VDDK only, ambient <= 70 C, adequate cooling. */',
       `    volatile uint32_t *const sysCfg = (volatile uint32_t *)${register};`,
       `    *sysCfg = (*sysCfg & ~${hex(mask)}) | ${hex(value)};`,
-      `    while ((*sysCfg & ${hex(mask)}) != ${hex(value)}) {}`);
+      poll('sysCfg', hex(mask), hex(value), 'VDDK readback'));
   }
   if (usesHse || (hse && hseChoice !== hse.neutral)) {
     const mode = bypass ? 'RCC_HSEBYP' : '0U';
@@ -1081,13 +1085,26 @@ function rccStartupLines(spec, words, r) {
   if (r.HCLK > spec.flash_div1_max_mhz) {
     L.push(`    FLASH->ACTLR = (FLASH->ACTLR & ~0x3U) | FLASH_ACTLR_LATENCY_HCLK_DIV2;`);
   }
-  L.push(...rccWordLines(head), swStatus((head.value & swMask) >>> sw.lsb));
+  L.push(...rccWordLines(head), swStatus((head.value & swMask) >>> sw.lsb, 'switch to configured SYSCLK'));
   return L;
 }
 
 function rccSection() {
   const L = [];
   L.push(banner('Clock tree'));
+  if (cfg().rcc?.startup && M.clock) {
+    L.push('const char *volatile WCHCube_RCC_Error;',
+      '',
+      'static int rccWait(const volatile uint32_t *reg, uint32_t mask, uint32_t expected, const char *stage)',
+      '{',
+      '    /* Bounded polls: no timebase is reliable while switching clocks. */',
+      '    for (uint32_t polls = 0; polls < 1000000U; ++polls) {',
+      '        if ((*reg & mask) == expected) return 1;',
+      '    }',
+      '    WCHCube_RCC_Error = stage;',
+      '    return 0;',
+      '}', '');
+  }
   L.push('void WCHCube_RCC_Init(void)');
   L.push('{');
   if (!M.clock) {
@@ -1202,6 +1219,7 @@ export function cSource() {
   // channel points at a peripheral register; NVIC last so nothing can fire into a
   // half-configured peripheral.
   L.push('    WCHCube_RCC_Init();');
+  if (cfg().rcc?.startup && M.clock) L.push('    if (WCHCube_RCC_Error) return;');
   L.push('    WCHCube_GPIO_Init();');
   L.push('    WCHCube_Periph_Init();');
   L.push('    WCHCube_DMA_Init();');

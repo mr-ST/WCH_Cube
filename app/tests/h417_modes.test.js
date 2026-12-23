@@ -130,6 +130,19 @@ test('H417 performance startup requires board confirmation and configures VDDK o
   assert.match(initBody(e, 'RCC'), /#error .*Confirm/);
 });
 
+test('H417 RCC timeout reports the failed stage and stops peripheral initialization', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setClock({ sys: 'HSE', performance: true, performanceConfirmed: true });
+  const rcc = initBody(e, 'RCC');
+  assert.doesNotMatch(rcc, /\bwhile\b/);
+  assert.match(rcc, /if \(!rccWait\(&RCC->CTLR, RCC_HSERDY, RCC_HSERDY, "RCC_HSERDY set"\)\) return;/);
+  assert.match(rcc, /if \(!rccWait\(sysCfg, [^;\n]+, "VDDK readback"\)\) return;/);
+  const source = e.cSource();
+  assert.match(source, /for \(uint32_t polls = 0; polls < [1-9]\d*U; \+\+polls\)[\s\S]*WCHCube_RCC_Error = stage;\s*return 0;/);
+  assert.match(source, /WCHCube_RCC_Init\(\);\s*if \(WCHCube_RCC_Error\) return;\s*WCHCube_GPIO_Init\(\);/);
+  assert.match(e.cHeader(), /extern const char \*volatile WCHCube_RCC_Error/);
+});
+
 test('H417 Normal and Performance startup share the 150 MHz Flash read ceiling', () => {
   const e = fresh('CH32H417', 'QFN128');
   for (const performance of [false, true]) {
@@ -175,7 +188,7 @@ test('H417 MCO drives PB0 AF0, starts the selected source and preserves ADC sele
     assert.equal(word.value >>> 31, 1);
     assert.equal(word.value >>> 23 & 1, choice === 'UTMI clock' ? 1 : 0);
     assert.ok(c.includes(`| 0x${word.value.toString(16).toUpperCase()}U;`), choice);
-    if (ready[index]) assert.ok(c.includes(`& RCC_${ready[index]}) == 0U`), choice);
+    if (ready[index]) assert.ok(c.includes(`rccWait(&RCC->CTLR, RCC_${ready[index]}, RCC_${ready[index]},`), choice);
     const gpio = initBody(e, 'GPIO');
     assert.ok(gpio.includes('GPIO_PinAFConfig(GPIOB, GPIO_PinSource0, GPIO_AF0);'));
     assert.ok(gpio.includes('GPIO_Mode_AF_PP') && gpio.includes('GPIO_Speed_Very_High'));
