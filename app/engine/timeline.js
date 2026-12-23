@@ -14,7 +14,7 @@ import {
   paramValue, paramDefs, paramApplies, activeInstances, channelParamBlocks, channelParamDefs,
   channelParamValue, channelParamRegisterValue, setParam, setChannelParam, adcPair,
 } from './params.js';
-import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming } from './clock.js';
+import { timerFrequency, timerDuty, timerBits, periphClockMhz, timerApplyFrequency, adcTiming, timerCompareOffsets, timerEventRate } from './clock.js';
 import { batch } from './history.js';
 import { dmaRequests, dmaParamValue, dmaControllerOn, nvicVectors, adcVector, dmaVector, timerVectorFor } from './resources.js';
 
@@ -111,19 +111,17 @@ export const timerMoeWarnings = () => Object.keys(M.peripherals)
 export function timerLinks(byId = {}) {
   const info = m => (m in byId ? byId[m] : (byId[m] = isTimer(m) && M.peripherals[m] && isEnabled(m) ? timerInfo(m) : null));
   // Why a master's event never arrives: the master is off, its TRGO is Reset, TRGO is an
-  // OCxREF that never toggles, or a CCn whose channel is unset or whose pulse is past ARR.
+  // OCxREF that never toggles, or a CCn whose pulse is past ARR.
   const why = (m, ev) => {
     const t = info(m);
     if (!t) return `${m} is not enabled`;
-    const oc = ev === 'TRGO' ? /^OC(\d)REF$/.exec(t.trgo || '') : /^CC(\d)$/.exec(ev);
+    const oc = /^CC(\d)$/.exec(ev);
     if (ev === 'TRGO' && (!t.trgo || t.trgo === 'Reset')) return `${m} TRGO is Reset, so it sends nothing`;
+    if (ev === 'TRGO' && /^OC\dREF$/.test(t.trgo || ''))
+      return timerEventRate(m, ev, t.f).why;
     if (!oc) return '';
     const n = Number(oc[1]), c = t.channels.find(x => x.n === n);
-    const what = ev === 'TRGO' ? `TRGO is OC${n}REF` : `CC${n}`;
-    if (!c) return `${m} ${what} but CH${n} is not configured, so it never ${ev === 'TRGO' ? 'toggles' : 'fires'}`;
-    if (/input/i.test(c.choice)) return ev === 'TRGO' ? `${m} TRGO is OC${n}REF but CH${n} is an input, so it never toggles` : '';
-    if (ev === 'TRGO' && c.duty !== null && (c.duty <= 0 || c.duty >= 100)) return `${m} TRGO is OC${n}REF at ${c.duty}% duty, so it never toggles`;
-    if (ev !== 'TRGO' && t.f.period !== undefined && c.pulse > t.f.period) return `${m} CH${n} pulse ${c.pulse} is above ARR ${t.f.period}, so CC${n} never matches`;
+    if (c && !/input/i.test(c.choice) && c.pulse > t.f.period) return `${m} CH${n} pulse ${c.pulse} is above ARR ${t.f.period}, so CC${n} never matches`;
     return '';
   };
   // "TIM3 → TIM2 → TIM3" when following masters back from `p` comes round to `p`.
@@ -164,8 +162,7 @@ export function timerLinks(byId = {}) {
 /**
  * The timer event that starts an ADC's regular sequence and how often it fires, or null
  * when no applicable trigger option names a timer (software, EXTI pin). `hz` is null,
- * with `why`, when the timer is off or its TRGO is not a periodic event. A CCx match
- * fires twice per period in a centre-aligned mode (once counting up, once down).
+ * with `why`, when the timer is off or the event does not have a predictable rate.
  */
 export function adcTrigger(pid) {
   for (const d of paramDefs(pid)) {
@@ -181,15 +178,10 @@ export function adcTrigger(pid) {
 function timerTriggerRate(label) {
   const m = TRIG_RE.exec(label);
   if (!m) return null;
-  const [, timer, event] = m, out = { label, timer, event, hz: null, why: '' };
-  const f = M.peripherals[timer] && isEnabled(timer) ? timerFrequency(timer) : null;
-  if (!f || !f.hzExact) { out.why = f ? `${timer} has no known rate` : `${timer} is not enabled`; return out; }
-  const cc = f.hzExact * (f.mode === 'center' ? 2 : 1);
-  const trgo = event === 'TRGO' ? liveParam(timer, 'trgo') : null;
-  out.hz = event !== 'TRGO' ? cc : trgo === 'Update' ? f.updateHzExact
-    : /REF$/.test(trgo || '') ? f.hzExact : /^Compare/.test(trgo || '') ? cc : null;
-  if (!out.hz) out.why = `${timer} TRGO is ${trgo || 'not set'}, which is not a periodic event`;
-  return out;
+  const [, timer, event] = m;
+  const rate = M.peripherals[timer] && isEnabled(timer) ? timerEventRate(timer, event, timerFrequency(timer))
+    : { hz: null, why: `${timer} is not enabled` };
+  return { label, timer, event, ...rate };
 }
 
 // ---- writers for the Waveforms tab: each is one undo step ----
@@ -420,13 +412,8 @@ export function timerTimeline(W) {
     // TRGO: what a slave, ADC or DAC sees. Update and Compare pulse are one-tick pulses.
     const tick = 1 / (f.clockMhz * 1e6);
     const pulses = ts => ({ edges: ts, high: ts.map(x => [x, x + tick]) });
-    // CCn events: when the counter meets CCRn (twice a period centre-aligned); none past ARR
-    r.ccAt = n => {
-      const A = f.period, c = Number(channelParamValue(pid, n, 'pulse') || 0);
-      if (c > A) return [];
-      const offs = f.mode === 'center' ? [c / (2 * A), 1 - c / (2 * A)] : [f.mode === 'down' ? (A - c) / (A + 1) : c / (A + 1)];
-      return offs.flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
-    };
+    r.ccAt = n => (timerCompareOffsets(pid, n, f) || [])
+      .flatMap(o => playEvents(r.segs, T, o * T)).sort((a, b) => a - b);
     // CNT at time x: the local time of the segment that holds x, frozen after it (Gated, stopped)
     r.cntAt = x => {
       let tau = 0;
@@ -440,7 +427,7 @@ export function timerTimeline(W) {
     else if (trgo === 'Compare pulse') r.trgo = pulses(r.ccAt(1));
     else if (/^OC(\d)REF$/.test(trgo)) {
       const ref = refs[trgo[2]] || [];
-      r.trgo = { edges: ref.map(i => i[0]), high: ref };
+      r.trgo = { edges: timerEventRate(pid, 'TRGO', f).hz ? ref.map(i => i[0]) : [], high: ref };
     }
     return (sim[pid] = r);
   };
