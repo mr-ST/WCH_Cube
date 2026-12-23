@@ -29,6 +29,7 @@ const byPeripheral = (a, b) => synRank(a) - synRank(b) || periphOrder(a, b);
 // keydown handler below walks it instead of re-deriving the same filter twice.
 const TREE = { sort: 'cat', filter: 'all', focus: null, rows: [] };
 const isEnabledPeriph = pid => pid === 'GPIO' ? Object.keys(S.manual).length > 0
+  : pid === 'EXTI' && M.codegen?.exti ? extiRoutes().length > 0
   // NVIC has no on/off of its own: it is "enabled" while something that owns a vector is.
   : pid === 'NVIC' ? ((M.nvic || {}).vectors || []).some(v => v.peripheral && isEnabledPeriph(v.peripheral))
     : (typeof isEnabled === 'function' ? isEnabled(pid) : !!(E.status[pid] && E.status[pid] !== 'na'));
@@ -44,7 +45,7 @@ function periphHasSignal(pid, q) {
 }
 function activePeriph(pid) {
   return pid !== 'NVIC' && isEnabledPeriph(pid) &&
-    (pid === 'GPIO' || M.peripherals[pid]?.category !== 'System Core' || peripheralModified(pid));
+    (pid === 'GPIO' || pid === 'EXTI' || M.peripherals[pid]?.category !== 'System Core' || peripheralModified(pid));
 }
 
 function quickSetting(pid) {

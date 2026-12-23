@@ -23,7 +23,7 @@ import {
   signalPins, signalPinOptions, isAfMuxed, signalGroupOf, defaultNvicGroup,
 } from './model.js';
 import { record, batch } from './history.js';
-import { resourceState, dmaRequests, dmaControllerFor, nvicVectors } from './resources.js';
+import { resourceState, dmaRequests, dmaControllerFor, nvicVectors, extiRoutes } from './resources.js';
 import { adcPair, paramDefaults, paramDefs, paramApplies, paramValue, channelParamValue, setParam, setChannelParam,
   channelParamBlocks, paramInstances } from './params.js';
 import { clockCalc, ethernetClockIssue, hseFeedsSysclk, ltdcOutputIssue, pllList, rtcClockIssue, sysclkEntry, tapSources } from './clock.js';
@@ -168,7 +168,8 @@ export function compute() {
 
   const status = {}, issueCount = {};
   for (const pid of Object.keys(M.peripherals)) {
-    status[pid] = !isAvailable(pid) ? 'na' : issues[pid] ? 'warn' : isEnabled(pid) ? 'ok' : '';
+    const enabled = pid === 'EXTI' && M.codegen?.exti ? extiRoutes().length > 0 : isEnabled(pid);
+    status[pid] = !isAvailable(pid) ? 'na' : issues[pid] ? 'warn' : enabled ? 'ok' : '';
     issueCount[pid] = (issues[pid] || []).length;
   }
 

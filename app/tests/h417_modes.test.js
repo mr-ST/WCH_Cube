@@ -324,12 +324,26 @@ test('H417 shares each EXTI line across ports and separates the two vector group
   assert.deepEqual(groups(), ['EXTI7_0']);
   e.assignSignal('PB7', { gpio: 'GPIO_EXTI' });
   e.assignSignal('PA8', { gpio: 'GPIO_EXTI' });
-  assert.deepEqual(groups(), ['EXTI15_8', 'EXTI7_0']);
+  assert.deepEqual(groups(), ['EXTI15_8']);
   assert.ok(e.E.resourceIssues.some(i => i.kind === 'exti' && i.line === 'EXTI7'));
+  assert.deepEqual(e.extiVectorsNeeded().map(r => r.vector.name), ['EXTI15_8']);
+  assert.ok(!e.E.resourceIssues.some(i => i.kind === 'nvic' && i.text.includes('EXTI7_0')));
   e.resetPin('PA7');
   e.resetPin('PB7');
   assert.deepEqual(groups(), ['EXTI15_8']);
   assert.ok(!e.E.resourceIssues.some(i => i.kind === 'exti'));
+});
+
+test('H417 EXTI status follows routed pins, not the default edge setting', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.setSetting('EXTI', 'EXTI trigger edge', 'Both edges');
+  e.compute();
+  assert.equal(e.E.status.EXTI, '');
+  e.setSetting('EXTI', 'EXTI trigger edge', 'Rising edge');
+  e.assignSignal('PB0', { gpio: 'GPIO_EXTI' });
+  e.setNvicVector('EXTI7_0', { enabled: true });
+  e.compute();
+  assert.equal(e.E.status.EXTI, 'ok');
 });
 
 test('H417 project round trip keeps EXTI inputs, trigger and both interrupt groups', () => {
