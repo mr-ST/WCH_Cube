@@ -750,7 +750,14 @@
   .clegend em{display:inline-block;width:12px;height:12px;border:1px solid var(--bad);background:var(--bad-bg);vertical-align:-2px;margin-right:5px}
   /* max-width was a flat 1100px, which is wider than the window at 125 % zoom (1024 CSS
      px) — the sentence ran off the right edge. It wraps to the panel now, never past it. */
-  .cnote{color:var(--muted);font-size:12px;max-width:min(1100px,100%);align-self:stretch}
+  .cnote{align-self:stretch;border:1px solid var(--line);border-radius:4px;background:var(--panel);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+  .cnote summary{cursor:pointer;padding:7px 12px;font-weight:600;color:var(--ink-strong)}
+  .cnote summary:hover{background:var(--blue-pale)}
+  .cnote p{max-width:85ch;margin:0 12px 12px}
+  .cnote dl{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:4px 12px 12px}
+  .cnote dt{font-weight:600}
+  .cnote dd{margin:0;display:flex;flex-wrap:wrap;gap:4px}
+  .cnote dd span{padding:0 6px;border-radius:3px;background:var(--tab-off)}
   .clock .issues{color:var(--bad);font-weight:500;max-width:100%}
   /* The tree is sized to the panel by renderClock(); if a window is narrower than the
      floor it can shrink to, this scrolls rather than painting past the edge. */

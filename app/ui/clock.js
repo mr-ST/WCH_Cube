@@ -7,7 +7,9 @@ function renderClock() {
   if (!M.clock) { el.innerHTML = '<div class="empty">This MCU file has no clock section.</div>'; return; }
   const r = clockCalc();
   const g = clockGraph(M.clock, S.clock, r);
+  const openRefs = [...el.querySelectorAll('.cnote[open]')].map(d => d.id);
   el.innerHTML = clockHtml(M.clock, r, g.nodes);
+  for (const ref of el.querySelectorAll('.cnote')) ref.open = openRefs.includes(ref.id);
   clockSyncControls(el, S.clock);
   // Only the GEOMETRY can be deferred. Interaction is bound once, by delegation, below
   // renderClock() — a handler bound after this early return left every control on the
@@ -396,9 +398,17 @@ function clockHtml(c, r, nodes) {
       + [...fixes].map(([label, [n, two]]) => `<button type="button" class="pfix" data-ckfix="${attr(n)}"${two ? ' data-two' : ''}>${esc(label)}</button>`).join('')
       + `</div>`;
   }
-  if (c.notes) h += `<div class="cnote">${esc(c.notes)}</div>`;
-  if (c.buses) h += `<div class="cnote">Bus assignment \u2014 ` + Object.entries(c.buses)
-    .map(([b, l]) => `<b>${esc(b)}</b>: ${esc(l.join(', '))}`).join(' &nbsp;\u00b7&nbsp; ') + `</div>`;
+  const buses = Object.entries(c.buses || {});
+  if (buses.length) {
+    h += `<details class="cnote" id="ck-buses"><summary>Bus assignments (${buses.length})</summary><dl>`
+      + buses.map(([bus, names]) => `<dt>${esc(bus)}</dt><dd>${names.map(name => `<span>${esc(name)}</span>`).join(' ')}</dd>`).join('')
+      + `</dl></details>`;
+  }
+  if (c.notes?.trim()) {
+    h += `<details class="cnote" id="ck-notes"><summary>Clock model and limitations</summary>`
+      + c.notes.trim().split(/\n+/).map(line => `<p>${esc(line)}</p>`).join('')
+      + `</details>`;
+  }
   h += '<svg id="ck-srcarrow" aria-hidden="true"></svg>';
   return h;
 }
