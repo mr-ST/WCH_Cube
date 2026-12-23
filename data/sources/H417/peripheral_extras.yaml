@@ -4416,7 +4416,7 @@ extras:
 
   EXTI:
     yaml: |
-      notes: Assign GPIO_EXTI on the pinout. The trigger applies to all assigned lines.
+      notes: Assign GPIO_EXTI on the pinout. This is the default trigger; override it for each input in GPIO Settings.
         Enable the corresponding interrupt groups in NVIC.
 
   USART4: { yaml: *usart_params }

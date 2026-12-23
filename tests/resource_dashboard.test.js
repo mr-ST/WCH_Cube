@@ -46,6 +46,23 @@ test('EXTI stays visible at the default edge and NVIC points to GPIO for unroute
   } finally { a.close(); }
 });
 
+test('GPIO exposes an EXTI edge control only on interrupt inputs', () => {
+  const a = boot();
+  try {
+    a.loadMcu('CH32H417');
+    a.ev(`assignSignal('PB0', { gpio: 'GPIO_EXTI' });
+      assignSignal('PA8', { gpio: 'GPIO_Input' }); selectPeripheral('GPIO')`);
+    const edge = a.document.querySelector('#cbody select[data-k="exti_edge"][data-pin="PB0"]');
+    assert.ok(edge);
+    assert.notOk(a.document.querySelector('#cbody select[data-k="exti_edge"][data-pin="PA8"]'));
+    assert.equal(edge.options[0].textContent, 'Default (Rising edge)');
+    edge.value = 'Both edges';
+    edge.dispatchEvent(new edge.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    assert.equal(a.S.gpio.PB0.exti_edge, 'Both edges');
+    assert.equal(a.S.periph.EXTI.settings['EXTI trigger edge'], 'Rising edge');
+  } finally { a.close(); }
+});
+
 test('masked words compare consecutive edits while hidden, not tab visits or different projects', () => {
   const a = boot();
   try {

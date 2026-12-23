@@ -358,6 +358,8 @@
   table.gpio.fixedspeed{min-width:686px}
   table.gpio.nospeed{min-width:606px}
   table.gpio.nospeed th:nth-child(5),table.gpio.nospeed td:nth-child(5){width:110px}
+  table.gpio.has-exti{min-width:874px}
+  table.gpio.has-exti th:last-child,table.gpio.has-exti td:last-child{width:180px}
   td.fixedval{color:var(--text);white-space:nowrap}
   /* Parameter Settings: CubeMX puts a grey band per group and one editor per row */
   table.params{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}

@@ -370,6 +370,8 @@
   table.gpio.fixedspeed{min-width:686px}
   table.gpio.nospeed{min-width:606px}
   table.gpio.nospeed th:nth-child(5),table.gpio.nospeed td:nth-child(5){width:110px}
+  table.gpio.has-exti{min-width:874px}
+  table.gpio.has-exti th:last-child,table.gpio.has-exti td:last-child{width:180px}
   td.fixedval{color:var(--text);white-space:nowrap}
   /* Parameter Settings: CubeMX puts a grey band per group and one editor per row */
   table.params{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
@@ -7062,7 +7064,7 @@ peripherals:
           - { name: "Falling edge" }
           - { name: "Both edges" }
     pins: { none: true, source: "CH32H417DS0.md Table 2-1-1 and Tables 2-2-x: no pin row carries a function of this peripheral (checked by tools/coverage.py)" }
-    notes: Assign GPIO_EXTI on the pinout. The trigger applies to all assigned lines.
+    notes: Assign GPIO_EXTI on the pinout. This is the default trigger; override it for each input in GPIO Settings.
       Enable the corresponding interrupt groups in NVIC.
   FLASH:
     category: System Core
@@ -44439,6 +44441,8 @@ function routedExtiLines() {
 }
 
 const extiRoutes = () => M.codegen?.exti ? routedExtiLines() : [];
+const extiEdgeChoices = () => Object.keys(M.codegen?.exti?.triggers || {});
+const extiDefaultEdge = () => S.periph.EXTI?.settings[M.codegen?.exti?.setting];
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
 const requestOwner = name => M.codegen?.dma_request_owners?.[name]?.peripheral ||
@@ -47293,6 +47297,17 @@ function setSignalPin(pid, signal, pin) {
 // One cell of the GPIO settings table (mode, pull, speed, label).
 function setGpioField(pin, key, value) {
   requirePin(pin, 'configure');
+  if (key === 'exti_edge') {
+    const choices = extiEdgeChoices();
+    if (!choices.length || S.manual[pin] !== 'GPIO_EXTI' || !extiLineOf(pin))
+      throw new Error(`${pin} is not a configurable GPIO_EXTI input`);
+    if (value !== '' && !choices.includes(value))
+      throw new Error(`Unknown EXTI edge "${value}"; choose ${choices.join(', ')}`);
+    record(`${pinLabel(pin)} EXTI edge`);
+    if (value === '') delete S.gpio[pin]?.exti_edge;
+    else (S.gpio[pin] ||= {}).exti_edge = value;
+    return;
+  }
   // Round-3 P0b: S must never carry an output speed the part cannot express.
   // `gpio.speeds` in the MCU file says what the part HAS. A part with exactly one
   // speed has no choice to make, so whatever arrives is stored as that one name -
@@ -47866,6 +47881,12 @@ function applyDocument(obj, legacyDma, dropped) {
   }
   S.manual = deepClone(obj.gpio_manual || {});
   S.gpio = deepClone(obj.gpio_settings || {});
+  const edges = extiEdgeChoices();
+  for (const [pin, g] of Object.entries(S.gpio)) {
+    if (g?.exti_edge === undefined || edges.includes(g.exti_edge)) continue;
+    dropped.push(`${pin}: EXTI edge "${g.exti_edge}" is not supported; removed the override.`);
+    delete g.exti_edge;
+  }
   const adcFixes = normaliseAdcModes();
   dropped.push(...adcFixes);
   dropped.push(...normaliseGpioSpeeds());
@@ -48816,17 +48837,23 @@ function gpioSection() {
 
   if (routes.length) {
     const spec = cfg().exti;
-    const trigger = spec.triggers[S.periph.EXTI.settings[spec.setting]];
-    if (!trigger) throw new Error(`Missing EXTI trigger for ${spec.setting}`);
+    const groups = new Map(), defaultEdge = extiDefaultEdge();
     for (const { pin, bit } of routes) {
       L.push(`    ${spec.route}(GPIO_PortSourceGPIO${pin[1]}, GPIO_PinSource${bit});`);
+      const edge = S.gpio[pin]?.exti_edge ?? defaultEdge;
+      if (!Object.hasOwn(spec.triggers, edge)) throw new Error(`Missing EXTI trigger for ${pin}: ${edge}`);
+      const trigger = spec.triggers[edge];
+      if (!groups.has(trigger)) groups.set(trigger, []);
+      groups.get(trigger).push(`EXTI_Line${bit}`);
     }
-    L.push('    EXTI_InitTypeDef exti = {0};',
-      `    exti.EXTI_Line = ${routes.map(r => `EXTI_Line${r.bit}`).join(' | ')};`,
-      '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
-      `    exti.EXTI_Trigger = ${trigger};`,
-      '    exti.EXTI_LineCmd = ENABLE;',
-      `    ${spec.init}(&exti);`, '');
+    L.push('    EXTI_InitTypeDef exti = {0};');
+    for (const [trigger, lines] of groups) {
+      L.push(`    exti.EXTI_Line = ${lines.join(' | ')};`,
+        '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
+        `    exti.EXTI_Trigger = ${trigger};`,
+        '    exti.EXTI_LineCmd = ENABLE;',
+        `    ${spec.init}(&exti);`, '');
+    }
   }
   if (left.length) L.push(...skipNote(left));
 
@@ -57173,6 +57200,12 @@ document.getElementById('cbody').addEventListener('change', e => {
  */
 function gpioTable(pinsList) {
   const speeds = typeof gpioSpeeds === 'function' ? gpioSpeeds() : [];
+  const edges = extiEdgeChoices(), defaultEdge = extiDefaultEdge();
+  const edgePins = new Map();
+  if (edges.length) for (const pin of pinsList) {
+    const via = E.pins[pin]?.claims.find(c => c.rawSig === 'GPIO_EXTI')?.via;
+    if (via && extiLineOf(via)) edgePins.set(pin, via);
+  }
   const speedIsChoice = typeof gpioSpeedIsChoice === 'function' ? gpioSpeedIsChoice() : speeds.length > 1;
   const speedOf = (g, claims) => (typeof gpioSpeedFor === 'function' ? gpioSpeedFor(g.speed, claims) : g.speed) || (speeds[0] || {}).name || '';
   const rows = pinsList.slice().sort(pinSort).map(pin => {
@@ -57238,16 +57271,21 @@ function gpioTable(pinsList) {
     const speedCell = !speeds.length ? ''
       : (speedIsChoice || untouched) ? cell('speed', speedOf(g, i.claims))
         : `<td class="fixedval" title="${attr(`${M.mcu.name} has one output speed${speeds[0].macro ? ` (${speeds[0].macro})` : ''}, so there is nothing to choose`)}">${esc(speedOf(g))}</td>`;
+    const extiPin = edgePins.get(pin), edge = extiPin ? S.gpio[extiPin]?.exti_edge : null;
+    const edgeCell = !edgePins.size ? '' : !extiPin ? '<td>—</td>'
+      : `<td><select data-pin="${attr(extiPin)}" data-k="exti_edge" aria-label="${attr(`${pinLabel(extiPin)} EXTI edge`)}">`
+        + `<option value="">Default (${esc(defaultEdge)})</option>`
+        + edges.map(o => `<option${o === edge ? ' selected' : ''}>${esc(o)}</option>`).join('') + '</select></td>';
     return `<tr><td>${pinLabel(pin)} <span style="color:var(--muted)">(${num})</span></td><td${i.state === 'conflict' ? ' style="color:var(--bad)"' : ''}>${i.label}</td>
       ${cell('mode', g.mode || defMode)}${pullCell}${speedCell}
-      <td><input data-pin="${pin}" data-k="label" value="${(g.label || '').replace(/"/g, '&quot;')}" placeholder="—" maxlength="32"></td></tr>`;
+      <td><input data-pin="${pin}" data-k="label" value="${(g.label || '').replace(/"/g, '&quot;')}" placeholder="—" maxlength="32"></td>${edgeCell}</tr>`;
   }).join('');
   if (!rows) return '<div class="empty">No pins configured yet.</div>';
   const speedHead = !speeds.length ? ''
     : speedIsChoice ? '<th>Maximum output speed</th>'
       : `<th title="${attr('This part has one output speed, so the table states it rather than offering a choice')}">Maximum output speed</th>`;
-  return `<table class="gpio${speeds.length ? '' : ' nospeed'}${speedIsChoice ? '' : ' fixedspeed'}">`
-    + `<thead><tr><th>Pin Name</th><th>Signal on Pin</th><th>GPIO mode</th><th>GPIO Pull-up/Pull-down</th>${speedHead}<th>User Label</th></tr></thead>`
+  return `<table class="gpio${speeds.length ? '' : ' nospeed'}${speedIsChoice ? '' : ' fixedspeed'}${edgePins.size ? ' has-exti' : ''}">`
+    + `<thead><tr><th>Pin Name</th><th>Signal on Pin</th><th>GPIO mode</th><th>GPIO Pull-up/Pull-down</th>${speedHead}<th>User Label</th>${edgePins.size ? '<th>EXTI edge</th>' : ''}</tr></thead>`
     + `<tbody>${rows}</tbody></table>`;
 }
 document.getElementById('cbody').addEventListener('change', e => {

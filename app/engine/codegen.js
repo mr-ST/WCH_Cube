@@ -41,7 +41,7 @@ import {
 } from './params.js';
 import {
   dmaRequests, dmaParamDefs, dmaParamValue, dmaConflicts, nvicState, nvicStartupMismatch, intsyscrHex,
-  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, generatedIrqHandlers, extiRoutes, dfsdmFilters,
+  dmaControllers, dmaControllerFor, dmaControllerOn, dmaOwnerOn, dmaEnableRule, generatedIrqHandlers, extiRoutes, extiDefaultEdge, dfsdmFilters,
 } from './resources.js';
 import { E, compute, hseSetting } from './engine.js';
 import { generatorOption, userSection } from './export.js';
@@ -775,17 +775,23 @@ function gpioSection() {
 
   if (routes.length) {
     const spec = cfg().exti;
-    const trigger = spec.triggers[S.periph.EXTI.settings[spec.setting]];
-    if (!trigger) throw new Error(`Missing EXTI trigger for ${spec.setting}`);
+    const groups = new Map(), defaultEdge = extiDefaultEdge();
     for (const { pin, bit } of routes) {
       L.push(`    ${spec.route}(GPIO_PortSourceGPIO${pin[1]}, GPIO_PinSource${bit});`);
+      const edge = S.gpio[pin]?.exti_edge ?? defaultEdge;
+      if (!Object.hasOwn(spec.triggers, edge)) throw new Error(`Missing EXTI trigger for ${pin}: ${edge}`);
+      const trigger = spec.triggers[edge];
+      if (!groups.has(trigger)) groups.set(trigger, []);
+      groups.get(trigger).push(`EXTI_Line${bit}`);
     }
-    L.push('    EXTI_InitTypeDef exti = {0};',
-      `    exti.EXTI_Line = ${routes.map(r => `EXTI_Line${r.bit}`).join(' | ')};`,
-      '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
-      `    exti.EXTI_Trigger = ${trigger};`,
-      '    exti.EXTI_LineCmd = ENABLE;',
-      `    ${spec.init}(&exti);`, '');
+    L.push('    EXTI_InitTypeDef exti = {0};');
+    for (const [trigger, lines] of groups) {
+      L.push(`    exti.EXTI_Line = ${lines.join(' | ')};`,
+        '    exti.EXTI_Mode = EXTI_Mode_Interrupt;',
+        `    exti.EXTI_Trigger = ${trigger};`,
+        '    exti.EXTI_LineCmd = ENABLE;',
+        `    ${spec.init}(&exti);`, '');
+    }
   }
   if (left.length) L.push(...skipNote(left));
 

@@ -1,4 +1,4 @@
-import { test, assert, fresh } from './_harness.js';
+import { test, assert, fresh, jsyaml } from './_harness.js';
 
 test('H417 DS 1.9 corrects AF codes without moving valid board defaults', () => {
   const e = fresh('CH32H417', 'QFN128');
@@ -300,8 +300,11 @@ test('H417 routes unique EXTI inputs after enabling AFIO and applies the selecte
   const e = fresh('CH32H417', 'QFN128');
   e.assignSignal('PA8', { gpio: 'GPIO_EXTI' });
   e.assignSignal('PB0', { gpio: 'GPIO_EXTI' });
-  for (const [edge, macro] of [['Rising edge', 'Rising'], ['Falling edge', 'Falling'], ['Both edges', 'Rising_Falling']]) {
+  const macros = { 'Rising edge': 'Rising', 'Falling edge': 'Falling', 'Both edges': 'Rising_Falling' };
+  assert.deepEqual(e.extiEdgeChoices().sort(), Object.keys(macros).sort());
+  for (const [edge, macro] of Object.entries(macros)) {
     e.setSetting('EXTI', 'EXTI trigger edge', edge);
+    assert.equal(e.extiDefaultEdge(), edge);
     const c = initBody(e, 'GPIO');
     assert.match(c, /RCC_HB2Periph_AFIO[\s\S]*GPIO_EXTILineConfig\(GPIO_PortSourceGPIOB, GPIO_PinSource0\);/);
     assert.ok(c.includes('GPIO_EXTILineConfig(GPIO_PortSourceGPIOA, GPIO_PinSource8);'));
@@ -332,6 +335,34 @@ test('H417 shares each EXTI line across ports and separates the two vector group
   e.resetPin('PB7');
   assert.deepEqual(groups(), ['EXTI15_8']);
   assert.ok(!e.E.resourceIssues.some(i => i.kind === 'exti'));
+});
+
+test('H417 EXTI edges group identical masks, keep overrides across save, and inherit on reset', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  for (const pin of ['PB0', 'PA7', 'PA8']) e.assignSignal(pin, { gpio: 'GPIO_EXTI' });
+  e.setSetting('EXTI', 'EXTI trigger edge', 'Both edges');
+  for (const pin of ['PB0', 'PA7']) e.setGpioField(pin, 'exti_edge', 'Falling edge');
+  assert.throws(() => e.setGpioField('PA8', 'exti_edge', 'Invalid'), /Unknown EXTI edge/);
+
+  const groups = () => [...initBody(e, 'GPIO').matchAll(/EXTI_Line = ([^;]+);[\s\S]*?EXTI_Trigger = ([^;]+);/g)]
+    .map(([, lines, edge]) => [lines, edge]);
+  const falling = ['EXTI_Line0 | EXTI_Line7', 'EXTI_Trigger_Falling'];
+  assert.deepEqual(groups(), [falling, ['EXTI_Line8', 'EXTI_Trigger_Rising_Falling']]);
+  const saved = e.projectSerialize();
+  e.loadMcu('CH32V003');
+  e.projectApply(saved);
+  e.setSetting('EXTI', 'EXTI trigger edge', 'Rising edge');
+  assert.deepEqual(groups(), [falling, ['EXTI_Line8', 'EXTI_Trigger_Rising']]);
+  e.setGpioField('PB0', 'exti_edge', '');
+  assert.deepEqual(groups(), [
+    ['EXTI_Line0 | EXTI_Line8', 'EXTI_Trigger_Rising'], ['EXTI_Line7', 'EXTI_Trigger_Falling'],
+  ]);
+  const invalid = jsyaml.load(e.projectSerialize());
+  invalid.gpio_settings.PA7.exti_edge = 'Invalid';
+  const imported = e.projectApply(jsyaml.dump(invalid));
+  assert.ok(imported.warnings.some(w => w.includes('PA7: EXTI edge "Invalid"')));
+  assert.equal(jsyaml.load(e.projectSerialize()).gpio_settings.PA7.exti_edge, undefined);
+  assert.deepEqual(groups(), [['EXTI_Line0 | EXTI_Line7 | EXTI_Line8', 'EXTI_Trigger_Rising']]);
 });
 
 test('H417 EXTI status follows routed pins, not the default edge setting', () => {
