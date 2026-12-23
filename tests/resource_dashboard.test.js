@@ -46,7 +46,7 @@ test('EXTI stays visible at the default edge and NVIC points to GPIO for unroute
   } finally { a.close(); }
 });
 
-test('GPIO exposes an EXTI edge control only on interrupt inputs', () => {
+test('CH32H417 exposes a default EXTI edge and overrides only for interrupt inputs', () => {
   const a = boot();
   try {
     a.loadMcu('CH32H417');
@@ -60,6 +60,13 @@ test('GPIO exposes an EXTI edge control only on interrupt inputs', () => {
     edge.dispatchEvent(new edge.ownerDocument.defaultView.Event('change', { bubbles: true }));
     assert.equal(a.S.gpio.PB0.exti_edge, 'Both edges');
     assert.equal(a.S.periph.EXTI.settings['EXTI trigger edge'], 'Rising edge');
+    a.ev(`selectPeripheral('EXTI')`);
+    const defaultEdge = a.document.querySelector('#mode select[aria-label="Default EXTI edge"]');
+    assert.ok(defaultEdge);
+    assert.equal(defaultEdge.previousElementSibling.textContent, 'Default EXTI edge');
+    defaultEdge.value = 'Falling edge';
+    defaultEdge.dispatchEvent(new defaultEdge.ownerDocument.defaultView.Event('change', { bubbles: true }));
+    assert.equal(a.S.periph.EXTI.settings['EXTI trigger edge'], 'Falling edge');
   } finally { a.close(); }
 });
 

@@ -103,7 +103,7 @@ SETTING_TYPES = {"choice", "checkboxes"}
 # the same string silently collapse into one. An unknown key is the only reliable tell.
 # `fn` + `macro` (always together): the call `fn(macro, ENABLE)` the choice needs.
 CHOICE_KEYS = {"name", "signals", "default", "fn", "macro"}
-SETTING_KEYS = {"name", "type", "choices", "notes", "group"}
+SETTING_KEYS = {"name", "label", "type", "choices", "notes", "group"}
 PIN_ENTRY_KEYS = {"type", "analog", "notes", "five_volt_tolerant", "drive"}
 # One entry of `signal_pins:` - a pin this signal may use, and the AF code that pin's
 # GPIOx_AFRy field must hold to carry it. Checked for stray keys like everything else
@@ -611,6 +611,8 @@ def check_peripherals(doc: dict, r: Report) -> None:
                 continue
             if not s.get("name"):
                 r.error(sw, "missing `name`")
+            if "label" in s and (not isinstance(s["label"], str) or not s["label"].strip()):
+                r.error(sw, "`label` must be a non-empty display string")
             stype = s.get("type", "choice")
             if stype not in SETTING_TYPES:
                 r.error(sw, f"unknown type `{stype}` (known: {', '.join(sorted(SETTING_TYPES))})")

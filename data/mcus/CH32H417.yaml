@@ -5774,6 +5774,7 @@ peripherals:
     category: System Core
     settings:
       - name: "EXTI trigger edge"
+        label: "Default EXTI edge"
         choices:
           - { name: "Rising edge" }
           - { name: "Falling edge" }

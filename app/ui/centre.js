@@ -390,11 +390,12 @@ function renderCentre() {
   let h = periphIntro(pid);
   if (E.status[pid] === 'na') h += `<div class="issue">${pid} is not available on ${S.pkg}: none of its pin mappings are bonded out on this package.</div>`;
   for (const s of P.settings || []) {
-    h += `<label>${esc(s.name)}</label>`;
+    const label = s.label || s.name;
+    h += `<label>${esc(label)}</label>`;
     if (s.type === 'checkboxes') {
       h += `<div class="checks">` + s.choices.map(c => `<label><input type="checkbox" data-s="${attr(s.name)}" data-c="${attr(c.name)}"${st.settings[s.name].has(c.name) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('') + '</div>';
     } else {
-      h += `<select data-s="${attr(s.name)}" aria-label="${attr(pid + ' ' + s.name)}">` + s.choices.map(c => `<option${st.settings[s.name] === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select>';
+      h += `<select data-s="${attr(s.name)}" aria-label="${attr(s.label || pid + ' ' + s.name)}">` + s.choices.map(c => `<option${st.settings[s.name] === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</select>';
     }
   }
   // `P.notes` is printed by periphIntro() at the top of the panel now, so it is not
