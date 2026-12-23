@@ -17370,8 +17370,7 @@ clock:
 
   prescalers:
     # RCC_CFGR2's USBFS 48M tap (RM 3.4.13): USBHS_PLL_CLK or PLLCLK, divided down to the
-    # 48 MHz USB full-speed clock. The only one of the eight RM 3.4.13 muxes this file can
-    # compute today, because it is the only secondary PLL modelled above.
+    # 48 MHz USB full-speed clock.
     USBFS:
       label: USBFS 48M
       source: [USBHS_PLL_CLK, PLLCLK]
@@ -17629,32 +17628,35 @@ clock:
     SERDES: SERDES_PLL_CLK
 
   notes: >
-    MODELLED: the four oscillators; the SYS PLL (PLLSRC's six sources, PLL_SRC_DIV /1..64,
-    the 32 PLLMUL factors, input 5..32 MHz and output 100..600 MHz per the DS); the SYSCLK
-    mux (HSI, HSE, PLLCLK and, through SYSPLL_SEL, USBHS_PLL, ETH_PLL, SERDES_PLL/2 and USBSS_PLL);
-    HPRE to the V5F core (max 400 MHz) and FPRE to HCLK (max 160 MHz), the order the SDK's
-    RCC_GetClocksFreq() uses; the ADC clock on both ADCSRC paths (max 80 MHz); bus
-    membership from the three clock-enable registers (RM 3.4.7-3.4.9); all five PLLs
-    (RM 3.3.4); and all eight RM 3.4.13 (RCC_CFGR2) peripheral clock muxes.
+    Core limits: HPRE divides SYSCLK for V5F (400 MHz maximum). FPRE then divides
+    the V5F clock for HCLK (160 MHz maximum). Performance mode (500/200 MHz) is not modelled.
 
-    NOT MODELLED: performance mode (V5F 500 MHz, HCLK 200 MHz). The HB1/HB2 buses
-    have no divider of their own and run at HCLK. GPHA's bus master timer uses HCLK;
-    LTDC has a separate pixel clock in addition to its bus clock.
+    MCO: select one of eight sources here or in RCC. Generated code configures PB0
+    (AF0) and the selected source. The UTMI output frequency is unknown; do not use
+    the USBHS PLL rate as the pin frequency (RM 3.3.5.5, RCC_CFGR0[27:24]).
 
-    USBHS_PLL: fixed 480 MHz (RM:1733, :1806-1811) from HSI, HSE, ETHCLK_20M or the SYS PLL
-    output /1../32. USBHSPLL_REFSEL[1:0] (RM 3.4.14) must match the input (RM:1808), so an
-    input that is not 25, 20, 24 or 32 MHz is shown as an error. ETH_PLL (500 MHz) needs a
-    25 MHz HSE and USBSS_PLL (125 MHz) one of its eight REFSEL frequencies; both are shown
-    as errors otherwise while they are in use. SERDES_PLL multiplies HSE (16 codes).
+    RTC: the card shows the input before the RTC prescaler, not the counter rate.
+    LSI is typically 40 kHz (25-60 kHz). For LSE or HSE/512, enable the corresponding
+    oscillator in RCC (RM RCC_BDCTLR[7:6]). Only LSE supports timing on VBAT alone.
 
-    The eight RM 3.4.13 peripheral clock muxes (RNG, I2S2, I2S3, HSADC, UHSIF, LTDC,
-    and ETH1G) are modelled including their fixed input dividers (such as SERDES_PLL/2
-    for LTDC and ETH_PLL/4 or SERDES_PLL/8 for ETH1G).
+    SYSCLK: choose HSI, HSE, PLLCLK, USBHS_PLL, ETH_PLL, SERDES_PLL/2 or USBSS_PLL.
+    The main PLL has six sources, a /1 to /64 input divider and 32 multiplier settings.
+    Its input must be 5-32 MHz and its output 100-600 MHz (DS).
 
-    MCO (RM 3.3.5.5, eight sources) is available as an RCC setting, while MCO clock
-    code generation is not yet modelled. RCC code generation writes all eight
-    peripheral muxes and both ADC paths, starting only the PLLs needed by SYSCLK and
-    enabled peripherals before switching to the requested SYSCLK.
+    USBHS_PLL: the fixed 480 MHz output requires a 20, 24, 25 or 32 MHz reference
+    from HSI, HSE, ETHCLK_20M or the divided SYS PLL output (/1 to /32).
+    REFSEL must match the input (RM 3.4.14).
+
+    Other PLLs: ETH_PLL (500 MHz) requires a 25 MHz HSE. USBSS_PLL (125 MHz)
+    requires a valid REFSEL code and a valid HSE frequency. SERDES_PLL has 16
+    multiplier settings; its reference range has not been independently verified.
+
+    Buses: HB, HB1 and HB2 run at HCLK (RM 3.4.7-3.4.9). GPHA uses HCLK for its
+    bus master timer. LTDC has a separate pixel clock.
+
+    Peripheral clocks: generated RCC code configures the eight RCC_CFGR2 muxes
+    (USBFS, RNG, I2S2, I2S3, HSADC, UHSIF, LTDC and ETH1G) and supports both ADC
+    paths (80 MHz maximum). The displayed rates include fixed input dividers (RM 3.4.13).
 
 </script>
 <script type="text/x-yaml" id="yaml-mcu-CH32L103" data-file="data/mcus/CH32L103.yaml">
