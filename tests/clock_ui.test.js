@@ -118,7 +118,7 @@ test('operating mode updates clock presets and reset restores normal limits', as
       return document.querySelector('#ck-solve [value="max:CORE1"]').dataset.max === '500'
         && document.querySelector('#ck-solve [value="max:HB"]').dataset.max === '150'
         && document.querySelector('#clock [role=status]').textContent.includes('70')
-        && document.querySelector('#clock [role=status] .issues').textContent.includes('Firmware blocked');
+        && document.querySelector('[data-ck-blocker=board]').textContent.includes('Board confirmation required');
     `));
     await page.click('#ck-confirm');
     assert.ok(await page.eval(`
@@ -164,7 +164,7 @@ test('CH32H417 Clock profiles set exact frequencies without confirming the board
   });
 });
 
-test('Flash startup warning is shown in Normal and Performance without changing clock limits', async () => {
+test('Clock separates Flash and board blockers from clock specification issues', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
     await onClockTab(page, 'CH32H417');
@@ -173,17 +173,31 @@ test('Flash startup warning is shown in Normal and Performance without changing 
         setClock({ performance: ${performance}, sys: 'PLLCLK', pllIn: 0, pllPre: 1,
           pllMul: 12.5, pre: { CORE1: 1, HB: 2 } });
         renderAll();
-        return !clockCalc().over.includes('HB')
-          && document.querySelector('#clock [role=status] .issues').textContent.includes('150 MHz')
-          && !!document.querySelector('#ck-confirm') === ${performance};
-      `));
-      if (performance) await page.click('#ck-confirm');
+        return clockCalc().HCLK === 156.25
+          && !document.querySelector('#ck-spec-issues')
+          && document.querySelector('[data-ck-blocker=flash]').textContent.includes('150 MHz')
+          && !!document.querySelector('[data-ck-blocker=board]') === ${performance};
+      `), `156.25 MHz shows the Flash blocker and, in Performance, the board blocker (mode: ${performance})`);
+      if (performance) {
+        await page.click('#ck-confirm');
+        assert.ok(await page.eval(`
+          return !!document.querySelector('[data-ck-blocker=flash]') && !document.querySelector('[data-ck-blocker=board]');
+        `), 'confirming the board clears only its blocker');
+      }
       assert.ok(await page.eval(`
         setClock({ pllMul: 12 });
         renderAll();
         return clockCalc().HCLK === 150 && !document.querySelector('#clock [role=status] .issues');
-      `));
+      `), '150 MHz and confirmed board conditions clear the firmware blockers');
     }
+    assert.ok(await page.eval(`
+      setClock({ pllMul: 20 });
+      renderAll();
+      return clockCalc().HCLK === 250
+        && document.querySelector('#ck-spec-issues').textContent.includes('HB (above maximum)')
+        && document.querySelector('[data-ck-blocker=flash]').textContent.includes('150 MHz')
+        && !document.querySelector('[data-ck-blocker=board]');
+    `), '250 MHz is outside the clock specification and above the Flash read limit');
   });
 });
 

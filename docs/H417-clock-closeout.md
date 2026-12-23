@@ -31,6 +31,10 @@ readback before starting PLLs (RM §2.4.3). Readback is not a voltage measuremen
 The generator blocks HCLK above 150 MHz in both modes for Flash reads (RM §46.4.1).
 The solver and its HCLK preset use the same Flash ceiling. Manual edits can
 still explore the electrical limits without producing buildable firmware.
+Clock lists clock specification issues separately from firmware blockers.
+If the Flash read limit is exceeded and Performance board conditions are
+unconfirmed, Clock shows both blockers. The generator still reports the first
+blocker, with the Flash read limit taking precedence.
 
 **Clock → Solve / presets…** offers three internal-oscillator profiles
 (V5F / HCLK): Direct HSI **25 / 25 MHz**, Normal **400 / 100 MHz** and
