@@ -79,6 +79,8 @@ function routedExtiLines() {
 }
 
 export const extiRoutes = () => M.codegen?.exti ? routedExtiLines() : [];
+export const extiEdgeChoices = () => Object.keys(M.codegen?.exti?.triggers || {});
+export const extiDefaultEdge = () => S.periph.EXTI?.settings[M.codegen?.exti?.setting];
 
 // The peripheral a DMA request name belongs to: SPI1_RX -> SPI1, ADC1 -> ADC1.
 const requestOwner = name => M.codegen?.dma_request_owners?.[name]?.peripheral ||

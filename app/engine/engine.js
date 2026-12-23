@@ -23,7 +23,7 @@ import {
   signalPins, signalPinOptions, isAfMuxed, signalGroupOf, defaultNvicGroup,
 } from './model.js';
 import { record, batch } from './history.js';
-import { resourceState, dmaRequests, dmaControllerFor, nvicVectors, extiRoutes } from './resources.js';
+import { resourceState, dmaRequests, dmaControllerFor, nvicVectors, extiRoutes, extiLineOf, extiEdgeChoices } from './resources.js';
 import { adcPair, paramDefaults, paramDefs, paramApplies, paramValue, channelParamValue, setParam, setChannelParam,
   channelParamBlocks, paramInstances } from './params.js';
 import { clockCalc, ethernetClockIssue, hseFeedsSysclk, ltdcOutputIssue, pllList, rtcClockIssue, sysclkEntry, tapSources } from './clock.js';
@@ -700,6 +700,17 @@ export function setSignalPin(pid, signal, pin) {
 // One cell of the GPIO settings table (mode, pull, speed, label).
 export function setGpioField(pin, key, value) {
   requirePin(pin, 'configure');
+  if (key === 'exti_edge') {
+    const choices = extiEdgeChoices();
+    if (!choices.length || S.manual[pin] !== 'GPIO_EXTI' || !extiLineOf(pin))
+      throw new Error(`${pin} is not a configurable GPIO_EXTI input`);
+    if (value !== '' && !choices.includes(value))
+      throw new Error(`Unknown EXTI edge "${value}"; choose ${choices.join(', ')}`);
+    record(`${pinLabel(pin)} EXTI edge`);
+    if (value === '') delete S.gpio[pin]?.exti_edge;
+    else (S.gpio[pin] ||= {}).exti_edge = value;
+    return;
+  }
   // Round-3 P0b: S must never carry an output speed the part cannot express.
   // `gpio.speeds` in the MCU file says what the part HAS. A part with exactly one
   // speed has no choice to make, so whatever arrives is stored as that one name -

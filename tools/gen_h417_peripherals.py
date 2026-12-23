@@ -1128,6 +1128,7 @@ MODES: dict[str, list[dict]] = {
     # CH32X035 `EXTI`: the trigger edge is the whole of EXTI's user-visible
     # configuration on this family (EXTI_RTENR / EXTI_FTENR).
     "EXTI": [{"name": "EXTI trigger edge",
+              "label": "Default EXTI edge",
               "choices": [{"name": "Rising edge"}, {"name": "Falling edge"},
                           {"name": "Both edges"}]}],
     # CH32X035 `PWR`: RM ch.2 gives the PVD (2.2.2) and the low-power modes (2.3).
@@ -1421,6 +1422,8 @@ def emit_peripheral(pid: str, sigs: dict[str, list[tuple[str, int, str | None]]]
         for line in (s.get("comment") or "").splitlines():
             out(f"      # {line}".rstrip())
         out(f"      - name: {yaml_scalar(s['name'])}")
+        if s.get("label"):
+            out(f"        label: {yaml_scalar(s['label'])}")
         if s.get("group"):
             out(f"        group: {yaml_scalar(s['group'])}")
         # `type: checkboxes` was DROPPED here, and dropping it is not a cosmetic loss: a

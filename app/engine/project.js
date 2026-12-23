@@ -9,7 +9,7 @@ import {
 } from './model.js';
 import {
   addDmaRequest, setDmaParam, setDmaRequest, dmaLegalChannels, normaliseDmaControllers,
-  setNvicVector, setNvicGroup, nvicGroups,
+  setNvicVector, setNvicGroup, nvicGroups, extiEdgeChoices,
 } from './resources.js';
 import { generatorOptions, setGeneratorOption, pinRows } from './export.js';
 import { normaliseGpioConstraints } from './constraints.js';
@@ -436,6 +436,12 @@ function applyDocument(obj, legacyDma, dropped) {
   }
   S.manual = deepClone(obj.gpio_manual || {});
   S.gpio = deepClone(obj.gpio_settings || {});
+  const edges = extiEdgeChoices();
+  for (const [pin, g] of Object.entries(S.gpio)) {
+    if (g?.exti_edge === undefined || edges.includes(g.exti_edge)) continue;
+    dropped.push(`${pin}: EXTI edge "${g.exti_edge}" is not supported; removed the override.`);
+    delete g.exti_edge;
+  }
   const adcFixes = normaliseAdcModes();
   dropped.push(...adcFixes);
   dropped.push(...normaliseGpioSpeeds());

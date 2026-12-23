@@ -5774,12 +5774,13 @@ peripherals:
     category: System Core
     settings:
       - name: "EXTI trigger edge"
+        label: "Default EXTI edge"
         choices:
           - { name: "Rising edge" }
           - { name: "Falling edge" }
           - { name: "Both edges" }
     pins: { none: true, source: "CH32H417DS0.md Table 2-1-1 and Tables 2-2-x: no pin row carries a function of this peripheral (checked by tools/coverage.py)" }
-    notes: Assign GPIO_EXTI on the pinout. The trigger applies to all assigned lines.
+    notes: Assign GPIO_EXTI on the pinout. This is the default trigger; override it for each input in GPIO Settings.
       Enable the corresponding interrupt groups in NVIC.
   FLASH:
     category: System Core

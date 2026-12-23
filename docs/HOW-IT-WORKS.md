@@ -235,7 +235,11 @@ with no HSE simply has no HSE box — no placeholder, no greyed control.
 ### GPIO external interrupts
 
 Assign `GPIO_EXTI` on the pinout, choose the trigger in **System Core → EXTI**,
-and enable the matching group in **NVIC Settings**. GPIO ports share the line
+and enable the matching group in **NVIC Settings**. On CH32H417, **Default EXTI edge**
+sets the default and the **EXTI edge** column in **GPIO Settings** overrides it
+for an individual input.
+Choose **Default** to inherit the EXTI setting again. Older projects continue
+to use their saved global setting for every input. GPIO ports share the line
 with the same pin number: if two pins claim it, neither is routed until the
 conflict is resolved. An unrouted line does not offer an NVIC enable fix.
 

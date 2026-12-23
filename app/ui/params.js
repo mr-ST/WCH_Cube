@@ -815,6 +815,12 @@ document.getElementById('cbody').addEventListener('change', e => {
  */
 function gpioTable(pinsList) {
   const speeds = typeof gpioSpeeds === 'function' ? gpioSpeeds() : [];
+  const edges = extiEdgeChoices(), defaultEdge = extiDefaultEdge();
+  const edgePins = new Map();
+  if (edges.length) for (const pin of pinsList) {
+    const via = E.pins[pin]?.claims.find(c => c.rawSig === 'GPIO_EXTI')?.via;
+    if (via && extiLineOf(via)) edgePins.set(pin, via);
+  }
   const speedIsChoice = typeof gpioSpeedIsChoice === 'function' ? gpioSpeedIsChoice() : speeds.length > 1;
   const speedOf = (g, claims) => (typeof gpioSpeedFor === 'function' ? gpioSpeedFor(g.speed, claims) : g.speed) || (speeds[0] || {}).name || '';
   const rows = pinsList.slice().sort(pinSort).map(pin => {
@@ -880,16 +886,21 @@ function gpioTable(pinsList) {
     const speedCell = !speeds.length ? ''
       : (speedIsChoice || untouched) ? cell('speed', speedOf(g, i.claims))
         : `<td class="fixedval" title="${attr(`${M.mcu.name} has one output speed${speeds[0].macro ? ` (${speeds[0].macro})` : ''}, so there is nothing to choose`)}">${esc(speedOf(g))}</td>`;
+    const extiPin = edgePins.get(pin), edge = extiPin ? S.gpio[extiPin]?.exti_edge : null;
+    const edgeCell = !edgePins.size ? '' : !extiPin ? '<td>—</td>'
+      : `<td><select data-pin="${attr(extiPin)}" data-k="exti_edge" aria-label="${attr(`${pinLabel(extiPin)} EXTI edge`)}">`
+        + `<option value="">Default (${esc(defaultEdge)})</option>`
+        + edges.map(o => `<option${o === edge ? ' selected' : ''}>${esc(o)}</option>`).join('') + '</select></td>';
     return `<tr><td>${pinLabel(pin)} <span style="color:var(--muted)">(${num})</span></td><td${i.state === 'conflict' ? ' style="color:var(--bad)"' : ''}>${i.label}</td>
       ${cell('mode', g.mode || defMode)}${pullCell}${speedCell}
-      <td><input data-pin="${pin}" data-k="label" value="${(g.label || '').replace(/"/g, '&quot;')}" placeholder="—" maxlength="32"></td></tr>`;
+      <td><input data-pin="${pin}" data-k="label" value="${(g.label || '').replace(/"/g, '&quot;')}" placeholder="—" maxlength="32"></td>${edgeCell}</tr>`;
   }).join('');
   if (!rows) return '<div class="empty">No pins configured yet.</div>';
   const speedHead = !speeds.length ? ''
     : speedIsChoice ? '<th>Maximum output speed</th>'
       : `<th title="${attr('This part has one output speed, so the table states it rather than offering a choice')}">Maximum output speed</th>`;
-  return `<table class="gpio${speeds.length ? '' : ' nospeed'}${speedIsChoice ? '' : ' fixedspeed'}">`
-    + `<thead><tr><th>Pin Name</th><th>Signal on Pin</th><th>GPIO mode</th><th>GPIO Pull-up/Pull-down</th>${speedHead}<th>User Label</th></tr></thead>`
+  return `<table class="gpio${speeds.length ? '' : ' nospeed'}${speedIsChoice ? '' : ' fixedspeed'}${edgePins.size ? ' has-exti' : ''}">`
+    + `<thead><tr><th>Pin Name</th><th>Signal on Pin</th><th>GPIO mode</th><th>GPIO Pull-up/Pull-down</th>${speedHead}<th>User Label</th>${edgePins.size ? '<th>EXTI edge</th>' : ''}</tr></thead>`
     + `<tbody>${rows}</tbody></table>`;
 }
 document.getElementById('cbody').addEventListener('change', e => {
