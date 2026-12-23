@@ -430,7 +430,7 @@ test('CH32H417 starts PLLs in dependency order before switching SYSCLK', () => {
   const [, pll, pll2] = e.rccWords();
   assert.equal(pll.value >>> 28, 4, 'SYSPLL_SEL selects USBHS');
   assert.equal(pll2.value & 0x1F0F, 0x0F03, 'USBHS takes PLLCLK /16 at 25 MHz');
-  assert.match(e.cSource(), /RCC->CFGR0 &= ~0x00000003U;[\s\S]*RCC->PLLCFGR2 = [^\n]+[\s\S]*RCC->CTLR \|= RCC_PLLON;[\s\S]*RCC_PLLRDY[\s\S]*RCC->CTLR \|= RCC_USBHS_PLLON;[\s\S]*RCC_USBHS_PLLRDY[\s\S]*RCC->PLLCFGR \|= RCC_SYSPLL_GATE;[\s\S]*RCC->CFGR0 = [^\n]+[\s\S]*RCC_SWS\) != 0x00000008U/);
+  assert.match(e.cSource(), /RCC->CFGR0 &= ~0x00000003U;[\s\S]*RCC->PLLCFGR2 = [^\n]+[\s\S]*RCC->CTLR \|= RCC_PLLON;[\s\S]*RCC_PLLRDY[\s\S]*RCC->CTLR \|= RCC_USBHS_PLLON;[\s\S]*RCC_USBHS_PLLRDY[\s\S]*RCC->PLLCFGR \|= RCC_SYSPLL_GATE;[\s\S]*RCC->CFGR0 = [^\n]+[\s\S]*RCC_SWS, 0x00000008U/);
 });
 
 test('CH32H417 rejects an unencodable active USBHS PLL reference', () => {

@@ -564,7 +564,7 @@ test('CH32H417 SYSCLK uses the divided SERDES leg, not the raw PLL output', () =
   assert.ok(r.feeding.HSE && r.feeding['pll:SERDES_PLL']);
   const word = e.rccWords().find(w => w.register === 'RCC->PLLCFGR');
   assert.equal((word.value >>> 28) & 7, 6);
-  assert.match(e.cSource(), /RCC_HSEConfig\(RCC_HSE_ON\);[\s\S]*RCC_HSERDY[\s\S]*System PLL source = 110[\s\S]*RCC->CTLR \|= RCC_SERDES_PLLON;[\s\S]*while \(\(RCC->CTLR & RCC_SERDES_PLLRDY\) == 0U\)[\s\S]*RCC->PLLCFGR \|= RCC_SYSPLL_GATE;[\s\S]*RCC_SWS\) != 0x00000008U/);
+  assert.match(e.cSource(), /RCC_HSEConfig\(RCC_HSE_ON\);[\s\S]*RCC_HSERDY[\s\S]*System PLL source = 110[\s\S]*RCC->CTLR \|= RCC_SERDES_PLLON;[\s\S]*rccWait\(&RCC->CTLR, RCC_SERDES_PLLRDY, RCC_SERDES_PLLRDY,[\s\S]*RCC->PLLCFGR \|= RCC_SYSPLL_GATE;[\s\S]*RCC_SWS, 0x00000008U/);
   assert.deepEqual(e.cComplaints(), []);
   const saved = e.projectSerialize();
   e.setClock({ sys: 'HSI' });

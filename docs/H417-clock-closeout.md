@@ -32,6 +32,10 @@ The generator blocks HCLK above 150 MHz in both modes for Flash reads (RM §46.4
 The solver and its HCLK preset use the same Flash ceiling. Manual edits can
 still explore the electrical limits without producing buildable firmware.
 Flash erase/write has separate limits: 60 MHz at /1, 120 MHz at /2.
+Generated RCC startup bounds each register wait by a poll count. On timeout,
+`WCHCube_RCC_Error` identifies the stage; `WCHCube_Init()` skips GPIO and
+peripheral setup, and the generated `main()` returns a failure. The SDK
+`SystemInit()` runs before `main()` and is not changed by this guard.
 
 ## References other than 25 MHz
 
