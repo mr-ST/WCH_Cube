@@ -22,9 +22,9 @@
 //  model.js initState(), round-tripped by project.js and undone by history.js like
 //  everything else. The setters below are the only way to change it.
 // =============================================================================
-import { M, S, isEnabled, pinExists, neutralChoice } from './model.js';
+import { M, S, isEnabled, pinExists, neutralChoice, requiredSignals } from './model.js';
 import { piocProvidesHandler } from './piocbench.js';
-import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam, activeInstances, channelParamValue, setChannelParam } from './params.js';
+import { normaliseParamDefs, validateParam, paramDefs, paramValue, paramApplies, selectedChannels, injectedChannels, adcPair, setParam, activeInstances, channelParamBlocks, channelParamValue, setChannelParam } from './params.js';
 import { isConstParam } from './util.js';
 import { record, batch } from './history.js';
 import { setSetting } from './engine.js';
@@ -1222,6 +1222,22 @@ function timerSafetyWarnings() {
   for (const [pid, P] of Object.entries(M.peripherals)) {
     if (!/^TIM\d+$/.test(pid) || !isEnabled(pid)) continue;
     const st = (S.periph[pid] || {}).settings || {};
+    const ts = paramDefs(pid).find(d => d.key === 'ts');
+    if (ts && paramApplies(pid, ts)) {
+      const source = ts.options?.find(o => o.name === paramValue(pid, 'ts'));
+      const signal = { TIM_TS_TI1F_ED: 'CH1', TIM_TS_TI1FP1: 'CH1', TIM_TS_TI2FP2: 'CH2', TIM_TS_ETRF: 'ETR' }[source?.sdk];
+      if (signal) {
+        const ic = signal === 'ETR' ? null : channelParamBlocks(pid).find(b => b.struct === 'TIM_ICInitTypeDef');
+        const input = requiredSignals(pid).has(signal) && (signal === 'ETR'
+          || (ic && activeInstances(pid, ic).instances.some(r => `CH${r.n}` === signal)));
+        if (!input) out.push({
+          kind: 'params', severity: 'warning', owners: [pid],
+          text: `${pid} trigger ${source.name} requires ${signal} routed as an input. `
+            + (signal === 'ETR' ? 'Route ETR in firmware or select another trigger.'
+              : `Select Input Capture on ${signal} or configure the input in firmware.`),
+        });
+      }
+    }
     const period = Number(paramValue(pid, 'period'));
     const dt = timerDeadtimeNs(pid);
     const f = dt > 0 ? timerFrequency(pid) : null;

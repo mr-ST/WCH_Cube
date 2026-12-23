@@ -1496,6 +1496,28 @@ test('CH32H417 HSADC emits channel config, enable, 11-cycle option, interrupts, 
     'ticking multiple HSADC channels warns about single CHSEL register');
 });
 
+test('CH32H417 timer trigger warns about unrouted TIx and ETR, without claiming a pin', () => {
+  const e = fresh('CH32H417', 'QFN128');
+  e.timerEnable('TIM1');
+  const warnings = () => {
+    e.compute();
+    return issuesOf(e, 'params').filter(i => i.owners.includes('TIM1')).map(i => i.text).join('\n');
+  };
+  e.setParam('TIM1', 'ts', 'TI1FP1 (CH1)');
+  assert.doesNotMatch(warnings(), /trigger.*routed/);
+  e.setParam('TIM1', 'smode', 'External clock mode 1');
+  assert.match(warnings(), /TI1FP1.*requires CH1 routed as an input/);
+  assert.equal(Object.values(e.E.pins).some(pin => pin.claims.some(c => c.who === 'TIM1')), false);
+  e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1');
+  assert.match(warnings(), /TI1FP1.*requires CH1 routed as an input/);
+  e.setSetting('TIM1', 'Channel1', 'Input Capture');
+  assert.doesNotMatch(warnings(), /trigger.*routed/);
+  e.setParam('TIM1', 'ts', 'ETRF (ETR pin)');
+  assert.match(warnings(), /ETRF.*requires ETR routed as an input/);
+  e.setSetting('TIM1', 'Clock Source', 'ETR (external)');
+  assert.doesNotMatch(warnings(), /trigger.*routed/);
+});
+
 test('timer safety checks catch CCR > ARR, excessive dead-time, and BDTR Break without BKIN pin', () => {
   const e = fresh('CH32H417');
   e.setSetting('TIM1', 'Channel1', 'PWM Generation CH1 CH1N');

@@ -261,6 +261,9 @@ OCxREF never toggles, a CCn pulse is past ARR, or the links form a
 loop. A link also turns red when the generated code starts only one end of it ("Start after
 init" differs between master and a non-Trigger slave). "MOE off" turns red when the generated
 code starts a timer whose output channels MOE holds idle. Pinout lists the same warnings.
+For a slave trigger sourced from TI1, TI2, or ETR, Problems warns if the
+corresponding input is not routed. A PWM output on CH1 or CH2 does not count
+as an input. The check never assigns a pin or changes the trigger.
 
 **DMA.** In **Parameter Settings → Calculated**, click **Add DMA** for the request you need
 (for example, USART RX or TX). This assigns the displayed channel with the request's defaults.
