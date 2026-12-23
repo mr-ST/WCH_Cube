@@ -15900,6 +15900,16 @@ clock:
   performance:
     max_mhz: { CORE1: 500, HB: 200 }
     conditions: "Internal VDDK regulator only. Commercial grade, ambient temperature at most 70 °C and good cooling required."
+  profiles:
+    - id: hsi
+      label: "Direct HSI · 25 / 25 MHz"
+      patch: { performance: false, sys: HSI, pre: { CORE1: 1, HB: 1 } }
+    - id: normal
+      label: "Normal · 400 / 100 MHz"
+      patch: { performance: false, sys: PLLCLK, pllIn: 0, pllPre: 1, pllMul: 16, pre: { CORE1: 1, HB: 4 } }
+    - id: performance
+      label: "Performance · 500 / 125 MHz"
+      patch: { performance: true, sys: PLLCLK, pllIn: 0, pllPre: 1, pllMul: 20, pre: { CORE1: 1, HB: 4 } }
   sources:
     HSI: { mhz: 25, fixed: true }
     # DS: crystal 5..32 MHz. The RM limits an EXTERNAL clock (HSEBYP) to 25 MHz.

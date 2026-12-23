@@ -132,6 +132,38 @@ test('operating mode updates clock presets and reset restores normal limits', as
   });
 });
 
+test('CH32H417 Clock profiles set exact frequencies without confirming the board', async () => {
+  if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
+  await withPage(async page => {
+    await onClockTab(page, 'CH32V006');
+    assert.ok(await page.eval(`return !document.querySelector('#ck-solve option[value^="profile:"]')`));
+    await onClockTab(page, 'CH32H417');
+    await page.setValue('#ck-hse', '24');
+    await page.setValue('#ck-mco', 'UTMI clock');
+    const snapshot = () => page.eval(`return JSON.stringify(S.clock)`);
+    const activeClock = () => page.eval(`
+      const r = clockCalc();
+      return [r.CORE1, r.HCLK, S.clock.sys, !!S.clock.performance];`);
+    await page.setValue('#ck-solve', 'profile:normal');
+    assert.deep(await activeClock(), [400, 100, 'PLLCLK', false]);
+    const normal = await snapshot();
+    await page.setValue('#ck-solve', 'profile:performance');
+    assert.deep(await activeClock(), [500, 125, 'PLLCLK', true]);
+    assert.ok(await page.eval(`
+      return S.clock.hse === 24 && document.querySelector('#ck-mco').value === 'UTMI clock'
+        && !document.querySelector('#ck-confirm').checked
+        && /Firmware blocked/.test(document.querySelector('#clock [role=status]').textContent);
+    `));
+    assert.equal(await page.eval(`runHistory(false); return JSON.stringify(S.clock)`), normal);
+    await page.setValue('#ck-solve', 'profile:performance');
+    await page.click('#ck-confirm');
+    assert.ok(await page.eval(`return !document.querySelector('#clock [role=status] .issues');`));
+    await page.setValue('#ck-solve', 'profile:hsi');
+    assert.deep(await activeClock(), [25, 25, 'HSI', false]);
+    assert.ok(await page.eval(`return !S.clock.performanceConfirmed`));
+  });
+});
+
 test('Flash startup warning is shown in Normal and Performance without changing clock limits', async () => {
   if (!browserAvailable()) return assert.ok(true, NO_BROWSER);
   await withPage(async page => {
